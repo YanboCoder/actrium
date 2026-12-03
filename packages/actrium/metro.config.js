@@ -53,6 +53,18 @@ const customConfig = {
       'react-reconciler': path.resolve(projectNodeModules, 'react-reconciler'),
     },
     resolveRequest: (context, moduleName, platform) => {
+      // RN has no DOM Worker and Metro's iOS/Android transform rejects the
+      // `import.meta` these modules use to locate their worker entry; the v1
+      // guest pipeline never uses them, so swap in a loud stub.
+      if (
+        (platform === 'ios' || platform === 'android') &&
+        /native-guest\/(native-compute-pool|native-worker-view)$/.test(moduleName)
+      ) {
+        return {
+          type: 'sourceFile',
+          filePath: path.join(projectRoot, 'src/runtime-host/shims/keel-native-workers.stub.js'),
+        };
+      }
       if (platform === 'macos' && moduleName === './guest-svg-renderer') {
         return {
           type: 'sourceFile',
