@@ -63,6 +63,18 @@ struct Tab: Identifiable {
     /// v2.0 unified script (unified-app.js) for the single-engine architecture.
     var unifiedScript: String?
 
+    /// Absolute path of the extracted package directory for verified-bytes
+    /// guest loading. Not persisted; repopulated on (re)import.
+    var guestExtractedPath: String?
+
+    /// Signed capability manifest JSON from a Realm front's package manifest.
+    /// Not persisted; repopulated on (re)import, same policy as
+    /// `guestExtractedPath`.
+    var capabilityManifestJSON: String?
+
+    /// Manifest entry file name relative to `guestExtractedPath`.
+    var guestEntry: String?
+
     /// Phase 1 contracts used for host prompts and version compatibility.
     var contractName: String?
     var contractVersion: Int?
@@ -110,6 +122,9 @@ struct Tab: Identifiable {
         leftPanelScript: String? = nil,
         rightPanelScript: String? = nil,
         unifiedScript: String? = nil,
+        guestExtractedPath: String? = nil,
+        capabilityManifestJSON: String? = nil,
+        guestEntry: String? = nil,
         contractName: String? = nil,
         contractVersion: Int? = nil,
         permissions: [String] = [],
@@ -134,6 +149,9 @@ struct Tab: Identifiable {
         self.leftPanelScript = leftPanelScript
         self.rightPanelScript = rightPanelScript
         self.unifiedScript = unifiedScript
+        self.guestExtractedPath = guestExtractedPath
+        self.capabilityManifestJSON = capabilityManifestJSON
+        self.guestEntry = guestEntry
         self.contractName = contractName
         self.contractVersion = contractVersion
         self.permissions = permissions

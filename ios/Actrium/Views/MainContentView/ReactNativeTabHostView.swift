@@ -53,7 +53,10 @@ struct ReactNativeRootRepresentable: UIViewRepresentable {
         logger.debug("[makeUIView] properties keys: \(properties.keys.joined(separator: ", "))")
         logger.debug("[makeUIView] calling ActriumReactNativeHost.shared.createRootView")
 
-        let rootView = ActriumReactNativeHost.shared.createRootView(initialProperties: properties)
+        let rootView = ActriumReactNativeHost.shared.createRootView(
+            initialProperties: properties,
+            fingerprint: RuntimeInstancePool.legacyHostFingerprint
+        )
         logger.debug("[makeUIView] RootView created, bounds: \(rootView.bounds.size)")
 
         if let rctRootView = rootView as? RCTRootView {

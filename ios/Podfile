@@ -36,6 +36,12 @@ target 'Actrium' do
   # keel native sandbox (JSI)
   pod 'KeelSandboxNative', :path => 'ActriumRuntime/node_modules/keel'
 
+  target 'ActriumTests' do
+    # Search paths only: the test bundle resolves the app's Swift/Clang module
+    # dependencies (React & co.) without linking the pods twice.
+    inherit! :search_paths
+  end
+
   post_install do |installer|
     # Tell React Native Right source position. Avoid. Codegen Misreporting
     react_native_post_install(installer, react_native_path)
@@ -79,6 +85,28 @@ target 'Actrium' do
       contents = File.read(xcconfig)
       updated = contents.gsub('${TOOLCHAIN_DIR}/usr/lib/swift/${PLATFORM_NAME}', '${DT_TOOLCHAIN_DIR}/usr/lib/swift/${PLATFORM_NAME}')
       File.write(xcconfig, updated) if updated != contents
+    end
+
+    # The app ships arm64-simulator binaries (ActrFFI has no x86_64 slice), but
+    # the aggregate xcconfig excludes arm64 for the simulator SDK (an Intel-era
+    # workaround from a dependency). Strip the exclusion so Apple Silicon
+    # simulator destinations stay eligible.
+    Dir.glob(File.join(__dir__, 'Pods', 'Target Support Files', 'Pods-Actrium*', 'Pods-Actrium*.*.xcconfig')).each do |xcconfig|
+      contents = File.read(xcconfig)
+      updated = contents.gsub(/^EXCLUDED_ARCHS\[sdk=iphonesimulator\*\] = arm64\n/, '')
+      File.write(xcconfig, updated) if updated != contents
+    end
+
+    # The generated *-xcframeworks.sh scripts run under `set -u` and read
+    # $ARCHS unguarded; when ARCHS is not exported to the script phase the
+    # read aborts inside `local target_archs=$(...)`, the failure is masked,
+    # and the empty arch list makes the FIRST slice (the iOS device slice)
+    # match every build — a device slice then gets linked into simulator
+    # builds. Fall back to the host arch when ARCHS is unset.
+    Dir.glob(File.join(__dir__, 'Pods', 'Target Support Files', '**', '*-xcframeworks.sh')).each do |script|
+      contents = File.read(script)
+      updated = contents.gsub('echo $ARCHS |', 'echo ${ARCHS:-$(uname -m)} |')
+      File.write(script, updated) if updated != contents
     end
   end
 end

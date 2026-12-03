@@ -11,6 +11,7 @@ struct ActrPackageManifestInfo {
     let contractName: String?
     let contractVersion: Int?
     let permissions: [String]
+    let capabilityManifestJSON: String?
     let leftPanelDefaultVisible: Bool
     let rightPanelDefaultVisible: Bool
     let leftPanelScript: String?
@@ -19,7 +20,19 @@ struct ActrPackageManifestInfo {
 }
 
 enum ActrPackageManifestReader {
-    static func read(fromRoot root: URL) throws -> ActrPackageManifestInfo {
+    static func read(
+        fromRoot root: URL,
+        requireSignature: Bool = false,
+        additionalTrustedKeys: [Data] = []
+    ) throws -> ActrPackageManifestInfo {
+        if requireSignature {
+            // Realm fronts must carry a verified publisher signature before any
+            // of their bytes are trusted; the trusted keys come from the Realm
+            // Profile publisher funnel.
+            _ = try AppleActrPackageManifestReader.verifyManifestSignature(
+                fromRoot: root, trustedKeys: additionalTrustedKeys
+            )
+        }
         let manifest = try AppleActrPackageManifestReader.read(fromRoot: root)
         logManifest(manifest)
         return ActrPackageManifestInfo(
@@ -30,6 +43,7 @@ enum ActrPackageManifestReader {
             contractName: manifest.contractName,
             contractVersion: manifest.contractVersion,
             permissions: manifest.permissions,
+            capabilityManifestJSON: manifest.capabilityManifestJSON,
             leftPanelDefaultVisible: manifest.leftPanelDefaultVisible,
             rightPanelDefaultVisible: manifest.rightPanelDefaultVisible,
             leftPanelScript: manifest.leftPanelScript,

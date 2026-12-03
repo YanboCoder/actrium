@@ -2,6 +2,10 @@ import Foundation
 import UIKit
 import Combine
 import ZIPFoundation
+import CryptoKit
+import ActriumCore
+import Actr
+import ActrBindings
 
 private let logger = AppLogger.viewModel
 
@@ -87,6 +91,25 @@ class BrowserViewModel: ObservableObject {
     // MARK: - Multiple Window mode (iPadOS)
     @Published var multipleWindowMode: Bool = false
 
+    // MARK: - actr:// Realm navigation
+
+    /// An actr:// navigation error presented as a SwiftUI alert.
+    struct RealmLinkError: Identifiable {
+        let id = UUID()
+        let message: String
+    }
+
+    /// A rejected actr:// link, surfaced via `.alert(item:)` in MainContentView.
+    @Published var realmLinkError: RealmLinkError?
+
+    /// In-flight actr:// discovery navigations, keyed by the tab being replaced.
+    /// Starting a new navigation (or closing the tab) cancels the previous one.
+    private var realmNavigations: [UUID: (id: UUID, task: Task<Void, Never>)] = [:]
+    /// Serializes invite redemption across tabs that share this installation's
+    /// Realm client keys.
+    private var inviteRedemptionTail: Task<RealmJoinService.VerifiedProfile, Error>?
+    private var inviteRedemptionId: UUID?
+
     var currentTab: Tab? {
         guard let currentTabId = currentTabId else { return nil }
         return tabs.first(where: { $0.id == currentTabId })
@@ -94,6 +117,15 @@ class BrowserViewModel: ObservableObject {
 
     init() {
         BrowserViewModel.active = self
+
+        // Route Realm Service events from the in-process bindings to the RN
+        // module (the macOS shell routes them over XPC instead).
+        RealmServiceBindings.shared.eventHandler = { tabId, event in
+            RealmService.emit(event, tabId: tabId.uuidString)
+        }
+        RealmServiceBindings.shared.replyStreamHandler = { tabId, event in
+            RealmService.emitReply(event, tabId: tabId.uuidString)
+        }
 
         // First, try to load persisted tabs
         if loadPersistedTabs() {
@@ -228,8 +260,12 @@ class BrowserViewModel: ObservableObject {
             }
 
             // Convert PersistedTab to full Tab objects
-            self.tabs = persistedTabs.map { persistedTab in
-                Tab(
+            // actr:// tabs are not restored: their Realm Service binding and RN
+            // view are gone after a restart, so restoring the shell would show
+            // a dead tab. The user re-opens the link instead.
+            self.tabs = persistedTabs.compactMap { persistedTab in
+                if persistedTab.appUrl?.scheme?.lowercased() == "actr" { return nil }
+                return Tab(
                     id: persistedTab.id,
                     title: persistedTab.title,
                     icon: persistedTab.icon,
@@ -239,6 +275,10 @@ class BrowserViewModel: ObservableObject {
                     isBookmarked: persistedTab.isBookmarked,
                     status: persistedTab.status
                 )
+            }
+            guard !tabs.isEmpty else {
+                logger.debug("📭 [BrowserViewModel] Only actr:// tabs were persisted; starting fresh")
+                return false
             }
 
             // Load snapshots for all tabs
@@ -521,6 +561,11 @@ class BrowserViewModel: ObservableObject {
     }
 
     func closeTab(id: UUID) {
+        // Cancel any in-flight actr:// navigation for this tab and tear down
+        // its Realm Service binding (stops the ActrNode).
+        realmNavigations.removeValue(forKey: id)?.task.cancel()
+        RealmServiceBindings.shared.remove(id)
+
         // Cleans up caches View
         ActriumReactNativeHost.shared.removeViewForTab(tabId: id)
 
@@ -944,6 +989,8 @@ class BrowserViewModel: ObservableObject {
                 leftPanelScript: leftPanelScript,
                 rightPanelScript: rightPanelScript,
                 unifiedScript: unifiedScript,
+                guestExtractedPath: rootDir.path,
+                guestEntry: manifestInfo.unifiedScript,
                 contractName: manifestInfo.contractName,
                 contractVersion: manifestInfo.contractVersion,
                 permissions: manifestInfo.permissions,
@@ -1220,6 +1267,8 @@ class BrowserViewModel: ObservableObject {
             tabs[index].leftPanelScript = leftPanelScript
             tabs[index].rightPanelScript = rightPanelScript
             tabs[index].guestScript = guestScript
+            tabs[index].guestExtractedPath = rootDir.path
+            tabs[index].guestEntry = manifestInfo.unifiedScript
             tabs[index].appId = manifestInfo.appId
             tabs[index].contractName = manifestInfo.contractName
             tabs[index].contractVersion = manifestInfo.contractVersion
@@ -1340,9 +1389,12 @@ class BrowserViewModel: ObservableObject {
                     sourceURL: resolvedURL,
                     appId: manifestInfo.appId,
                     unifiedScript: unified,
+                    guestExtractedPath: rootDir.path,
+                    guestEntry: manifestInfo.unifiedScript,
                     contractName: manifestInfo.contractName,
                     contractVersion: manifestInfo.contractVersion,
                     permissions: manifestInfo.permissions,
+                    capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                     leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
                     rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible
                 )
@@ -1359,6 +1411,7 @@ class BrowserViewModel: ObservableObject {
                     contractName: manifestInfo.contractName,
                     contractVersion: manifestInfo.contractVersion,
                     permissions: manifestInfo.permissions,
+                    capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                     leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
                     rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible
                 )
@@ -1372,7 +1425,8 @@ class BrowserViewModel: ObservableObject {
                     guestScript: script,
                     contractName: manifestInfo.contractName,
                     contractVersion: manifestInfo.contractVersion,
-                    permissions: manifestInfo.permissions
+                    permissions: manifestInfo.permissions,
+                    capabilityManifestJSON: manifestInfo.capabilityManifestJSON
                 )
             } else {
                 // No script, display application information page
@@ -1407,10 +1461,22 @@ class BrowserViewModel: ObservableObject {
 
     /// Async version of importACTRPackage - runs file I/O on background thread
     /// Call this from background thread, it will dispatch UI updates to main thread
-    private func importACTRPackageAsync(from fileURL: URL) {
+    /// Import a package off the calling thread's cooperative pool and apply the
+    /// resulting tab update on the main actor. When `replacingTabId` is set
+    /// (the actr:// discovery funnel) the originating tab is updated in place
+    /// and every failure throws — the caller presents it via
+    /// `presentRealmLinkError` instead of rendering fallback HTML.
+    private func importACTRPackageAsync(
+        from fileURL: URL,
+        replacingTabId: UUID? = nil,
+        realmAddress: URL? = nil,
+        requireSignature: Bool = false,
+        additionalTrustedKeys: [Data] = []
+    ) async throws {
         let resolvedURL = fileURL.standardizedFileURL
         guard FileManager.default.fileExists(atPath: resolvedURL.path) else {
             logger.error(" Not found .actr Documents:\(resolvedURL.path)")
+            if replacingTabId != nil { throw CocoaError(.fileNoSuchFile) }
             return
         }
 
@@ -1432,13 +1498,18 @@ class BrowserViewModel: ObservableObject {
                 try unzipActrPackage(archive: resolvedURL, to: tempDir)
             } catch {
                 logger.error(" .actr Loading failed:\(error.localizedDescription)")
+                if replacingTabId != nil { throw error }
                 return
             }
             rootDir = tempDir
         }
 
         do {
-            let manifestInfo = try readPackageManifest(fromRoot: rootDir)
+            let manifestInfo = try readPackageManifest(
+                fromRoot: rootDir,
+                requireSignature: requireSignature,
+                additionalTrustedKeys: additionalTrustedKeys
+            )
             let tabTitle = manifestInfo.name ?? resolvedURL.deletingPathExtension().lastPathComponent
 
             let guestScript = readGuestScript(fromRoot: rootDir)
@@ -1457,22 +1528,26 @@ class BrowserViewModel: ObservableObject {
                 rightPanelScript = readScript(fromRoot: rootDir, fileName: rightFileName)
             }
 
-            // Update UI on main thread
-            DispatchQueue.main.async { [weak self] in
+            await MainActor.run {
                 if let unified = unifiedScript {
-                    self?.appendRuntimeTab(
+                    self.appendRuntimeTab(
                         title: tabTitle,
                         sourceURL: resolvedURL,
                         appId: manifestInfo.appId,
                         unifiedScript: unified,
+                        guestExtractedPath: rootDir.path,
+                        guestEntry: manifestInfo.unifiedScript,
                         contractName: manifestInfo.contractName,
                         contractVersion: manifestInfo.contractVersion,
                         permissions: manifestInfo.permissions,
+                        capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                         leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
-                        rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible
+                        rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible,
+                        replacingTabId: replacingTabId,
+                        realmAddress: realmAddress
                     )
                 } else if leftPanelScript != nil || rightPanelScript != nil {
-                    self?.appendRuntimeTab(
+                    self.appendRuntimeTab(
                         title: tabTitle,
                         sourceURL: resolvedURL,
                         appId: manifestInfo.appId,
@@ -1481,44 +1556,53 @@ class BrowserViewModel: ObservableObject {
                         contractName: manifestInfo.contractName,
                         contractVersion: manifestInfo.contractVersion,
                         permissions: manifestInfo.permissions,
+                        capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                         leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
-                        rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible
+                        rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible,
+                        replacingTabId: replacingTabId,
+                        realmAddress: realmAddress
                     )
                 } else if let script = guestScript {
-                    self?.appendRuntimeTab(
+                    self.appendRuntimeTab(
                         title: tabTitle,
                         sourceURL: resolvedURL,
                         appId: manifestInfo.appId,
                         guestScript: script,
                         contractName: manifestInfo.contractName,
                         contractVersion: manifestInfo.contractVersion,
-                        permissions: manifestInfo.permissions
+                        permissions: manifestInfo.permissions,
+                        capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
+                        replacingTabId: replacingTabId,
+                        realmAddress: realmAddress
                     )
                 } else {
-                    let html = self?.renderACTRInfoHTML(
+                    let html = self.renderACTRInfoHTML(
                         name: manifestInfo.name ?? "Unknown App",
                         version: manifestInfo.version ?? "0.0.0",
                         description: manifestInfo.description ?? "No description provided.",
                         sourcePath: resolvedURL.path
-                    ) ?? ""
-                    self?.appendRuntimeTab(
+                    )
+                    self.appendRuntimeTab(
                         title: tabTitle,
                         sourceURL: resolvedURL,
                         appId: manifestInfo.appId,
-                        htmlContent: html
+                        htmlContent: html,
+                        replacingTabId: replacingTabId,
+                        realmAddress: realmAddress
                     )
                 }
             }
         } catch {
             logger.error(" .actr Loading failed:\(error.localizedDescription)")
-            DispatchQueue.main.async { [weak self] in
-                let fallbackHTML = self?.renderACTRInfoHTML(
+            if replacingTabId != nil { throw error }
+            await MainActor.run {
+                let fallbackHTML = self.renderACTRInfoHTML(
                     name: resolvedURL.deletingPathExtension().lastPathComponent,
                     version: "unknown",
                     description: "Loading failed:\(error.localizedDescription)",
                     sourcePath: resolvedURL.path
-                ) ?? ""
-                self?.appendRuntimeTab(
+                )
+                self.appendRuntimeTab(
                     title: resolvedURL.deletingPathExtension().lastPathComponent,
                     sourceURL: resolvedURL,
                     htmlContent: fallbackHTML
@@ -1614,21 +1698,65 @@ class BrowserViewModel: ObservableObject {
         leftPanelScript: String? = nil,
         rightPanelScript: String? = nil,
         unifiedScript: String? = nil,
+        guestExtractedPath: String? = nil,
+        guestEntry: String? = nil,
         contractName: String? = nil,
         contractVersion: Int? = nil,
         permissions: [String] = [],
+        capabilityManifestJSON: String? = nil,
         leftPanelDefaultVisible: Bool = false,
-        rightPanelDefaultVisible: Bool = false
+        rightPanelDefaultVisible: Bool = false,
+        replacingTabId: UUID? = nil,
+        realmAddress: URL? = nil
     ) {
+        // Same-tab replace (actr:// discovery funnel): update the originating
+        // tab in place so the address bar replaces instead of a second tab
+        // appearing. Falls through to append when the tab is gone.
+        if let replacingTabId,
+           let index = tabs.firstIndex(where: { $0.id == replacingTabId }) {
+            // Drop the cached RN view so the renderer picks up the new content.
+            ActriumReactNativeHost.shared.removeViewForTab(tabId: replacingTabId)
+            tabs[index].title = title
+            tabs[index].url = realmAddress ?? sourceURL
+            tabs[index].appId = appId
+            tabs[index].htmlContent = htmlContent
+            tabs[index].systemTabType = nil
+            tabs[index].guestScript = guestScript
+            tabs[index].leftPanelScript = leftPanelScript
+            tabs[index].rightPanelScript = rightPanelScript
+            tabs[index].unifiedScript = unifiedScript
+            tabs[index].guestExtractedPath = guestExtractedPath
+            tabs[index].guestEntry = guestEntry
+            tabs[index].contractName = contractName
+            tabs[index].contractVersion = contractVersion
+            tabs[index].permissions = permissions
+            tabs[index].capabilityManifestJSON = capabilityManifestJSON
+            tabs[index].leftPanelDefaultVisible = leftPanelDefaultVisible
+            tabs[index].rightPanelDefaultVisible = rightPanelDefaultVisible
+            tabs[index].status = .alive
+            tabs[index].reloadNonce &+= 1
+            leftPanelVisibility[tabs[index].id] = leftPanelDefaultVisible
+            currentTabId = tabs[index].id
+            actriumMode = .focus(tabId: tabs[index].id)
+            if let realmAddress {
+                recordVisitedURL(realmAddress, for: replacingTabId)
+            }
+            logger.notice(" Loaded .actr (replaced tab): \(title)")
+            return
+        }
+
         let newTab = Tab(
             title: title,
-            url: sourceURL,
+            url: realmAddress ?? sourceURL,
             appId: appId,
             htmlContent: htmlContent,
             guestScript: guestScript,
             leftPanelScript: leftPanelScript,
             rightPanelScript: rightPanelScript,
             unifiedScript: unifiedScript,
+            guestExtractedPath: guestExtractedPath,
+            capabilityManifestJSON: capabilityManifestJSON,
+            guestEntry: guestEntry,
             contractName: contractName,
             contractVersion: contractVersion,
             permissions: permissions,
@@ -1680,8 +1808,16 @@ class BrowserViewModel: ObservableObject {
         )
     }
 
-    private func readPackageManifest(fromRoot root: URL) throws -> ActrPackageManifestInfo {
-        try ActrPackageManifestReader.read(fromRoot: root)
+    private func readPackageManifest(
+        fromRoot root: URL,
+        requireSignature: Bool = false,
+        additionalTrustedKeys: [Data] = []
+    ) throws -> ActrPackageManifestInfo {
+        try ActrPackageManifestReader.read(
+            fromRoot: root,
+            requireSignature: requireSignature,
+            additionalTrustedKeys: additionalTrustedKeys
+        )
     }
 
     /// Universal script reading method
@@ -1830,6 +1966,13 @@ extension BrowserViewModel {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
+        // actr:// links and bare ri_ invites take the Realm discovery funnel;
+        // resolveAddress would misclassify actr:// as a plain custom-scheme URL.
+        if let route = RealmLinkRouter.route(trimmed) {
+            openRealmRoute(route)
+            return
+        }
+
         guard let url = Self.resolveAddress(trimmed), let tabId = currentTabId else {
             // Not an address: hand the text to the built-in search surface, the
             // same route the existing search field uses.
@@ -1948,5 +2091,522 @@ extension BrowserViewModel {
     /// Name to show for a tab: never the retired localized "new tab" wording.
     func displayTitle(for tab: Tab) -> String {
         Self.blankTabTitles.contains(tab.title) ? TM.active.blackTab() : tab.title
+    }
+}
+
+// MARK: - Realm navigation (actr:// links)
+
+/// iOS port of the macOS actr:// discovery funnel, linearized: no ACTR
+/// Discovery page, no local .actr.alt instances, no deferred links, no
+/// installed-Profile fast path, no local-Front approvals, no open-realm join
+/// sheet, and no CapabilityPermissionStore (a synthesized snapshot stands in;
+/// see RealmCapabilitySnapshot). The trust funnel itself — authority pins,
+/// Realm Profile verification, invite redemption, Front digest + manifest
+/// signature verification — is identical to macOS.
+extension BrowserViewModel {
+    /// Entry point from `submitAddress`: route an actr:// address or a bare
+    /// `ri_` invite into the Realm funnel, creating a shell tab to replace
+    /// when no tab is selected.
+    func openRealmRoute(_ route: RealmRoute) {
+        if currentTabId == nil {
+            addNewTab(focus: true)
+        }
+        switch route {
+        case .invite(let code):
+            do {
+                let address = try RealmJoinService.address(forInvite: code)
+                openRealmAddress(address, inviteText: code)
+            } catch {
+                presentRealmLinkError(error)
+            }
+        case .address(let address):
+            openRealmAddress(address)
+        }
+    }
+
+    /// Strips the one-time invite out of the link before anything is stored,
+    /// parses the address, and kicks off discovery. The invite never reaches
+    /// the tab URL, history, or the persisted session.
+    private func openRealmAddress(_ input: String, inviteText: String? = nil) {
+        do {
+            guard let linkAddress = ActrLinkInvite.strippingInviteArgs(from: input) else {
+                throw RealmServiceError(message: "The Realm address is invalid.")
+            }
+            let info = try ActriumCore.parseActrUri(
+                uri: linkAddress, installationId: InstallationIdProvider.getOrCreate()
+            )
+            guard inviteText == nil || !info.isLocal else {
+                throw RealmServiceError(message: "Local Realms do not accept invitations.")
+            }
+            // Local .actr.alt instances are a macOS surface and are not ported.
+            guard !info.isLocal else {
+                throw RealmServiceError(message: "Local Realm instances are not supported on this platform.")
+            }
+            let invite = inviteText.map(RealmJoinService.Invite.explicit)
+                ?? ActrLinkInvite.invite(from: input).map(RealmJoinService.Invite.sharedLink)
+            guard let realmId = info.realmId,
+                  let address = URL(string: linkAddress),
+                  let discoveryURL = info.discoveryUrl,
+                  let url = URL(string: discoveryURL),
+                  let tabId = currentTabId else { return }
+            let realmDisplay = info.serial.map { "\($0).\(realmId)@\(info.domain)" }
+                ?? "\(realmId)@\(info.domain)"
+            logger.notice("🔗 [openRealmAddress] Resolved actr:// link: \(realmDisplay)")
+            discoverAuthority(
+                url: url, domain: info.domain, realmId: realmId, address: address,
+                title: realmDisplay, replacingTabId: tabId, invite: invite
+            )
+        } catch {
+            logger.warning("⚠️ [openRealmAddress] actr:// input rejected: \(error)")
+            presentRealmLinkError(error)
+        }
+    }
+
+    /// Realm discovery (verification-funnel layer 1) followed by Realm
+    /// Profile discovery (layer 2): fetch the authority descriptor, validate
+    /// it, then fetch and verify the Realm Profile it points to. Admission
+    /// (invite redemption or confirmed membership) gates package acquisition:
+    /// the archive digest is compared against the profile's authenticated
+    /// `packageSha256` and the manifest signature is verified with the
+    /// publisher keys from the profile funnel before the package is cached,
+    /// imported in the originating tab (same-tab replace) and its publisher
+    /// keys pinned for restart restore.
+    private func discoverAuthority(
+        url: URL,
+        domain: String,
+        realmId: String,
+        address: URL,
+        title: String,
+        replacingTabId: UUID,
+        invite: RealmJoinService.Invite? = nil
+    ) {
+        let navigationId = UUID()
+        realmNavigations.removeValue(forKey: replacingTabId)?.task.cancel()
+        let realmName = "\(realmId)@\(domain)"
+        let reservations = PendingRealmInvites.shared
+        if let invite { reservations.register(navigationId, code: invite.code, for: realmName) }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                reservations.cancelBeforeExchange(navigationId)
+                if self.realmNavigations[replacingTabId]?.id == navigationId {
+                    self.realmNavigations.removeValue(forKey: replacingTabId)
+                }
+            }
+            @MainActor func checkCurrent() throws {
+                try Task.checkCancellation()
+                guard self.realmNavigations[replacingTabId]?.id == navigationId,
+                      self.tabs.contains(where: { $0.id == replacingTabId })
+                else { throw CancellationError() }
+            }
+            var candidateBinding: RealmServiceBinding?
+            defer {
+                // Stop the replacement when it never got attached; a successful
+                // attach clears the candidate and makes this a no-op.
+                if let candidateBinding {
+                    Task { await candidateBinding.stop() }
+                }
+            }
+            do {
+                // ① Authority descriptor: GET https://<domain>/.well-known/actr.
+                let data = try await Self.fetchBoundedDocument(
+                    from: url,
+                    insecureMessage: "The authority information was served over an insecure connection."
+                )
+                guard let body = String(data: data, encoding: .utf8) else {
+                    throw RealmServiceError(message: "The authority information is not valid text.")
+                }
+                try checkCurrent()
+                let authority = try RealmProfileStore.acceptPinnedAuthority(
+                    body: body,
+                    domain: domain,
+                    realmName: realmName,
+                    preferences: .standard,
+                    fallbackPins: readRealmTrust(.authority, name: domain)
+                )
+                try saveRealmTrust(authority.pinsJson, .authority, name: domain)
+                let descriptor = authority.descriptor
+                logger.notice("🌐 [discoverAuthority] Authority accepted for \(domain): keys sequence=\(descriptor.keysSequence)")
+
+                // ② Realm Profile: GET <realms_href>/<realm_id>.
+                var profilePath = descriptor.realmsHref
+                if profilePath.hasSuffix("/") { profilePath.removeLast() }
+                profilePath += "/\(realmId)"
+                guard let profileURL = URL(string: profilePath) else {
+                    throw RealmServiceError(message: "The Realm Profile location is invalid.")
+                }
+                var verifiedUpdate: RealmProfileUpdateInfo?
+                @MainActor func validateProfile(_ data: Data) throws {
+                    guard let document = String(data: data, encoding: .utf8) else {
+                        throw CoreError.RealmProfileInvalid(message: "The Realm Profile is not valid text.")
+                    }
+                    guard let pinned = RealmProfileStore.pinnedAuthority(for: realmName, preferences: .standard),
+                          try self.readRealmTrust(.authority, name: domain) == pinned.pins
+                    else { throw CancellationError() }
+                    verifiedUpdate = try ActriumCore.acceptRealmProfileUpdate(
+                        body: document, realmName: realmName, signingKeysJson: pinned.signedKeys,
+                        previousStateJson: self.readRealmTrust(.profile, name: realmName),
+                        authorityPinsJson: pinned.pins, installedProfileJson: nil
+                    )
+                }
+
+                var admission: RealmJoinService.VerifiedProfile
+                do {
+                    admission = try await RealmJoinService.resolveProfile(
+                        at: profileURL, realmName: realmName, signingKeysJSON: descriptor.signingKeysJson,
+                        preferences: .standard,
+                        fetch: {
+                            try await Self.fetchBoundedDocument(
+                                from: $0,
+                                insecureMessage: "The Realm Profile was served over an insecure connection."
+                            )
+                        },
+                        checkCurrent: {
+                            try checkCurrent()
+                            guard try self.readRealmTrust(.authority, name: domain) == authority.pinsJson
+                            else { throw CancellationError() }
+                        },
+                        validateProfile: validateProfile
+                    )
+                } catch CoreError.RealmRetired(let name) {
+                    if let retired = verifiedUpdate, retired.profile == nil {
+                        try? saveRealmTrust(retired.stateJson, .profile, name: realmName)
+                    }
+                    presentRealmLinkError(CoreError.RealmRetired(message: name))
+                    return
+                }
+                guard let initial = verifiedUpdate, initial.profile != nil else { return }
+                try saveRealmTrust(initial.stateJson, .profile, name: realmName)
+                @MainActor func profileIsCurrent() throws -> Bool {
+                    guard let verifiedUpdate,
+                          realmNavigations[replacingTabId]?.id == navigationId,
+                          RealmProfileStore.isCurrent(admission.accepted, preferences: .standard),
+                          try readRealmTrust(.authority, name: domain) == authority.pinsJson,
+                          try readRealmTrust(.profile, name: realmName) == verifiedUpdate.stateJson
+                    else { return false }
+                    return true
+                }
+
+                // ③ Admission: invite redemption, confirmed membership, or fail.
+                // Open-realm self-join (joinOpenRealm) is not ported; an open
+                // Realm without an invite reports the same "invite required"
+                // surface as a closed one.
+                if let invite {
+                    admission = try await redeemQueuedInvite(
+                        admission, invite: invite, load: navigationId, checkCurrent: checkCurrent,
+                        validateProfile: { current in
+                            // A competing navigation may have advanced the accepted
+                            // Profile while the invite was waiting for its turn.
+                            try validateProfile(current.body)
+                            guard let verifiedUpdate, verifiedUpdate.profile != nil else {
+                                throw CoreError.RealmRetired(message: realmName)
+                            }
+                            try self.saveRealmTrust(verifiedUpdate.stateJson, .profile, name: realmName)
+                        }
+                    )
+                } else {
+                    guard !admission.isOpen else {
+                        throw RealmServiceError(message: "This Realm is open for membership, which is not supported here yet. Paste an invite link instead.")
+                    }
+                    guard try await RealmJoinService.hasConfirmedMembership(admission, preferences: .standard) else {
+                        throw RealmServiceError(message: "This Realm requires an invitation. Paste the full invite link or an ri_ invite code.")
+                    }
+                }
+                try checkCurrent()
+                guard try profileIsCurrent() else { return }
+                markRedeemed(realmName)
+
+                guard let accepted = verifiedUpdate, let profile = accepted.profile,
+                      tabs.contains(where: { $0.id == replacingTabId }) else { return }
+                let profileData = admission.body
+                // The signed Profile names this Realm instance; the Front manifest
+                // names the application package and must not replace the instance title.
+                let instanceTitle = profile.displayName.isEmpty ? title : profile.displayName
+                logger.notice("📄 [discoverAuthority] Realm Profile accepted: \(profile.displayName) (\(profile.realmName)), sequence=\(profile.sequence)")
+
+                // ④ Front acquisition: digest check → verify → extract → import.
+                let publisher = try await realmPublisher(for: profile.packageType)
+                try Task.checkCancellation()
+                guard try profileIsCurrent() else { return }
+                let publisherKeys = publisher.fixedArchiveVerificationKeys
+
+                let digest = profile.packageSha256.lowercased()
+                guard ActrPackageCache.isValidDigest(digest) else {
+                    throw CoreError.RealmProfileInvalid(message: "The Front package digest is invalid.")
+                }
+                let cachedArchiveURL = ActrPackageCache.archiveURL(forDigest: digest)
+                let verified: VerifiedRealmFront
+                if let cached = try? Self.verifyRealmFront(at: cachedArchiveURL, profile: profile, publisherKeys: publisherKeys) {
+                    verified = cached
+                } else {
+                    guard let packageURL = URL(string: profile.packageHref),
+                          packageURL.scheme?.lowercased() == "https" else {
+                        throw RealmServiceError(message: "The package location is invalid.")
+                    }
+                    let downloadedURL = try await ActrPackageDownloadService.download(from: packageURL)
+                    defer { try? FileManager.default.removeItem(at: downloadedURL) }
+                    let actualDigest = try await ActrPackageDownloadService.sha256Digest(of: downloadedURL)
+                    guard actualDigest == digest else {
+                        throw RealmServiceError(message: "The downloaded package does not match the digest in the Realm Profile (PACKAGE_DIGEST_MISMATCH): expected \(digest.prefix(12))…, got \(actualDigest.prefix(12))…")
+                    }
+                    verified = try Self.verifyRealmFront(at: downloadedURL, profile: profile, publisherKeys: publisherKeys)
+                    _ = try ActrPackageCache.installArchive(at: downloadedURL, digest: digest, replacingRejectedArchive: true)
+                    ActrPackageCache.rememberDownloadURL(packageURL, digest: digest)
+                }
+                logger.notice("🔐 [discoverAuthority] Verified Realm Front \(profile.packageType) for Service \(profile.serviceType)")
+
+                // Verify the manifest signature with the publisher keys the
+                // profile funnel authenticated before anything is extracted.
+                let frontDirectory = try ActrPackageCache.extractArchiveIfNeeded(cachedArchiveURL, digest: digest) {
+                    _ = try ActrPackageManifestReader.read(
+                        fromRoot: $0, requireSignature: true, additionalTrustedKeys: publisherKeys
+                    )
+                }
+                let manifest = try ActrPackageManifestReader.read(
+                    fromRoot: frontDirectory, requireSignature: true, additionalTrustedKeys: publisherKeys
+                )
+                candidateBinding = try Self.serviceBindingForDeclaredCapabilities(
+                    manifest.capabilityManifestJSON
+                ) { capabilities in
+                    // Only Fronts that declare Service capabilities need Attach
+                    // compatibility metadata. A verified renderer-only Front
+                    // must remain loadable without a Service binding.
+                    let sessionMetadata = try ActrBindings.actriumSessionMetadataForFront(
+                        frontArchive: verified.bytes,
+                        trustedFrontKey: verified.trustedKey,
+                        serviceType: verified.serviceType,
+                        servicePackageDigestHex: profile.serviceSha256
+                    )
+                    return try RealmServiceBinding(
+                        profile: profile,
+                        verifiedProfileBody: profileData,
+                        front: verified.bytes,
+                        metadata: sessionMetadata,
+                        trustedFrontKey: verified.trustedKey,
+                        capabilitiesJSON: capabilities,
+                        permissions: manifest.permissions
+                    )
+                }
+                guard try profileIsCurrent() else { return }
+
+                try await importACTRPackageAsync(
+                    from: frontDirectory,
+                    replacingTabId: replacingTabId,
+                    realmAddress: address,
+                    requireSignature: true,
+                    additionalTrustedKeys: publisherKeys
+                )
+                if let binding = candidateBinding {
+                    RealmServiceBindings.shared.attach(binding, to: replacingTabId)
+                    candidateBinding = nil
+                } else {
+                    RealmServiceBindings.shared.remove(replacingTabId)
+                }
+                if let index = tabs.firstIndex(where: { $0.id == replacingTabId }) {
+                    tabs[index].title = instanceTitle
+                    recordVisitedURL(address, for: replacingTabId)
+                }
+                saveTabs()
+                logger.notice("Realm \(realmName): activated Front \(profile.packageType), Profile sequence \(profile.sequence), digest \(digest)")
+            } catch is CancellationError {
+                logger.debug("Realm \(realmName): navigation superseded or cancelled")
+            } catch {
+                guard !Task.isCancelled else { return }
+                logger.warning("Realm \(realmName): navigation failed: \(error)")
+                presentRealmLinkError(error)
+            }
+        }
+        realmNavigations[replacingTabId] = (navigationId, task)
+    }
+
+    /// Serializes invite redemption across tabs, mirroring the macOS
+    /// `redeemQueuedInvite`: redemptions share this installation's Realm
+    /// client keys, so they run one at a time in submission order.
+    private func redeemQueuedInvite(
+        _ admission: RealmJoinService.VerifiedProfile, invite: RealmJoinService.Invite, load: UUID,
+        checkCurrent: @escaping @MainActor () throws -> Void,
+        validateProfile: @escaping @MainActor (RealmJoinService.VerifiedProfile) throws -> Void
+    ) async throws -> RealmJoinService.VerifiedProfile {
+        defer { PendingRealmInvites.shared.finish(load) }
+        let previous = inviteRedemptionTail
+        let task = Task { @MainActor in
+            _ = await previous?.result
+            let admitted = try await RealmJoinService.joinWithInvite(
+                admission, invite: invite, label: UIDevice.current.name,
+                preferences: .standard, exchange: nil,
+                checkMembership: { try await RealmJoinService.hasConfirmedMembership($0, preferences: .standard) },
+                checkCurrent: checkCurrent, validateProfile: validateProfile,
+                beforeExchange: { PendingRealmInvites.shared.exchangeStarted(load) }
+            )
+            markRedeemed(admitted.profile.info.realmName)
+            if let result = admitted.result {
+                logger.notice("🎟️ [InviteRedeem] joined \(result.realmName): member=\(result.memberId), role=\(result.role), key=\(result.keyId)")
+            }
+            return admitted.profile
+        }
+        inviteRedemptionTail = task
+        inviteRedemptionId = load
+        defer {
+            if inviteRedemptionId == load {
+                inviteRedemptionTail = nil
+                inviteRedemptionId = nil
+            }
+        }
+        return try await task.value
+    }
+
+    /// Realms this installation has redeemed an invite for. Bookkeeping only —
+    /// admission decisions always re-check with `hasConfirmedMembership`.
+    private var redeemedRealms: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "actr.redeemedRealms") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "actr.redeemedRealms") }
+    }
+
+    private func markRedeemed(_ realmName: String) {
+        var updated = redeemedRealms
+        if updated.insert(realmName).inserted { redeemedRealms = updated }
+    }
+
+    /// The Publisher Profile authenticates the keys that sign Front archives.
+    private func realmPublisher(for actorType: String) async throws -> PublisherProfileInfo {
+        guard let domain = actorType.split(separator: "/").first.map(String.init),
+              let url = URL(string: "https://\(domain)/.well-known/actr") else {
+            throw RealmServiceError(message: "The package type does not name a Publisher domain.")
+        }
+        let data = try await Self.fetchBoundedDocument(
+            from: url,
+            insecureMessage: "The publisher information was served over an insecure connection."
+        )
+        guard let body = String(data: data, encoding: .utf8) else {
+            throw RealmServiceError(message: "The Publisher information is not valid text.")
+        }
+        return try RealmProfileStore.acceptPublisher(
+            body: body, domain: domain, preferences: .standard
+        )
+    }
+
+    private struct VerifiedRealmFront {
+        let bytes: Data
+        let trustedKey: Data
+        let serviceType: ActrBindings.ActrType
+    }
+
+    /// Apply the same signed digest, publisher and Service checks to cached and downloaded Fronts.
+    private static func verifyRealmFront(at url: URL, profile: RealmProfileInfo, publisherKeys: [Data]) throws -> VerifiedRealmFront {
+        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw CoreError.RealmProfileInvalid(message: "The Front archive is unavailable.")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let limit = ActrPackageDownloadLimits.maxBytes
+        let bytes = try handle.read(upToCount: Int(limit) + 1) ?? Data()
+        guard bytes.count <= Int(limit) else { throw ActrPackageDownloadError.sizeExceeded(maxBytes: limit) }
+        var matchedKey: Data?
+        var lastError: Error?
+        for candidate in publisherKeys {
+            do {
+                _ = try ActriumCore.verifyRealmFrontPackage(archive: bytes, trustedPublicKey: candidate, profile: profile)
+                matchedKey = candidate
+                break
+            } catch {
+                lastError = error
+                logger.warning("🔐 [verifyRealmFront] publisher key \(candidate.prefix(4).map { String(format: "%02x", $0) }.joined())… rejected the Front: \(error)")
+            }
+        }
+        guard let key = matchedKey else {
+            logger.warning("🔐 [verifyRealmFront] all \(publisherKeys.count) publisher key(s) rejected the Front (bytes=\(bytes.count)); last error: \(String(describing: lastError))")
+            throw RealmServiceError(message: "The Front package could not be verified.")
+        }
+        let serviceType = try ActrBindings.verifyRealmFront(
+            frontArchive: bytes, trustedPublicKey: key, frontType: profile.packageType, serviceType: profile.serviceType
+        )
+        return VerifiedRealmFront(bytes: bytes, trustedKey: key, serviceType: serviceType)
+    }
+
+    /// Builds a Service binding only when the signed capability manifest
+    /// declares Service routes or events; renderer-only Fronts stay binding-free.
+    private struct DeclaredServiceCapabilities: Decodable {
+        struct Service: Decodable {
+            let rpc: [String]?
+            let events: [String]?
+        }
+        let hostModules: [String: Service]
+    }
+
+    private static func serviceBindingForDeclaredCapabilities<ServiceBinding>(
+        _ capabilitiesJSON: String?,
+        make: (String) throws -> ServiceBinding
+    ) throws -> ServiceBinding? {
+        guard let capabilitiesJSON else { return nil }
+        let capabilities = try JSONDecoder().decode(
+            DeclaredServiceCapabilities.self,
+            from: Data(capabilitiesJSON.utf8)
+        )
+        let service = capabilities.hostModules["service"] ?? capabilities.hostModules["host:service"]
+        let hasRoutes = service?.rpc?.isEmpty == false
+        let hasEvents = service?.events?.isEmpty == false
+        guard hasRoutes || hasEvents else { return nil }
+        return try make(capabilitiesJSON)
+    }
+
+    private func readRealmTrust(_ kind: RealmFrontTrustStore.Kind, name: String) throws -> String? {
+        try RealmFrontTrustStore.read(kind, name: name)
+    }
+
+    private func saveRealmTrust(_ value: String, _ kind: RealmFrontTrustStore.Kind, name: String) throws {
+        try RealmFrontTrustStore.save(value, kind, name: name)
+    }
+
+    /// Small bounded fetch for discovery documents (authority descriptor,
+    /// Realm Profile, Publisher Profile): 2xx + HTTPS, and a size cap so a
+    /// hostile endpoint cannot exhaust memory.
+    private static func fetchBoundedDocument(
+        from url: URL,
+        insecureMessage: String
+    ) async throws -> Data {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200 ..< 300).contains(http.statusCode) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            throw RealmServiceError(message: "The request failed (HTTP \(status)).")
+        }
+        guard response.url?.scheme?.lowercased() == "https" else {
+            throw RealmServiceError(message: insecureMessage)
+        }
+        let maxBytes = 4 * 1024 * 1024
+        guard data.count <= maxBytes else {
+            throw RealmServiceError(message: "The discovery document exceeds the size limit.")
+        }
+        return data
+    }
+
+    /// Surface a rejected actr:// link with variant-specific copy.
+    private func presentRealmLinkError(_ error: Error) {
+        let message: String
+        switch error {
+        case CoreError.AuthorityDescriptorInvalid:
+            message = "The authority information for this domain is invalid."
+        case CoreError.RealmProfileInvalid:
+            message = "The Realm Profile for this instance is invalid."
+        case CoreError.RealmRetired:
+            message = "This Realm instance has been retired."
+        case CoreError.UriSchemeInvalid:
+            message = "Only actr:// links are supported here."
+        case CoreError.UriDomainInvalid:
+            message = "The domain in this link is not a valid Realm domain."
+        case CoreError.UriLabelInvalid:
+            message = "The RealmId or ActorId in this link is missing or invalid."
+        case CoreError.UriLegacyForm:
+            message = "This link uses an outdated address format that is no longer supported."
+        case CoreError.UriLocalRealmForeign:
+            message = "This local Realm belongs to a different installation."
+        case let error as RealmServiceError:
+            message = error.localizedDescription
+        default:
+            message = "\(error)"
+        }
+        realmLinkError = RealmLinkError(message: message)
     }
 }

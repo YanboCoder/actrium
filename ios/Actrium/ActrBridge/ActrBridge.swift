@@ -19,19 +19,67 @@ private let legacyPrepareAttachmentUploadTimeoutMs: UInt32 = 20_000
 @objc(ActrBridge)
 public class ActrBridge: RCTEventEmitter {
     // MARK: - Properties
-    
+
+    private struct WeakBridgeReference {
+        weak var value: ActrBridge?
+    }
+
+    /// Per-tab bridge registry. With multiple RN runtime instances alive, each
+    /// tab's stream events must reach the bridge owned by its own runtime —
+    /// a single "last created wins" pointer misroutes them.
+    private static var instancesByTab: [String: WeakBridgeReference] = [:]
+    private static let registryLock = NSLock()
+    /// Last-created bridge, kept as the fallback route for streams whose tab
+    /// is not (or no longer) registered.
     private static weak var activeInstance: ActrBridge?
-    private let contract = actrBridgeContract()
-    
+
     public override init() {
         super.init()
+        Self.registryLock.lock()
         Self.activeInstance = self
+        Self.registryLock.unlock()
     }
-    
+
     @objc public static func shared() -> ActrBridge? {
+        registryLock.lock()
+        defer { registryLock.unlock() }
         return activeInstance
     }
-    
+
+    private static func register(_ bridge: ActrBridge, forTab tabId: String) {
+        registryLock.lock()
+        instancesByTab[tabId] = WeakBridgeReference(value: bridge)
+        registryLock.unlock()
+    }
+
+    private static func unregister(tabId: String) {
+        registryLock.lock()
+        instancesByTab.removeValue(forKey: tabId)
+        registryLock.unlock()
+    }
+
+    private static func unregisterAll() {
+        registryLock.lock()
+        instancesByTab.removeAll()
+        registryLock.unlock()
+    }
+
+    /// Bridge owning the given tab, falling back to the last-created bridge
+    /// when the tab is not registered (or its bridge was deallocated).
+    static func bridge(forTab tabId: String) -> ActrBridge? {
+        registryLock.lock()
+        let registered = instancesByTab[tabId]?.value
+        if instancesByTab[tabId] != nil && registered == nil {
+            // Lazy cleanup of stale weak entries.
+            instancesByTab.removeValue(forKey: tabId)
+        }
+        let fallback = activeInstance
+        registryLock.unlock()
+        return registered ?? fallback
+    }
+
+    private let contract = actrBridgeContract()
+
     private var connectionStatus: ConnectionStatus = .disconnected
     private var errorMessage: String?
     var streamMessages: [String] = []
@@ -117,7 +165,7 @@ extension ActrBridge {
                     version: actorTypeInfo.version
                 )
                 
-                let handler = AskLocalServiceHandlerImpl(targetType)
+                let handler = AskLocalServiceHandlerImpl(targetType, tabId: tabId)
                 let workload = AskLocalServiceWorkload(handler: handler)
                 let node = try await ActrNode.linked(
                     config: configPath,
@@ -137,6 +185,7 @@ extension ActrBridge {
             let (node, actr, workload, targetType) = result
             let instance = ActorInstance(node: node, actr: actr, workload: workload, targetType: targetType)
             actorInstances[tabId] = instance
+            Self.register(self, forTab: tabId)
             
             // Wait a bit for the signaling client to establish connection
             logger.info("[ActrBridge] Waiting for signaling client to connect...")
@@ -161,11 +210,13 @@ extension ActrBridge {
     private func shutdown(tabId: String?) async {
         if let tabId = tabId {
             logger.info("[ActrBridge] Shutting down ActrBridge for tabId: \(tabId)...")
+            Self.unregister(tabId: tabId)
             if let instance = actorInstances.removeValue(forKey: tabId) {
                 await instance.actr.stop()
             }
         } else {
             logger.info("[ActrBridge] Shutting down all ActrBridge instances...")
+            Self.unregisterAll()
             for (tid, instance) in actorInstances {
                 logger.info("[ActrBridge] Shutting down instance for tabId: \(tid)...")
                 await instance.actr.stop()
@@ -561,16 +612,18 @@ enum StreamType {
 }
 
 private actor StreamPrintCallback: Actr.DataChunkCallback {
+    private let tabId: String
     private let streamId: String
     private let streamType: StreamType
     private let onMessage: (@Sendable (String) -> Void)?
-    
-    init(streamId: String, type: StreamType, onMessage: (@Sendable (String) -> Void)?) {
+
+    init(tabId: String, streamId: String, type: StreamType, onMessage: (@Sendable (String) -> Void)?) {
+        self.tabId = tabId
         self.streamId = streamId
         self.streamType = type
         self.onMessage = onMessage
     }
-    
+
     func onStream(chunk: Actr.DataChunk, sender: ActrId) async throws {
         let contract = actrBridgeContract()
         // Convert metadata to dictionary array
@@ -578,8 +631,9 @@ private actor StreamPrintCallback: Actr.DataChunkCallback {
             return [contract.keyMetadataKey: entry.key, contract.keyMetadataValue: entry.value]
         }
 
-        // Push it to the top. RN
-        guard let bridge = ActrBridge.shared() else {
+        // Push it to the RN bridge owning this tab (falls back to the
+        // last-created bridge when the tab is not registered).
+        guard let bridge = ActrBridge.bridge(forTab: tabId) else {
             let errorMsg = "[StreamPrintCallback] Failed to get ActrBridge instance to send event"
             throw ActrError.Internal(msg: errorMsg)
         }
@@ -635,18 +689,20 @@ private actor StreamPrintCallback: Actr.DataChunkCallback {
 /// TODO: Implement the business logic for each RPC method
 public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
     private let targetType: ActrType
+    private let tabId: String
     private let contract = actrBridgeContract()
     fileprivate var serverActId: ActrId? = nil
-    
+
     fileprivate struct StreamInfo {
         let callback: StreamPrintCallback
         let ctx: Context
     }
-    
+
     fileprivate var activeStreams: [String: StreamInfo] = [:]
-    
-    public init(_ targetType: ActrType) {
+
+    public init(_ targetType: ActrType, tabId: String) {
         self.targetType = targetType
+        self.tabId = tabId
     }
     
     public func removeCallback(streamId: String) async {
@@ -684,7 +740,7 @@ public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
         
         // Registered text response stream
         if !req.textResponseStreamID.isEmpty {
-            let callback = StreamPrintCallback(streamId: req.textResponseStreamID, type: .text, onMessage: nil)
+            let callback = StreamPrintCallback(tabId: tabId, streamId: req.textResponseStreamID, type: .text, onMessage: nil)
             self.activeStreams[req.textResponseStreamID] = StreamInfo(callback: callback, ctx: ctx)
             let _ = try await ctx.registerStream(
                 streamId: req.textResponseStreamID,
@@ -695,7 +751,7 @@ public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
         
         // Register voice response stream
         if !req.voiceResponseStreamID.isEmpty {
-            let callback = StreamPrintCallback(streamId: req.voiceResponseStreamID, type: .voice, onMessage: nil)
+            let callback = StreamPrintCallback(tabId: tabId, streamId: req.voiceResponseStreamID, type: .voice, onMessage: nil)
             self.activeStreams[req.voiceResponseStreamID] = StreamInfo(callback: callback, ctx: ctx)
             let _ = try await ctx.registerStream(
                 streamId: req.voiceResponseStreamID,
@@ -751,7 +807,7 @@ public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
 
         // Registered text response stream
         if !req.textResponseStreamID.isEmpty {
-            let callback = StreamPrintCallback(streamId: req.textResponseStreamID, type: .text, onMessage: nil)
+            let callback = StreamPrintCallback(tabId: tabId, streamId: req.textResponseStreamID, type: .text, onMessage: nil)
             self.activeStreams[req.textResponseStreamID] = StreamInfo(callback: callback, ctx: ctx)
             let _ = try await ctx.registerStream(
                 streamId: req.textResponseStreamID,
@@ -762,7 +818,7 @@ public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
         
         // Register voice response stream
         if !req.voiceResponseStreamID.isEmpty {
-            let callback = StreamPrintCallback(streamId: req.voiceResponseStreamID, type: .voice, onMessage: nil)
+            let callback = StreamPrintCallback(tabId: tabId, streamId: req.voiceResponseStreamID, type: .voice, onMessage: nil)
             self.activeStreams[req.voiceResponseStreamID] = StreamInfo(callback: callback, ctx: ctx)
             let _ = try await ctx.registerStream(
                 streamId: req.voiceResponseStreamID,
@@ -854,7 +910,7 @@ public actor AskLocalServiceHandlerImpl: AskLocalServiceHandler {
 
         // Register result stream for receiving AttachmentUploadResult
         if !req.resultStreamID.isEmpty {
-            let callback = StreamPrintCallback(streamId: req.resultStreamID, type: .attachmentResult, onMessage: nil)
+            let callback = StreamPrintCallback(tabId: tabId, streamId: req.resultStreamID, type: .attachmentResult, onMessage: nil)
             self.activeStreams[req.resultStreamID] = StreamInfo(callback: callback, ctx: ctx)
             let _ = try await ctx.registerStream(
                 streamId: req.resultStreamID,

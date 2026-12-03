@@ -41,6 +41,9 @@ struct BrowserWindowView: View {
             .onAppear {
                 // Check for pending group transfer
                 checkPendingGroupTransfer()
+                #if DEBUG
+                importDebugPackagesFromDocuments()
+                #endif
             }
             // Handle bookmark open from RN
             .onReceive(NotificationCenter.default.publisher(for: .openBookmarkFromRN)) { notification in
@@ -122,6 +125,30 @@ struct BrowserWindowView: View {
                 }
             }
     }
+
+    #if DEBUG
+    /// Debug helper: import `.actr` packages dropped into the app's Documents
+    /// directory (e.g. copied in via `xcrun simctl get_app_container`), then
+    /// move them aside so a relaunch does not import the same package twice.
+    private func importDebugPackagesFromDocuments() {
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let entries = try? fileManager.contentsOfDirectory(
+                  at: documents, includingPropertiesForKeys: nil
+              ) else { return }
+        let packages = entries.filter { $0.pathExtension == "actr" }
+        guard !packages.isEmpty else { return }
+        let importedDirectory = documents.appendingPathComponent("imported", isDirectory: true)
+        try? fileManager.createDirectory(at: importedDirectory, withIntermediateDirectories: true)
+        for package in packages {
+            logger.notice("📦 [DebugImport] Importing local package: \(package.lastPathComponent)")
+            viewModel.importACTRPackage(from: package)
+            let destination = importedDirectory.appendingPathComponent(package.lastPathComponent)
+            try? fileManager.removeItem(at: destination)
+            try? fileManager.moveItem(at: package, to: destination)
+        }
+    }
+    #endif
 
     private func checkPendingGroupTransfer() {
         guard let groupData = UserDefaults.standard.dictionary(forKey: "pendingGroupTransfer"),

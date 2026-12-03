@@ -39,7 +39,11 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         logger.notice("[SingleTabRootView] Getting RootView for Tab: \(tab.title) (\(tab.id.uuidString.prefix(8)))")
 
         let properties = makeProperties()
-        let rootView = ActriumReactNativeHost.shared.viewForTab(tabId: tab.id, initialProperties: properties)
+        let rootView = ActriumReactNativeHost.shared.viewForTab(
+            tabId: tab.id,
+            fingerprint: tab.runtimeFingerprint,
+            initialProperties: properties
+        )
 
         if let rctRootView = rootView as? RCTRootView {
             context.coordinator.rootView = rctRootView
@@ -226,10 +230,31 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
             if !tab.permissions.isEmpty {
                 tabDict["permissions"] = tab.permissions
             }
+            // Realm fronts: the signed capability manifest plus a synthesized
+            // grant snapshot (no permission store on iOS; see
+            // RealmCapabilitySnapshot). The guest runtime requires both when
+            // the front declares host modules.
+            if let capabilityManifestJSON = tab.capabilityManifestJSON {
+                tabDict["capabilityManifestJSON"] = capabilityManifestJSON
+                if let snapshot = RealmCapabilitySnapshot.makeJSON(
+                    appId: tab.appId,
+                    version: nil,
+                    declaredCapabilities: tab.permissions
+                ) {
+                    tabDict["capabilitySnapshotJSON"] = snapshot
+                }
+            }
 
             // v2.0: Single Engine Structure
             if let unifiedScript = tab.unifiedScript {
-                tabDict[RuntimeTabPropsContract.unifiedScript] = unifiedScript
+                // Prefer the verified bytes from the extracted package
+                // directory; falls back to the inline script when unreadable.
+                let resolvedScript = GuestScriptResolver.resolvedGuestScript(
+                    extractedPath: tab.guestExtractedPath,
+                    entry: tab.guestEntry,
+                    inlineScript: unifiedScript
+                ) ?? unifiedScript
+                tabDict[RuntimeTabPropsContract.unifiedScript] = resolvedScript
                 tabDict[RuntimeTabPropsContract.rightPanelDefaultVisible] = tab.rightPanelDefaultVisible
             }
             // Legacy: Double Engine Structure
@@ -243,6 +268,15 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
             // Compatible old architecture
             else if let guestScript = tab.guestScript {
                 tabDict["guestScript"] = guestScript
+            }
+
+            // Verified-bytes source (extraction dir + entry) so the runtime
+            // can re-read guest bytes without the inline copy.
+            if let extractedPath = tab.guestExtractedPath {
+                tabDict["guestExtractedPath"] = extractedPath
+                if let entry = tab.guestEntry {
+                    tabDict["guestEntry"] = entry
+                }
             }
         }
 

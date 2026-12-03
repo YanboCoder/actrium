@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		06003F9478A69D60FD7F0856 /* libPods-ActriumTests.a in Frameworks */ = {isa = PBXBuildFile; fileRef = DC9898C1A82CC64E51A8B19B /* libPods-ActriumTests.a */; };
 		442EB4E3928B6CB9A596ED32 /* libPods-Actrium.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 54BE6183EA33DF557E1EAE93 /* libPods-Actrium.a */; };
 		45693714731FFE1094AABA6D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9E8F106EEB5ACFC4B33B67C7 /* PrivacyInfo.xcprivacy */; };
 		AA20110022003300AA00BB02 /* ActriumVault in Frameworks */ = {isa = PBXBuildFile; productRef = AA20110022003300AA00BB03 /* ActriumVault */; };
@@ -18,12 +19,26 @@
 		E5B7BB8A2FA1B0DC004E7692 /* Actr in Frameworks */ = {isa = PBXBuildFile; productRef = E5B7BB892FA1B0DC004E7692 /* Actr */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		EA57E5712F30000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E559019D2F163A5B00514034 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E55901A42F163A5B00514034;
+			remoteInfo = Actrium;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		06927ECF5C93151FF890669A /* Pods-Actrium.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Actrium.release.xcconfig"; path = "Target Support Files/Pods-Actrium/Pods-Actrium.release.xcconfig"; sourceTree = "<group>"; };
 		54BE6183EA33DF557E1EAE93 /* libPods-Actrium.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Actrium.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		9E8F106EEB5ACFC4B33B67C7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		BDECA8F1C7AE7D67A02606DC /* Pods-Actrium.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Actrium.debug.xcconfig"; path = "Target Support Files/Pods-Actrium/Pods-Actrium.debug.xcconfig"; sourceTree = "<group>"; };
+		D9C80C30B5E155D6E036BF7D /* Pods-ActriumTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ActriumTests.release.xcconfig"; path = "Target Support Files/Pods-ActriumTests/Pods-ActriumTests.release.xcconfig"; sourceTree = "<group>"; };
+		DC9898C1A82CC64E51A8B19B /* libPods-ActriumTests.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-ActriumTests.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		E55901A52F163A5B00514034 /* Actrium.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Actrium.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EA57E5712F30000000000002 /* ActriumTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ActriumTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA25C7CE8E06B92FA310903E /* Pods-ActriumTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ActriumTests.debug.xcconfig"; path = "Target Support Files/Pods-ActriumTests/Pods-ActriumTests.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -45,6 +60,13 @@
 			path = Actrium;
 			sourceTree = "<group>";
 		};
+		EA57E5712F30000000000003 /* ActriumTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
+			path = ActriumTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -63,6 +85,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EA57E5712F30000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				06003F9478A69D60FD7F0856 /* libPods-ActriumTests.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -71,6 +101,8 @@
 			children = (
 				BDECA8F1C7AE7D67A02606DC /* Pods-Actrium.debug.xcconfig */,
 				06927ECF5C93151FF890669A /* Pods-Actrium.release.xcconfig */,
+				FA25C7CE8E06B92FA310903E /* Pods-ActriumTests.debug.xcconfig */,
+				D9C80C30B5E155D6E036BF7D /* Pods-ActriumTests.release.xcconfig */,
 			);
 			path = Pods;
 			sourceTree = "<group>";
@@ -79,6 +111,7 @@
 			isa = PBXGroup;
 			children = (
 				54BE6183EA33DF557E1EAE93 /* libPods-Actrium.a */,
+				DC9898C1A82CC64E51A8B19B /* libPods-ActriumTests.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -87,6 +120,7 @@
 			isa = PBXGroup;
 			children = (
 				E55901A72F163A5B00514034 /* Actrium */,
+				EA57E5712F30000000000003 /* ActriumTests */,
 				E55901A62F163A5B00514034 /* Products */,
 				9E8F106EEB5ACFC4B33B67C7 /* PrivacyInfo.xcprivacy */,
 				839E9CFF90312B00EB2DE29E /* Pods */,
@@ -98,6 +132,7 @@
 			isa = PBXGroup;
 			children = (
 				E55901A52F163A5B00514034 /* Actrium.app */,
+				EA57E5712F30000000000002 /* ActriumTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -136,6 +171,28 @@
 			productReference = E55901A52F163A5B00514034 /* Actrium.app */;
 			productType = "com.apple.product-type.application";
 		};
+		EA57E5712F30000000000001 /* ActriumTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EA57E5712F3000000000000B /* Build configuration list for PBXNativeTarget "ActriumTests" */;
+			buildPhases = (
+				F6CA834C719BD96FFCD66392 /* [CP] Check Pods Manifest.lock */,
+				EA57E5712F30000000000004 /* Sources */,
+				EA57E5712F30000000000005 /* Frameworks */,
+				EA57E5712F30000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EA57E5712F30000000000008 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				EA57E5712F30000000000003 /* ActriumTests */,
+			);
+			name = ActriumTests;
+			productName = ActriumTests;
+			productReference = EA57E5712F30000000000002 /* ActriumTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -148,6 +205,10 @@
 				TargetAttributes = {
 					E55901A42F163A5B00514034 = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					EA57E5712F30000000000001 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = E55901A42F163A5B00514034;
 					};
 				};
 			};
@@ -174,7 +235,7 @@
 				E57012CB2F20D8BD0033B7CE /* XCRemoteSwiftPackageReference "a1-sdk-swift" */,
 				E57012CE2F20D8DD0033B7CE /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				E57743662F874DE3002CFB0A /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
-				E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */,
+				E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E55901A62F163A5B00514034 /* Products */;
@@ -182,6 +243,7 @@
 			projectRoot = "";
 			targets = (
 				E55901A42F163A5B00514034 /* Actrium */,
+				EA57E5712F30000000000001 /* ActriumTests */,
 			);
 		};
 /* End PBXProject section */
@@ -192,6 +254,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				45693714731FFE1094AABA6D /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA57E5712F30000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,6 +306,28 @@
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Actrium/Pods-Actrium-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
+		F6CA834C719BD96FFCD66392 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-ActriumTests-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -247,7 +338,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EA57E5712F30000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EA57E5712F30000000000008 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E55901A42F163A5B00514034 /* Actrium */;
+			targetProxy = EA57E5712F30000000000007 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		E55901AE2F163A5D00514034 /* Debug */ = {
@@ -705,6 +811,60 @@
 			};
 			name = Release;
 		};
+		EA57E5712F30000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = FA25C7CE8E06B92FA310903E /* Pods-ActriumTests.debug.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 119;
+				DEVELOPMENT_TEAM = 7EARH3U976;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.28.5;
+				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.actro.ios.tests;
+				PRODUCT_NAME = ActriumTests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Actrium.app/Actrium";
+			};
+			name = Debug;
+		};
+		EA57E5712F3000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D9C80C30B5E155D6E036BF7D /* Pods-ActriumTests.release.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 119;
+				DEVELOPMENT_TEAM = 7EARH3U976;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.28.5;
+				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.actro.ios.tests;
+				PRODUCT_NAME = ActriumTests;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2,7";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Actrium.app/Actrium";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -726,6 +886,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		EA57E5712F3000000000000B /* Build configuration list for PBXNativeTarget "ActriumTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EA57E5712F30000000000009 /* Debug */,
+				EA57E5712F3000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -737,7 +906,7 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/actrium-platform/apple/ActriumCore";
 		};
-		E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */ = {
+		E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/actr-swift";
 		};
@@ -811,7 +980,7 @@
 		};
 		E5B7BB892FA1B0DC004E7692 /* Actr */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */;
+			package = E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */;
 			productName = Actr;
 		};
 /* End XCSwiftPackageProductDependency section */

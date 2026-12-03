@@ -41,6 +41,19 @@ struct MainContentView: View {
                     isAddressBarFirstResponder = false
                 }
             }
+            // Rejected actr:// links (discovery/admission/verification failures)
+            .alert(
+                "Invalid Actr Link",
+                isPresented: Binding(
+                    get: { viewModel.realmLinkError != nil },
+                    set: { if !$0 { viewModel.realmLinkError = nil } }
+                ),
+                presenting: viewModel.realmLinkError
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { error in
+                Text(error.message)
+            }
             // Note: Drag and drag processing moved ReactNativeTabHostView It's... Glass View
             .toolbar {
                 ToolbarItemGroup(placement: .principal) {
