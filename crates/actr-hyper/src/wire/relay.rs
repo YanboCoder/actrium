@@ -12,9 +12,8 @@ use crate::{
 };
 use actr_protocol::{ActrId, ActrType, PayloadType, prost::Message as ProstMessage};
 use actr_relay_security::{
-    ActorChannelEnrollment, ActorChannelIdentity, ActorChannelSession, IdentityKey,
-    IdentityRequest, IssuedIdentity, IssuerKey, LocalIdentity, SecureSession, VerifiedActorChannel,
-    signing_key_id,
+    ActrChannelEnrollment, ActrChannelIdentity, ActrChannelSession, IdentityKey, IdentityRequest,
+    IssuedIdentity, IssuerKey, LocalIdentity, SecureSession, VerifiedActrChannel, signing_key_id,
 };
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -94,8 +93,8 @@ struct Transport {
     cancel: CancellationToken,
     identity: Arc<LocalIdentity>,
     /// Optional Actrium identity. `None` preserves the legacy relay handshake;
-    /// `Some` selects the mutually authenticated Front/Service Actor protocol.
-    actor_identity: Option<Arc<ActorChannelIdentity>>,
+    /// `Some` selects the mutually authenticated Front/Service Actr protocol.
+    actr_identity: Option<Arc<ActrChannelIdentity>>,
 }
 
 impl Transport {
@@ -256,15 +255,15 @@ pub(crate) struct RelayClient {
     client_key: Option<crate::issuer_client::RealmClientKey>,
     issuers: RwLock<HashMap<u32, IssuerKey>>,
     local_identity: RwLock<Option<Arc<LocalIdentity>>>,
-    actor_identity: RwLock<Option<Arc<ActorChannelIdentity>>>,
-    actor_storage_root: Option<std::path::PathBuf>,
-    actor_key_namespace: Option<String>,
+    actr_identity: RwLock<Option<Arc<ActrChannelIdentity>>>,
+    actr_storage_root: Option<std::path::PathBuf>,
+    actr_key_namespace: Option<String>,
     reissue: Option<crate::lifecycle::credential_manager::CredentialManager>,
-    /// Issuers observed to never mint Actor channel certificates. Their
+    /// Issuers observed to never mint Actr channel certificates. Their
     /// channels run the legacy relay security until the identity expires and
     /// enrollment is retried.
-    actor_legacy_issuers: RwLock<HashSet<u32>>,
-    /// Credential digests already tried against the Actor-key-binding heal,
+    actr_legacy_issuers: RwLock<HashSet<u32>>,
+    /// Credential digests already tried against the Actr-key-binding heal,
     /// so a persistent enrollment rejection cannot rotate credentials in a
     /// loop.
     heal_attempted: std::sync::Mutex<HashSet<[u8; 32]>>,
@@ -293,8 +292,8 @@ impl RelayClient {
         session: SessionState,
         gate: Arc<WebSocketGate>,
         shutdown: CancellationToken,
-        actor_storage_root: Option<std::path::PathBuf>,
-        actor_key_namespace: Option<String>,
+        actr_storage_root: Option<std::path::PathBuf>,
+        actr_key_namespace: Option<String>,
         reissue: Option<crate::lifecycle::credential_manager::CredentialManager>,
     ) -> Arc<Self> {
         super::ensure_tls_provider();
@@ -305,11 +304,11 @@ impl RelayClient {
             client_key,
             issuers: RwLock::new(HashMap::new()),
             local_identity: RwLock::new(None),
-            actor_identity: RwLock::new(None),
-            actor_storage_root,
-            actor_key_namespace,
+            actr_identity: RwLock::new(None),
+            actr_storage_root,
+            actr_key_namespace,
             reissue,
-            actor_legacy_issuers: RwLock::new(HashSet::new()),
+            actr_legacy_issuers: RwLock::new(HashSet::new()),
             heal_attempted: std::sync::Mutex::new(HashSet::new()),
             runtime_instance_id: runtime_instance_id().to_owned(),
             session,
@@ -510,11 +509,11 @@ impl RelayClient {
 
     async fn run_connection(self: &Arc<Self>, url: String) -> NetworkResult<()> {
         let snapshot = self.session.snapshot().await;
-        let endpoint = snapshot.actor_id.to_string_repr();
+        let endpoint = snapshot.actr_id.to_string_repr();
         let generation = snapshot.generation;
         let initial_token = snapshot.credential.encode_to_vec();
         let expires_at = snapshot.credential_expires_at.seconds;
-        let (identity, actor_identity) = self
+        let (identity, actr_identity) = self
             .certified_identity(&endpoint, &snapshot.renewal_token)
             .await?;
         let mut request = url.into_client_request()?;
@@ -584,7 +583,7 @@ impl RelayClient {
             encryption_budget: Arc::new(Semaphore::new(QUEUE_BYTES)),
             cancel: cancel.clone(),
             identity: identity.clone(),
-            actor_identity,
+            actr_identity,
         };
         let writer_cancel = cancel.clone();
         let writer = tokio::spawn(async move {
@@ -659,7 +658,7 @@ impl RelayClient {
         channel: u64,
         endpoint: String,
         transport: &Transport,
-        actor_front: bool,
+        actr_front: bool,
     ) -> NetworkResult<Arc<Channel>> {
         if let Some(entry) = self.channels.read().await.get(&channel).cloned() {
             if entry.peer.to_string_repr() != endpoint {
@@ -677,17 +676,17 @@ impl RelayClient {
                 "Relay channel capacity exceeded".into(),
             ));
         }
-        if peer.to_string_repr() != endpoint || peer.realm != self.session.actor_id().await.realm {
+        if peer.to_string_repr() != endpoint || peer.realm != self.session.actr_id().await.realm {
             return Err(NetworkError::DeserializationError(
                 "Relay peer identity mismatch".into(),
             ));
         }
-        let (security, actrium) = if let Some(identity) = &transport.actor_identity {
+        let (security, actrium) = if let Some(identity) = &transport.actr_identity {
             let channel_id = channel.to_string();
-            let session = if actor_front {
-                ActorChannelSession::new_front(identity, &endpoint, &channel_id, now_secs())
+            let session = if actr_front {
+                ActrChannelSession::new_front(identity, &endpoint, &channel_id, now_secs())
             } else {
-                ActorChannelSession::new_service(identity, &endpoint, &channel_id, now_secs())
+                ActrChannelSession::new_service(identity, &endpoint, &channel_id, now_secs())
             }
             .map_err(secure_error)?;
             (Arc::new(Mutex::new(session.into_inner())), true)
@@ -1211,30 +1210,30 @@ fn secure_error(error: actr_relay_security::SecurityError) -> NetworkError {
 }
 
 fn actrium_peer_context(
-    local_actor_id: ActrId,
-    peer_actor_id: ActrId,
+    local_actr_id: ActrId,
+    peer_actr_id: ActrId,
     channel: u64,
-    verified: VerifiedActorChannel,
+    verified: VerifiedActrChannel,
 ) -> NetworkResult<VerifiedPeerContext> {
     if verified.channel_id != channel.to_string()
-        || verified.peer_claims.actor_id != peer_actor_id.to_string_repr()
-        || verified.peer_claims.realm != peer_actor_id.realm
+        || verified.peer_claims.actr_id != peer_actr_id.to_string_repr()
+        || verified.peer_claims.realm != peer_actr_id.realm
         || !verified.is_valid_at(now_secs())
     {
         return Err(NetworkError::ConnectionError(
-            "Verified Actor channel context mismatch".into(),
+            "Verified Actr channel context mismatch".into(),
         ));
     }
-    let peer_actor_type = ActrType::from_string_repr(&verified.peer_claims.actor_type)
-        .map_err(|_| NetworkError::ConnectionError("Invalid verified Actor type".into()))?;
+    let peer_actr_type = ActrType::from_string_repr(&verified.peer_claims.actr_type)
+        .map_err(|_| NetworkError::ConnectionError("Invalid verified Actr type".into()))?;
     Ok(VerifiedPeerContext {
-        local_actor_id,
-        peer_actor_id,
-        peer_actor_type,
+        local_actr_id,
+        peer_actr_id,
+        peer_actr_type,
         peer_member: verified.peer_claims.member,
         peer_client_key: verified.peer_claims.client_key,
         peer_role: verified.peer_claims.role,
-        peer_actor_public_key: verified.peer_actor_public_key.to_vec(),
+        peer_actr_public_key: verified.peer_actr_public_key.to_vec(),
         channel_id: verified.channel_id,
         channel_generation: channel,
         transcript_digest: verified.transcript_digest.to_vec(),
@@ -1242,7 +1241,7 @@ fn actrium_peer_context(
         peer_runtime_instance_id: verified.peer_runtime_instance_id,
         peer_credential_expires_at_epoch_secs: verified.expires_at,
         current_policy_binding: verified.peer_claims.policy_digest.to_vec(),
-        current_state_binding: verified.peer_claims.actor_state_digest.to_vec(),
+        current_state_binding: verified.peer_claims.actr_state_digest.to_vec(),
     })
 }
 
@@ -1285,22 +1284,22 @@ impl RelayClient {
         &self,
         endpoint: &str,
         _proof: &[u8],
-    ) -> NetworkResult<(Arc<LocalIdentity>, Option<Arc<ActorChannelIdentity>>)> {
-        // A legacy Issuer (or a mock) never mints Actor channel certificates,
+    ) -> NetworkResult<(Arc<LocalIdentity>, Option<Arc<ActrChannelIdentity>>)> {
+        // A legacy Issuer (or a mock) never mints Actr channel certificates,
         // and the first enrollment attempt may be rejected with 403 while the
-        // Actor key binding is still absent (identities registered before
-        // Actor keys existed). Neither may fail the relay channel forever:
+        // Actr key binding is still absent (identities registered before
+        // Actr keys existed). Neither may fail the relay channel forever:
         // an unbound key is healed by reissuing the credential (which binds
-        // the local Actor key Issuer-side), and a certificate-less Issuer is
+        // the local Actr key Issuer-side), and a certificate-less Issuer is
         // the trust anchor deciding the legacy downgrade.
         for attempt in 0..2u8 {
             // Bind the cache to the exact credential and generation. A hard rebind
-            // may retain the endpoint and actor key, but must never reuse the Actor
+            // may retain the endpoint and actr key, but must never reuse the Actr
             // certificate issued for the previous credential generation.
             let snapshot = self.session.snapshot().await;
-            let actor_binding = self.actor_storage_root.as_ref().map(|_| {
+            let actr_binding = self.actr_storage_root.as_ref().map(|_| {
                 let credential = snapshot.credential.encode_to_vec();
-                let credential_digest = actr_relay_security::actor_credential_digest(&credential);
+                let credential_digest = actr_relay_security::actr_credential_digest(&credential);
                 let mut state_input = credential_digest.to_vec();
                 state_input.extend_from_slice(&snapshot.generation.to_be_bytes());
                 let state_digest = sha2::Sha256::digest(&state_input).into();
@@ -1316,60 +1315,60 @@ impl RelayClient {
                 })
                 .cloned()
             {
-                let actor = if let Some((_, credential_digest, state_digest)) = &actor_binding {
-                    self.actor_identity
+                let actr = if let Some((_, credential_digest, state_digest)) = &actr_binding {
+                    self.actr_identity
                         .read()
                         .await
                         .as_ref()
-                        .filter(|actor| {
-                            actor.claims().actor_credential_digest == *credential_digest
-                                && actor.claims().actor_state_digest == *state_digest
-                                && actor.expires_at() > now_secs() + 30
+                        .filter(|actr| {
+                            actr.claims().actr_credential_digest == *credential_digest
+                                && actr.claims().actr_state_digest == *state_digest
+                                && actr.expires_at() > now_secs() + 30
                         })
                         .cloned()
                 } else {
                     None
                 };
                 let legacy_issuer = self
-                    .actor_legacy_issuers
+                    .actr_legacy_issuers
                     .read()
                     .await
                     .contains(&identity.issued.issuer.key_id);
-                if actor_binding.is_none() || actor.is_some() || legacy_issuer {
-                    return Ok((identity, actor));
+                if actr_binding.is_none() || actr.is_some() || legacy_issuer {
+                    return Ok((identity, actr));
                 }
             }
             let key = IdentityKey::generate().map_err(secure_error)?;
-            let noise_for_actor = key.clone();
-            let actor_material =
+            let noise_for_actr = key.clone();
+            let actr_material =
                 if let (Some(storage_root), Some((credential, credential_digest, state_digest))) =
-                    (&self.actor_storage_root, &actor_binding)
+                    (&self.actr_storage_root, &actr_binding)
                 {
                     let claims =
                         actr_protocol::IdentityClaims::decode(snapshot.credential.claims.as_ref())
                             .map_err(|_| closed())?;
-                    let signer = crate::issuer_client::actor_signer_for_scoped(
+                    let signer = crate::issuer_client::actr_signer_for_scoped(
                         storage_root,
                         &claims.realm,
-                        &claims.actor_type,
-                        self.actor_key_namespace.as_deref(),
+                        &claims.actr_type,
+                        self.actr_key_namespace.as_deref(),
                     )
                     .map_err(|_| closed())?;
                     let policy_digest = sha2::Sha256::digest(
                         format!(
                             "actrium.channel.policy.v1:{}",
-                            claims.actor_type.to_string_repr()
+                            claims.actr_type.to_string_repr()
                         )
                         .as_bytes(),
                     );
-                    let enrollment = ActorChannelEnrollment {
+                    let enrollment = ActrChannelEnrollment {
                         policy_digest: policy_digest.into(),
-                        actor_state_digest: *state_digest,
+                        actr_state_digest: *state_digest,
                         runtime_instance_id: self.runtime_instance_id.clone(),
-                        actor_credential: credential.clone(),
-                        actor_credential_digest: *credential_digest,
+                        actr_credential: credential.clone(),
+                        actr_credential_digest: *credential_digest,
                     };
-                    Some((signer.actor_identity_key(), enrollment))
+                    Some((signer.actr_identity_key(), enrollment))
                 } else {
                     None
                 };
@@ -1379,12 +1378,12 @@ impl RelayClient {
                 renewal_token: snapshot.renewal_token.to_vec(),
                 public_key: key.public,
                 admission_commitment: key.admission_commitment(),
-                actor: actor_material
+                actr: actr_material
                     .as_ref()
                     .map(|(_, enrollment)| enrollment.clone()),
             })
             .map_err(|_| closed())?;
-            let actor = ActrId::from_string_repr(endpoint).map_err(|_| closed())?;
+            let actr = ActrId::from_string_repr(endpoint).map_err(|_| closed())?;
             let mut request = client
                 .post(self.ais_url("relay-identity")?)
                 .header(reqwest::header::CONTENT_TYPE, "application/json");
@@ -1392,7 +1391,7 @@ impl RelayClient {
                 let proof = key
                     .proof(
                         actr_protocol::realm_membership::ProofOp::RelayIdentity,
-                        &actor.realm,
+                        &actr.realm,
                         &body,
                     )
                     .map_err(|_| {
@@ -1403,25 +1402,25 @@ impl RelayClient {
             }
             let issued: IssuedIdentity = match bounded_json_with_status(request.body(body)).await {
                 Ok(issued) => issued,
-                Err(Some(403)) if attempt == 0 && actor_material.is_some() => {
-                    self.heal_actor_key_binding(&actor).await?;
+                Err(Some(403)) if attempt == 0 && actr_material.is_some() => {
+                    self.heal_actr_key_binding(&actr).await?;
                     continue;
                 }
                 Err(_) => return Err(closed()),
             };
-            let actor_certificate = issued.actor_certificate.clone();
+            let actr_certificate = issued.actr_certificate.clone();
             let identity = Arc::new(
                 key.certify(issued, endpoint, now_secs())
                     .map_err(secure_error)?,
             );
-            let actor_identity = match (actor_material, actor_certificate) {
-                (Some((actor_key, _)), Some(certificate)) => Some(Arc::new(
-                    ActorChannelIdentity::certify(
-                        noise_for_actor,
-                        actor_key,
+            let actr_identity = match (actr_material, actr_certificate) {
+                (Some((actr_key, _)), Some(certificate)) => Some(Arc::new(
+                    ActrChannelIdentity::certify(
+                        noise_for_actr,
+                        actr_key,
                         certificate,
                         identity.issued.issuer.clone(),
-                        &actor.realm,
+                        &actr.realm,
                         endpoint,
                         now_secs(),
                     )
@@ -1429,30 +1428,30 @@ impl RelayClient {
                 )),
                 (None, _) => {
                     tracing::debug!(
-                        "relay enrollment without Actor material (no storage root or credential)"
+                        "relay enrollment without Actr material (no storage root or credential)"
                     );
                     None
                 }
                 (Some(_), None) => {
-                    // The Issuer does not issue Actor channel certificates (a
-                    // mock or a deployment predating Actor channels). Degrade
+                    // The Issuer does not issue Actr channel certificates (a
+                    // mock or a deployment predating Actr channels). Degrade
                     // this issuer to the legacy relay channel instead of
                     // failing every peer connection; the marker is re-checked
                     // each identity lifetime so an upgraded Issuer is picked
                     // up without a restart.
                     tracing::warn!(
                         issuer_key_id = identity.issued.issuer.key_id,
-                        "Issuer returned no Actor channel certificate; using the legacy relay channel for it"
+                        "Issuer returned no Actr channel certificate; using the legacy relay channel for it"
                     );
-                    self.actor_legacy_issuers
+                    self.actr_legacy_issuers
                         .write()
                         .await
                         .insert(identity.issued.issuer.key_id);
                     None
                 }
             };
-            if actor_identity.is_some() {
-                self.actor_legacy_issuers
+            if actr_identity.is_some() {
+                self.actr_legacy_issuers
                     .write()
                     .await
                     .remove(&identity.issued.issuer.key_id);
@@ -1469,37 +1468,37 @@ impl RelayClient {
                 );
             }
             *self.local_identity.write().await = Some(identity.clone());
-            *self.actor_identity.write().await = actor_identity.clone();
-            return Ok((identity, actor_identity));
+            *self.actr_identity.write().await = actr_identity.clone();
+            return Ok((identity, actr_identity));
         }
         Err(closed())
     }
 
-    /// Bind the local Actor identity key Issuer-side by reissuing the
-    /// credential. `/reissue` establishes the binding when the actor has none
+    /// Bind the local Actr identity key Issuer-side by reissuing the
+    /// credential. `/reissue` establishes the binding when the actr has none
     /// and mints a credential carrying the key claim the relay-identity
     /// enrollment requires. Attempted at most once per credential generation
     /// so a persistent rejection cannot rotate credentials in a loop.
-    async fn heal_actor_key_binding(&self, actor: &ActrId) -> NetworkResult<()> {
+    async fn heal_actr_key_binding(&self, actr: &ActrId) -> NetworkResult<()> {
         let Some(reissue) = &self.reissue else {
             return Err(closed());
         };
         let snapshot = self.session.snapshot().await;
         let digest =
-            actr_relay_security::actor_credential_digest(&snapshot.credential.encode_to_vec());
+            actr_relay_security::actr_credential_digest(&snapshot.credential.encode_to_vec());
         if !self.heal_attempted.lock().unwrap().insert(digest) {
             return Err(closed());
         }
         tracing::warn!(
-            actor_id = %actor.to_string_repr(),
-            "Relay Actor enrollment rejected (unbound Actor key); reissuing the credential to establish the binding"
+            actr_id = %actr.to_string_repr(),
+            "Relay Actr enrollment rejected (unbound Actr key); reissuing the credential to establish the binding"
         );
         match reissue.reissue_now().await {
             crate::lifecycle::credential_manager::ReacquireOutcome::Renewed(_) => Ok(()),
             outcome => {
                 tracing::warn!(
                     outcome = ?outcome,
-                    "Relay Actor key-binding heal failed"
+                    "Relay Actr key-binding heal failed"
                 );
                 Err(closed())
             }
@@ -1536,7 +1535,7 @@ impl RelayClient {
         {
             return Ok(key);
         }
-        let realm = self.session.actor_id().await.realm;
+        let realm = self.session.actr_id().await.realm;
         let key: IssuerKey = bounded_json(
             secure_http_client()?.get(self.ais_url(&format!("relay-key/{realm}/{id}"))?),
         )
@@ -1614,17 +1613,17 @@ impl RelayClient {
         Ok(())
     }
     async fn secure_ready(self: &Arc<Self>, id: u64, entry: &Arc<Channel>) -> NetworkResult<()> {
-        let (actor_type, verified) = {
+        let (actr_type, verified) = {
             let session = entry.security.lock().await;
-            let value = session.peer_actor_type().ok_or_else(closed)?;
-            let actor_type =
+            let value = session.peer_actr_type().ok_or_else(closed)?;
+            let actr_type =
                 actr_protocol::ActrType::from_string_repr(value).map_err(|_| closed())?;
-            (actor_type, session.verified_actor().cloned())
+            (actr_type, session.verified_actr().cloned())
         };
         let published = if entry.actrium {
             let verified = verified.ok_or_else(closed)?;
             let context = actrium_peer_context(
-                self.session.actor_id().await,
+                self.session.actr_id().await,
                 entry.peer.clone(),
                 id,
                 verified,
@@ -1638,7 +1637,7 @@ impl RelayClient {
         }
         tokio::select! {
             _ = entry.cancel.cancelled() => return Err(closed()),
-            result = self.gate.attach_relay(entry.conn.clone(), entry.peer.clone(), actor_type) => {
+            result = self.gate.attach_relay(entry.conn.clone(), entry.peer.clone(), actr_type) => {
                 result.map_err(|error| NetworkError::ConnectionError(error.to_string()))?;
             }
         }
@@ -1679,11 +1678,11 @@ mod tests;
 mod identity_cache_review_tests {
     use super::*;
     use crate::inbound::DataChunkRegistry;
-    use crate::issuer_client::ActorKeySigner as _;
+    use crate::issuer_client::ActrKeySigner as _;
     use crate::lifecycle::{node::PeerTypes, session_state::SessionSnapshot};
     use crate::transport::correlation::RpcCorrelation;
     use actr_relay_security::{
-        ACTOR_CHANNEL_AUDIENCE, ActorChannelCertificate, ActorChannelClaims, CERTIFICATE_DOMAIN,
+        ACTR_CHANNEL_AUDIENCE, ActrChannelCertificate, ActrChannelClaims, CERTIFICATE_DOMAIN,
         Certificate, IdentityClaims as RelayIdentityClaims, signing_bytes,
     };
     use ed25519_dalek::{Signature, Signer, SigningKey, Verifier};
@@ -1701,14 +1700,14 @@ mod identity_cache_review_tests {
     }
 
     #[tokio::test]
-    async fn actor_identity_cache_tracks_credential_and_generation() {
+    async fn actr_identity_cache_tracks_credential_and_generation() {
         let root = tempfile::tempdir().unwrap();
-        let actor_type = ActrType::from_string_repr("actrium/actrium-front@1.0.0").unwrap();
+        let actr_type = ActrType::from_string_repr("actrium/actrium-front@1.0.0").unwrap();
         let realm = "test@example.com".to_string();
-        let signer = crate::issuer_client::actor_signer_for_scoped(
+        let signer = crate::issuer_client::actr_signer_for_scoped(
             root.path(),
             &realm,
-            &actor_type,
+            &actr_type,
             Some("tab-cache"),
         )
         .unwrap();
@@ -1725,7 +1724,7 @@ mod identity_cache_review_tests {
         let requests = Arc::new(std::sync::Mutex::new(Vec::new()));
         let response_requests = requests.clone();
         let response_issuer = issuer_public.clone();
-        let response_type = actor_type.clone();
+        let response_type = actr_type.clone();
         let response_signer = signer.clone();
         let response_realm = realm.clone();
         let response_issuer_signing = issuer_signing.clone();
@@ -1736,15 +1735,13 @@ mod identity_cache_review_tests {
             .with_body_from_request(move |request| {
                 let enrollment: IdentityRequest =
                     serde_json::from_slice(request.body().unwrap()).unwrap();
-                let actor_enrollment = enrollment.actor.clone().expect("Actor enrollment");
+                let actr_enrollment = enrollment.actr.clone().expect("Actr enrollment");
                 assert_eq!(
-                    actor_enrollment.actor_credential_digest,
-                    actr_relay_security::actor_credential_digest(
-                        &actor_enrollment.actor_credential
-                    )
+                    actr_enrollment.actr_credential_digest,
+                    actr_relay_security::actr_credential_digest(&actr_enrollment.actr_credential)
                 );
                 let credential = actr_protocol::AIdCredential::decode(
-                    actor_enrollment.actor_credential.as_slice(),
+                    actr_enrollment.actr_credential.as_slice(),
                 )
                 .unwrap();
                 let signature = Signature::from_slice(&credential.signature).unwrap();
@@ -1755,11 +1752,11 @@ mod identity_cache_review_tests {
                 response_requests
                     .lock()
                     .unwrap()
-                    .push(actor_enrollment.clone());
+                    .push(actr_enrollment.clone());
                 let relay_claims = serde_json::to_vec(&RelayIdentityClaims {
                     domain: CERTIFICATE_DOMAIN.into(),
                     endpoint: enrollment.endpoint.clone(),
-                    actor_type: response_type.to_string_repr(),
+                    actr_type: response_type.to_string_repr(),
                     client_key: "fixture-client".into(),
                     public_key: enrollment.public_key,
                     admission_commitment: enrollment.admission_commitment,
@@ -1770,26 +1767,26 @@ mod identity_cache_review_tests {
                     .sign(&signing_bytes(&relay_claims))
                     .to_bytes()
                     .to_vec();
-                let actor_claims = ActorChannelClaims {
+                let actr_claims = ActrChannelClaims {
                     realm: response_realm.clone(),
-                    actor_id: enrollment.endpoint.clone(),
-                    actor_type: response_type.to_string_repr(),
+                    actr_id: enrollment.endpoint.clone(),
+                    actr_type: response_type.to_string_repr(),
                     member: "member-1".into(),
                     client_key: "fixture-client".into(),
                     role: "owner".into(),
-                    actor_public_key: response_signer.public_key(),
+                    actr_public_key: response_signer.public_key(),
                     noise_public_key: enrollment.public_key,
-                    actor_credential_digest: actor_enrollment.actor_credential_digest,
-                    policy_digest: actor_enrollment.policy_digest,
-                    actor_state_digest: actor_enrollment.actor_state_digest,
+                    actr_credential_digest: actr_enrollment.actr_credential_digest,
+                    policy_digest: actr_enrollment.policy_digest,
+                    actr_state_digest: actr_enrollment.actr_state_digest,
                     issuer: response_realm.clone(),
                     provider: "provider.example".into(),
-                    audience: ACTOR_CHANNEL_AUDIENCE.into(),
+                    audience: ACTR_CHANNEL_AUDIENCE.into(),
                     expires_at: now + 120,
-                    runtime_instance_id: actor_enrollment.runtime_instance_id,
+                    runtime_instance_id: actr_enrollment.runtime_instance_id,
                 };
-                let actor_certificate =
-                    ActorChannelCertificate::issue(&actor_claims, 1, &response_issuer_signing)
+                let actr_certificate =
+                    ActrChannelCertificate::issue(&actr_claims, 1, &response_issuer_signing)
                         .unwrap();
                 serde_json::to_vec(&IssuedIdentity {
                     certificate: Certificate {
@@ -1798,7 +1795,7 @@ mod identity_cache_review_tests {
                         signature,
                     },
                     issuer: response_issuer.clone(),
-                    actor_certificate: Some(actor_certificate),
+                    actr_certificate: Some(actr_certificate),
                 })
                 .unwrap()
             })
@@ -1808,18 +1805,18 @@ mod identity_cache_review_tests {
 
         let mut claims = actr_protocol::IdentityClaims {
             realm: realm.clone(),
-            actor_id: endpoint.clone(),
+            actr_id: endpoint.clone(),
             expires_at: now + 600,
             protocol_version: 1,
             issuer: realm.clone(),
             provider: "provider.example".into(),
             audience: "actr.signaling".into(),
-            actor_type: actor_type.clone(),
+            actr_type: actr_type.clone(),
             member: "member-1".into(),
             client_key: "fixture-client".into(),
             role: actr_protocol::MemberRole::Owner as i32,
             development: Some(false),
-            actor_public_key: Some(signer.public_key().to_vec().into()),
+            actr_public_key: Some(signer.public_key().to_vec().into()),
         };
         let mut snapshot = SessionSnapshot::empty_with_id(local.clone(), 1);
         snapshot.credential = credential(&claims, &issuer_signing);
@@ -1868,8 +1865,8 @@ mod identity_cache_review_tests {
             .await
             .unwrap();
         let first = first.unwrap();
-        let first_digest = first.claims().actor_credential_digest;
-        let first_state = first.claims().actor_state_digest;
+        let first_digest = first.claims().actr_credential_digest;
+        let first_state = first.claims().actr_state_digest;
 
         claims.expires_at += 1;
         let mut renewed = session.snapshot().await;
@@ -1889,8 +1886,8 @@ mod identity_cache_review_tests {
             .await
             .unwrap();
         let second = second.unwrap();
-        assert_ne!(second.claims().actor_credential_digest, first_digest);
-        assert_ne!(second.claims().actor_state_digest, first_state);
+        assert_ne!(second.claims().actr_credential_digest, first_digest);
+        assert_ne!(second.claims().actr_state_digest, first_state);
 
         let mut rebound = session.snapshot().await;
         rebound.generation = 2;
@@ -1901,12 +1898,12 @@ mod identity_cache_review_tests {
             .unwrap();
         let third = third.unwrap();
         assert_eq!(
-            third.claims().actor_credential_digest,
-            second.claims().actor_credential_digest
+            third.claims().actr_credential_digest,
+            second.claims().actr_credential_digest
         );
         assert_ne!(
-            third.claims().actor_state_digest,
-            second.claims().actor_state_digest
+            third.claims().actr_state_digest,
+            second.claims().actr_state_digest
         );
 
         let (_, cached) = client

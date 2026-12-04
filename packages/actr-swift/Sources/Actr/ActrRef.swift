@@ -1,4 +1,4 @@
-/// High-level actor reference and error helpers.
+/// High-level actr reference and error helpers.
 ///
 /// Public type aliases for the auto-generated UniFFI bindings are centralized
 /// in `Aliases.swift`.
@@ -26,19 +26,19 @@ public func actrErrorRequiresDlq(_ error: ActrError) -> Bool {
     ActrBindings.actrErrorRequiresDlq(err: error.bridge)
 }
 
-/// A high-level reference to a running actor.
+/// A high-level reference to a running actr.
 ///
 /// This class wraps the low-level `ActrRefWrapper` and provides a cleaner API
-/// for interacting with actors in the ACTR system.
+/// for interacting with actrs in the ACTR system.
 public final class ActrRef: Sendable {
     private let inner: ActrBindings.ActrRefWrapper
     private let retainedWorkload: DynamicWorkload?
     private let retainedObservers: RuntimeObservers?
     private let retainedMonitoringResource: (any MobileMonitoringResource)?
 
-    /// Get the actor's ID
-    public func actorId() -> ActrId {
-        ActrId(bridge: inner.actorId())
+    /// Get the actr's ID
+    public func actrId() -> ActrId {
+        ActrId(bridge: inner.actrId())
     }
 
     /// Performs a type-safe RPC call using an RpcRequest message.
@@ -84,12 +84,12 @@ public final class ActrRef: Sendable {
         }
     }
 
-    /// Discover actors of the specified type
+    /// Discover actrs of the specified type
     ///
     /// - Parameters:
-    ///   - targetType: The type of actors to discover
-    ///   - count: Maximum number of actors to discover
-    /// - Returns: Array of discovered actor IDs
+    ///   - targetType: The type of actrs to discover
+    ///   - count: Maximum number of actrs to discover
+    /// - Returns: Array of discovered actr IDs
     public func discover(targetType: ActrType, count: UInt32) async throws -> [ActrId] {
         do {
             return try await inner.discover(targetType: targetType.bridge, count: count).map(ActrId.init(bridge:))
@@ -123,13 +123,13 @@ public final class ActrRef: Sendable {
         )
     }
 
-    /// Shuts down the actor and waits for it to terminate.
+    /// Shuts down the actr and waits for it to terminate.
     public func stop() async {
         inner.shutdown()
         await inner.waitForShutdown()
     }
 
-    /// Check if the actor is shutting down
+    /// Check if the actr is shutting down
     public func isShuttingDown() -> Bool {
         inner.isShuttingDown()
     }
@@ -139,7 +139,7 @@ public final class ActrRef: Sendable {
         inner.shutdown()
     }
 
-    /// Send a one-way message to an actor (fire-and-forget)
+    /// Send a one-way message to an actr (fire-and-forget)
     ///
     /// - Parameters:
     ///   - routeKey: RPC route key (e.g., "echo.EchoService/Echo")

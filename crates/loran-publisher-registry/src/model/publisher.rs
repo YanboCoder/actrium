@@ -58,7 +58,7 @@ pub struct Publisher {
     /// Signing key validity limit (unix timestamp), accepted from its Profile.
     pub key_expires_at: Option<i64>,
     /// A second `active` package signing key while the publisher rotates
-    /// (`actor-package.md` section 6.8); it also verifies packages.
+    /// (`actr-package.md` section 6.8); it also verifies packages.
     pub next_public_key: Option<String>,
     pub next_key_id: Option<String>,
     pub next_key_expires_at: Option<i64>,

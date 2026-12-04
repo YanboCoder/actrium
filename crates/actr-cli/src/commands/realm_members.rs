@@ -197,8 +197,8 @@ impl From<SendError> for anyhow::Error {
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Timeout of a whole Realm request, reply included.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// Allow the Issuer's two-minute package verification before it signs the Profile.
-const PACKAGE_RELEASE_TIMEOUT: Duration = Duration::from_secs(150);
+/// Allow the Issuer's five-minute package verification and time for its reply.
+const PACKAGE_RELEASE_TIMEOUT: Duration = Duration::from_secs(330);
 
 /// HTTP client for membership and realm-management requests: with
 /// timeouts, and without redirects, so a signed request (or an invite
@@ -472,7 +472,7 @@ pub async fn join(args: &JoinArgs) -> Result<Value> {
 
 pub(super) async fn join_open_service(
     realm: &str,
-    actor_type: &ActrType,
+    actr_type: &ActrType,
     archive_digest: &[u8; 32],
     hyper_dir: &Path,
 ) -> Result<(RealmProfile, PathBuf)> {
@@ -492,19 +492,19 @@ pub(super) async fn join_open_service(
         .as_ref()
         .context("the Realm has no package selection")?;
     let (_, front) = selection.selected().map_err(anyhow::Error::msg)?;
-    let actor_type = actor_type.to_string_repr();
+    let actr_type = actr_type.to_string_repr();
     let digest = hex::encode(archive_digest);
     ensure!(
-        front.r#type != actor_type
+        front.r#type != actr_type
             && selection.packages.values().any(|entry| {
-                entry.r#type == actor_type && entry.fixed_digest() == Some(digest.as_str())
+                entry.r#type == actr_type && entry.fixed_digest() == Some(digest.as_str())
             }),
         "the package does not match a Service selected by the verified Realm Profile"
     );
 
     let directory = hyper_dir.join("open-service-clients");
     tokio::fs::create_dir_all(&directory).await?;
-    let name = hex::encode(Sha256::digest(format!("{realm}\0{actor_type}")));
+    let name = hex::encode(Sha256::digest(format!("{realm}\0{actr_type}")));
     let path = directory.join(format!("{name}.json"));
     let lock_path = directory.join(format!("{name}.lock"));
     let _lock = tokio::task::spawn_blocking(move || {
@@ -523,7 +523,7 @@ pub(super) async fn join_open_service(
         output: path.clone(),
         issuer: Some(profile.issuer.url.clone()),
         provider: Some(profile.provider.id.clone()),
-        label: Some(actor_type),
+        label: Some(actr_type),
         force: false,
     })
     .await?;
@@ -755,7 +755,7 @@ mod tests {
             "PACKAGE_DIGEST_MISMATCH"
         );
         let manifest = actr_pack::read_runtime_manifest(&bytes)?;
-        let identity = actr_pack::ValidatedActorIdentity::from_actor_type(manifest.actor_type())?;
+        let identity = actr_pack::ValidatedActrIdentity::from_actr_type(manifest.actr_type())?;
         let publisher = ActrUri::from_domain(identity.publisher())?;
         let document =
             e2e_documents::fetch(publisher.discovery_url().context("Publisher URL")?).await?;
@@ -780,8 +780,8 @@ mod tests {
             actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES,
         )?;
         anyhow::ensure!(
-            verified.manifest.actor_type().to_program_identity() == package.r#type,
-            "SERVICE_ACTOR_TYPE_MISMATCH"
+            verified.manifest.actr_type().to_program_identity() == package.r#type,
+            "SERVICE_ACTR_TYPE_MISMATCH"
         );
         let output = std::path::Path::new(output);
         let parent = output.parent().context("package output directory")?;

@@ -11,10 +11,10 @@ pub enum WasmError {
     #[error("WASM module load failed: {0}")]
     LoadFailed(String),
 
-    #[error("WASM actor initialization failed: {0}")]
+    #[error("WASM actr initialization failed: {0}")]
     InitFailed(String),
 
-    #[error("WASM actor execution failed: {0}")]
+    #[error("WASM actr execution failed: {0}")]
     ExecutionFailed(String),
 
     #[error("WASM guest dispatch failed: {0}")]

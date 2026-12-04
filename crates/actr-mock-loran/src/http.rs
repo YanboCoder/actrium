@@ -21,7 +21,7 @@ use ed25519_dalek::VerifyingKey;
 use serde::{Deserialize, Serialize};
 
 use crate::signaling;
-use crate::state::{MockState, PublisherEntry, RegisteredActor};
+use crate::state::{MockState, PublisherEntry, RegisteredActr};
 
 // ---------------------------------------------------------------------------
 // Health
@@ -45,18 +45,18 @@ pub async fn register_handler(
 ) -> Result<Response, ApiError> {
     let req = RegisterRequest::decode(body.as_ref())
         .map_err(|e| ApiError::bad_request(format!("protobuf decode failed: {e}")))?;
-    let req = signaling::ensure_actor_key_proof(req);
+    let req = signaling::ensure_actr_key_proof(req);
 
     // Lazily register the realm so callers don't have to pre-seed.
     state.add_realm(req.realm.clone()).await;
 
     let register_ok = signaling::build_register_ok(&req, &state).await;
 
-    // Track the HTTP-registered actor in the WS registry so route discovery
-    // works once the actor opens its authenticated WebSocket. We record an
+    // Track the HTTP-registered actr in the WS registry so route discovery
+    // works once the actr opens its authenticated WebSocket. We record an
     // empty `client_id` placeholder that the WS upgrade handler fills in when
     // the peer connects.
-    state.registry.write().await.push(RegisteredActor {
+    state.registry.write().await.push(RegisteredActr {
         actr_id: register_ok.actr_id.clone(),
         actr_type: req.actr_type.clone(),
         client_id: String::new(),
@@ -73,7 +73,7 @@ pub async fn register_handler(
         serial = register_ok.actr_id.serial_number,
         publisher = req.actr_type.publisher,
         name = req.actr_type.name,
-        "mock-loran: registered actor (http)"
+        "mock-loran: registered actr (http)"
     );
 
     let bytes = response.encode_to_vec();
@@ -91,7 +91,7 @@ pub async fn register_handler(
 
 /// `POST /issuer/renew` and `POST /renew`.
 ///
-/// Validates the renewal token against the actor's expected mock renewal token
+/// Validates the renewal token against the actr's expected mock renewal token
 /// (derived from the serial number), then re-issues credentials with the same
 /// `ActrId`.
 pub async fn renew_handler(
@@ -101,14 +101,14 @@ pub async fn renew_handler(
     let req = RenewCredentialRequest::decode(body.as_ref())
         .map_err(|e| ApiError::bad_request(format!("protobuf decode failed: {e}")))?;
 
-    let actor_id = &req.actr_id;
+    let actr_id = &req.actr_id;
 
     // Derive the expected mock renewal token from the serial number.
-    let expected_token = signaling::mock_renewal_token(actor_id.serial_number);
+    let expected_token = signaling::mock_renewal_token(actr_id.serial_number);
 
     if req.renewal_token.as_ref() != expected_token.as_slice() {
         tracing::warn!(
-            serial = actor_id.serial_number,
+            serial = actr_id.serial_number,
             "mock-loran: renewal token rejected"
         );
         let err_response = RenewCredentialResponse {
@@ -128,26 +128,26 @@ pub async fn renew_handler(
             .into_response());
     }
 
-    // Reuse the normalized registration so renewal retains the original Actor
-    // key and its valid proof. Unknown actors get the same real-key fallback as
+    // Reuse the normalized registration so renewal retains the original Actr
+    // key and its valid proof. Unknown actrs get the same real-key fallback as
     // a fresh mock registration.
     let fake_req = state
         .registry
         .read()
         .await
         .iter()
-        .find(|entry| entry.actr_id == *actor_id)
+        .find(|entry| entry.actr_id == *actr_id)
         .map(|entry| entry.registration.clone())
         .unwrap_or_else(|| {
-            signaling::ensure_actor_key_proof(RegisterRequest {
-                realm: actor_id.realm.clone(),
+            signaling::ensure_actr_key_proof(RegisterRequest {
+                realm: actr_id.realm.clone(),
                 ..Default::default()
             })
         });
 
     let mut register_ok = signaling::build_register_ok(&fake_req, &state).await;
     // Preserve the original ActrId (mock assigns a new serial, so override).
-    register_ok.actr_id = actor_id.clone();
+    register_ok.actr_id = actr_id.clone();
     // Keep the mock renewal token bound to the preserved ActrId, not to the
     // temporary serial allocated by build_register_ok().
     register_ok.renewal_token = Some(expected_token.into());
@@ -322,32 +322,32 @@ pub async fn relay_identity_handler(
     }
     use actr_relay_security::*;
     use ed25519_dalek::Signer;
-    let actor = actr_protocol::ActrId::from_string_repr(&request.endpoint)
+    let actr = actr_protocol::ActrId::from_string_repr(&request.endpoint)
         .map_err(|_| StatusCode::BAD_REQUEST)?;
-    if actor.to_string_repr() != request.endpoint
+    if actr.to_string_repr() != request.endpoint
         || request.public_key == [0; 32]
         || request.admission_commitment == [0; 32]
-        || request.renewal_token != signaling::mock_renewal_token(actor.serial_number)
+        || request.renewal_token != signaling::mock_renewal_token(actr.serial_number)
     {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let actor_type = state
+    let actr_type = state
         .registry
         .read()
         .await
         .iter()
-        .find(|entry| entry.actr_id == actor)
+        .find(|entry| entry.actr_id == actr)
         .map(|entry| entry.actr_type.to_string_repr())
         .ok_or(StatusCode::UNAUTHORIZED)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let actor_certificate = issue_actor_certificate(&state, &request, &actor, &actor_type, now);
+    let actr_certificate = issue_actr_certificate(&state, &request, &actr, &actr_type, now);
     let claims = serde_json::to_vec(&IdentityClaims {
         domain: CERTIFICATE_DOMAIN.into(),
         endpoint: request.endpoint,
-        actor_type,
+        actr_type,
         client_key: "mock-client-key".into(),
         public_key: request.public_key,
         admission_commitment: request.admission_commitment,
@@ -370,65 +370,65 @@ pub async fn relay_identity_handler(
             public_key: *state.issuer_signing_key().verifying_key().as_bytes(),
             expires_at: now + CERTIFICATE_TTL,
         },
-        actor_certificate,
+        actr_certificate,
     }))
 }
 
-/// Mint an Actor channel certificate when the test enabled them and the
-/// enrollment carries a decodable Actor credential. Missing or malformed
+/// Mint an Actr channel certificate when the test enabled them and the
+/// enrollment carries a decodable Actr credential. Missing or malformed
 /// material degrades to the legacy response instead of failing enrollment.
-fn issue_actor_certificate(
+fn issue_actr_certificate(
     state: &MockState,
     request: &actr_relay_security::IdentityRequest,
-    actor: &actr_protocol::ActrId,
-    actor_type: &str,
+    actr: &actr_protocol::ActrId,
+    actr_type: &str,
     now: u64,
-) -> Option<actr_relay_security::ActorChannelCertificate> {
+) -> Option<actr_relay_security::ActrChannelCertificate> {
     use actr_protocol::prost::Message as _;
     use actr_relay_security::*;
     if !state
-        .actor_certificates_enabled
+        .actr_certificates_enabled
         .load(std::sync::atomic::Ordering::Relaxed)
     {
         return None;
     }
-    let enrollment = request.actor.as_ref()?;
+    let enrollment = request.actr.as_ref()?;
     let credential =
-        actr_protocol::AIdCredential::decode(enrollment.actor_credential.as_slice()).ok()?;
+        actr_protocol::AIdCredential::decode(enrollment.actr_credential.as_slice()).ok()?;
     let credential_claims =
         actr_protocol::IdentityClaims::decode(credential.claims.as_ref()).ok()?;
-    let actor_public_key: [u8; 32] = credential_claims
-        .actor_public_key
+    let actr_public_key: [u8; 32] = credential_claims
+        .actr_public_key
         .as_deref()?
         .try_into()
         .ok()?;
     let role = actr_protocol::MemberRole::try_from(credential_claims.role).ok()?;
-    let claims = ActorChannelClaims {
-        realm: actor.realm.clone(),
-        actor_id: request.endpoint.clone(),
-        actor_type: actor_type.to_string(),
+    let claims = ActrChannelClaims {
+        realm: actr.realm.clone(),
+        actr_id: request.endpoint.clone(),
+        actr_type: actr_type.to_string(),
         member: credential_claims.member,
         client_key: credential_claims.client_key,
         role: format!("{role:?}").to_lowercase(),
-        actor_public_key,
+        actr_public_key,
         noise_public_key: request.public_key,
-        actor_credential_digest: enrollment.actor_credential_digest,
+        actr_credential_digest: enrollment.actr_credential_digest,
         policy_digest: enrollment.policy_digest,
-        actor_state_digest: enrollment.actor_state_digest,
-        issuer: actor.realm.clone(),
+        actr_state_digest: enrollment.actr_state_digest,
+        issuer: actr.realm.clone(),
         provider: "mock-provider".into(),
-        audience: ACTOR_CHANNEL_AUDIENCE.into(),
+        audience: ACTR_CHANNEL_AUDIENCE.into(),
         expires_at: now + CERTIFICATE_TTL,
         runtime_instance_id: enrollment.runtime_instance_id.clone(),
     };
-    let certificate = ActorChannelCertificate::issue(
+    let certificate = ActrChannelCertificate::issue(
         &claims,
         state.issuer_signing_key_id(),
         state.issuer_signing_key(),
     )
     .ok();
     if certificate.is_none() {
-        tracing::warn!("mock-loran: Actor channel certificate issuance failed");
+        tracing::warn!("mock-loran: Actr channel certificate issuance failed");
     }
     certificate
 }
@@ -454,13 +454,13 @@ pub async fn relay_key_handler(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actr_protocol::actor_key_proof::{ActorKeyProofOperation, verify_actor_key_proof};
+    use actr_protocol::actr_key_proof::{ActrKeyProofOperation, verify_actr_key_proof};
     use actr_protocol::{ActrType, IdentityClaims};
     use ed25519_dalek::SigningKey;
     use tokio_util::sync::CancellationToken;
 
     #[tokio::test]
-    async fn renewal_preserves_the_registered_actor_key() {
+    async fn renewal_preserves_the_registered_actr_key() {
         let state = Arc::new(MockState::new(
             SigningKey::from_bytes(&[42; 32]),
             7,
@@ -516,15 +516,12 @@ mod tests {
 
         assert_eq!(renewed.actr_id, initial.actr_id);
         assert_eq!(
-            renewed_claims.actor_public_key,
-            initial_claims.actor_public_key
+            renewed_claims.actr_public_key,
+            initial_claims.actr_public_key
         );
         let registry = state.registry.read().await;
         let registration = &registry[0].registration;
-        verify_actor_key_proof(registration, ActorKeyProofOperation::Register).unwrap();
-        assert_eq!(
-            registration.actor_public_key,
-            initial_claims.actor_public_key
-        );
+        verify_actr_key_proof(registration, ActrKeyProofOperation::Register).unwrap();
+        assert_eq!(registration.actr_public_key, initial_claims.actr_public_key);
     }
 }

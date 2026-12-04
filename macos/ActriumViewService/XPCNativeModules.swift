@@ -232,8 +232,8 @@ final class RealmService: RCTEventEmitter {
     }
 
     private static func discoveryDependency(_ dependency: RealmDiscoveryDependency) -> [String: String] {
-        var fields = ["alias": dependency.alias, "actorType": dependency.actorType]
-        fields["actorId"] = dependency.actorId
+        var fields = ["alias": dependency.alias, "actrType": dependency.actrType]
+        fields["actrId"] = dependency.actrId
         fields["errorMessage"] = dependency.errorMessage
         return fields
     }

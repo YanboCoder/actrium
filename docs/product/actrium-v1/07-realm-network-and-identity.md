@@ -11,7 +11,7 @@ flowchart TB
     SG2["Signaling endpoint B"]
     ICE["STUN / TURN Pool"]
     ACL["Membership / connection ACL / Revocation"]
-    F["Front Actor"]
+    F["Front Actr"]
     S["Service"]
 
     NS -->|signs Realm Profile| R
@@ -20,13 +20,13 @@ flowchart TB
     R -->|delegates| SG1
     R -->|delegates| SG2
     R -->|delegates| ICE
-    ISS -->|Actor credential| F
-    ISS -->|Actor credential| S
+    ISS -->|Actr credential| F
+    ISS -->|Actr credential| S
     ISS -->|short-lived TURN credential| ICE
     F --> SG1
     S --> SG1
     SG2 -.failover replica.-> SG1
-    F == "Authenticated E2E Actor channel" ==> S
+    F == "Authenticated E2E Actr channel" ==> S
 ```
 
 Conclusions:
@@ -36,23 +36,23 @@ Conclusions:
 - A Realm is usually tightly bound to signaling, but the binding is "trust and configuration delegation," not "one Realm equals one signaling server";
 - One Realm can delegate to multiple signaling clusters;
 - One Actr Facility Provider (AFP) provides shared signaling, STUN/TURN and Issuer services for many Realms.
-- A Realm is bound to one Actr Facility Provider at creation and can never switch; the machines and endpoints inside that Actr Facility Provider can be replaced without changing the Realm identity or ActorIds.
+- A Realm is bound to one Actr Facility Provider at creation and can never switch; the machines and endpoints inside that Actr Facility Provider can be replaced without changing the Realm identity or ActrIds.
 
-In v1, multiple signaling endpoints must belong to the same logical control plane, using shared/replicated presence, or having every Actor use the same active primary under a deterministic rule. They are replicas and failover entry points, not independent Actr Facility Providers freely federating with each other; federation across Actr Facility Providers is a later protocol.
+In v1, multiple signaling endpoints must belong to the same logical control plane, using shared/replicated presence, or having every Actr use the same active primary under a deterministic rule. They are replicas and failover entry points, not independent Actr Facility Providers freely federating with each other; federation across Actr Facility Providers is a later protocol.
 
 ## 2. Definition of a Realm
 
 ### 2.1 A Realm is an instance concept
 
-A Realm is the logical trust and governance domain of one application instance. In Actrium, creating a new instance means creating a new Realm under the chosen domain. The instance's Service, the other Actors it orchestrates, and the Fronts that Attach to it all belong to this Realm. The signed Realm Profile selects the Service and Front packages.
+A Realm is the logical trust and governance domain of one application instance. In Actrium, creating a new instance means creating a new Realm under the chosen domain. The instance's Service, the other Actrs it orchestrates, and the Fronts that Attach to it all belong to this Realm. The signed Realm Profile selects the Service and Front packages.
 
 A Realm does not follow the program: the same `notes.example/team-notes` created once by organization A and once by organization B yields two Realms. Nor is a Realm an organization-level membership domain: an organization runs as many Realms as it runs application instances.
 
 A Realm is responsible for:
 
-- Admission of this instance's members, devices and Actors;
-- Allocating Actor serials;
-- Issuing and renewing Actor credentials;
+- Admission of this instance's members, devices and Actrs;
+- Allocating Actr serials;
+- Issuing and renewing Actr credentials;
 - Connection ACL, revocation and audit;
 - Delegating trusted signaling, STUN, TURN and Issuer endpoints through its Realm Profile;
 - Issuing short-lived, audience-restricted credentials for signaling and TURN.
@@ -142,7 +142,7 @@ A Realm Profile contains at least:
 - `status`: `active` or `retired`;
 - An `active` Profile names the Service and Front with `primary_package` and `front_package`. See [Realm Profile §4](../../../actr/protocols/realm-profile.md#4-profile-format).
 - a monotonic `sequence` and issue time `issued_at` (a Realm Profile does not expire);
-- the issuer URL and Realm issuer keys/key ids (the Actor credential's issuer is the Realm name);
+- the issuer URL and Realm issuer keys/key ids (the Actr credential's issuer is the Realm name);
 - the Actr Facility Provider ID, signaling endpoints, STUN/TURN endpoints;
 - the credential audience;
 - the join policy (`policy`);
@@ -169,9 +169,9 @@ When a domain owner delegates custody of its Realm signing key to an Actr Facili
 
 A restricted "creation delegation key" issued by a Realm signing key (limited by RealmId prefix, quota and validity) is a later capability.
 
-### 3.3 How an ActorId carries a Realm
+### 3.3 How an ActrId carries a Realm
 
-An ActorId carries its Realm name, containing only the Actor serial and the Realm name:
+An ActrId carries its Realm name, containing only the Actr serial and the Realm name:
 
 ```text
 <serial>.<realm_id>@<domain>
@@ -179,7 +179,7 @@ An ActorId carries its Realm name, containing only the Actor serial and the Real
 2af01.h3x8p2wq@<installation-id>.actr.alt
 ```
 
-An ActorId is like a process ID: it only answers "which Actor in which Realm." The program identity (the Actor type `publisher/program@version`) is not in the ActorId; it is carried by registration and the Actor credential, and connection ACLs and service discovery use the type from there. A Publisher changing its domain or a program upgrading never changes the ActorId format.
+An ActrId is like a process ID: it only answers "which Actr in which Realm." The program identity (the Actr type `publisher/program@version`) is not in the ActrId; it is carried by registration and the Actr credential, and connection ACLs and service discovery use the type from there. A Publisher changing its domain or a program upgrading never changes the ActrId format.
 
 An old `ActrId` that only contains a `u32` and embeds the type is treated as legacy; importing it requires explicitly supplying the Realm name and rewriting it into the v1 canonical form, never guessing.
 
@@ -189,7 +189,7 @@ An old `ActrId` that only contains a `u32` and embeds the type is treated as leg
 
 Even though signaling does not carry application plaintext, it can still:
 
-- Observe ActorIds, IPs, online times and connection relationships;
+- Observe ActrIds, IPs, online times and connection relationships;
 - Decide who can register, discover and exchange negotiation information;
 - Delay, drop, partition, throttle or ban;
 - Return malicious/incorrect ICE candidates;
@@ -203,17 +203,17 @@ Signaling is therefore an important control plane and metadata processor and mus
 
 With correct design, signaling should not be able to:
 
-- Forge an arbitrary Actor identity;
-- Decrypt Actor application messages;
+- Forge an arbitrary Actr identity;
+- Decrypt Actr application messages;
 - Modify an authenticated offer/answer without being detected;
-- Issue an arbitrary Actor credential;
+- Issue an arbitrary Actr credential;
 - Obtain a Workspace capability;
-- Use an ActorId to bypass application permissions.
+- Use an ActrId to bypass application permissions.
 
 These boundaries depend on:
 
-- Realm-signed Actor credentials;
-- The Actor's long-term key;
+- Realm-signed Actr credentials;
+- The Actr's long-term key;
 - Mutual challenges;
 - Signature binding of SDP/ICE and the session nonce;
 - DTLS/SRTP/DataChannel end-to-end protection;
@@ -222,7 +222,7 @@ These boundaries depend on:
 ### 4.3 Signaling's responsibilities
 
 - Online presence;
-- Temporary mapping from ActorId to the current connection;
+- Temporary mapping from ActrId to the current connection;
 - Type discovery and candidate ranking;
 - WebRTC offer/answer/ICE exchange;
 - Initial connection ACL screening;
@@ -258,9 +258,9 @@ A local instance's Realm name uses the local pseudo-domain `<installation-id>.ac
 - Embedded signaling handles only the local Realm;
 - No public STUN/TURN is needed;
 - Available offline;
-- The ActorId is still a persistent identity, of the form `2af01.h3x8p2wq@<installation-id>.actr.alt`;
+- The ActrId is still a persistent identity, of the form `2af01.h3x8p2wq@<installation-id>.actr.alt`;
 - Only the same installation can resolve that Realm;
-- "Copy link" must be disabled; moving under a domain creates a new Realm and issues a new ActorId.
+- "Copy link" must be disabled; moving under a domain creates a new Realm and issues a new ActrId.
 
 ### 5.2 Networked Realm
 
@@ -269,30 +269,30 @@ A networked instance's Realm lives under a domain:
 - The user or an administrator first trusts the Realm domain (confirms it once and pins its Realm signing key);
 - When the instance is created, Actrium creates a new Realm under that domain; the instance's creator is the Realm's only owner;
 - Other users join this instance's Realm through a Realm invitation and obtain Realm membership;
-- The Actor runtime uses the Actr Facility Provider named in the Realm Profile, which stays the same for the Realm's lifetime;
+- The Actr runtime uses the Actr Facility Provider named in the Realm Profile, which stays the same for the Realm's lifetime;
 - Updates to the Realm Profile and to `realm_signing_keys` must both verify signatures, the rotation chain, and `sequence`.
 
-## 6. Actor identity
+## 6. Actr identity
 
 ### 6.1 Identity material
 
 A Service's identity consists of at least:
 
 ```text
-ActorId
-+ Actor long-term public key
-+ Realm-signed Actor credential/certificate
+ActrId
++ Actr long-term public key
++ Realm-signed Actr credential/certificate
 + private key proof
 ```
 
-A Realm client key is the key one member's client installation uses in one Realm: it is generated independently per Realm (how Actrium generates it internally is not specified elsewhere), never reused across Realms, so a single client can be revoked on its own, and different instances cannot correlate the same client through it. The principal/client binding in an Actor credential is the member id and the id of this Realm client key.
+A Realm client key is the key one member's client installation uses in one Realm: it is generated independently per Realm (how Actrium generates it internally is not specified elsewhere), never reused across Realms, so a single client can be revoked on its own, and different instances cannot correlate the same client through it. The principal/client binding in an Actr credential is the member id and the id of this Realm client key.
 
 Credential claims should include:
 
-- ActorId;
+- ActrId;
 - Realm;
-- Actor type;
-- actor public key;
+- Actr type;
+- actr public key;
 - principal/client binding (member id, Realm client key id);
 - issuer/key id;
 - issued/expiry;
@@ -307,23 +307,23 @@ An optional managed-client attestation separately includes:
 - device management claim;
 - attestation nonce and validity period.
 
-Without this attestation, an Actor credential does not prove that the device is running an official Front Host (how applications should respond is covered in [Application Development Guidance](app-development-guidance.md)).
+Without this attestation, an Actr credential does not prove that the device is running an official Front Host (how applications should respond is covered in [Application Development Guidance](app-development-guidance.md)).
 
-### 6.2 Persistent ActorId
+### 6.2 Persistent ActrId
 
-A Service's long-term private key and ActorId are generated/issued once and persisted in the creation transaction.
+A Service's long-term private key and ActrId are generated/issued once and persisted in the creation transaction.
 
-The following operations must preserve the ActorId:
+The following operations must preserve the ActrId:
 
 - Actrium/Service process restart;
-- Normal Actor credential renewal;
-- Re-authentication after losing the Actor credential's renewal token, as long as the same long-term key can be proven;
+- Normal Actr credential renewal;
+- Re-authentication after losing the Actr credential's renewal token, as long as the same long-term key can be proven;
 - Signaling reconnect;
 - Endpoint/IP change;
 - Switching between P2P and TURN;
 - Migrating hosts within the Realm.
 
-The following operations produce a new ActorId:
+The following operations produce a new ActrId:
 
 - Creating a new Service;
 - Upgrading a Service to a new Program Release (the new Service is still created in the same Realm; membership and application permissions carry over);
@@ -331,17 +331,17 @@ The following operations produce a new ActorId:
 - The long-term key being revoked and unrecoverable;
 - An explicit clone/fork (always creates a new Realm).
 
-Actr's current hard rebind may return a new ID. Before v1, a protocol for "reclaiming the original ActorId with the long-term key" must be added, along with persisted identity/renewal state.
+Actr's current hard rebind may return a new ID. Before v1, a protocol for "reclaiming the original ActrId with the long-term key" must be added, along with persisted identity/renewal state.
 
 ### 6.3 ID allocation
 
-A Realm must guarantee that an Actor serial is never reused within that Realm:
+A Realm must guarantee that an Actr serial is never reused within that Realm:
 
 - Use a Realm allocator with a uniqueness constraint;
 - Or use a sufficiently strong key-derived/random ID with collision checking;
 - Must not rely on a weak worker id derived from a hostname/PID hash and claim unconditional uniqueness;
-- After an Actor is revoked, the Actr Facility Provider keeps its Actor serial permanently and never reallocates it;
-- A Realm is permanently bound to its Actr Facility Provider, so Actor serials are always allocated by the same Actr Facility Provider.
+- After an Actr is revoked, the Actr Facility Provider keeps its Actr serial permanently and never reallocates it;
+- A Realm is permanently bound to its Actr Facility Provider, so Actr serials are always allocated by the same Actr Facility Provider.
 
 ### 6.4 Actr Host evidence identity
 
@@ -351,11 +351,11 @@ When the Actr Host provides evidence for a workload's egress closure, it must us
 - A networked Realm may bind the Actr Host key to the Realm client key;
 - A managed scenario may further bind platform/runtime attestation;
 - Revoking an Actr Host evidence key must immediately invalidate any unexpired conclusion that relies on that key;
-- The Actr Host must not self-sign its own final `ActorAssurance`;
-- An Actor's own long-term key cannot impersonate an Actr Host evidence key;
+- The Actr Host must not self-sign its own final `ActrAssurance`;
+- An Actr's own long-term key cannot impersonate an Actr Host evidence key;
 - Signaling may only forward a summary of a conclusion; it may not issue a workload kind, egress closure or graph-integrity claim.
 
-A remote verifier decides according to its own policy whether to trust that Actr Host's evidence. Without an accepted `ActorAssurance`, the identity may still be authentic, but the node conclusion must not be `CONTROLLED`.
+A remote verifier decides according to its own policy whether to trust that Actr Host's evidence. Without an accepted `ActrAssurance`, the identity may still be authentic, but the node conclusion must not be `CONTROLLED`.
 
 ## 7. Authentication flow
 
@@ -376,26 +376,26 @@ Joining an instance's Realm (once per instance):
 5. OS secure storage keeps the Realm client key;
 6. Actrium creates the Realm record.
 
-Afterward, every request to register, reissue or renew an Actor credential is signed with the Realm client key to prove possession; the Issuer issues only for Realm client keys that are registered, not revoked, and belong to an active member. The effects of revocation are in 7.4. The protocol is [Actr Realm Membership](../../../actr/protocols/realm-membership.md).
+Afterward, every request to register, reissue or renew an Actr credential is signed with the Realm client key to prove possession; the Issuer issues only for Realm client keys that are registered, not revoked, and belong to an active member. The effects of revocation are in 7.4. The protocol is [Actr Realm Membership](../../../actr/protocols/realm-membership.md).
 
 Joining a Realm applies only to that one instance; when a user uses several instances, Actrium performs client registration for each Realm automatically, with a different Realm client key per Realm. Domain-level SSO/directories are a later capability, not part of v1.
 
-Membership and instance authorization are two separate layers: Realm membership only decides whether one can enter the instance's network, i.e. it is the prerequisite for obtaining an Actor credential, connecting to signaling, and performing the Attach handshake; roles and permissions inside the instance (read/write, administration, sharing) are application permissions, decided by the application and session authorization, where the member role (owner/editor/viewer) is kept by the Actr Facility Provider with the member record, written into the Actor credential, and enforced by the Service; the Actr runtime decides who can discover and connect to whom by Actor type, which is called the connection ACL. The two are never merged even though they belong to the same instance; obtaining membership grants no application permission.
+Membership and instance authorization are two separate layers: Realm membership only decides whether one can enter the instance's network, i.e. it is the prerequisite for obtaining an Actr credential, connecting to signaling, and performing the Attach handshake; roles and permissions inside the instance (read/write, administration, sharing) are application permissions, decided by the application and session authorization, where the member role (owner/editor/viewer) is kept by the Actr Facility Provider with the member record, written into the Actr credential, and enforced by the Service; the Actr runtime decides who can discover and connect to whom by Actr type, which is called the connection ACL. The two are never merged even though they belong to the same instance; obtaining membership grants no application permission.
 
-### 7.2 Actor registration
+### 7.2 Actr registration
 
-1. The Actr Host generates or reads the Actor's long-term key;
-2. It requests a new ActorId or reclaims an existing ActorId;
-3. The Issuer verifies that the request is signed by a registered, unrevoked Realm client key (Realm membership), the Actor type and allowed claims; Actors of the instance's program (the publisher and program name of `packages[primary_package].type`, in any version) are registered only from the owner's clients; it additionally verifies platform attestation when a managed runtime is required;
-4. The Issuer issues a short-lived Actor credential carrying the ActorId, the Actor type, the member id, the Realm client key id and the role;
-5. The Actor uses the short-lived ticket to connect to signaling;
-6. Signaling verifies the issuer, audience, ActorId and proof.
+1. The Actr Host generates or reads the Actr's long-term key;
+2. It requests a new ActrId or reclaims an existing ActrId;
+3. The Issuer verifies that the request is signed by a registered, unrevoked Realm client key (Realm membership), the Actr type and allowed claims; Actrs of the instance's program (the publisher and program name of `packages[primary_package].type`, in any version) are registered only from the owner's clients; it additionally verifies platform attestation when a managed runtime is required;
+4. The Issuer issues a short-lived Actr credential carrying the ActrId, the Actr type, the member id, the Realm client key id and the role;
+5. The Actr uses the short-lived ticket to connect to signaling;
+6. Signaling verifies the issuer, audience, ActrId and proof.
 
 ### 7.3 Peer handshake
 
 1. Signaling exchanges signed negotiation data;
 2. WebRTC/transport is established;
-3. Both sides verify the Actor credential and Actor key; independent runtime attestation is verified additionally when required;
+3. Both sides verify the Actr credential and Actr key; independent runtime attestation is verified additionally when required;
 4. A challenge/nonce prevents replay;
 5. Front–Service Attach re-verifies the Program digest and the session's application permissions;
 6. Only after success does the Guest capability become available.
@@ -407,13 +407,13 @@ Each networked Realm has exactly one owner: the instance's creator, who holds bo
 - Invitations: the owner issues new-member invitations (role editor or viewer, with an expiry); a member may issue an "add a client" invitation for itself, and the owner may issue one for any member. Invitations are one-time, expire, can be revoked by their issuer before redemption, travel only out of band, and never go into an `actr://` URI.
 - Client revocation: a member revokes its own clients; the owner may revoke any client.
 - Removing a member: owner only; it also revokes all of that member's Realm client keys.
-- Changing a role: owner only; it changes only application permissions and revokes no key; it takes effect in the member's next Actor credential.
+- Changing a role: owner only; it changes only application permissions and revokes no key; it takes effect in the member's next Actr credential.
 - Transferring ownership: atomic; the previous owner becomes an editor by default. The owner must transfer before leaving and cannot revoke its own last client.
 - Leaving a Realm: a member removes itself, with the same effect as removal.
 - Updates and retirement: for an instance under the Actr Facility Provider's domain the owner sends `update_realm` and the Actr Facility Provider signs the new or retired Realm Profile; other Realms go through the Realm signing key holder.
 - Owner recovery: when the owner has lost all its clients, the Realm signing key holder (`reissue_owner_invite`) or the Actr Facility Provider's operator issues a new owner invite; redeeming it adds a new client to the owner and revokes all of the owner's previous Realm client keys.
 
-Once a Realm client key is revoked, the Actr Facility Provider immediately refuses its new requests and new Actor credentials, revokes the unused invites it issued, disables every Actor bound to it and closes those Actors' signaling connections and TURN allocations; the same member can reissue with another of its unrevoked keys and the Actor private key to move an Actor over (FR-NET-006), while a removed member cannot; Actor credentials already issued stop working outside the Actr Facility Provider (for example where a Service checks a Front) when they expire (at most 1 hour by default on Loran). A Service treats the Front credential's expiry as the limit of an Attach session and reads the role again when the Front presents a renewed credential.
+Once a Realm client key is revoked, the Actr Facility Provider immediately refuses its new requests and new Actr credentials, revokes the unused invites it issued, disables every Actr bound to it and closes those Actrs' signaling connections and TURN allocations; the same member can reissue with another of its unrevoked keys and the Actr private key to move an Actr over (FR-NET-006), while a removed member cannot; Actr credentials already issued stop working outside the Actr Facility Provider (for example where a Service checks a Front) when they expire (at most 1 hour by default on Loran). A Service treats the Front credential's expiry as the limit of an Attach session and reads the role again when the Front presents a renewed credential.
 
 ## 8. Signaling authentication credentials
 
@@ -426,7 +426,7 @@ Target scheme:
 
 - A WebSocket `Authorization` header; or
 - A one-time, very short-lived signaling ticket issued by the Issuer;
-- The ticket binds the ActorId, endpoint audience, nonce and expiry;
+- The ticket binds the ActrId, endpoint audience, nonce and expiry;
 - It is invalidated immediately after a successful connection;
 - Logs record only the ticket's key id, never its value.
 
@@ -453,7 +453,7 @@ TurnAuthRealm
 Must be:
 
 - Short-lived;
-- Bound to an Actor/session or principal;
+- Bound to an Actr/session or principal;
 - Bound to a TURN pool audience;
 - Subject to expiry, bandwidth and concurrent-allocation quotas;
 - Issued by that Realm's Issuer or a credential broker it authorizes;
@@ -495,7 +495,7 @@ Rules:
 - A Realm Profile signed by the Realm signing key constitutes the delegation authorization;
 - Where the Realm Profile is stored does not affect its validity;
 - Non-default ports are allowed;
-- Switching endpoints never changes the Realm or the ActorId;
+- Switching endpoints never changes the Realm or the ActrId;
 - Failover cannot jump to an undeclared Actr Facility Provider;
 - The Actr Facility Provider's certificate and the ticket audience must match.
 
@@ -519,7 +519,7 @@ This preserves deployment freedom without making the network port part of the pr
 | Chain of trust | Root | What it verifies | On failure |
 |---|---|---|---|
 | Publisher/Package | DNS/TLS + Publisher key | Package bytes/digest | Do not load the program |
-| Realm/Actor | DNS/TLS + Realm signing key in the authority descriptor → Realm Profile → Realm issuer key; Actor key | Peer identity/admission | Do not connect the Actor |
+| Realm/Actr | DNS/TLS + Realm signing key in the authority descriptor → Realm Profile → Realm issuer key; Actr key | Peer identity/admission | Do not connect the Actr |
 | Front Session | Service policy + challenge | The current Front/user/lease | Do not open business RPC |
 | Signaling/TURN | Delegation via a Realm Profile signed with a Realm signing key | Control plane and relay resources | Switch or go offline |
 | Marketplace | Marketplace signature/policy | Review and revocation information | Lower trust/block installation |
@@ -531,7 +531,7 @@ No single chain can substitute for another.
 ### 13.1 Local Realm
 
 - Can run offline once installed with a fixed digest;
-- A local Actor credential can be recovered by Actrium's embedded issuer;
+- A local Actr credential can be recovered by Actrium's embedded issuer;
 - Loopback needs no TURN;
 - Revocation affects only local management.
 
@@ -549,7 +549,7 @@ When the Realm Profile, credentials or revocation information are unreachable:
 
 The metadata a Realm and its Actr Facility Provider can observe must be stated on the privacy page:
 
-- ActorId;
+- ActrId;
 - IP;
 - online/offline;
 - Connection targets;
@@ -566,4 +566,4 @@ Minimization measures:
 - Support multiple Actr Facility Providers and transparent status display;
 - The authority descriptor does not list Realms.
 
-The Realm name appears in ActorIds and URLs, exposing the domain and the instance name; Actrium generates a fully random RealmId by default to avoid names being guessed or enumerated; when a user explicitly chooses a readable name, they should know it is exposed whenever it is shared.
+The Realm name appears in ActrIds and URLs, exposing the domain and the instance name; Actrium generates a fully random RealmId by default to avoid names being guessed or enumerated; when a user explicitly chooses a readable name, they should know it is exposed whenever it is shared.

@@ -40,7 +40,7 @@ pub struct GenContext {
 /// Interface for language-specific code generators
 #[async_trait]
 pub trait LanguageGenerator: Send + Sync {
-    /// Generate infrastructure code (e.g., protobuf types, actors)
+    /// Generate infrastructure code (e.g., protobuf types, actrs)
     async fn generate_infrastructure(&self, context: &GenContext) -> Result<Vec<PathBuf>>;
 
     /// Generate user code scaffold

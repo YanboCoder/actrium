@@ -1,10 +1,10 @@
-import { createActor, type Actor } from '@actrium/actr-web';
+import { createActr, type Actr } from '@actrium/actr-web';
 import { actrConfig } from './config';
 
 const statusEl = document.getElementById('status')!;
 const logEl = document.getElementById('log')!;
 
-let actor: Actor | null = null;
+let actr: Actr | null = null;
 
 function appendLog(message: string): void {
     const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -28,13 +28,13 @@ function setupSwLogListener(): void {
 async function init(): Promise<void> {
     setupSwLogListener();
     setStatus('Connecting...', true);
-    appendLog('initializing server actor...');
+    appendLog('initializing server actr...');
 
     try {
-        actor = await createActor(actrConfig);
+        actr = await createActr(actrConfig);
         setStatus('✅ Server running', true);
-        appendLog('server actor initialized');
-        actor.on('stateChange', (state) => appendLog(`stateChange: ${String(state)}`));
+        appendLog('server actr initialized');
+        actr.on('stateChange', (state) => appendLog(`stateChange: ${String(state)}`));
     } catch (error) {
         setStatus(`❌ Startup failed: ${(error as Error).message}`, false);
         appendLog(`init failed: ${(error as Error).message}`);
@@ -42,7 +42,7 @@ async function init(): Promise<void> {
 }
 
 window.addEventListener('beforeunload', async () => {
-    if (actor) await actor.close();
+    if (actr) await actr.close();
 });
 
 setInterval(() => {

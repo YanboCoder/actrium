@@ -39,7 +39,7 @@ pub fn init_git_repo(project_dir: &Path) -> Result<()> {
 /// Generate a local.proto file with the given package name.
 ///
 /// For the echo service role, uses the full EchoService definition so that
-/// `actr gen` can produce `EchoHandler` / `EchoServiceActor` traits.
+/// `actr gen` can produce `EchoHandler` / `EchoServiceActr` traits.
 /// For the echo app role and other templates, generates an empty skeleton.
 pub fn create_local_proto(
     project_dir: &Path,

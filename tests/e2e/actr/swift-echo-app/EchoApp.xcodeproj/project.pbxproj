@@ -8,7 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		008B4CB5ED449B1607069FAE /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5967BADDF5C90A79633B78B0 /* ContentView.swift */; };
-		06DE979B2B3B8B0F5BD66BB7 /* local_echo.actor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039B9876E24683F49338746F /* local_echo.actor.swift */; };
+		06DE979B2B3B8B0F5BD66BB7 /* local_echo.actr.swift in Sources */ = {isa = PBXBuildFile; fileRef = 039B9876E24683F49338746F /* local_echo.actr.swift */; };
 		12A73D984EBD4A2F8C10F001 /* actr_dispatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A73D984EBD4A2F8C10F002 /* actr_dispatch.swift */; };
 		20E4461B28D6F1D7B23C4F59 /* ActrService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B104C0C498276F71E204841A /* ActrService.swift */; };
 		276935175E2216771B84E3AC /* actr.lock.toml in Resources */ = {isa = PBXBuildFile; fileRef = 8D516FA723C145B1354E2E60 /* actr.lock.toml */; };
@@ -24,7 +24,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		039B9876E24683F49338746F /* local_echo.actor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = local_echo.actor.swift; sourceTree = "<group>"; };
+		039B9876E24683F49338746F /* local_echo.actr.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = local_echo.actr.swift; sourceTree = "<group>"; };
 		12A73D984EBD4A2F8C10F002 /* actr_dispatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = actr_dispatch.swift; sourceTree = "<group>"; };
 		136504857085460B67EA6952 /* swift */ = {isa = PBXFileReference; lastKnownFileType = folder; name = swift; path = ../../../../packages/actr-swift; sourceTree = SOURCE_ROOT; };
 		397CC9BA582965117290965D /* local_echo.pb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = local_echo.pb.swift; sourceTree = "<group>"; };
@@ -88,7 +88,7 @@
 				12A73D984EBD4A2F8C10F002 /* actr_dispatch.swift */,
 				8C6D62F0B36581720CC8C335 /* echo.client.swift */,
 				44423C0003E6EA5259A3CA6E /* echo.pb.swift */,
-				039B9876E24683F49338746F /* local_echo.actor.swift */,
+				039B9876E24683F49338746F /* local_echo.actr.swift */,
 				397CC9BA582965117290965D /* local_echo.pb.swift */,
 			);
 			path = Generated;
@@ -193,7 +193,7 @@
 				E225A1FBFB72F405C6C52A28 /* RealmEnrollment.swift in Sources */,
 				904E8B0C4FDAF56035816B19 /* echo.client.swift in Sources */,
 				C50A589CAA17315DC419073A /* echo.pb.swift in Sources */,
-				06DE979B2B3B8B0F5BD66BB7 /* local_echo.actor.swift in Sources */,
+				06DE979B2B3B8B0F5BD66BB7 /* local_echo.actr.swift in Sources */,
 				B197E6D5577128E6A0460663 /* local_echo.pb.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

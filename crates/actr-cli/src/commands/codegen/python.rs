@@ -112,7 +112,7 @@ impl LanguageGenerator for PythonGenerator {
             )));
         }
 
-        // Step 2: Generate Actor framework code and metadata using
+        // Step 2: Generate Actr framework code and metadata using
         // protoc-gen-actrframework-python for all files at once.
         let mut cmd = StdCommand::new("protoc");
         cmd.arg(format!("--proto_path={}", proto_root.display()))

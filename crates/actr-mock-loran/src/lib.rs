@@ -1,4 +1,4 @@
-//! Mock loran server for Actor-RTC integration tests.
+//! Mock loran server for Actr integration tests.
 //!
 //! Provides a drop-in replacement for a real `loran` instance, covering the
 //! endpoints that `actr`'s `Hyper` runtime and the `actr` CLI talk to:
@@ -251,12 +251,12 @@ impl MockLoranServer {
             .store(true, Ordering::Relaxed);
     }
 
-    /// Mint Actor channel certificates during relay enrollment so peers use
-    /// verified ActorChannelSessions. Off by default: existing tests rely on
+    /// Mint Actr channel certificates during relay enrollment so peers use
+    /// verified ActrChannelSessions. Off by default: existing tests rely on
     /// the legacy fallback unless they explicitly opt in.
-    pub fn enable_actor_certificates(&self) {
+    pub fn enable_actr_certificates(&self) {
         self.state
-            .actor_certificates_enabled
+            .actr_certificates_enabled
             .store(true, Ordering::Relaxed);
     }
 

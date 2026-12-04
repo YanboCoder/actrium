@@ -48,13 +48,13 @@ impl ProjectInitializer for TypeScriptInitializer {
             info!(
                 "  actr deps install      # Create manifest.lock.toml and install npm dependencies"
             );
-            info!("  actr gen -l typescript  # Generate Actor framework code from local proto");
+            info!("  actr gen -l typescript  # Generate Actr framework code from local proto");
             info!("  npm run dev       # Start the EchoService (Ctrl+C to stop)");
         } else {
             info!(
                 "  actr deps install      # Download remote proto dependencies and install npm packages"
             );
-            info!("  actr gen -l typescript  # Generate Actor framework code");
+            info!("  actr gen -l typescript  # Generate Actr framework code");
             info!("  npm run dev       # Run the echo app");
         }
     }

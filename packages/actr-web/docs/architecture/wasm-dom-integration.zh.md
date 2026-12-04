@@ -4,7 +4,7 @@
 **状态**: 已决策，已按 Option U / wasm-bindgen 路径更新
 **决策者**: 架构团队
 
-> 当前源码事实：浏览器 guest 不再使用 Component Model / jco / 手工 `wasm-bindgen --web` 示例路径。当前路径是 WIT → `tools/actr/wit-compile-web` 生成 `packages/actr-web/crates/actr-web-abi/src/{types,guest,host}.rs` → guest crate 通过 `wasm-pack --target no-modules` 产出 JS glue 和 `*_bg.wasm` → `*_bg.wasm` 作为 `.actr` 的签名 binary、JS glue 作为签名资源 `resources/glue.js` → `packages/web-sdk/src/actor.sw.js` 验证包并直接提取、加载二者。旧 `.wbg` sibling 布局已废弃。
+> 当前源码事实：浏览器 guest 不再使用 Component Model / jco / 手工 `wasm-bindgen --web` 示例路径。当前路径是 WIT → `tools/actr/wit-compile-web` 生成 `packages/actr-web/crates/actr-web-abi/src/{types,guest,host}.rs` → guest crate 通过 `wasm-pack --target no-modules` 产出 JS glue 和 `*_bg.wasm` → `*_bg.wasm` 作为 `.actr` 的签名 binary、JS glue 作为签名资源 `resources/glue.js` → `packages/web-sdk/src/actr.sw.js` 验证包并直接提取、加载二者。旧 `.wbg` sibling 布局已废弃。
 
 ---
 
@@ -128,7 +128,7 @@ Service Worker (WASM)         DOM 侧 (框架固定 JS)
 │  └───────────────────┼────────────────────┘ │
 │                      │ call/subscribe/on    │
 │  ┌───────────────────▼────────────────────┐ │
-│  │  ActorRef Proxy (框架胶水层)          │ │
+│  │  ActrRef Proxy (框架胶水层)          │ │
 │  └───────────────────┬────────────────────┘ │
 │                      │ PostMessage          │
 │  ┌───────────────────▼────────────────────┐ │
@@ -168,18 +168,18 @@ Service Worker (WASM)         DOM 侧 (框架固定 JS)
 └───────────────┼──────────────────────────────┘
                 │ WebSocket/WebRTC
                 ▼
-       Remote Actor Services
+       Remote Actr Services
 ```
 
 ### 3.2 数据流路径
 
 #### State Path（RPC 消息）
 ```
-UI → actorRef.call()
+UI → actrRef.call()
   → PostMessage → Service Worker WASM
     → Mailbox.enqueue()
       → Scheduler.dequeue()
-        → Actor 业务逻辑
+        → Actr 业务逻辑
           → 返回值 → PostMessage → UI
 ```
 
@@ -224,7 +224,7 @@ call<TRequest, TResponse>(
 ): Promise<TResponse>
 
 // 使用示例
-const response = await actorRef.call('video-service', 'startCall', {
+const response = await actrRef.call('video-service', 'startCall', {
     peerId: 'user-123',
     codec: 'h264',
 });
@@ -245,7 +245,7 @@ subscribe<T>(
 ): Promise<() => void> // 返回取消订阅函数
 
 // 使用示例
-const unsubscribe = await actorRef.subscribe(
+const unsubscribe = await actrRef.subscribe(
     'video-stream-remote',
     (frame: VideoFrame) => {
         // 持续接收视频帧
@@ -273,11 +273,11 @@ on(
 ): () => void // 返回取消监听函数
 
 // 使用示例
-actorRef.on('connection-state-changed', (state) => {
+actrRef.on('connection-state-changed', (state) => {
     console.log('Connection:', state);
 });
 
-actorRef.on('error', (error) => {
+actrRef.on('error', (error) => {
     showErrorToast(error.message);
 });
 ```
@@ -292,26 +292,26 @@ actorRef.on('error', (error) => {
 ```typescript
 // 完整的视频通话应用示例
 async function VideoCallApp() {
-    // 1. 创建 Actor 引用
-    const actorRef = await createActorRef({
-        wasmUrl: '/video-call-actor.wasm',
+    // 1. 创建 Actr 引用
+    const actrRef = await createActrRef({
+        wasmUrl: '/video-call-actr.wasm',
         signalingUrl: 'wss://signal.example.com',
     });
 
     // 2. 监听连接状态（on - 系统事件）
-    actorRef.on('connection-state-changed', (state) => {
+    actrRef.on('connection-state-changed', (state) => {
         setConnectionStatus(state);
     });
 
     // 3. 启动通话（call - RPC）
     const handleStartCall = async () => {
-        await actorRef.call('video-service', 'startCall', {
+        await actrRef.call('video-service', 'startCall', {
             peerId: 'user-123',
         });
     };
 
     // 4. 订阅视频流（subscribe - Fast Path）
-    const unsubscribe = await actorRef.subscribe(
+    const unsubscribe = await actrRef.subscribe(
         'video-stream-remote',
         (frame: VideoFrame) => {
             renderToCanvas(frame);
@@ -321,7 +321,7 @@ async function VideoCallApp() {
     // 5. 结束通话
     const handleEndCall = async () => {
         await unsubscribe();
-        await actorRef.call('video-service', 'endCall', {});
+        await actrRef.call('video-service', 'endCall', {});
     };
 }
 ```
@@ -334,13 +334,13 @@ async function VideoCallApp() {
 
 ```rust
 #[wasm_bindgen]
-pub struct VideoCallActor {
+pub struct VideoCallActr {
     runtime: ActrNode,
     event_emitter: EventEmitter,
 }
 
 #[wasm_bindgen]
-impl VideoCallActor {
+impl VideoCallActr {
     pub async fn new() -> Self {
         let runtime = ActrNode::new();
         let event_emitter = EventEmitter::new();
@@ -397,7 +397,7 @@ echo-client.actr
 └── resources/glue.js         # signed JavaScript glue
 ```
 
-`actor.sw.js` 只使用 `runtimeConfig.package_url` 获取 `.actr`，完成签名和 manifest hash 校验后，从包中提取 binary 与 `resources/glue.js`。它不推导、获取或执行 sibling `.wbg` URL；CLI 侧也不再需要 companion route。
+`actr.sw.js` 只使用 `runtimeConfig.package_url` 获取 `.actr`，完成签名和 manifest hash 校验后，从包中提取 binary 与 `resources/glue.js`。它不推导、获取或执行 sibling `.wbg` URL；CLI 侧也不再需要 companion route。
 
 ---
 

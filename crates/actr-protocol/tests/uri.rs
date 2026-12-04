@@ -23,7 +23,7 @@ struct ValidCase {
     query: Option<String>,
     fragment: Option<String>,
     realm_name: Option<String>,
-    actor_id: Option<String>,
+    actr_id: Option<String>,
     is_local: bool,
     #[serde(default)]
     local_checks: Vec<LocalCheck>,
@@ -69,7 +69,7 @@ fn valid_vectors_match_normalization_and_public_fields() {
         assert_eq!(uri.query(), case.query.as_deref(), "{name}");
         assert_eq!(uri.fragment(), case.fragment.as_deref(), "{name}");
         assert_eq!(uri.realm_name(), case.realm_name, "{name}");
-        assert_eq!(uri.actor_id(), case.actor_id, "{name}");
+        assert_eq!(uri.actr_id(), case.actr_id, "{name}");
         assert_eq!(uri.is_local(), case.is_local, "{name}");
 
         let reparsed = case
@@ -80,13 +80,13 @@ fn valid_vectors_match_normalization_and_public_fields() {
         assert_eq!(reparsed.to_string(), case.normalized, "{name}");
 
         if let Some(serial) = &case.serial {
-            let actor = ActrId::from_uri(&uri)
-                .unwrap_or_else(|| panic!("{name}: valid Actor URI rejected by ActrId"));
-            assert_eq!(actor.to_string_repr(), case.actor_id.unwrap(), "{name}");
-            assert_eq!(actor.realm_id(), case.realm_id.unwrap(), "{name}");
-            assert_eq!(actor.domain(), case.domain, "{name}");
+            let actr = ActrId::from_uri(&uri)
+                .unwrap_or_else(|| panic!("{name}: valid Actr URI rejected by ActrId"));
+            assert_eq!(actr.to_string_repr(), case.actr_id.unwrap(), "{name}");
+            assert_eq!(actr.realm_id(), case.realm_id.unwrap(), "{name}");
+            assert_eq!(actr.domain(), case.domain, "{name}");
             assert_eq!(
-                actor.serial_number,
+                actr.serial_number,
                 u64::from_str_radix(serial, 16).unwrap(),
                 "{name}"
             );

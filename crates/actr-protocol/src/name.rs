@@ -33,7 +33,7 @@ pub struct ServiceName(String);
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct MethodName(String);
 
-/// A validated actor name.
+/// A validated actr name.
 ///
 /// Names must:
 /// - Start with an alphabetic character
@@ -427,9 +427,9 @@ mod tests {
     fn test_valid_name() {
         assert!(Name::new("valid-name_123".to_string()).is_ok());
         assert!(Name::new("A".to_string()).is_ok());
-        assert!(Name::new("actor-1".to_string()).is_ok());
-        assert!(Name::new("actor.1".to_string()).is_ok());
-        assert!(Name::new("com.example.actor".to_string()).is_ok());
+        assert!(Name::new("actr-1".to_string()).is_ok());
+        assert!(Name::new("actr.1".to_string()).is_ok());
+        assert!(Name::new("com.example.actr".to_string()).is_ok());
     }
 
     #[test]

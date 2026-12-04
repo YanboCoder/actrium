@@ -46,7 +46,7 @@ async fn partial_submit(role: TestRtcRole, from: usize) {
         };
         let guard = install_webrtc_fragment_send_hook_for_test(hook);
         let sender = pair.nodes[from].clone();
-        let dest = actr_framework::Dest::Peer(pair.nodes[1 - from].actor_id());
+        let dest = actr_framework::Dest::Peer(pair.nodes[1 - from].actr_id());
         let operation_stream = stream.clone();
         let operation = tokio::spawn(async move {
             let ctx = sender.app_context().await;
@@ -91,11 +91,11 @@ async fn partial_submit(role: TestRtcRole, from: usize) {
         // Real physical anchor close: both endpoints may observe it and the
         // Offerer autonomously creates the replacement. No manual reconnect.
         pair.rtc[0]
-            .close_lane(&pair.nodes[1].actor_id(), PayloadType::RpcReliable)
+            .close_lane(&pair.nodes[1].actr_id(), PayloadType::RpcReliable)
             .await
             .unwrap();
         let replacement = pair.rtc[from]
-            .wait_state(&pair.nodes[1 - from].actor_id(), WAIT, |s| {
+            .wait_state(&pair.nodes[1 - from].actr_id(), WAIT, |s| {
                 s.sendable && s.pc_generation > old[from].pc_generation
             })
             .await;

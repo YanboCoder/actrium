@@ -407,7 +407,7 @@ pub struct SecurityPayload {
     /// Security category, e.g. `authn`, `authz`, `abuse`, `network`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
-    /// Subject under evaluation (actor/user/device/service).
+    /// Subject under evaluation (actr/user/device/service).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
     /// Source address when network-related.
@@ -1051,7 +1051,7 @@ mod tests {
     #[test]
     fn enrich_common_should_preserve_explicit_fields() {
         let common = Common {
-            actor: Some("actor:1".to_string()),
+            actor: Some("actr:1".to_string()),
             outcome: Outcome::Success,
             level: RecordLevel::Info,
             trace_id: Some("trace-explicit".to_string()),
@@ -1063,7 +1063,7 @@ mod tests {
 
         let enriched = enrich_common(common, &make_callsite("loran::service::manager"));
 
-        assert_eq!(enriched.actor.as_deref(), Some("actor:1"));
+        assert_eq!(enriched.actor.as_deref(), Some("actr:1"));
         assert_eq!(enriched.trace_id.as_deref(), Some("trace-explicit"));
         assert_eq!(enriched.span_id.as_deref(), Some("span-explicit"));
         assert_eq!(enriched.request_id.as_deref(), Some("request-1"));

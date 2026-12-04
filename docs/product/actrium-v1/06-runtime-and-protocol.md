@@ -12,7 +12,7 @@ flowchart TB
         SM["Service Manager"]
     end
 
-    subgraph Front["One Front Actor per resident app Tab"]
+    subgraph Front["One Front Actr per resident app Tab"]
         NW["Actrium Native Front Host"]
         RH["Keel Host"]
         CB["Capability Broker"]
@@ -40,28 +40,28 @@ flowchart TB
 
 ### 1.1 Package selection and runtime instances
 
-Deployment configuration selects references and supplies separate Actor identities,
+Deployment configuration selects references and supplies separate Actr identities,
 state and startup parameters; catalog reads do not execute every archive. Verify
 each package and its platform/Host/ABI before execution. Registration is not business
 Ready. Only the owner registers the primary Service. Selection replaces neither
 deployment authorization nor business dependencies, and does not migrate identities,
 stop processes or delete data.
 
-## 2. Front Actor
+## 2. Front Actr
 
 ### 2.1 Native Front Host and Keel Guest Workload
 
-Actrium builds, signs, and ships the native Front Host. It creates one Front Actor per resident app
+Actrium builds, signs, and ships the native Front Host. It creates one Front Actr per resident app
 Tab and provides registration, identity, connections, session management, the Keel Engine, and Host
 capabilities. The Publisher's verified Front package supplies the `keel.guest/1` Workload.
 
-An Actor credential proves the Actor key, ActorId, Actor type, and issuer claims. Verifying the code
+An Actr credential proves the Actr key, ActrId, Actr type, and issuer claims. Verifying the code
 running at the other end requires additional evidence. See
 [application development guidance](app-development-guidance.md).
 
-### 2.2 Front Actor type
+### 2.2 Front Actr type
 
-The verified Front package declares the Front's Actor type. The Team Notes Front uses this type.
+The verified Front package declares the Front's Actr type. The Team Notes Front uses this type.
 
 ```text
 notes.example/team-notes-front@1.4.2
@@ -70,7 +70,7 @@ notes.example/team-notes-front@1.4.2
 During Attach, the Service checks the peer Front type against `packages[front_package].type` in its accepted selection.
 The Actr Host supplies these values during Attach.
 
-- the Service Actor type and archive digest from the accepted Realm selection;
+- the Service Actr type and archive digest from the accepted Realm selection;
 - the Guest entry's digest from the verified Front manifest;
 - the Front Host API;
 - the Keel API;
@@ -98,7 +98,7 @@ The platform provides optional remote attestation: a managed Realm can fold plat
 
 ```text
 Allocated
-  → ActorStarting
+  → ActrStarting
   → ServiceAttaching
   → ContractNegotiating
   → GuestLoading
@@ -227,7 +227,7 @@ Cross-boundary function subscription, arbitrary callbacks, and a generic RemoteR
 
 ### 5.2 Service capability
 
-The only Actor entry point the Guest gets:
+The only Actr entry point the Guest gets:
 
 ```typescript
 interface Service {
@@ -248,7 +248,7 @@ interface Service {
 }
 ```
 
-Internally, the Actr Host fixes the target to the current Service's ActorId. The Guest cannot pass a target ActorId.
+Internally, the Actr Host fixes the target to the current Service's ActrId. The Guest cannot pass a target ActrId.
 
 ### 5.3 Other Front capabilities
 
@@ -287,24 +287,24 @@ The Service:
 - holds the Workspace;
 - turns Guest intents into business commands;
 - is responsible for idempotency, authorization, audit and concurrency;
-- can call or manage other Actors in the Realm.
+- can call or manage other Actrs in the Realm.
 
 Simplifying the front end does not constrain the back-end topology:
 
 ```text
 Front
   → Service
-      ├── Index Actor
-      ├── Sync Actor
-      ├── Media Actor
-      └── Worker Actors
+      ├── Index Actr
+      ├── Sync Actr
+      ├── Media Actr
+      └── Worker Actrs
 ```
 
 ### 6.2 Service Host broker
 
 A third-party Service workload cannot directly obtain all of the host's capabilities. The Broker provides:
 
-- a declared subset of Actor call/tell/discover;
+- a declared subset of Actr call/tell/discover;
 - the Workspace capability;
 - an outbound HTTPS allowlist;
 - clock/random/logging;
@@ -317,11 +317,11 @@ A Service workload's dependencies and network capabilities must be declared in t
 
 ### 6.3 Same-Realm requirement
 
-A Realm corresponds to one application instance, so the Front and the Service are naturally in the same Realm; the other Actors the Service orchestrates are also in that Realm:
+A Realm corresponds to one application instance, so the Front and the Service are naturally in the same Realm; the other Actrs the Service orchestrates are also in that Realm:
 
 - the Front obtains that instance's Realm membership before Attach (usually by joining through a Realm invitation);
 - the connection ACL decides whether a Front type may connect to a Service type;
-- type discovery happens only within this Realm (this instance's Actors); the Front also finds the Service by the package's Actor type;
+- type discovery happens only within this Realm (this instance's Actrs); the Front also finds the Service by the package's Actr type;
 - cross-instance (cross-Realm) calls are handled by the Service's back end: the Service's host obtains a client identity in the target Realm according to that Realm's join policy; the Front never federates directly, and v1 has no federation.
 
 This significantly narrows the trust and error surface.
@@ -334,12 +334,12 @@ NativeCdylib / InProcess
   → a third-party node must not be CONTROLLED
 
 NativeCapsule / OutOfProcess
-  → an independent restricted process per Actor
+  → an independent restricted process per Actr
   → OS sandbox + brokered typed IPC
   → egress can be measured against policy once closed
 ```
 
-A Native Capsule process must not hold the raw Actor transport, sockets, a Workspace path, or credentials; the Actr Host performs Actor calls, HTTP and Workspace operations on its behalf. The sandbox must take effect before any third-party instruction executes, and must forbid arbitrary dynamic libraries, subprocesses, ptrace, and shared writable memory. See [Privacy Marks and Aggregation Protocol](13-privacy-state-and-aggregation.md) for detailed platform conditions.
+A Native Capsule process must not hold the raw Actr transport, sockets, a Workspace path, or credentials; the Actr Host performs Actr calls, HTTP and Workspace operations on its behalf. The sandbox must take effect before any third-party instruction executes, and must forbid arbitrary dynamic libraries, subprocesses, ptrace, and shared writable memory. See [Privacy Marks and Aggregation Protocol](13-privacy-state-and-aggregation.md) for detailed platform conditions.
 
 ## 7. Front–Service system protocol
 
@@ -354,14 +354,14 @@ actrium.session.v1.Takeover
 actrium.session.v1.GetStatus
 ```
 
-`ActorAssurance`, the unrooted graph, and `ApplicationAssurance` use the `actrium.privacy.v1.*` system protocol; see [13](13-privacy-state-and-aggregation.md). The semantics are governed by [docs/security](../../architecture/security/actrium/README.zh.md).
+`ActrAssurance`, the unrooted graph, and `ApplicationAssurance` use the `actrium.privacy.v1.*` system protocol; see [13](13-privacy-state-and-aggregation.md). The semantics are governed by [docs/security](../../architecture/security/actrium/README.zh.md).
 
 ### 7.1 AttachRequest
 
 ```json
 {
-  "frontActorId": "<ActorId>",
-  "serviceActorId": "<ActorId>",
+  "frontActrId": "<ActrId>",
+  "serviceActrId": "<ActrId>",
   "program": {
     "publisher": "notes.example",
     "name": "team-notes",
@@ -392,7 +392,7 @@ actrium.session.v1.GetStatus
     "heartbeatIntervalMs": 15000
   },
   "service": {
-    "actorId": "<ActorId>",
+    "actrId": "<ActrId>",
     "program": "notes.example/team-notes@1.4.2",
     "packageDigest": "sha256:...",
     "protocolFingerprint": "service_semantic:..."
@@ -403,7 +403,7 @@ actrium.session.v1.GetStatus
   },
   "effectiveCapabilities": ["service", "host:clipboard.write"],
   "privacy": {
-    "actorStateDigest": "…",
+    "actrStateDigest": "…",
     "applicationStateDigest": "…",
     "assuranceDigest": "sha256:...",
     "expiresAt": "2026-07-29T12:01:15Z"
@@ -412,24 +412,24 @@ actrium.session.v1.GetStatus
 }
 ```
 
-The Guest never touches the Actor credential, challenge key, or raw session secret.
+The Guest never touches the Actr credential, challenge key, or raw session secret.
 
 ## 8. Attach verification
 
 The Service checks, in order:
 
-1. the sender's Actor credential;
-2. the caller ActorId against the credential claim;
-3. the Front Actor type; if policy requires a trusted runtime, it also verifies a separate platform/runtime attestation;
+1. the sender's Actr credential;
+2. the caller ActrId against the credential claim;
+3. the Front Actr type; if policy requires a trusted runtime, it also verifies a separate platform/runtime attestation;
 4. the challenge/nonce, against replay;
-5. the target Service ActorId;
-6. the Service Actor type declared by the client against its accepted Realm selection;
+5. the target Service ActrId;
+6. the Service Actr type declared by the client against its accepted Realm selection;
 7. the Service package digest as a compatibility declaration. Verifying the remote code requires separate evidence.
 8. the protocol fingerprint;
 9. Application permissions: the member id, Realm client key id and role (owner/editor/viewer) in the Front credential, plus the Workspace scope;
 10. the attachment policy;
 11. the current lease;
-12. the caller-required policy, the current `ActorStateDigest` / AA, and the nonce;
+12. the caller-required policy, the current `ActrStateDigest` / AA, and the nonce;
 13. resource and rate limits.
 
 Any identity or digest mismatch is a hard fail; it never falls into a "compatibility mode".
@@ -441,7 +441,7 @@ The Host API or protocol version may be negotiated within the range both sides d
 v1's exclusive lease:
 
 - a short-lived, renewable lease is created after Attach succeeds;
-- a Heartbeat only renews the session, not the Actor identity;
+- a Heartbeat only renews the session, not the Actr identity;
 - a session never outlives the Front credential: after renewing its credential, the Front presents the new one when renewing the lease and the Service reads the role again; otherwise the session ends when the old credential expires;
 - a transient disconnect enters a grace period;
 - `Detach` releases it actively;
@@ -457,7 +457,7 @@ Guest call
   → Keel contract validation
   → Front capability broker
   → attach session validation
-  → fixed Dest::Peer(service_actor_id)
+  → fixed Dest::Peer(service_actr_id)
   → Actr RPC route
   → Service session guard
   → business handler
@@ -486,7 +486,7 @@ The Actr Host must attach metadata the Guest cannot override:
 
 ### 11.2 Front resume
 
-- the Actor transport is restored;
+- the Actr transport is restored;
 - if the lease is still valid, `Resume`;
 - otherwise, `Attach` again;
 - Keel `resume`;
@@ -495,7 +495,7 @@ The Actr Host must attach metadata the Guest cannot override:
 
 ### 11.3 Service restart
 
-- it uses the same ActorId and long-term key;
+- it uses the same ActrId and long-term key;
 - it restores the Workspace binding and the instance store;
 - it accepts no business RPC before it has restored;
 - the original session is invalidated by default, and the Front re-Attaches;
@@ -528,7 +528,7 @@ At minimum, limit:
 - data stream count and bandwidth;
 - Workspace I/O;
 - outbound network;
-- actor discovery/call;
+- actr discovery/call;
 - snapshot size;
 - logging.
 
@@ -540,7 +540,7 @@ Product goals:
 
 - a Guest syntax/runtime error only terminates that Tab's Guest;
 - a Guest timeout/heap overrun destroys that Keel Engine;
-- a Front Actor failure does not change the Service ActorId;
+- a Front Actr failure does not change the Service ActrId;
 - a Service workload failure does not corrupt other instances' stores;
 - multiple Services of the same type use different instance data directories;
 - one Tab's callbacks, timers, RemoteRefs and capabilities must not leak into another Tab;
@@ -554,7 +554,7 @@ Log by layer:
 
 - URI parse/resolve;
 - package verify;
-- Front Actor lifecycle;
+- Front Actr lifecycle;
 - Keel load/pause/resume/destroy;
 - capability allow/deny;
 - Attach/lease;
@@ -571,18 +571,18 @@ Default logs must not contain:
 - Guest user input;
 - the signaling authentication ticket.
 
-An ActorId may be shown in its standard form for local diagnostics; before uploading telemetry, use an irreversible identifier salted per installation.
+An ActrId may be shown in its standard form for local diagnostics; before uploading telemetry, use an irreversible identifier salted per installation.
 
 ## 15. Forensics and graph assembly
 
-The Front Host, Service Host, Workspace broker, and Actor transport must hand actual data-egress events to the forensic path:
+The Front Host, Service Host, Workspace broker, and Actr transport must hand actual data-egress events to the forensic path:
 
 - workload kind, digest, imports, and the runtime instance;
-- Actor spawn/discover/call/stream/close;
+- Actr spawn/discover/call/stream/close;
 - capability grant/revoke;
 - the Workspace and external-network edge;
 - package, credential, Actr Host key, and policy revocation.
 
-A Publisher workload may declare its expected egress, but that cannot be the sole source of topology integrity. The Actr Host compares WASM's declarations, imports, effective capabilities and actual edges, and assembles the graph by `structureDigest` and the current `ActorStateDigest`; a new Actor must not receive application data until the current AA passes and it is `ACTIVE`. The Front locates the whole unrooted graph and takes the weakest link across nodes; display also requires `Ready`.
+A Publisher workload may declare its expected egress, but that cannot be the sole source of topology integrity. The Actr Host compares WASM's declarations, imports, effective capabilities and actual edges, and assembles the graph by `structureDigest` and the current `ActrStateDigest`; a new Actr must not receive application data until the current AA passes and it is `ACTIVE`. The Front locates the whole unrooted graph and takes the weakest link across nodes; display also requires `Ready`.
 
 A change in the conclusion must propagate to the Shell and the session guard. Green/yellow/red and suspension must drive capabilities and the data plane; they cannot be mere UI decoration. A new configuration applies only to new data.

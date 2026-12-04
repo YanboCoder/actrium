@@ -153,7 +153,7 @@ impl InboundDispatcher {
         let request_id = envelope.request_id.clone();
         let from_type = if let Some(context) = peer_context.as_ref() {
             match ActrId::decode(&from_bytes[..]) {
-                Ok(peer) if peer == context.peer_actor_id => Some(context.peer_actor_type.clone()),
+                Ok(peer) if peer == context.peer_actr_id => Some(context.peer_actr_type.clone()),
                 _ => {
                     tracing::warn!(
                         request_id = %request_id,
@@ -231,7 +231,7 @@ impl InboundDispatcher {
         };
 
         tracing::info!(request_id = %request_id, "rpc.mailbox.enqueue");
-        let from_type = from_type.map(|actor_type| actor_type.encode_to_vec());
+        let from_type = from_type.map(|actr_type| actr_type.encode_to_vec());
         let peer_context = match peer_context.as_deref().map(serde_json::to_vec).transpose() {
             Ok(context) => context,
             Err(error) => {
@@ -287,7 +287,7 @@ impl InboundDispatcher {
         };
         if peer_context
             .as_ref()
-            .is_some_and(|context| context.peer_actor_id != sender_id)
+            .is_some_and(|context| context.peer_actr_id != sender_id)
         {
             tracing::warn!("stream sender does not match its verified channel context; dropping");
             return;

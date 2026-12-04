@@ -194,7 +194,7 @@ backend = "sqlite"
 
 [services.signer.storage.sqlite]
 
-# Issuer (Actor Identity Service) Configuration (optional)
+# Issuer (Actr Identity Service) Configuration (optional)
 # Service enablement is controlled by the bitmask (enable field)
 # Set ENABLE_ISSUER bit (8) in the enable field to enable this service
 [services.issuer]
@@ -225,7 +225,9 @@ renewal_token_secret = "<generate-distinct-renewal-token-secret-openssl-rand-bas
 # Realm Profile package.href may point to. It may run here even when this
 # process does not serve the authority discovery document.
 # [services.packages]
-# artifacts = ["/srv/actr/packages/echo-ui-1.0.0.actr"]
+# [[services.packages.artifacts]]
+# path = "/srv/actr/packages/echo-ui-1.0.0.actr"
+# publisher_public_key = "<base64 Ed25519 public key>"
 
 # Signaling Service Configuration (optional)
 # Service enablement is controlled by the bitmask (enable field)

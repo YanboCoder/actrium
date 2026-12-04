@@ -33,25 +33,25 @@ public final class ActrNode: Sendable {
         observers: RuntimeObservers?,
         mobileLifecycleObservers: [any MobileLifecycleObserver],
         membership: ActrBindings.RealmMembership? = nil,
-        actorKeyNamespace: String? = nil
+        actrKeyNamespace: String? = nil
     ) async throws -> ActrNode {
         do {
             let wrapper: ActrBindings.ActrNode
             if let membership {
                 wrapper = try await ActrBindings.ActrNode.newFromPackageFileWithMembership(
-                    configPath: configPath, packagePath: packagePath, membership: membership, observers: observers?.bridge, actorKeyNamespace: actorKeyNamespace)
+                    configPath: configPath, packagePath: packagePath, membership: membership, observers: observers?.bridge, actrKeyNamespace: actrKeyNamespace)
             } else if let observers {
                 wrapper = try await ActrBindings.ActrNode.newFromPackageFileWithObservers(
                     configPath: configPath,
                     packagePath: packagePath,
                     observers: observers.bridge,
-                    actorKeyNamespace: actorKeyNamespace
+                    actrKeyNamespace: actrKeyNamespace
                 )
             } else {
                 wrapper = try await ActrBindings.ActrNode.newFromPackageFile(
                     configPath: configPath,
                     packagePath: packagePath,
-                    actorKeyNamespace: actorKeyNamespace
+                    actrKeyNamespace: actrKeyNamespace
                 )
             }
             let handle = try wrapper.createNetworkEventHandle()
@@ -108,13 +108,13 @@ public final class ActrNode: Sendable {
         )
     }
 
-    /// Creates a linked/static node from config, explicit actor identity, and a Swift-provided workload.
+    /// Creates a linked/static node from config, explicit actr identity, and a Swift-provided workload.
     /// Pass `manifest.toml` to enable dynamic dependency alias resolution; its
     /// sibling `actr.toml` supplies runtime configuration.
-    public static func linked(config configPath: String, type actorType: ActrType, workload: DynamicWorkload) async throws -> ActrNode {
+    public static func linked(config configPath: String, type actrType: ActrType, workload: DynamicWorkload) async throws -> ActrNode {
         try await linked(
             config: configPath,
-            type: actorType,
+            type: actrType,
             workload: workload,
             mobileLifecycleObservers: []
         )
@@ -123,20 +123,20 @@ public final class ActrNode: Sendable {
     /// Creates a linked/static node with additional mobile lifecycle observers.
     public static func linked(
         config configPath: String,
-        type actorType: ActrType,
+        type actrType: ActrType,
         workload: DynamicWorkload,
         mobileLifecycleObservers: [any MobileLifecycleObserver],
         membership: ActrBindings.RealmMembership? = nil,
-        actorKeyNamespace: String? = nil
+        actrKeyNamespace: String? = nil
     ) async throws -> ActrNode {
         do {
             let wrapper: ActrBindings.ActrNode
             if let membership {
                 wrapper = try await ActrBindings.ActrNode.newFromLinkedWorkloadWithMembership(
-                    configPath: configPath, actorType: actorType.bridge, workload: workload.bridge, membership: membership, actorKeyNamespace: actorKeyNamespace)
+                    configPath: configPath, actrType: actrType.bridge, workload: workload.bridge, membership: membership, actrKeyNamespace: actrKeyNamespace)
             } else {
                 wrapper = try await ActrBindings.ActrNode.newFromLinkedWorkload(
-                    configPath: configPath, actorType: actorType.bridge, workload: workload.bridge, actorKeyNamespace: actorKeyNamespace)
+                    configPath: configPath, actrType: actrType.bridge, workload: workload.bridge, actrKeyNamespace: actrKeyNamespace)
             }
             let handle = try wrapper.createNetworkEventHandle()
             let eventEmitter = MobileLifecycleEventEmitter(observers: mobileLifecycleObservers)
@@ -161,11 +161,11 @@ public final class ActrNode: Sendable {
         }
     }
 
-    /// Creates a linked/static node from a config file URL, explicit actor identity, and a Swift-provided workload.
-    public static func linked(config configURL: URL, type actorType: ActrType, workload: DynamicWorkload) async throws -> ActrNode {
+    /// Creates a linked/static node from a config file URL, explicit actr identity, and a Swift-provided workload.
+    public static func linked(config configURL: URL, type actrType: ActrType, workload: DynamicWorkload) async throws -> ActrNode {
         try await linked(
             config: configURL,
-            type: actorType,
+            type: actrType,
             workload: workload,
             mobileLifecycleObservers: []
         )
@@ -174,7 +174,7 @@ public final class ActrNode: Sendable {
     /// Creates a linked/static node from a config file URL with mobile lifecycle observers.
     public static func linked(
         config configURL: URL,
-        type actorType: ActrType,
+        type actrType: ActrType,
         workload: DynamicWorkload,
         mobileLifecycleObservers: [any MobileLifecycleObserver]
     ) async throws -> ActrNode {
@@ -183,13 +183,13 @@ public final class ActrNode: Sendable {
         }
         return try await linked(
             config: configURL.path,
-            type: actorType,
+            type: actrType,
             workload: workload,
             mobileLifecycleObservers: mobileLifecycleObservers
         )
     }
 
-    /// Starts the package-backed actor and returns a running reference.
+    /// Starts the package-backed actr and returns a running reference.
     public func start() async throws -> ActrRef {
         do {
             let refWrapper = try await inner.start()

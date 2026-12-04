@@ -83,14 +83,14 @@ final class ActrService: ObservableObject {
     @Published var receivedEchoLines: [String] = []
 
     private var actrNode: Actr.ActrNode?
-    private var actorRef: ActrRef?
+    private var actrRef: ActrRef?
     private var isStarting = false
     private var hasRun = false
 
-    var isReady: Bool { actorRef != nil }
+    var isReady: Bool { actrRef != nil }
 
     func startIfNeeded() async {
-        guard actorRef == nil, !isStarting else { return }
+        guard actrRef == nil, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
 
@@ -100,7 +100,7 @@ final class ActrService: ObservableObject {
             let manifestURL = try materializeRuntimeConfig()
             let membership = try await RealmEnrollment.membership(config: manifestURL.deletingLastPathComponent().appendingPathComponent("actr.toml"))
 
-            let actorType = try resolveManifestPackageActrType(manifestPath: manifestURL.path)
+            let actrType = try resolveManifestPackageActrType(manifestPath: manifestURL.path)
 
             let handler = ProbeHandlerImpl(service: self)
             let workload = Actr.dynamicWorkload(
@@ -109,12 +109,12 @@ final class ActrService: ObservableObject {
 
             setLogCallback(callback: ActrLogHandler(service: self))
 
-            let node = try await Actr.ActrNode.linked(config: manifestURL.path, type: actorType, workload: workload, mobileLifecycleObservers: [], membership: membership)
+            let node = try await Actr.ActrNode.linked(config: manifestURL.path, type: actrType, workload: workload, mobileLifecycleObservers: [], membership: membership)
             let ref = try await node.start()
 
             actrNode = node
-            actorRef = ref
-            status = "Ready: \(actorType.toStringRepr())"
+            actrRef = ref
+            status = "Ready: \(actrType.toStringRepr())"
             fileLog("[SwiftTsWorkloadApp] ✅ node started")
         } catch {
             status = "ACTR startup failed: \(error)"
@@ -124,9 +124,9 @@ final class ActrService: ObservableObject {
     }
 
     func stop() async {
-        guard let actorRef else { return }
-        await actorRef.stop()
-        self.actorRef = nil
+        guard let actrRef else { return }
+        await actrRef.stop()
+        self.actrRef = nil
         actrNode = nil
     }
 
@@ -146,8 +146,8 @@ final class ActrService: ObservableObject {
     }
 
     func runAllProbes() async {
-        guard self.actorRef != nil, !hasRun else {
-            logger.warning("runAllProbes: actorRef=\(self.actorRef != nil) hasRun=\(self.hasRun)")
+        guard self.actrRef != nil, !hasRun else {
+            logger.warning("runAllProbes: actrRef=\(self.actrRef != nil) hasRun=\(self.hasRun)")
             return
         }
         hasRun = true
@@ -165,7 +165,7 @@ final class ActrService: ObservableObject {
 
         do {
             let requestData = try LocalProbeServiceStartProbeRpc.encodeRequest(req)
-            let responseData = try await self.actorRef!.call(
+            let responseData = try await self.actrRef!.call(
                 routeKey: LocalProbeServiceStartProbeRpc.routeKey,
                 payloadType: LocalProbeServiceStartProbeRpc.payloadType,
                 requestPayload: requestData,
@@ -181,8 +181,8 @@ final class ActrService: ObservableObject {
     }
 
     func sendHelloStreamChunks(count: Int) async {
-        guard self.actorRef != nil, !isSendingStream, !isRunning else {
-            logger.warning("sendHelloStreamChunks: actorRef=\(self.actorRef != nil) isSending=\(self.isSendingStream) isRunning=\(self.isRunning)")
+        guard self.actrRef != nil, !isSendingStream, !isRunning else {
+            logger.warning("sendHelloStreamChunks: actrRef=\(self.actrRef != nil) isSending=\(self.isSendingStream) isRunning=\(self.isRunning)")
             return
         }
         guard count > 0 else {
@@ -205,7 +205,7 @@ final class ActrService: ObservableObject {
 
         do {
             let requestData = try LocalProbeServiceStartProbeRpc.encodeRequest(req)
-            let responseData = try await self.actorRef!.call(
+            let responseData = try await self.actrRef!.call(
                 routeKey: LocalProbeServiceStartProbeRpc.routeKey,
                 payloadType: LocalProbeServiceStartProbeRpc.payloadType,
                 requestPayload: requestData,

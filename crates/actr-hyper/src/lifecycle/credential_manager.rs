@@ -47,7 +47,7 @@ use super::session_state::{SessionPhase, SessionSnapshot, SessionState};
 /// unknown, or grace-expired binding proof).
 ///
 /// It is deliberately distinct from the realm-denial `403` so this recoverable
-/// per-actor identity-loss condition is not mistaken for a terminal realm
+/// per-actr identity-loss condition is not mistaken for a terminal realm
 /// denial. Must stay in lockstep with
 /// `loran_issuer::issuer::REISSUE_POSSESSION_NOT_PROVEN_CODE`.
 const REISSUE_POSSESSION_NOT_PROVEN_CODE: u32 = 422;
@@ -84,13 +84,13 @@ pub(crate) enum RegistrationContext {
     Package {
         #[allow(dead_code)]
         request: actr_protocol::RegisterRequest,
-        signer: std::sync::Arc<dyn crate::issuer_client::ActorKeySigner>,
+        signer: std::sync::Arc<dyn crate::issuer_client::ActrKeySigner>,
     },
     /// Source-linked registration — carries the request.
     Linked {
         #[allow(dead_code)]
         request: actr_protocol::RegisterRequest,
-        signer: std::sync::Arc<dyn crate::issuer_client::ActorKeySigner>,
+        signer: std::sync::Arc<dyn crate::issuer_client::ActrKeySigner>,
     },
 }
 
@@ -212,7 +212,7 @@ impl CredentialManager {
             credential: snapshot.credential,
             credential_expires_at: Some(snapshot.credential_expires_at),
             turn_credential: Some(snapshot.turn_credential),
-            actor_id: snapshot.actor_id,
+            actr_id: snapshot.actr_id,
             // Seed the publication clock. Subsequent results are stamped by
             // MembershipController rather than copied from session generation.
             revision: snapshot.generation,
@@ -251,8 +251,8 @@ impl CredentialManager {
 
     /// Force a stable-identity credential reissue, skipping the soft renew.
     ///
-    /// `/reissue` establishes the Actor-key binding Issuer-side when the actor
-    /// has none (identities registered before Actor keys existed), so this is
+    /// `/reissue` establishes the Actr-key binding Issuer-side when the actr
+    /// has none (identities registered before Actr keys existed), so this is
     /// the heal for a relay-identity enrollment rejected with 403. Shares the
     /// `renewing` single-flight with [`Self::trigger_renewal`].
     pub(crate) async fn reissue_now(&self) -> ReacquireOutcome {
@@ -356,14 +356,14 @@ async fn pending_renew_request(
 ) -> RenewCredentialRequest {
     let mut guard = pending.lock().await;
     if let Some(request) = guard.renew.as_ref()
-        && request.actr_id == snapshot.actor_id
+        && request.actr_id == snapshot.actr_id
         && request.renewal_token == snapshot.renewal_token
     {
         return request.clone();
     }
 
     let request = RenewCredentialRequest {
-        actr_id: snapshot.actor_id.clone(),
+        actr_id: snapshot.actr_id.clone(),
         renewal_token: snapshot.renewal_token.clone(),
         attempt_id: new_control_attempt_id(),
     };
@@ -392,7 +392,7 @@ async fn pending_reissue_request(
     let mut guard = pending.lock().await;
     let proof = reissue_possession_proof(snapshot);
     if let Some(request) = guard.reissue.as_ref()
-        && request.actr_id == snapshot.actor_id
+        && request.actr_id == snapshot.actr_id
         && request.renewal_proof == proof
     {
         return Some(request.clone());
@@ -528,14 +528,14 @@ async fn run_renewal_once(
         None => return Err("renew response missing result".to_string()),
     };
 
-    if ok.actr_id != snapshot.actor_id {
+    if ok.actr_id != snapshot.actr_id {
         return Err("renew response changed ActrId".to_string());
     }
 
     let claims = IdentityClaims::decode(ok.credential.claims.as_ref())
         .map_err(|e| format!("renew credential claims decode failed: {e}"))?;
-    if claims.actor_id != snapshot.actor_id.to_string_repr() {
-        return Err("renew credential claims actor_id mismatch".to_string());
+    if claims.actr_id != snapshot.actr_id.to_string_repr() {
+        return Err("renew credential claims actr_id mismatch".to_string());
     }
 
     let credential_expires_at = ok
@@ -572,7 +572,7 @@ async fn run_renewal_once(
     fire_credential_renewed(hook_callback.as_ref(), &credential_expires_at).await;
 
     tracing::info!(
-        actor_id = %snapshot.actor_id.to_string_repr(),
+        actr_id = %snapshot.actr_id.to_string_repr(),
         credential_expires_at = credential_expires_at.seconds,
         renewal_token_expires_at = renewal_token_expires_at.seconds,
         "CredentialManager: soft renewal completed"
@@ -591,7 +591,7 @@ async fn run_hard_rebind(
 ) -> Result<(), String> {
     let old_snapshot = session.snapshot().await;
     tracing::warn!(
-        actor_id = %old_snapshot.actor_id.to_string_repr(),
+        actr_id = %old_snapshot.actr_id.to_string_repr(),
         generation = old_snapshot.generation,
         "CredentialManager: starting hard rebind"
     );
@@ -601,15 +601,15 @@ async fn run_hard_rebind(
     // allocates a new serial — exactly as before the self-healing controller
     // existed. Stable-identity `/reissue` is reserved for the flag-ON path
     // (`run_credential_only_hard_rebind`): it needs an Issuer that implements the
-    // endpoint and an actor binding still inside the reissue grace window.
+    // endpoint and an actr binding still inside the reissue grace window.
     // Falling back to `/register` here keeps recovery working against older Issuer
     // servers (which answer `/reissue` with 404) and after the binding grace has
     // lapsed (403 possession failure) — the two regressions a `/reissue`-only
     // legacy path would introduce.
     let issuer = issuer_client(&issuer_endpoint, client_key.as_ref());
-    let registration = registration_with_actor_proof(
+    let registration = registration_with_actr_proof(
         registration_ctx,
-        actr_protocol::actor_key_proof::ActorKeyProofOperation::Register,
+        actr_protocol::actr_key_proof::ActrKeyProofOperation::Register,
     )
     .map_err(|err| format!("hard rebind register signing failed before commit: {err}"))?;
 
@@ -652,7 +652,7 @@ async fn run_hard_rebind(
         });
     if renewal_token_missing {
         tracing::warn!(
-            actor_id = %ok.actr_id.to_string_repr(),
+            actr_id = %ok.actr_id.to_string_repr(),
             "hard rebind: Issuer omitted renewal_token; committing access credential \
              but soft renewal unavailable — node will hard-rebind each cycle"
         );
@@ -661,7 +661,7 @@ async fn run_hard_rebind(
     let new_snapshot = SessionSnapshot {
         // Fresh `/register` allocates a new serial — adopt the identity Issuer just
         // issued rather than pinning the old one.
-        actor_id: ok.actr_id.clone(),
+        actr_id: ok.actr_id.clone(),
         credential: ok.credential.clone(),
         credential_expires_at,
         turn_credential: ok.turn_credential.clone(),
@@ -711,7 +711,7 @@ async fn run_hard_rebind(
 
         handles
             .signaling_client
-            .set_actor_id(new_snapshot.actor_id.clone())
+            .set_actr_id(new_snapshot.actr_id.clone())
             .await;
         handles
             .signaling_client
@@ -722,7 +722,7 @@ async fn run_hard_rebind(
         // committed ActrId (fresh after `/register`, unchanged after
         // `/reissue` — uniform with the coordinator/gate re-id above).
         if let Some(local_id) = handles.rtc_local_id.as_ref() {
-            local_id.set(new_snapshot.actor_id.clone());
+            local_id.set(new_snapshot.actr_id.clone());
         }
 
         session
@@ -750,7 +750,7 @@ async fn run_hard_rebind(
     }
 
     tracing::info!(
-        actor_id = %new_snapshot.actor_id.to_string_repr(),
+        actr_id = %new_snapshot.actr_id.to_string_repr(),
         generation = new_snapshot.generation,
         credential_expires_at = new_snapshot.credential_expires_at.seconds,
         renewal_token_expires_at = new_snapshot.renewal_token_expires_at.seconds,
@@ -762,17 +762,17 @@ async fn run_hard_rebind(
 
 // ---- Membership-controller re-acquire (credential-only) --------------------
 
-/// Rebind the saved registration payload with a fresh operation-specific Actor
+/// Rebind the saved registration payload with a fresh operation-specific Actr
 /// proof. Fresh `/register` and stable-identity `/reissue` proofs are not
 /// interchangeable; the Realm client proof is minted separately per request.
-fn registration_with_actor_proof(
+fn registration_with_actr_proof(
     registration_ctx: RegistrationContext,
-    operation: actr_protocol::actor_key_proof::ActorKeyProofOperation,
+    operation: actr_protocol::actr_key_proof::ActrKeyProofOperation,
 ) -> crate::error::HyperResult<actr_protocol::RegisterRequest> {
     match registration_ctx {
         RegistrationContext::Package { request, signer }
         | RegistrationContext::Linked { request, signer } => {
-            crate::issuer_client::sign_actor_request(request, signer.as_ref(), operation)
+            crate::issuer_client::sign_actr_request(request, signer.as_ref(), operation)
         }
     }
 }
@@ -898,7 +898,7 @@ async fn run_soft_renew(
         None => return SoftRenewOutcome::Deferred("renew response missing result".to_string()),
     };
 
-    if ok.actr_id != snapshot.actor_id {
+    if ok.actr_id != snapshot.actr_id {
         return SoftRenewOutcome::Deferred("renew response changed ActrId".to_string());
     }
 
@@ -910,8 +910,8 @@ async fn run_soft_renew(
             ));
         }
     };
-    if claims.actor_id != snapshot.actor_id.to_string_repr() {
-        return SoftRenewOutcome::Deferred("renew credential claims actor_id mismatch".to_string());
+    if claims.actr_id != snapshot.actr_id.to_string_repr() {
+        return SoftRenewOutcome::Deferred("renew credential claims actr_id mismatch".to_string());
     }
 
     let credential_expires_at = match ok.credential_expires_at {
@@ -958,7 +958,7 @@ async fn run_soft_renew(
 
     let generation = session.generation().await;
     tracing::info!(
-        actor_id = %snapshot.actor_id.to_string_repr(),
+        actr_id = %snapshot.actr_id.to_string_repr(),
         generation,
         credential_expires_at = credential_expires_at.seconds,
         "membership: soft renewal completed (credential-only)"
@@ -968,7 +968,7 @@ async fn run_soft_renew(
         credential: ok.credential,
         credential_expires_at: Some(credential_expires_at),
         turn_credential: Some(ok.turn_credential),
-        actor_id: snapshot.actor_id.clone(),
+        actr_id: snapshot.actr_id.clone(),
         // MembershipController assigns current_revision + 1 at publish time.
         revision: 0,
     })
@@ -994,7 +994,7 @@ async fn run_credential_only_hard_rebind(
 ) -> ReacquireOutcome {
     let old_snapshot = session.snapshot().await;
     tracing::warn!(
-        actor_id = %old_snapshot.actor_id.to_string_repr(),
+        actr_id = %old_snapshot.actr_id.to_string_repr(),
         generation = old_snapshot.generation,
         "membership: starting credential-only hard rebind"
     );
@@ -1005,19 +1005,19 @@ async fn run_credential_only_hard_rebind(
     {
         request
     } else {
-        let registration = match registration_with_actor_proof(
+        let registration = match registration_with_actr_proof(
             registration_ctx.clone(),
-            actr_protocol::actor_key_proof::ActorKeyProofOperation::Reissue,
+            actr_protocol::actr_key_proof::ActrKeyProofOperation::Reissue,
         ) {
             Ok(registration) => registration,
             Err(error) => {
                 return ReacquireOutcome::Deferred(format!(
-                    "cannot sign Actor reissue proof: {error}"
+                    "cannot sign Actr reissue proof: {error}"
                 ));
             }
         };
         let request = ReissueCredentialRequest {
-            actr_id: old_snapshot.actor_id.clone(),
+            actr_id: old_snapshot.actr_id.clone(),
             registration,
             renewal_proof: reissue_possession_proof(&old_snapshot),
             attempt_id: new_control_attempt_id(),
@@ -1058,15 +1058,15 @@ async fn run_credential_only_hard_rebind(
                     error_category = "membership_denied",
                     severity = 10,
                     code = err.code,
-                    actor_id = %old_snapshot.actor_id.to_string_repr(),
+                    actr_id = %old_snapshot.actr_id.to_string_repr(),
                     "membership: /reissue realm-denied; stopping automatic recovery"
                 );
                 session.set_realm_unavailable().await;
                 return ReacquireOutcome::Denied;
             }
-            // A possession-proof failure is NOT a realm denial: the actor
+            // A possession-proof failure is NOT a realm denial: the actr
             // binding is missing, unknown, or aged past the reissue grace. This
-            // is a per-actor identity-loss condition — an operator (or a fresh
+            // is a per-actr identity-loss condition — an operator (or a fresh
             // registration) must resolve it — so recovery must NOT be pinned to
             // terminal RealmUnavailable here. Defer so a later external trigger
             // can retry instead of permanently stopping recovery.
@@ -1075,7 +1075,7 @@ async fn run_credential_only_hard_rebind(
                     error_category = "membership_identity_loss",
                     severity = 8,
                     code = err.code,
-                    actor_id = %old_snapshot.actor_id.to_string_repr(),
+                    actr_id = %old_snapshot.actr_id.to_string_repr(),
                     "membership: /reissue possession proof not accepted (missing/unknown/grace-expired); \
                      deferring — recovery stays open, but a fresh identity or operator action may be required"
                 );
@@ -1098,11 +1098,11 @@ async fn run_credential_only_hard_rebind(
 
     // `/reissue` is contractually stable-identity. Keep the response check as a
     // protocol guard before committing any credential material.
-    if ok.actr_id != old_snapshot.actor_id {
+    if ok.actr_id != old_snapshot.actr_id {
         return ReacquireOutcome::Deferred(format!(
             "credential reissue returned a different ActrId ({} != {})",
             ok.actr_id.to_string_repr(),
-            old_snapshot.actor_id.to_string_repr()
+            old_snapshot.actr_id.to_string_repr()
         ));
     }
 
@@ -1124,7 +1124,7 @@ async fn run_credential_only_hard_rebind(
         Some(v) => v,
         None => {
             tracing::warn!(
-                actor_id = %old_snapshot.actor_id.to_string_repr(),
+                actr_id = %old_snapshot.actr_id.to_string_repr(),
                 "credential-only hard rebind: Issuer omitted renewal_token; \
                  committing access credential but soft renewal unavailable — \
                  node will hard-rebind each cycle"
@@ -1141,7 +1141,7 @@ async fn run_credential_only_hard_rebind(
     };
 
     let new_snapshot = SessionSnapshot {
-        actor_id: old_snapshot.actor_id.clone(),
+        actr_id: old_snapshot.actr_id.clone(),
         credential: ok.credential.clone(),
         credential_expires_at,
         turn_credential: ok.turn_credential.clone(),
@@ -1171,13 +1171,13 @@ async fn run_credential_only_hard_rebind(
         // it does NOT touch the socket.
         handles
             .signaling_client
-            .set_actor_id(new_snapshot.actor_id.clone())
+            .set_actr_id(new_snapshot.actr_id.clone())
             .await;
         // RTC backend: the shared signaling identity cell follows the
         // committed ActrId (fresh after `/register`, unchanged after
         // `/reissue` — uniform with the coordinator/gate re-id above).
         if let Some(local_id) = handles.rtc_local_id.as_ref() {
-            local_id.set(new_snapshot.actor_id.clone());
+            local_id.set(new_snapshot.actr_id.clone());
         }
     }
 
@@ -1194,7 +1194,7 @@ async fn run_credential_only_hard_rebind(
     fire_credential_renewed(hook_callback.as_ref(), &new_snapshot.credential_expires_at).await;
 
     tracing::info!(
-        actor_id = %new_snapshot.actor_id.to_string_repr(),
+        actr_id = %new_snapshot.actr_id.to_string_repr(),
         generation = new_snapshot.generation,
         credential_expires_at = new_snapshot.credential_expires_at.seconds,
         "membership: credential-only hard rebind committed"
@@ -1204,7 +1204,7 @@ async fn run_credential_only_hard_rebind(
         credential: new_snapshot.credential,
         credential_expires_at: Some(new_snapshot.credential_expires_at),
         turn_credential: Some(new_snapshot.turn_credential),
-        actor_id: new_snapshot.actor_id,
+        actr_id: new_snapshot.actr_id,
         // MembershipController assigns current_revision + 1 at publish time.
         revision: 0,
     })
@@ -1212,13 +1212,13 @@ async fn run_credential_only_hard_rebind(
 
 /// Possession proof for `/issuer/reissue`: the last renewal token issued to this
 /// node, even when it is already expired or was rejected by `/issuer/renew`.
-/// Issuer matches its hash against the issuer-recorded binding for the actor so
+/// Issuer matches its hash against the issuer-recorded binding for the actr so
 /// only the holder of that token can reissue credentials for this serial.
 fn reissue_possession_proof(snapshot: &SessionSnapshot) -> Option<bytes::Bytes> {
     if snapshot.renewal_token.is_empty() {
         tracing::warn!(
-            actor_id = %snapshot.actor_id.to_string_repr(),
-            "hard rebind has no renewal token to prove actor possession; Issuer will reject the reissue"
+            actr_id = %snapshot.actr_id.to_string_repr(),
+            "hard rebind has no renewal token to prove actr possession; Issuer will reject the reissue"
         );
         return None;
     }

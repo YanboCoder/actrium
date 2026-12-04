@@ -277,8 +277,8 @@ impl From<actrium_runtime::CredentialState> for CredentialState {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServiceInstance {
     pub schema_version: u32,
-    pub actor_id: String,
-    pub actor_id_hash: String,
+    pub actr_id: String,
+    pub actr_id_hash: String,
     pub program_release: ProgramRelease,
     pub service_package_digest: String,
     pub realm_name: String,
@@ -306,8 +306,8 @@ impl From<actrium_runtime::ServiceInstance> for ServiceInstance {
         let metadata_json = value.metadata.map(|value| value.to_string());
         Self {
             schema_version: value.schema_version,
-            actor_id: value.actor_id,
-            actor_id_hash: value.actor_id_hash,
+            actr_id: value.actr_id,
+            actr_id_hash: value.actr_id_hash,
             program_release: value.program_release.into(),
             service_package_digest: value.service_package_digest,
             realm_name: value.realm_name,
@@ -351,8 +351,8 @@ impl From<actrium_runtime::TombstoneReason> for TombstoneReason {
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct InstanceTombstone {
     pub schema_version: u32,
-    pub actor_id: String,
-    pub actor_id_hash: String,
+    pub actr_id: String,
+    pub actr_id_hash: String,
     pub reason: TombstoneReason,
     pub created_at_epoch_secs: u64,
 }
@@ -361,8 +361,8 @@ impl From<actrium_runtime::InstanceTombstone> for InstanceTombstone {
     fn from(value: actrium_runtime::InstanceTombstone) -> Self {
         Self {
             schema_version: value.schema_version,
-            actor_id: value.actor_id,
-            actor_id_hash: value.actor_id_hash,
+            actr_id: value.actr_id,
+            actr_id_hash: value.actr_id_hash,
             reason: value.reason.into(),
             created_at_epoch_secs: value.created_at_epoch_secs,
         }
@@ -413,7 +413,7 @@ pub struct CreationIntent {
     pub workspace_metadata_json: Option<String>,
     pub requested_permissions: Vec<String>,
     pub stage: CreationStage,
-    pub result_actor_id: Option<String>,
+    pub result_actr_id: Option<String>,
     pub runtime_instance_id: Option<String>,
     pub created_at_epoch_secs: u64,
     pub updated_at_epoch_secs: u64,
@@ -434,7 +434,7 @@ impl From<actrium_runtime::CreationIntent> for CreationIntent {
             workspace_metadata_json: value.workspace_metadata.map(|value| value.to_string()),
             requested_permissions: value.requested_permissions,
             stage: value.stage.into(),
-            result_actor_id: value.result_actor_id,
+            result_actr_id: value.result_actr_id,
             runtime_instance_id: value.runtime_instance_id,
             created_at_epoch_secs: value.created_at_epoch_secs,
             updated_at_epoch_secs: value.updated_at_epoch_secs,
@@ -445,11 +445,11 @@ impl From<actrium_runtime::CreationIntent> for CreationIntent {
 impl From<actrium_runtime::LifecycleError> for ActrError {
     fn from(error: actrium_runtime::LifecycleError) -> Self {
         match error {
-            actrium_runtime::LifecycleError::NotFound(actor_id) => {
-                ActrError::NotFound { msg: actor_id }
+            actrium_runtime::LifecycleError::NotFound(actr_id) => {
+                ActrError::NotFound { msg: actr_id }
             }
-            actrium_runtime::LifecycleError::Deleted(actor_id) => ActrError::InvalidArgument {
-                msg: format!("instance purged: {actor_id}"),
+            actrium_runtime::LifecycleError::Deleted(actr_id) => ActrError::InvalidArgument {
+                msg: format!("instance purged: {actr_id}"),
             },
             actrium_runtime::LifecycleError::InvalidTransition { from, to } => {
                 ActrError::InvalidArgument {
@@ -459,8 +459,8 @@ impl From<actrium_runtime::LifecycleError> for ActrError {
             actrium_runtime::LifecycleError::IdempotencyConflict => ActrError::InvalidArgument {
                 msg: "idempotency key conflict".into(),
             },
-            actrium_runtime::LifecycleError::ConcurrentStart(actor_id) => ActrError::Unavailable {
-                msg: format!("concurrent start: {actor_id}"),
+            actrium_runtime::LifecycleError::ConcurrentStart(actr_id) => ActrError::Unavailable {
+                msg: format!("concurrent start: {actr_id}"),
             },
             actrium_runtime::LifecycleError::ConcurrentCreation(key) => ActrError::Unavailable {
                 msg: format!("concurrent creation: {key}"),
@@ -473,9 +473,9 @@ impl From<actrium_runtime::LifecycleError> for ActrError {
             actrium_runtime::LifecycleError::ConcurrentRecovery => ActrError::Unavailable {
                 msg: "cannot recover while another lifecycle operation is active".into(),
             },
-            actrium_runtime::LifecycleError::NotAttachable { actor_id, state } => {
+            actrium_runtime::LifecycleError::NotAttachable { actr_id, state } => {
                 ActrError::InvalidArgument {
-                    msg: format!("{actor_id} not attachable in state {state:?}"),
+                    msg: format!("{actr_id} not attachable in state {state:?}"),
                 }
             }
             actrium_runtime::LifecycleError::InvalidRequest(message) => {
@@ -535,9 +535,9 @@ impl ActrLifecycleService {
     }
 
     /// Transition a running/suspended instance to stopped.
-    pub async fn stop(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn stop(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
-        run_on_tokio_runtime("lifecycle stop", async move { inner.stop(&actor_id).await })
+        run_on_tokio_runtime("lifecycle stop", async move { inner.stop(&actr_id).await })
             .await
             .map(Into::into)
     }
@@ -545,11 +545,12 @@ impl ActrLifecycleService {
     /// Stop an instance and persist a pending restart with a fresh runtime
     /// instance identity. This does not start a workload. After the Host has
     /// started that exact runtime, call `mark_running` to commit Online state.
-    pub async fn restart(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn restart(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
-        run_on_tokio_runtime("lifecycle restart", async move {
-            inner.restart(&actor_id).await
-        })
+        run_on_tokio_runtime(
+            "lifecycle restart",
+            async move { inner.restart(&actr_id).await },
+        )
         .await
         .map(Into::into)
     }
@@ -558,65 +559,68 @@ impl ActrLifecycleService {
     /// started the workload with this exact runtime instance identity.
     pub async fn mark_running(
         self: Arc<Self>,
-        actor_id: String,
+        actr_id: String,
         runtime_instance_id: String,
     ) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
         run_on_tokio_runtime("lifecycle mark running", async move {
-            inner.mark_running(&actor_id, &runtime_instance_id).await
+            inner.mark_running(&actr_id, &runtime_instance_id).await
         })
         .await
         .map(Into::into)
     }
 
     /// Pause a running instance without releasing identity.
-    pub async fn suspend(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn suspend(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
-        run_on_tokio_runtime("lifecycle suspend", async move {
-            inner.suspend(&actor_id).await
-        })
+        run_on_tokio_runtime(
+            "lifecycle suspend",
+            async move { inner.suspend(&actr_id).await },
+        )
         .await
         .map(Into::into)
     }
 
     /// Resume a suspended instance.
-    pub async fn resume(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn resume(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
         run_on_tokio_runtime(
             "lifecycle resume",
-            async move { inner.resume(&actor_id).await },
+            async move { inner.resume(&actr_id).await },
         )
         .await
         .map(Into::into)
     }
 
     /// Move a stopped instance to archived storage.
-    pub async fn archive(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn archive(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
-        run_on_tokio_runtime("lifecycle archive", async move {
-            inner.archive(&actor_id).await
-        })
+        run_on_tokio_runtime(
+            "lifecycle archive",
+            async move { inner.archive(&actr_id).await },
+        )
         .await
         .map(Into::into)
     }
 
     /// Move a stopped/archived instance to trash.
-    pub async fn trash(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn trash(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
         run_on_tokio_runtime(
             "lifecycle trash",
-            async move { inner.trash(&actor_id).await },
+            async move { inner.trash(&actr_id).await },
         )
         .await
         .map(Into::into)
     }
 
     /// Restore an archived or trashed instance to stopped.
-    pub async fn restore(self: Arc<Self>, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub async fn restore(self: Arc<Self>, actr_id: String) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
-        run_on_tokio_runtime("lifecycle restore", async move {
-            inner.restore(&actor_id).await
-        })
+        run_on_tokio_runtime(
+            "lifecycle restore",
+            async move { inner.restore(&actr_id).await },
+        )
         .await
         .map(Into::into)
     }
@@ -624,24 +628,24 @@ impl ActrLifecycleService {
     /// Migrate a stopped/running instance to a new placement.
     pub async fn migrate(
         self: Arc<Self>,
-        actor_id: String,
+        actr_id: String,
         placement: Placement,
     ) -> ActrResult<ServiceInstance> {
         let inner = self.inner.clone();
         let placement = placement.into();
         run_on_tokio_runtime("lifecycle migrate", async move {
-            inner.migrate(&actor_id, placement).await
+            inner.migrate(&actr_id, placement).await
         })
         .await
         .map(Into::into)
     }
 
     /// Permanently delete an instance and write a tombstone.
-    pub async fn purge(self: Arc<Self>, actor_id: String) -> ActrResult<InstanceTombstone> {
+    pub async fn purge(self: Arc<Self>, actr_id: String) -> ActrResult<InstanceTombstone> {
         let inner = self.inner.clone();
         run_on_tokio_runtime(
             "lifecycle purge",
-            async move { inner.purge(&actor_id).await },
+            async move { inner.purge(&actr_id).await },
         )
         .await
         .map(Into::into)
@@ -654,17 +658,17 @@ impl ActrLifecycleService {
     }
 
     /// Read the current persisted instance record, if any.
-    pub fn instance(&self, actor_id: String) -> ActrResult<ServiceInstance> {
+    pub fn instance(&self, actr_id: String) -> ActrResult<ServiceInstance> {
         self.inner
-            .instance(&actor_id)
+            .instance(&actr_id)
             .map_err(ActrError::from)
             .map(Into::into)
     }
 
     /// Read the tombstone record, if the instance was purged.
-    pub fn tombstone(&self, actor_id: String) -> ActrResult<Option<InstanceTombstone>> {
+    pub fn tombstone(&self, actr_id: String) -> ActrResult<Option<InstanceTombstone>> {
         self.inner
-            .tombstone(&actor_id)
+            .tombstone(&actr_id)
             .map_err(ActrError::from)
             .map(|option| option.map(Into::into))
     }
@@ -678,9 +682,7 @@ impl ActrLifecycleService {
     }
 
     /// Whether the instance is in a lifecycle state that allows Attach.
-    pub fn attach_allowed(&self, actor_id: String) -> ActrResult<bool> {
-        self.inner
-            .attach_allowed(&actor_id)
-            .map_err(ActrError::from)
+    pub fn attach_allowed(&self, actr_id: String) -> ActrResult<bool> {
+        self.inner.attach_allowed(&actr_id).map_err(ActrError::from)
     }
 }

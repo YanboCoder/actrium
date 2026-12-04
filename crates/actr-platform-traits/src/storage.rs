@@ -12,15 +12,15 @@ pub enum KvOp {
     Delete { key: String },
 }
 
-/// Opaque, versioned storage namespace for an actor.
+/// Opaque, versioned storage namespace for an actr.
 ///
-/// This is the *only* value a provider receives to locate an actor's storage. It
+/// This is the *only* value a provider receives to locate an actr's storage. It
 /// is **not** a filesystem path: the provider maps it onto its own root (a
 /// filesystem dir on native, a keychain service on Apple, an IndexedDB prefix on
 /// web). Carrying the layout `version` lets future layout upgrades avoid
 /// silently reusing a namespace with different semantics.
 ///
-/// The digest is produced by `actr_pack::ValidatedActorIdentity`; the raw actor
+/// The digest is produced by `actr_pack::ValidatedActrIdentity`; the raw actr
 /// identity never reaches the provider as a path component.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StorageNamespace {
@@ -29,7 +29,7 @@ pub struct StorageNamespace {
 }
 
 impl StorageNamespace {
-    /// Namespace for the v1 actor storage layout.
+    /// Namespace for the v1 actr storage layout.
     pub fn actr_v1(digest: [u8; 32]) -> Self {
         Self { version: 1, digest }
     }
@@ -44,7 +44,7 @@ impl StorageNamespace {
         Self { version, digest }
     }
 
-    /// The 32-byte namespace digest (SHA-256 of the validated actor identity).
+    /// The 32-byte namespace digest (SHA-256 of the validated actr identity).
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }
@@ -68,7 +68,7 @@ impl StorageNamespace {
 
 /// Platform-agnostic key-value store trait
 ///
-/// Each Actor gets an isolated KV namespace. The backing implementation
+/// Each Actr gets an isolated KV namespace. The backing implementation
 /// may be SQLite (native), IndexedDB (web), or any other storage engine.
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]

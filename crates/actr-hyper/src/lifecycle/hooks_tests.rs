@@ -119,7 +119,7 @@ struct ErrorRecorder {
 
 #[async_trait::async_trait]
 impl WorkloadHookObserver for ErrorRecorder {
-    async fn on_error(&self, _ctx: &RuntimeContext, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, _ctx: &RuntimeContext, event: &ErrorEvent) -> ActrResult<()> {
         let _ = self.tx.send(event.clone());
         Ok(())
     }
@@ -752,7 +752,7 @@ async fn call_both_lifecycle_combines_results() {
     struct FailingLifecycle;
     #[async_trait::async_trait]
     impl WorkloadHookObserver for FailingLifecycle {
-        async fn on_stop(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+        async fn on_stop(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
             Err(ActrError::Internal("stop failed".to_string()))
         }
     }

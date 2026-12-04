@@ -1,6 +1,6 @@
 # Troubleshooting
 
-This document covers common issues in the current Actor-RTC Web Option U / wasm-bindgen path.
+This document covers common issues in the current Actr Web Option U / wasm-bindgen path.
 
 ## Build Failures
 
@@ -74,13 +74,13 @@ Then rebuild the CLI binary that embeds `crates/actr-cli/assets/web-runtime/`.
 Check:
 
 - the page is served from `http://127.0.0.1`, `http://localhost`, or HTTPS
-- `actor.sw.js` is reachable at the configured Service Worker path
+- `actr.sw.js` is reachable at the configured Service Worker path
 - the browser devtools Application panel does not show an old waiting worker
 - the page and Service Worker are under the same origin and compatible scope
 
 ### Guest registration fails
 
-The current path should call `register_guest_workload` from `actor.sw.js`. If registration fails, confirm:
+The current path should call `register_guest_workload` from `actr.sw.js`. If registration fails, confirm:
 
 - package signature and manifest hashes verify
 - the package binary is the expected wasm-bindgen `*_bg.wasm`
@@ -136,7 +136,7 @@ Debug in this order:
 ## Debugging Strategy
 
 1. Start with `examples/echo/start-mock.sh`.
-2. Confirm `actor.sw.js` and the signed `.actr` package return HTTP 200, then inspect Service Worker logs for package verification/extraction failures.
+2. Confirm `actr.sw.js` and the signed `.actr` package return HTTP 200, then inspect Service Worker logs for package verification/extraction failures.
 3. Compare DOM-side console logs with Service Worker logs.
 4. Clear old Service Worker registrations and reload if the browser keeps stale assets.
 5. Do not use the legacy data-stream example as a runtime check until it has migrated to signed `.actr` loading.

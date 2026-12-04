@@ -1,14 +1,14 @@
 //! `.actr` package verification + extraction — the browser-side equivalent of
 //! [`actr_hyper::Hyper::attach`]'s prelude.
 //!
-//! Previously this logic was duplicated in JavaScript (`actor.sw.js`'s
+//! Previously this logic was duplicated in JavaScript (`actr.sw.js`'s
 //! `verifyActrPackage` + manual ZIP parsing). Now we delegate to the same
 //! Rust code that the native host runs, compiled to WASM and exposed to JS
 //! via `wasm-bindgen`.
 //!
 //! The module honours `actr-config::TrustAnchor` semantics:
 //!   - `kind = "static"` — pre-configured Ed25519 pubkey (from `pubkey_b64`);
-//!     used to run `actr_pack::verify`.
+//!     used to verify the signed v2 manifest and inventory.
 //!   - `kind = "registry"` — look up publisher keys over HTTP. **Not yet implemented
 //!     on the browser side**; surfacing it produces a hard error instead of a
 //!     silent skip (the native host has this via `RegistryTrust`; porting to
@@ -17,11 +17,20 @@
 //! Verification is **mandatory**. There is no "skip verify" path: a
 //! misconfigured trust anchor errors out and the package never loads.
 
-use actr_pack::{BinaryKind, PackageManifest};
+use actr_pack::{
+    ActrPackageManifest, BROWSER_PROFILE_V1, HostRequirements, RuntimePackageManifest,
+};
 use base64::Engine as _;
 use ed25519_dalek::VerifyingKey;
+use semver::{Version, VersionReq};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
+
+use crate::dependency_aliases;
+
+const HOST_PROFILE: &str = "actr.host/1";
+const HOST_API_VERSION: Version = Version::new(1, 0, 0);
+const DEPENDENCY_LOCK_PATH: &str = "manifest.lock.toml";
 
 /// Trust anchor as received from the runtime config JSON. Matches
 /// `actr_config::TrustAnchor`; we keep a local copy to avoid pulling
@@ -57,7 +66,7 @@ pub struct ExtractedPackage {
 #[wasm_bindgen]
 impl ExtractedPackage {
     /// Verified package manifest, serialized as JSON. Fields mirror
-    /// `actr_pack::PackageManifest`.
+    /// the signed Actr identity.
     #[wasm_bindgen(getter)]
     pub fn manifest_json(&self) -> String {
         self.manifest_json.clone()
@@ -129,7 +138,11 @@ pub fn verify_and_extract_actr_package(
                 continue;
             }
         };
-        match actr_pack::verify(package_bytes, &vk) {
+        match actr_pack::verify_runtime_package_bounded(
+            package_bytes,
+            &vk,
+            actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES,
+        ) {
             Ok(package) => {
                 verified = Some(package);
                 break;
@@ -144,56 +157,88 @@ pub fn verify_and_extract_actr_package(
         ))
     })?;
 
-    if verified.manifest.binary.target != "wasm32-unknown-unknown"
-        || verified.manifest.binary.resolved_kind() != BinaryKind::CoreModule
-    {
-        return Err(JsError::new(&format!(
-            "browser runtime requires a wasm32-unknown-unknown core-module package, got target `{}` with kind `{:?}`",
-            verified.manifest.binary.target,
-            verified.manifest.binary.resolved_kind()
-        )));
+    let RuntimePackageManifest::V2(manifest) = verified.manifest;
+    if manifest.workload.profile != BROWSER_PROFILE_V1 {
+        return Err(JsError::new("browser runtime requires actr.browser/1"));
     }
+    check_browser_host(&manifest.host)?;
 
-    let binary =
-        actr_pack::load_binary_bounded(package_bytes, actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES)
-            .map_err(|e| JsError::new(&format!("extract binary: {e}")))?;
-
-    let glue_js = actr_pack::read_glue_js_bounded(
-        package_bytes,
-        &verified.manifest,
-        actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES,
-    )
-    .map_err(|e| JsError::new(&format!("extract glue.js: {e}")))?;
-
-    let lock_file_toml = match &verified.manifest.lock_file {
-        Some(lock_file) => {
-            let bytes = actr_pack::read_lock_file_bounded(
+    let read_text = |path: &str, role: &str| {
+        if !manifest
+            .files
+            .iter()
+            .any(|file| file.path == path && file.role == role)
+        {
+            return Ok(None);
+        }
+        let bytes = manifest
+            .read_declared_file(
                 package_bytes,
-                &lock_file.path,
+                path,
                 actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES,
             )
-            .map_err(|e| JsError::new(&format!("extract manifest.lock.toml: {e}")))?;
-            match bytes {
-                Some(bytes) => Some(String::from_utf8(bytes).map_err(|e| {
-                    JsError::new(&format!("manifest.lock.toml is not valid UTF-8: {e}"))
-                })?),
-                None => {
-                    return Err(JsError::new(&format!(
-                        "verified package is missing declared lock file `{}`",
-                        lock_file.path
-                    )));
-                }
-            }
-        }
-        None => None,
+            .map_err(|e| JsError::new(&format!("extract {path}: {e}")))?;
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|e| JsError::new(&format!("invalid UTF-8 in {path}: {e}")))
     };
+    if manifest
+        .files
+        .iter()
+        .any(|file| (file.path == DEPENDENCY_LOCK_PATH) != (file.role == "lock"))
+    {
+        return Err(JsError::new(
+            "dependency lock must be manifest.lock.toml with role `lock`",
+        ));
+    }
+    let lock_file_toml = read_text(DEPENDENCY_LOCK_PATH, "lock")?;
+    dependency_aliases::validate_declarations(lock_file_toml.as_deref(), &manifest.dependencies)
+        .map_err(|error| JsError::new(&error))?;
+
+    let binary = manifest
+        .read_declared_file(
+            package_bytes,
+            &manifest.workload.entry,
+            actr_pack::DEFAULT_MAX_VERIFIED_ENTRY_BYTES,
+        )
+        .map_err(|e| JsError::new(&format!("extract binary: {e}")))?;
+    if !binary.starts_with(b"\0asm\x01\x00\x00\x00") {
+        return Err(JsError::new(
+            "actr.browser/1 requires a core WebAssembly module",
+        ));
+    }
+    let glue_js = read_text("resources/glue.js", "resource")?;
 
     Ok(ExtractedPackage {
-        manifest_json: manifest_to_json(&verified.manifest)?,
+        manifest_json: manifest_to_json(&manifest)?,
         binary,
         glue_js,
         lock_file_toml,
     })
+}
+
+fn check_browser_host(host: &HostRequirements) -> Result<(), JsError> {
+    if host.profile != HOST_PROFILE {
+        return Err(JsError::new(&format!(
+            "browser runtime does not support host.profile `{}`",
+            host.profile
+        )));
+    }
+    let api = VersionReq::parse(&host.api)
+        .map_err(|error| JsError::new(&format!("invalid host.api: {error}")))?;
+    if !api.matches(&HOST_API_VERSION) {
+        return Err(JsError::new(&format!(
+            "browser Host API {HOST_API_VERSION} does not satisfy {api}"
+        )));
+    }
+    // The browser guest bridge exposes a fixed API without capability negotiation.
+    if !host.required_capabilities.is_empty() {
+        return Err(JsError::new(&format!(
+            "browser Host does not grant required capabilities: {}",
+            host.required_capabilities.join(", ")
+        )));
+    }
+    Ok(())
 }
 
 fn resolve_static_pubkeys(anchors: &[TrustAnchorCfg]) -> Vec<String> {
@@ -223,6 +268,7 @@ fn parse_pubkey(b64: &str) -> Result<VerifyingKey, JsError> {
         .map_err(|e| JsError::new(&format!("invalid Ed25519 pubkey: {e}")))
 }
 
-fn manifest_to_json(manifest: &PackageManifest) -> Result<String, JsError> {
-    serde_json::to_string(manifest).map_err(|e| JsError::new(&format!("serialize manifest: {e}")))
+fn manifest_to_json(manifest: &ActrPackageManifest) -> Result<String, JsError> {
+    serde_json::to_string(&manifest.actr)
+        .map_err(|e| JsError::new(&format!("serialize manifest: {e}")))
 }

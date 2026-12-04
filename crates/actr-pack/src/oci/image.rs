@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::{
     OCI_AMD64_PLATFORM, OCI_ARM64_PLATFORM, invalid, layout::ImageLayout, parse_digest, require,
 };
-use crate::{ActorPackageManifest, PackError, egress};
+use crate::{ActrPackageManifest, PackError, egress};
 
 const INDEX: &str = "application/vnd.oci.image.index.v1+json";
 const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
@@ -99,7 +99,7 @@ struct RootFs {
 }
 
 pub(super) fn verify(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     folder: &Path,
     unpacked_limit: u64,
 ) -> Result<ImageLayout, PackError> {

@@ -14,7 +14,7 @@ async fn production_recovery_waiter_peer_limit_releases_capacity_after_foregroun
     let mut calls = tokio::task::JoinSet::new();
     for index in 0..65 {
         let node = pair.nodes[0].clone();
-        let dest = actr_framework::Dest::Peer(pair.nodes[1].actor_id());
+        let dest = actr_framework::Dest::Peer(pair.nodes[1].actr_id());
         calls.spawn(async move {
             node.app_context()
                 .await
@@ -57,12 +57,12 @@ async fn payloads_after_replacement(role: TestRtcRole) {
     let pair = Nodes::new(role).await;
     let before = pair.ready().await;
     pair.rtc[0]
-        .close_lane(&pair.nodes[1].actor_id(), PayloadType::RpcReliable)
+        .close_lane(&pair.nodes[1].actr_id(), PayloadType::RpcReliable)
         .await
         .unwrap();
     for (i, prior) in before.iter().enumerate() {
         pair.rtc[i]
-            .wait_state(&pair.nodes[1 - i].actor_id(), WAIT, |s| {
+            .wait_state(&pair.nodes[1 - i].actr_id(), WAIT, |s| {
                 s.sendable && s.pc_generation > prior.pc_generation
             })
             .await
@@ -70,7 +70,7 @@ async fn payloads_after_replacement(role: TestRtcRole) {
     }
     for from in 0..2 {
         let ctx = pair.nodes[from].app_context().await;
-        let dest = actr_framework::Dest::Peer(pair.nodes[1 - from].actor_id());
+        let dest = actr_framework::Dest::Peer(pair.nodes[1 - from].actr_id());
         for lane in [PayloadType::RpcReliable, PayloadType::RpcSignal] {
             let key = format!("tell-after-replace-{from}-{lane:?}");
             ctx.tell_raw(&dest, key.clone(), lane, Bytes::from_static(b"tell-body"))
@@ -129,7 +129,7 @@ async fn production_finish_drains_already_entered_callback_without_blocking_rpc(
     )
     .await
     .unwrap();
-    let dest = actr_framework::Dest::Peer(pair.nodes[0].actor_id());
+    let dest = actr_framework::Dest::Peer(pair.nodes[0].actr_id());
     pair.nodes[1]
         .app_context()
         .await
@@ -188,7 +188,7 @@ async fn offline_wait(role: TestRtcRole) {
         .await
         .unwrap();
     pair.rtc[0]
-        .wait_state(&pair.nodes[1].actor_id(), WAIT, |s| !s.sendable)
+        .wait_state(&pair.nodes[1].actr_id(), WAIT, |s| !s.sendable)
         .await
         .unwrap();
     let result = pair
@@ -234,7 +234,7 @@ async fn production_cancelled_background_call_is_not_replayed_after_foreground()
     let pair = Nodes::new(TestRtcRole::Offerer).await;
     pair.background(0).await;
     let sender = pair.nodes[0].clone();
-    let dest = actr_framework::Dest::Peer(pair.nodes[1].actor_id());
+    let dest = actr_framework::Dest::Peer(pair.nodes[1].actr_id());
     let call = tokio::spawn(async move {
         sender
             .app_context()
@@ -261,7 +261,7 @@ async fn production_cancelled_background_call_is_not_replayed_after_foreground()
 
 async fn grace_restores_response(role: TestRtcRole, fail_mobile: bool) {
     let pair = Nodes::new(role).await;
-    let target = pair.nodes[0].actor_id();
+    let target = pair.nodes[0].actr_id();
     let server = pair.nodes[1].clone();
     let call = tokio::spawn(async move {
         server
@@ -279,11 +279,11 @@ async fn grace_restores_response(role: TestRtcRole, fail_mobile: bool) {
     pair.journals[0].wait("hold", 1).await;
     let failed = if fail_mobile { 0 } else { 1 };
     pair.rtc[failed]
-        .fail_peer(&pair.nodes[1 - failed].actor_id())
+        .fail_peer(&pair.nodes[1 - failed].actr_id())
         .await
         .unwrap();
     pair.rtc[failed]
-        .wait_state(&pair.nodes[1 - failed].actor_id(), WAIT, |s| !s.sendable)
+        .wait_state(&pair.nodes[1 - failed].actr_id(), WAIT, |s| !s.sendable)
         .await
         .unwrap();
     // A caller whose own connection is failed has a local grace obligation.
@@ -341,12 +341,12 @@ async fn repeated_cycles(role: TestRtcRole) {
             pair.foreground(0, 5_000).await;
             pair.ready().await;
             pair.rtc[0]
-                .close_lane(&pair.nodes[1].actor_id(), PayloadType::RpcReliable)
+                .close_lane(&pair.nodes[1].actr_id(), PayloadType::RpcReliable)
                 .await
                 .unwrap();
             for (i, prior) in previous.iter().enumerate() {
                 pair.rtc[i]
-                    .wait_state(&pair.nodes[1 - i].actor_id(), WAIT, |s| {
+                    .wait_state(&pair.nodes[1 - i].actr_id(), WAIT, |s| {
                         s.sendable && s.pc_generation > prior.pc_generation
                     })
                     .await
@@ -390,7 +390,7 @@ async fn short_background(role: TestRtcRole) {
     let pair = Nodes::new(role).await;
     let before = pair.ready().await;
     let probe = pair.rtc[0]
-        .lane_probe(&pair.nodes[1].actor_id(), PayloadType::RpcReliable)
+        .lane_probe(&pair.nodes[1].actr_id(), PayloadType::RpcReliable)
         .await;
     assert!(probe.is_open().await);
     pair.background(0).await;
@@ -400,7 +400,7 @@ async fn short_background(role: TestRtcRole) {
         assert_eq!(after[i].pc_generation, before[i].pc_generation);
     }
     let current = pair.rtc[0]
-        .lane_probe(&pair.nodes[1].actor_id(), PayloadType::RpcReliable)
+        .lane_probe(&pair.nodes[1].actr_id(), PayloadType::RpcReliable)
         .await;
     assert!(
         probe.same_channel(&current),
@@ -437,7 +437,7 @@ async fn submitted_reply(role: TestRtcRole) {
     let pair = Nodes::new(role).await;
     // Server -> mobile request enters a real Handler, which retains the reply.
     let sender = pair.nodes[1].clone();
-    let target = pair.nodes[0].actor_id();
+    let target = pair.nodes[0].actr_id();
     let request = tokio::spawn(async move {
         sender
             .app_context()
@@ -498,7 +498,7 @@ async fn production_reliable_call_waits_in_background_then_sends_once() {
     let pair = Nodes::new(TestRtcRole::Answerer).await;
     pair.background(0).await;
     let sender = pair.nodes[0].clone();
-    let target = pair.nodes[1].actor_id();
+    let target = pair.nodes[1].actr_id();
     let (entered, at_send) = tokio::sync::oneshot::channel();
     let call = tokio::spawn(async move {
         let ctx = sender.app_context().await;

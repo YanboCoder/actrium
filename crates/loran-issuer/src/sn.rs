@@ -4,12 +4,12 @@
 //!
 //! Defined per [actr-protocol](https://github.com/Actrium/proto):
 //! ```proto
-//! message ActorId {
+//! message ActrId {
 //!     uint64 serial_number  = 1;  // 54-bit limit
-//!     ActorType type        = 2;
+//!     ActrType type        = 2;
 //! }
 //!
-//! enum BitLayoutOfActorIdBytes {
+//! enum BitLayoutOfActrIdBytes {
 //!     LEN_SERIAL_NUMBER     = 54;
 //!     LEN_TYPE_CODE         = 2;
 //! }
@@ -114,7 +114,7 @@ fn encode_state(timestamp: u64, sequence: u64) -> u64 {
 fn configured_worker_id() -> u64 {
     *WORKER_ID
         .get()
-        .expect("BUG: Snowflake worker ID must be configured before issuing Actor IDs")
+        .expect("BUG: Snowflake worker ID must be configured before issuing Actr IDs")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

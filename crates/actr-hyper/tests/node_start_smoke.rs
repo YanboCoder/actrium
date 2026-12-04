@@ -69,7 +69,7 @@ impl MessageDispatcher for EchoDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo" => Ok(envelope.payload.unwrap_or_default()),
             other => Err(actr_protocol::ActrError::InvalidArgument(format!(
@@ -150,7 +150,7 @@ async fn discover_required(caller: &ActrRef, target_type: &ActrType, expected: &
 
     assert!(
         candidates.iter().any(|candidate| candidate == expected),
-        "discovery did not return expected actor {expected:?}; candidates: {candidates:?}"
+        "discovery did not return expected actr {expected:?}; candidates: {candidates:?}"
     );
 
     candidates
@@ -202,8 +202,8 @@ async fn linked_node_starts_and_shuts_down_cleanly() {
     let _network_events = registered.create_gated_network_event_handle(25);
 
     let actr = registered.start().await.expect("node should start");
-    // Node is live: it has an actor id and is not yet shutting down.
-    let _id = actr.actor_id();
+    // Node is live: it has an actr id and is not yet shutting down.
+    let _id = actr.actr_id();
     assert!(!actr.is_shutting_down());
 
     // Graceful shutdown.
@@ -392,7 +392,7 @@ async fn discover_unknown_type_returns_no_candidates() {
 
     let unknown_type = ActrType {
         publisher: "nobody".to_string(),
-        name: "NoSuchActor".to_string(),
+        name: "NoSuchActr".to_string(),
         version: "0.0.0".to_string(),
     };
     let err = tokio::time::timeout(
@@ -448,7 +448,7 @@ async fn two_nodes_connect_and_exchange_rpc() {
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     // Caller node.
     let hyper_a = Hyper::new(HyperConfig::new(
@@ -516,7 +516,7 @@ async fn two_nodes_rpc_unknown_route_returns_error() {
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     let hyper_a = Hyper::new(HyperConfig::new(
         dir_a.path(),
@@ -600,7 +600,7 @@ async fn two_nodes_connect_over_webrtc() {
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     let hyper_a = Hyper::new(HyperConfig::new(
         dir_a.path(),
@@ -806,7 +806,7 @@ async fn two_nodes_drop_ice_candidates_returns_bounded_rpc_result() {
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     let hyper_a = Hyper::new(HyperConfig::new(
         dir_a.path(),
@@ -973,7 +973,7 @@ impl MessageDispatcher for NoopDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         Err(actr_protocol::ActrError::NotImplemented("observer".into()))
     }
 }
@@ -1045,7 +1045,7 @@ async fn peer_disconnect_triggers_coordinator_cleanup() {
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     let hyper_a = Hyper::new(HyperConfig::new(
         dir_a.path(),
@@ -1141,7 +1141,7 @@ impl MessageDispatcher for RelayObserverDispatcher {
         _workload: &RelayObserver,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         Ok(Bytes::new())
     }
 }
@@ -1200,21 +1200,21 @@ async fn relay_only_rpc_streams_and_warm_reconnection_need_no_peer_listener() {
     })
     .await
     .expect("both outbound relay sockets authenticate");
-    assert_echo_rpc(&a, b.actor_id(), b"relay request and response").await;
-    assert_echo_rpc(&b, a.actor_id(), b"reverse RPC").await;
+    assert_echo_rpc(&a, b.actr_id(), b"relay request and response").await;
+    assert_echo_rpc(&b, a.actr_id(), b"reverse RPC").await;
     assert_eq!(
         tokio::time::timeout(wait, events_a.recv())
             .await
             .unwrap()
             .unwrap(),
-        b.actor_id()
+        b.actr_id()
     );
     assert_eq!(
         tokio::time::timeout(wait, events_b.recv())
             .await
             .unwrap()
             .unwrap(),
-        a.actor_id()
+        a.actr_id()
     );
 
     let ctx_a = a.app_context().await;
@@ -1233,8 +1233,8 @@ async fn relay_only_rpc_streams_and_warm_reconnection_need_no_peer_listener() {
         .unwrap();
     }
     for (ctx, target, source) in [
-        (&ctx_a, b.actor_id(), a.actor_id()),
-        (&ctx_b, a.actor_id(), b.actor_id()),
+        (&ctx_a, b.actr_id(), a.actr_id()),
+        (&ctx_b, a.actr_id(), b.actr_id()),
     ] {
         for (sequence, lane) in [
             (1, PayloadType::StreamReliable),
@@ -1276,8 +1276,8 @@ async fn relay_only_rpc_streams_and_warm_reconnection_need_no_peer_listener() {
         .await
         .unwrap()
         .unwrap();
-    assert_echo_rpc(&a, b.actor_id(), b"after relay reconnect").await;
-    assert_echo_rpc(&b, a.actor_id(), b"reverse after reconnect").await;
+    assert_echo_rpc(&a, b.actr_id(), b"after relay reconnect").await;
+    assert_echo_rpc(&b, a.actr_id(), b"reverse after reconnect").await;
     for node in [&a, &b] {
         node.shutdown();
         tokio::time::timeout(wait, node.wait_for_shutdown())
@@ -1315,7 +1315,7 @@ async fn relay_discovery_recovers_after_being_enabled_without_restarting_nodes()
     })
     .await
     .expect("both nodes must reconnect after the relay is enabled");
-    assert_echo_rpc(&a, b.actor_id(), b"relay became available").await;
+    assert_echo_rpc(&a, b.actr_id(), b"relay became available").await;
 
     let requests = server.relay_discovery_requests();
     server.set_relay_discovery_enabled(false);
@@ -1337,7 +1337,7 @@ async fn relay_discovery_recovers_after_being_enabled_without_restarting_nodes()
     })
     .await
     .expect("nodes must rediscover the re-enabled relay");
-    assert_echo_rpc(&b, a.actor_id(), b"relay available again").await;
+    assert_echo_rpc(&b, a.actr_id(), b"relay available again").await;
     for node in [&a, &b] {
         node.shutdown();
         tokio::time::timeout(deadline, node.wait_for_shutdown())
@@ -1366,7 +1366,7 @@ async fn relay_upgrades_to_real_direct_rtc_with_ordered_streams_and_survives_rel
     .await
     .unwrap();
     let before = server.relay_frame_count();
-    assert_echo_rpc(&a, b.actor_id(), b"relay wins while ICE is delayed").await;
+    assert_echo_rpc(&a, b.actr_id(), b"relay wins while ICE is delayed").await;
     assert!(server.relay_frame_count() > before);
     let ctx = a.app_context().await;
     let (chunks, mut received) = tokio::sync::mpsc::unbounded_channel();
@@ -1382,7 +1382,7 @@ async fn relay_upgrades_to_real_direct_rtc_with_ordered_streams_and_survives_rel
         .await
         .unwrap();
     ctx.send_data_chunk(
-        &Dest::Peer(b.actor_id()),
+        &Dest::Peer(b.actr_id()),
         actr_protocol::DataChunk {
             stream_id: "upgrade-stream".into(),
             sequence: 0,
@@ -1394,7 +1394,7 @@ async fn relay_upgrades_to_real_direct_rtc_with_ordered_streams_and_survives_rel
     .await
     .unwrap();
     tokio::time::timeout(deadline, async {
-        for (node, peer) in [(&a, b.actor_id()), (&b, a.actor_id())] {
+        for (node, peer) in [(&a, b.actr_id()), (&b, a.actr_id())] {
             loop {
                 if node.get_rtc_peer_status(&peer).await.is_some_and(|state| {
                     state.sendable
@@ -1410,7 +1410,7 @@ async fn relay_upgrades_to_real_direct_rtc_with_ordered_streams_and_survives_rel
     .expect("both real RTC selected pairs become direct");
     for sequence in 1..32 {
         ctx.send_data_chunk(
-            &Dest::Peer(b.actor_id()),
+            &Dest::Peer(b.actr_id()),
             actr_protocol::DataChunk {
                 stream_id: "upgrade-stream".into(),
                 sequence,
@@ -1432,11 +1432,11 @@ async fn relay_upgrades_to_real_direct_rtc_with_ordered_streams_and_survives_rel
     }
     // Count actual server frames to prove established RPCs use direct RTC.
     let frames = server.relay_frame_count();
-    assert_echo_rpc(&a, b.actor_id(), b"direct RPC").await;
-    assert_echo_rpc(&b, a.actor_id(), b"reverse direct RPC").await;
+    assert_echo_rpc(&a, b.actr_id(), b"direct RPC").await;
+    assert_echo_rpc(&b, a.actr_id(), b"reverse direct RPC").await;
     assert_eq!(server.relay_frame_count(), frames);
     server.disconnect_relay_connections();
-    assert_echo_rpc(&a, b.actor_id(), b"direct survives relay loss").await;
+    assert_echo_rpc(&a, b.actr_id(), b"direct survives relay loss").await;
     for node in [&a, &b] {
         node.shutdown();
         tokio::time::timeout(deadline, node.wait_for_shutdown())

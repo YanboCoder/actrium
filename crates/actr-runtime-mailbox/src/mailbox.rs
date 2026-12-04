@@ -1,4 +1,4 @@
-//! # Actor Mailbox
+//! # Actr Mailbox
 //!
 //! This module defines the core interfaces and data structures for persistent message queues.
 //!

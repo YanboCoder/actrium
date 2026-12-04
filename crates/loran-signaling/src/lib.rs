@@ -6,7 +6,7 @@
 //!
 //! ## Core modules
 //! - [`server`]: WebSocket server and protocol handling
-//! - [`actor_registry`][]: Service registration and discovery
+//! - [`actr_registry`][]: Service registration and discovery
 //!
 //! ## Extension modules
 //! - [`presence`] - Presence subscription management
@@ -14,8 +14,8 @@
 //! - [`geo`] - Geographic location and distance calculation
 #![deny(clippy::disallowed_macros)]
 
-pub mod actor_registry;
-pub mod actor_registry_storage;
+pub mod actr_registry;
+pub mod actr_registry_storage;
 pub mod geo;
 pub mod load_balancer;
 pub mod presence;
@@ -33,7 +33,7 @@ pub use axum_router::{
 };
 
 // Re-export commonly used types
-pub use actor_registry::{ActorRegistry, ServiceInfo};
+pub use actr_registry::{ActrRegistry, ServiceInfo};
 pub use load_balancer::LoadBalancer;
 pub use presence::PresenceManager;
 pub use ratelimit::TargetRateLimiter;

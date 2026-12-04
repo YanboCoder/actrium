@@ -68,7 +68,7 @@ edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
 repository = "https://github.com/Actrium/actrium"
-authors = ["Actor-RTC Contributors"]
+authors = ["Actr Contributors"]
 
 [workspace.lints.clippy]
 collapsible_if = "allow"

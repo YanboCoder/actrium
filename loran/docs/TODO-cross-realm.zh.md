@@ -7,7 +7,7 @@
 ## 本次已完成
 
 1. ACL 引入来源 realm 维度（已落地）
-   - 方案：在 `actoracl` 表新增 `source_realm`。
+   - 方案：在 `actr_acl` 表新增 `source_realm`。
    - 兼容：历史数据自动回填为 `source_realm = realm`，保留「仅同 realm」语义。
    - 代码：
      - `crates/platform/src/storage/db.rs`
@@ -15,7 +15,7 @@
 
 2. signaling 跨 realm 判定从硬拒绝改为 ACL 判定（已落地）
    - relay / discovery / route-candidates / presence / registry 统一走：
-     - `ActorAcl::can_discover(source_realm, target_realm, from_type, to_type)`
+     - `ActrAcl::can_discover(source_realm, target_realm, from_type, to_type)`
    - 代码：
      - `crates/signaling/src/server.rs`
      - `crates/signaling/src/service_registry.rs`

@@ -181,7 +181,7 @@ fn read_stored_selection(document: &str) -> Result<StoredSelection, RealmError> 
     Ok(StoredSelection::Legacy(primary))
 }
 
-/// Check existing Actor ownership before changing the primary program and
+/// Check existing Actr ownership before changing the primary program and
 /// reserve the outgoing program's registration and ACLs for the owner.
 async fn record_service_switch(
     tx: &mut sqlx::SqliteConnection,
@@ -196,12 +196,12 @@ async fn record_service_switch(
     let next = next.actr_type().map_err(RealmError::Conflict)?;
     let program = format!("{}/{}", next.publisher, next.name);
     let serial: Option<i64> = sqlx::query_scalar(
-        "SELECT i.serial_number FROM issued_actor_identity i
+        "SELECT i.serial_number FROM issued_actr_identity i
          JOIN realm_member m ON m.realm = i.realm AND m.member_id = i.member_id
-         WHERE i.realm = ?1 AND substr(i.actor_type, 1, length(?2) + 1) = (?2 || '@')
+         WHERE i.realm = ?1 AND substr(i.actr_type, 1, length(?2) + 1) = (?2 || '@')
            AND m.status = 'active' AND m.role <> 'owner'
            AND NOT EXISTS (
-               SELECT 1 FROM revoked_actor r
+               SELECT 1 FROM revoked_actr r
                WHERE r.realm = i.realm AND r.serial_number = i.serial_number
            )
          ORDER BY i.serial_number LIMIT 1",
@@ -211,21 +211,21 @@ async fn record_service_switch(
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(serial) = serial {
-        let actor = ActrId {
+        let actr = ActrId {
             realm: realm.to_owned(),
             serial_number: serial as u64,
         };
         return Err(RealmError::Conflict(format!(
-            "Actor {} for {program} belongs to a non-owner. Revoke it before switching the Service.",
-            actor.to_string_repr()
+            "Actr {} for {program} belongs to a non-owner. Revoke it before switching the Service.",
+            actr.to_string_repr()
         )));
     }
-    super::acl::ActorAcl::require_owner_policy(tx, realm, &program).await?;
+    super::acl::ActrAcl::require_owner_policy(tx, realm, &program).await?;
     let previous = previous.actr_type().map_err(RealmError::Conflict)?;
     let outgoing_program = format!("{}/{}", previous.publisher, previous.name);
     if check_rollback_policy {
         // A forward release records this program as the rollback target.
-        super::acl::ActorAcl::require_owner_policy(tx, realm, &outgoing_program).await?;
+        super::acl::ActrAcl::require_owner_policy(tx, realm, &outgoing_program).await?;
     }
     sqlx::query(
         "INSERT OR IGNORE INTO realm_previous_service_program (realm, program) VALUES (?, ?)",
@@ -591,8 +591,8 @@ impl RealmProfileRecord {
                 .filter_map(|package| package.fixed_digest().map(|digest| (package, digest)))
             {
                 let count = sqlx::query(
-                    "INSERT INTO realm_package_digest (realm, actor_type, sha256) VALUES (?, ?, ?)
-                     ON CONFLICT(realm, actor_type) DO UPDATE SET sha256 = excluded.sha256
+                    "INSERT INTO realm_package_digest (realm, actr_type, sha256) VALUES (?, ?, ?)
+                     ON CONFLICT(realm, actr_type) DO UPDATE SET sha256 = excluded.sha256
                      WHERE realm_package_digest.sha256 = excluded.sha256",
                 )
                 .bind(name)
@@ -839,8 +839,8 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn service_switch_and_rollback_check_existing_actor_owners() -> anyhow::Result<()> {
-        use super::super::acl::ActorAcl;
+    async fn service_switch_and_rollback_check_existing_actr_owners() -> anyhow::Result<()> {
+        use super::super::acl::ActrAcl;
         use actr_protocol::realm_profile::sign_document;
 
         setup_test_db().await?;
@@ -887,8 +887,8 @@ mod tests {
         candidate["packages"]["service"]["type"] = "acme.com/notes-next@1.0.0".into();
         candidate["packages"]["ui"]["type"] = "acme.com/ui@1.1.0".into();
         sqlx::query(
-            "INSERT INTO issued_actor_identity
-                (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+            "INSERT INTO issued_actr_identity
+                (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
              VALUES (?1, 10, 'acme.com/notes-next@1.0.0', 'owner', 'owner-key', 0),
                     (?1, 11, 'acme.com/notes-next-other@1.0.0', 'viewer', 'viewer-key', 0)",
         )
@@ -896,32 +896,32 @@ mod tests {
         .execute(pool)
         .await?;
 
-        for (expected_sequence, serial, actor_type, mut target) in [
+        for (expected_sequence, serial, actr_type, mut target) in [
             (1, 12, "acme.com/notes-next@2.0.0", candidate),
             (2, 13, "acme.com/notes@1.0.0", serde_json::from_str(&first)?),
         ] {
             // The Viewer registered another version before the switch, or
             // the original type after it was no longer the selected Service.
             sqlx::query(
-                "INSERT INTO issued_actor_identity
-                    (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+                "INSERT INTO issued_actr_identity
+                    (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
                  VALUES (?, ?, ?, 'viewer', 'viewer-key', 0)",
             )
             .bind(NAME)
             .bind(serial)
-            .bind(actor_type)
+            .bind(actr_type)
             .execute(pool)
             .await?;
             if expected_sequence == 1 {
-                let rules = [ActorAcl::new(
+                let rules = [ActrAcl::new(
                     NAME.into(),
                     "acme.com/ui@1.1.0".into(),
-                    actor_type.into(),
+                    actr_type.into(),
                     true,
                 )];
                 let mut tx = pool.begin().await?;
                 let viewer = check_key_on(&mut tx, NAME, "viewer-key").await?;
-                ActorAcl::replace_registration_policy(&mut tx, actor_type, &rules, &viewer).await?;
+                ActrAcl::replace_registration_policy(&mut tx, actr_type, &rules, &viewer).await?;
                 tx.commit().await?;
             }
 
@@ -948,7 +948,7 @@ mod tests {
             );
 
             sqlx::query(
-                "INSERT INTO revoked_actor (realm, serial_number, revoked_at) VALUES (?, ?, 1)",
+                "INSERT INTO revoked_actr (realm, serial_number, revoked_at) VALUES (?, ?, 1)",
             )
             .bind(NAME)
             .bind(serial)
@@ -960,21 +960,21 @@ mod tests {
                         &profile, &target, Some(&previous.digest), None, release,
                     ).await,
                     Err(RealmError::Conflict(message))
-                        if message.contains(actor_type) && message.contains("needs approval from the current Realm owner")
+                        if message.contains(actr_type) && message.contains("needs approval from the current Realm owner")
                 ));
                 assert_eq!(
                     RealmProfileRecord::get(NAME).await?.unwrap().digest,
                     previous.digest
                 );
-                let rules = [ActorAcl::new(
+                let rules = [ActrAcl::new(
                     NAME.into(),
                     "acme.com/ui@1.1.0".into(),
-                    actor_type.into(),
+                    actr_type.into(),
                     true,
                 )];
                 let mut tx = pool.begin().await?;
                 let owner = check_key_on(&mut tx, NAME, "owner-key").await?;
-                ActorAcl::replace_registration_policy(&mut tx, actor_type, &rules, &owner).await?;
+                ActrAcl::replace_registration_policy(&mut tx, actr_type, &rules, &owner).await?;
                 tx.commit().await?;
             }
             RealmProfileRecord::store_package_release(
@@ -1012,7 +1012,7 @@ mod tests {
         .insert(None)
         .await?;
         sqlx::query(
-            "INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+            "INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
              VALUES (?1, ?1, 'acme/a@1', 'acme/b@1', 1)",
         )
         .bind(NAME)
@@ -1047,7 +1047,7 @@ mod tests {
             RealmProfileRecord::store(&profile, &retired, Some(&stored.digest), None, None).await?;
         assert_eq!(realm.status, Lifecycle::Retired);
         assert_eq!(RealmProfileRecord::get(NAME).await?.unwrap().sequence, 2);
-        let acl: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM actoracl")
+        let acl: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM actr_acl")
             .fetch_one(pool)
             .await?;
         assert_eq!(acl, 0);

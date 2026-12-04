@@ -9,12 +9,12 @@
 契约是一个实例承载多个 Realm（Realm 名 `<realm_id>@<domain>`，以 Realm 签名 key 签名的
 Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷类别：
 
-- 未授权签发或冒充 Actor；
+- 未授权签发或冒充 Actr；
 - 跨 Realm/Actr Facility Provider/audience 重放，或同一实例内 Realm 之间的状态、缓存、发现与管理
   权限串通；
 - 在他人域名下创建或激活 Realm、接受未经 Realm 签名 key 签名、已回滚或改换 `provider.id` 的
   Realm Profile，或在 Realm Profile 不可用时回退到未委派的 Actr Facility Provider；
-- 绕过连接 ACL 发现/连接 Actor；
+- 绕过连接 ACL 发现/连接 Actr；
 - 获取 Issuer Signer 私钥、Realm/TURN/renewal/Admin secret；
 - 发布或运行未获 Publisher 授权的 package；
 - SSRF、DNS rebinding 或任意内网读取；
@@ -48,14 +48,14 @@ Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷�
 | Admin | `crates/loran-server/src/service/http/admin_api.rs` | Argon2id/JWT、Realm 唯一性、owner 邀请签发与只读成员列表、审计 |
 
 评审还应确认 SDK/authoring 源码中的历史发布者字段名（见[术语表](../../docs/GLOSSARY.zh.md)「历史名称对照」）没有
-意外重新进入 Loran v1 的 HTTP/JSON、包清单和 ActorId 边界；源码命名迁移本身不作为安全通过的替代条件。
+意外重新进入 Loran v1 的 HTTP/JSON、包清单和 ActrId 边界；源码命名迁移本身不作为安全通过的替代条件。
 
 ## 最小动态测试
 
 - 对所有管理/Issuer Signer/Issuer/Signaling 请求做缺失、错误、过期、重放、跨 scope credential
   测试；
 - 并发创建 Realm、并发消费 nonce、并发 renewal 和时钟回拨；
-- 目标契约：两个 Realm 使用相同 Actor 类型与相同 serial 候选时，credential、presence、
+- 目标契约：两个 Realm 使用相同 Actr 类型与相同 serial 候选时，credential、presence、
   TURN、连接 ACL 与管理接口互不相通；伪造或回滚 `realm_signing_keys`/Realm Profile；authority
   descriptor 获取在逐跳重定向下的 SSRF/DNS rebinding；Realm 管理请求重放到其他 Actr Facility Provider
   或在有效期内重复提交；
@@ -64,7 +64,7 @@ Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷�
 - TURN allocation/permission/channel bind 洪泛、credential cache 填满、端口耗尽；
 - WebSocket 超限 frame、连接洪泛、伪造 envelope source、浏览器 subprotocol 注入；
 - SQLite 备份/恢复、截断、磁盘满、旧 schema、多 Realm 输入；服务注册后立即重启应
-  恢复原身份/元数据但保持离线，只有原 Actor 认证重连后才恢复发现/路由和 ACL；
+  恢复原身份/元数据但保持离线，只有原 Actr 认证重连后才恢复发现/路由和 ACL；
   注销成功后立即重启不得恢复 ServiceSpec 或服务记录；
 - key rotation/revocation 后验证新签名、历史签名、泄露 key 和未过期 credential；
 - 检查 access/security/audit/operations 日志及 `/metrics` 无 credential/secret。

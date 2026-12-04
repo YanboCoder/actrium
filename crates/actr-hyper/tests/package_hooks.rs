@@ -25,8 +25,8 @@ use actr_hyper::dynclib::DynclibHost;
 use actr_hyper::test_support::instantiate_dynclib_workload;
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
-#[path = "wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 #[cfg(feature = "dynclib-engine")]
 static DYNCLIB_PACKAGE_HOOK_TEST_LOCK: LazyLock<tokio::sync::Mutex<()>> =
@@ -225,8 +225,7 @@ async fn assert_recorded_hooks(
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wasm_package_receives_runtime_hook_events() {
-    let host =
-        WasmHost::compile(wasm_actor_fixture::WASM_ACTOR_FIXTURE).expect("compile component");
+    let host = WasmHost::compile(wasm_actr_fixture::WASM_ACTR_FIXTURE).expect("compile component");
     let mut workload = instantiate_wasm_workload(&host)
         .await
         .expect("instantiate wasm workload");
@@ -247,8 +246,7 @@ async fn wasm_package_receives_runtime_hook_events() {
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wasm_package_observer_bridge_reaches_guest_hooks() {
-    let host =
-        WasmHost::compile(wasm_actor_fixture::WASM_ACTOR_FIXTURE).expect("compile component");
+    let host = WasmHost::compile(wasm_actr_fixture::WASM_ACTR_FIXTURE).expect("compile component");
     let workload = instantiate_wasm_workload(&host)
         .await
         .expect("instantiate wasm workload");
@@ -269,8 +267,7 @@ async fn wasm_package_observer_bridge_reaches_guest_hooks() {
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn wasm_package_receives_on_ready_and_on_stop() {
-    let host =
-        WasmHost::compile(wasm_actor_fixture::WASM_ACTOR_FIXTURE).expect("compile component");
+    let host = WasmHost::compile(wasm_actr_fixture::WASM_ACTR_FIXTURE).expect("compile component");
     let mut workload = instantiate_wasm_workload(&host)
         .await
         .expect("instantiate wasm workload");
@@ -291,7 +288,7 @@ async fn wasm_package_receives_on_ready_and_on_stop() {
 #[cfg(feature = "dynclib-engine")]
 fn fixture_so_path() -> PathBuf {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let fixture_dir = manifest_dir.join("tests/dynclib_actor_fixture");
+    let fixture_dir = manifest_dir.join("tests/dynclib_actr_fixture");
 
     let status = std::process::Command::new("cargo")
         .args(["build"])
@@ -300,13 +297,13 @@ fn fixture_so_path() -> PathBuf {
         .expect("failed to build dynclib fixture");
     assert!(status.success(), "dynclib fixture build failed");
 
-    let target_dir = manifest_dir.join("../../target/core-hyper-tests-dynclib-actor-fixture/debug");
+    let target_dir = manifest_dir.join("../../target/core-hyper-tests-dynclib-actr-fixture/debug");
     if cfg!(target_os = "linux") {
-        target_dir.join("libdynclib_actor_fixture.so")
+        target_dir.join("libdynclib_actr_fixture.so")
     } else if cfg!(target_os = "macos") {
-        target_dir.join("libdynclib_actor_fixture.dylib")
+        target_dir.join("libdynclib_actr_fixture.dylib")
     } else {
-        target_dir.join("dynclib_actor_fixture.dll")
+        target_dir.join("dynclib_actr_fixture.dll")
     }
 }
 
@@ -316,7 +313,7 @@ fn dynclib_init_payload() -> InitPayloadV1 {
         version: version::V1,
         actr_type: "test/fixture@0.1.0".to_string(),
         credential: Vec::new(),
-        actor_id: Vec::new(),
+        actr_id: Vec::new(),
         realm: "test@example.com".to_string(),
     }
 }

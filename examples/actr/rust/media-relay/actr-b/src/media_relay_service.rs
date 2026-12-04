@@ -1,11 +1,11 @@
 //! Relay Service Implementation - receives and displays media frames
 
 use actr_framework::Context;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use async_trait::async_trait;
 
 use crate::generated::media_relay::*;
-use crate::generated::media_relay_actor::RelayServiceHandler;
+use crate::generated::media_relay_actr::RelayServiceHandler;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,7 +29,7 @@ impl RelayServiceHandler for RelayService {
         &self,
         req: RelayFrameRequest,
         _ctx: &C,
-    ) -> ActorResult<RelayFrameResponse> {
+    ) -> ActrResult<RelayFrameResponse> {
         let frame = req.frame.ok_or_else(|| {
             actr_protocol::ActrError::DecodeFailure(
                 "MediaFrame is missing in RelayFrameRequest".to_string(),

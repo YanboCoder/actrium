@@ -1,6 +1,6 @@
 # Error Handling
 
-Actor-RTC Web treats errors as structured runtime signals rather than ad hoc console noise. This guidance applies to the current Option U / wasm-bindgen browser path.
+Actr Web treats errors as structured runtime signals rather than ad hoc console noise. This guidance applies to the current Option U / wasm-bindgen browser path.
 
 ## Main Error Categories
 
@@ -9,7 +9,7 @@ Actor-RTC Web treats errors as structured runtime signals rather than ad hoc con
 Examples:
 
 - invalid signaling or Issuer URL
-- missing realm, package, or actor identifiers
+- missing realm, package, or actr identifiers
 - incorrect Service Worker path
 - missing `.actr` package, package binary, or signed `resources/glue.js`
 - empty trust configuration, registry-only trust, or a `pubkey_file` not resolved to browser-usable `pubkey_b64`
@@ -20,7 +20,7 @@ These should fail fast during initialization whenever possible. Trust failures a
 
 Examples:
 
-- `actor.sw.js` cannot extract or evaluate packaged `resources/glue.js`
+- `actr.sw.js` cannot extract or evaluate packaged `resources/glue.js`
 - the package binary is missing or is not a usable wasm-bindgen `*_bg.wasm`
 - `register_guest_workload` is not exported or throws
 - the package signature or binary/resource hashes do not match
@@ -64,7 +64,7 @@ These should be treated as correctness bugs or wire-compatibility problems, not 
 
 - Use structured Rust error types where possible.
 - Use clear English log messages for browser-visible errors.
-- Include actor, route, request, peer, client, or package identifiers when available.
+- Include actr, route, request, peer, client, or package identifiers when available.
 - Prefer one high-signal error report over cascades of duplicate warnings.
 - Keep DOM-side logs and Service Worker logs correlated through request or client identifiers.
 

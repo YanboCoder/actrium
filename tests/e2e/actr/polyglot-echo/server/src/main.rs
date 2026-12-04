@@ -26,7 +26,7 @@ use actr_config::ConfigParser;
 use actr_framework::{Context as RtContext, MessageDispatcher, Workload as RtWorkload};
 use actr_hyper::Node;
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, DataChunk, PayloadType, RpcEnvelope, RpcRequest,
+    ActrResult, ActrError, ActrId, DataChunk, PayloadType, RpcEnvelope, RpcRequest,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
@@ -83,7 +83,7 @@ impl MessageDispatcher for StreamServerDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo.EchoStreamService.StartServerStream" => {
                 let payload = envelope.payload.as_ref().ok_or_else(|| {
@@ -119,7 +119,7 @@ impl MessageDispatcher for StreamServerDispatcher {
 async fn handle_start_server_stream<C: RtContext>(
     req: StartServerStreamRequest,
     ctx: &C,
-) -> ActorResult<StartServerStreamResponse> {
+) -> ActrResult<StartServerStreamResponse> {
     let caller_id = ctx
         .caller_id()
         .cloned()
@@ -170,7 +170,7 @@ async fn handle_start_server_stream<C: RtContext>(
 async fn handle_setup_bidi<C: RtContext>(
     req: SetupBidiRequest,
     ctx: &C,
-) -> ActorResult<SetupBidiResponse> {
+) -> ActrResult<SetupBidiResponse> {
     let caller_id = ctx
         .caller_id()
         .cloned()
@@ -262,7 +262,7 @@ async fn main() -> Result<()> {
     let init = Node::from_config_file(&runtime_toml)
         .await
         .with_context(|| format!("failed to load runtime config {}", runtime_toml.display()))?
-        .with_actor_type(manifest.package.actr_type.clone());
+        .with_actr_type(manifest.package.actr_type.clone());
     let issuer_endpoint = init.runtime_config().issuer_endpoint.to_string();
 
     let attached = init
@@ -275,7 +275,7 @@ async fn main() -> Result<()> {
         .context("failed to register with Issuer")?;
     let actr_ref = registered.start().await.context("failed to start node")?;
 
-    info!(actor_id = ?actr_ref.actor_id(), "stream server registered and ready");
+    info!(actr_id = ?actr_ref.actr_id(), "stream server registered and ready");
 
     actr_ref
         .wait_for_ctrl_c_and_shutdown()

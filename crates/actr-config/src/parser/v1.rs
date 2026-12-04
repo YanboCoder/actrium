@@ -182,7 +182,7 @@ impl ParserV1 {
         let hyper = raw.hyper.unwrap_or_default();
         if hyper.removed_storage_path_template.is_some() {
             return Err(ConfigError::InvalidConfig(
-                "`storage_path_template` was removed; actor storage now uses a fixed \
+                "`storage_path_template` was removed; actr storage now uses a fixed \
                  hashed layout. Configure `[hyper].storage_root` instead."
                     .to_string(),
             ));
@@ -287,7 +287,7 @@ impl ParserV1 {
         })?;
 
         Name::new(raw.name.clone()).map_err(|e| {
-            ConfigError::InvalidActrType(format!("Invalid actor type name '{}': {}", raw.name, e))
+            ConfigError::InvalidActrType(format!("Invalid actr type name '{}': {}", raw.name, e))
         })?;
 
         let actr_type = ActrType {
@@ -319,6 +319,7 @@ impl ParserV1 {
         BinaryConfig {
             path: self.resolve_manifest_path(&raw.path),
             target: raw.target.clone(),
+            rpc_contract: raw.rpc_contract.clone(),
         }
     }
 
@@ -452,7 +453,7 @@ impl ParserV1 {
     fn parse_actr_type(&self, s: &str) -> Result<ActrType> {
         let expected = || {
             ConfigError::InvalidActrType(format!(
-                "Invalid actor type '{}': expected 'publisher/program@version'",
+                "Invalid actr type '{}': expected 'publisher/program@version'",
                 s
             ))
         };
@@ -473,7 +474,7 @@ impl ParserV1 {
         })?;
         if version.is_empty() {
             return Err(ConfigError::InvalidActrType(format!(
-                "Invalid actor type '{}': version must not be empty",
+                "Invalid actr type '{}': version must not be empty",
                 s
             )));
         }
@@ -885,7 +886,7 @@ publisher = "1acme"
 
     #[test]
     fn test_validate_actr_type_name_invalid() {
-        // Test invalid actor type name (ends with hyphen)
+        // Test invalid actr type name (ends with hyphen)
         let toml_content = r#"
 edition = 1
 

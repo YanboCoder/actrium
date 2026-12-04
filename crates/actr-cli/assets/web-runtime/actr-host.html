@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Actor Host — actr run --web</title>
+    <title>Actr Host — actr run --web</title>
     <style>
         * {
             box-sizing: border-box
@@ -243,7 +243,7 @@
 
 <body>
     <div class="container">
-        <h1>🎭 Actor Host</h1>
+        <h1>🎭 Actr Host</h1>
         <p class="subtitle">actr run --web</p>
         <div id="status" class="status">⏳ Loading configuration…</div>
 
@@ -251,7 +251,7 @@
             <label for="realmKeyFile">Realm client key</label>
             <div class="send-area">
                 <input id="realmKeyFile" type="file" accept=".json,application/json" />
-                <button id="startBtn" disabled>Start Actor</button>
+                <button id="startBtn" disabled>Start Actr</button>
             </div>
             <p class="subtitle">Choose the authorized key file created by <code>actr realm join</code>.
                 The key is imported locally into this browser.</p>
@@ -259,7 +259,7 @@
 
         <!-- Info grid (always shown) -->
         <dl class="info-grid">
-            <dt>Actor Type</dt>
+            <dt>Actr Type</dt>
             <dd id="actrType">—</dd>
             <dt>Role</dt>
             <dd id="role">—</dd>
@@ -271,7 +271,7 @@
             <dd id="serviceName">—</dd>
         </dl>
 
-        <!-- Inbound stats (populated whenever this actor handles a request) -->
+        <!-- Inbound stats (populated whenever this actr handles a request) -->
         <div id="inboundStats">
             <div class="stats">
                 <div class="stat"><span class="stat-label">Requests:</span><span class="stat-value"
@@ -283,7 +283,7 @@
             </div>
         </div>
 
-        <!-- Outbound send area: every actor can call peers, regardless of
+        <!-- Outbound send area: every actr can call peers, regardless of
              whether it also accepts incoming calls. -->
         <div id="sendArea">
             <div class="send-area">
@@ -349,10 +349,10 @@
                 this.swPort = ch.port1;
                 let readyTimeout;
                 const ready = new Promise((resolve, reject) => {
-                    readyTimeout = setTimeout(() => reject(new Error('Actor initialization timed out')), 40000);
+                    readyTimeout = setTimeout(() => reject(new Error('Actr initialization timed out')), 40000);
                     this.swPort.onmessage = e => {
                         if (e.data?.type === 'runtime_ready') resolve();
-                        else if (e.data?.type === 'runtime_error') reject(new Error(e.data.error || 'Actor initialization failed'));
+                        else if (e.data?.type === 'runtime_error') reject(new Error(e.data.error || 'Actr initialization failed'));
                         this._dispatch(e.data);
                     };
                 });
@@ -792,10 +792,10 @@
         }
 
         /* ═══════════════════════════════════════════════════════════════════
-           Actor Host Logic — fetch config, start SW, create DOM bridge,
-           then render the unified actor view (send controls + runtime log).
+           Actr Host Logic — fetch config, start SW, create DOM bridge,
+           then render the unified actr view (send controls + runtime log).
            Connection role is negotiated per-peer at runtime, so the host
-           page does not care whether this actor typically initiates or
+           page does not care whether this actr typically initiates or
            accepts calls.
            ═══════════════════════════════════════════════════════════════════ */
 
@@ -808,7 +808,7 @@
         const realmKeyFile = document.getElementById('realmKeyFile');
         const startBtn = document.getElementById('startBtn');
 
-        // Inbound-request stats (incremented whenever this actor handles a peer call)
+        // Inbound-request stats (incremented whenever this actr handles a peer call)
         let requestCount = 0, successCount = 0, errorCount = 0;
 
         // Global bridge ref (used by callRaw)
@@ -887,7 +887,7 @@
             if (changed) updateInboundStats();
         }
 
-        /** callRaw — send RPC via SW bridge (mirrors @actr/web ActorRef.callRaw) */
+        /** callRaw — send RPC via SW bridge (mirrors @actr/web ActrRef.callRaw) */
         function callRaw(routeKey, payload, timeout) {
             timeout = timeout || 30000;
             if (_coordinator) _coordinator.refreshRpcPorts('call_raw');
@@ -910,9 +910,9 @@
             });
         }
 
-        /** Send an outbound echo RPC (available on every actor). */
+        /** Send an outbound echo RPC (available on every actr). */
         async function doSendEcho() {
-            if (!_bridge) { outboundLog('err', '❌ Actor is not initialized'); return; }
+            if (!_bridge) { outboundLog('err', '❌ Actr is not initialized'); return; }
             const message = msgInput.value.trim() || ('Hello! (' + new Date().toLocaleTimeString() + ')');
             try {
                 sendBtn.disabled = true;
@@ -939,20 +939,20 @@
                 const cfg = await resp.json();
 
                 // Update info grid. Role is a per-peer concept at connect
-                // time, so the host page just shows the actor identity.
+                // time, so the host page just shows the actr identity.
                 document.getElementById('actrType').textContent = cfg.package.full_type || '—';
-                document.getElementById('role').textContent = 'Actor (symmetric)';
+                document.getElementById('role').textContent = 'Actr (symmetric)';
                 document.getElementById('sigUrl').textContent = cfg.signaling_url || '—';
                 document.getElementById('realm').textContent = cfg.realm || '—';
                 document.getElementById('serviceName').textContent = cfg.package.full_type ? ('echo.' + cfg.package.actr_name || cfg.package.name || cfg.package.full_type) : '—';
 
-                statusEl.textContent = 'Choose a Realm client key, then start the Actor.';
+                statusEl.textContent = 'Choose a Realm client key, then start the Actr.';
                 realmKeyFile.addEventListener('change', () => { startBtn.disabled = !realmKeyFile.files.length; });
                 startBtn.addEventListener('click', async () => {
                     startBtn.disabled = true;
                     realmKeyFile.disabled = true;
                     try {
-                        await startActor(cfg);
+                        await startActr(cfg);
                         realmKeyForm.hidden = true;
                     } catch (error) {
                         if (_bridge) _bridge.close();
@@ -972,7 +972,7 @@
             }
         })();
 
-        async function startActor(cfg) {
+        async function startActr(cfg) {
             const file = realmKeyFile.files[0];
             if (!file) throw new Error('Choose an authorized Realm client key file');
             let realmKey;
@@ -985,7 +985,7 @@
             if (realmKey.realm !== cfg.realm || realmKey.issuer.replace(/\/+$/, '') !== cfg.issuer_endpoint.replace(/\/+$/, '')) {
                 throw new Error('The selected key belongs to a different Realm or Issuer');
             }
-            statusEl.textContent = '⏳ Starting Actor…';
+            statusEl.textContent = '⏳ Starting Actr…';
             statusEl.className = 'status connecting';
             const swRuntimeConfig = {
                 issuer_endpoint: cfg.issuer_endpoint,
@@ -1037,7 +1037,7 @@
             });
 
             // Listen for broadcast events from SW (echo_event, sw_log).
-            // echo_event is fired whenever this actor handles an inbound
+            // echo_event is fired whenever this actr handles an inbound
             // request, independent of whether it also initiates calls.
             navigator.serviceWorker.addEventListener('message', e => {
                 if (!e.data || !e.data.type) return;
@@ -1070,7 +1070,7 @@
             // Install listeners before registration can emit TURN credentials
             // or WebRTC commands, then wait for the runtime acknowledgement.
             try {
-                await bridge.initialize('/actor.sw.js', swRuntimeConfig);
+                await bridge.initialize('/actr.sw.js', swRuntimeConfig);
             } finally {
                 // The worker persists the key in its private store. Do not
                 // retain import material in the page's runtime config.
@@ -1079,15 +1079,15 @@
             }
             runtimeLog('success', 'Service Worker ready');
 
-            // Unified actor status: every actor is ready both to accept
+            // Unified actr status: every actr is ready both to accept
             // inbound calls and to initiate outbound ones.
-            statusEl.innerHTML = '<span>✅</span><span>Actor ready</span>';
+            statusEl.innerHTML = '<span>✅</span><span>Actr ready</span>';
             statusEl.className = 'status ready';
             sendBtn.disabled = false;
-            inboundLog('success', '✅ Actor started — inbound handlers registered');
-            outboundLog('ok', '✅ Actor initialized — outbound send available');
+            inboundLog('success', '✅ Actr started — inbound handlers registered');
+            outboundLog('ok', '✅ Actr initialized — outbound send available');
 
-            runtimeLog('success', 'Actor initialized (' + (cfg.package.full_type || 'unknown') + ')');
+            runtimeLog('success', 'Actr initialized (' + (cfg.package.full_type || 'unknown') + ')');
 
             // Wire up the outbound send button (always available).
             sendBtn.addEventListener('click', doSendEcho);

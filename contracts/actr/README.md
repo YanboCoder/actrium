@@ -1,12 +1,12 @@
 # Actr contracts
 
-Actor, transport, runtime, and protocol contracts that cross an Actr boundary
+Actr, transport, runtime, and protocol contracts that cross an Actr boundary
 belong here.
 
-## Actor URI serials
+## Actr URI serials
 
-[`test-vectors/actor-uri-serial.json`](test-vectors/actor-uri-serial.json)
-contains shared valid and invalid Actor URI/ActorId serial cases from
+[`test-vectors/actr-uri-serial.json`](test-vectors/actr-uri-serial.json)
+contains shared valid and invalid Actr URI/ActrId serial cases from
 [`uri.md`](../../actr/protocols/uri.md), section 5.2. Valid cases include exact
 decimal `serial_number` strings; do not parse them through floating-point JSON
 numbers. Negative cases specify the stable URI error code.
@@ -14,7 +14,7 @@ numbers. Negative cases specify the stable URI error code.
 Run the fixture-backed parser and conversion assertions with:
 
 ```sh
-cargo test -p actr-protocol --lib uri::tests::actor_serial_contract_is_consistent --locked
+cargo test -p actr-protocol --lib uri::tests::actr_serial_contract_is_consistent --locked
 ```
 
 ## Realm Profile
@@ -23,12 +23,12 @@ cargo test -p actr-protocol --lib uri::tests::actor_serial_contract_is_consisten
 `actr.realm/v1` document from
 [`realm-profile.md`](../../actr/protocols/realm-profile.md), sections 4-6.
 Use a JSON Schema Draft 2020-12 validator with format assertions enabled.
-Active Profiles require `primary_package`, `front_package` and a map of 2–32 packages. Retired Profiles may omit all three. The verifier resolves the two distinct keys, checks their Actor types, and enforces the 64 KiB document limit and unique JSON members.
+Active Profiles require `primary_package`, `front_package` and a map of 2–32 packages. Retired Profiles may omit all three. The verifier resolves the two distinct keys, checks their Actr types, and enforces the 64 KiB document limit and unique JSON members.
 Each package may carry `dependencies`, a map from its manifest's dependency aliases
 to selected keys in `packages`. The verifier rejects missing targets; cycles are
 allowed. Consumers using these selections must also check the signed manifests,
 version constraints, contracts and locks. This map does not define startup order
-or Actor instance bindings.
+or Actr instance bindings.
 Unknown members are allowed, including inside known objects. Preserve them
 when constructing the signed payload.
 
@@ -36,7 +36,7 @@ The schema checks structure, not trust. Consumers must also verify the detached
 Ed25519 signature over the RFC 8785 JCS document without `signature`, using the
 domain's accepted signing keys; bind the requested Realm name; and enforce the
 accepted sequence, immutable Provider identity and retirement rules. IDNA and
-Actor-type semantics, unique UInt32 issuer key IDs, decoded key/signature validity
+Actr-type semantics, unique UInt32 issuer key IDs, decoded key/signature validity
 and historical key-ID reuse are not fully expressible in this schema. A valid
 schema result must never bypass the protocol verifier. HTTPS/WSS and ICE URI
 constraints describe the public network contract, not insecure test transports.
@@ -88,10 +88,10 @@ disabled. Realm management request schemas/vectors remain separate work.
 
 [`test-vectors/uri.json`](test-vectors/uri.json) covers `actr://` parsing and
 normalization from [`uri.md`](../../actr/protocols/uri.md). Valid cases specify
-the normalized URI and public parsed fields, normalization idempotence, Actor
+the normalized URI and public parsed fields, normalization idempotence, Actr
 URI to `ActrId` conversion, and local-installation checks. Invalid cases specify
 stable `ActrUriError::code()` values. Coverage includes IDNA, percent encoding,
-application components, legacy forms, and canonical Actor serial boundaries.
+application components, legacy forms, and canonical Actr serial boundaries.
 
 Run the interoperability tests with:
 

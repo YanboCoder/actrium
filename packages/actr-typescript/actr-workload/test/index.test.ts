@@ -17,7 +17,7 @@ async function loadRuntime() {
   return { host, runtime };
 }
 
-function testActorId(serialNumber: number | bigint = 7n): ActrId {
+function testActrId(serialNumber: number | bigint = 7n): ActrId {
   return {
     realm: 'test@example.com',
     serialNumber,
@@ -38,7 +38,7 @@ function testChunk(overrides: Partial<DataChunk> = {}): DataChunk {
 function testInvocationCtx(ctxToken: bigint): InvocationCtx {
   return {
     ctxToken,
-    selfId: testActorId(),
+    selfId: testActrId(),
     requestId: 'request-1',
     expectsResponse: true,
     replyEnabled: true,
@@ -62,7 +62,7 @@ describe('@actrium/actr-workload', () => {
   it('registers a stream and dispatches chunks to the callback', async () => {
     const { host, runtime } = await loadRuntime();
     const chunk = testChunk();
-    const sender = testActorId();
+    const sender = testActrId();
     const ctx = testInvocationCtx(11n);
     const received: Array<{
       chunk: DataChunk;
@@ -107,7 +107,7 @@ describe('@actrium/actr-workload', () => {
       expect(runtime.getCurrentInvocationCtx()).toBe(ctx);
       await runtime.call('host', 'echo', payload, 30_000);
       await runtime.tell('workload', 'notify', payload);
-      await runtime.callRaw(testActorId(), 'raw', payload, 30_000);
+      await runtime.callRaw(testActrId(), 'raw', payload, 30_000);
       await runtime.discover(targetType);
       await runtime.resolveDependency('echo');
       await runtime.registerStream('als-stream', () => undefined);
@@ -164,7 +164,7 @@ describe('@actrium/actr-workload', () => {
         runtime.PayloadType.RpcSignal,
       );
       await runtime.callRaw(
-        testActorId(),
+        testActrId(),
         'raw',
         payload,
         30_000,
@@ -192,11 +192,11 @@ describe('@actrium/actr-workload', () => {
 
     await expect(ctx.call('host', request, 1_234)).resolves.toBe(9);
     await expect(
-      ctx.callRaw(testActorId(), 'raw', new Uint8Array(), 0),
+      ctx.callRaw(testActrId(), 'raw', new Uint8Array(), 0),
     ).rejects.toThrow('timeoutMs must be > 0');
 
     await ctx.callRaw(
-      testActorId(),
+      testActrId(),
       'raw-signal',
       new Uint8Array(),
       1_234,
@@ -254,13 +254,13 @@ describe('@actrium/actr-workload', () => {
 
     expect(host.hostCalls.unregisterStream).toEqual(['stream-1']);
     await expect(
-      runtime.__dispatchDataChunk(testChunk(), testActorId(), ctx),
+      runtime.__dispatchDataChunk(testChunk(), testActrId(), ctx),
     ).rejects.toThrow('No stream callback registered for stream-1');
   });
 
   it('sends data chunks using WIT-shaped peer destinations', async () => {
     const { host, runtime } = await loadRuntime();
-    const peer = testActorId(9);
+    const peer = testActrId(9);
     const ctx = testInvocationCtx(13n);
 
     await runtime.sendDataChunk(
@@ -326,7 +326,7 @@ describe('@actrium/actr-workload', () => {
     const ctx = testInvocationCtx(15n);
 
     await runtime.sendDataChunk(
-      { peer: testActorId(11n) },
+      { peer: testActrId(11n) },
       {
         streamId: 'array-buffer-stream',
         sequence: 12,
@@ -336,7 +336,7 @@ describe('@actrium/actr-workload', () => {
       ctx,
     );
     await runtime.sendDataChunk(
-      { peer: testActorId(12n) },
+      { peer: testActrId(12n) },
       {
         streamId: 'array-like-stream',
         sequence: 13,

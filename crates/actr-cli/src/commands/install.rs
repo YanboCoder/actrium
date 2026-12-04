@@ -30,7 +30,7 @@ pub struct InstallCommand {
     #[arg(value_name = "PACKAGE")]
     pub packages: Vec<String>,
 
-    /// Actor type for the dependency (format: publisher/program@version, e.g., acme/EchoService@1.0.0).
+    /// Actr type for the dependency (format: publisher/program@version, e.g., acme/EchoService@1.0.0).
     /// When specified, the PACKAGE argument is treated as an alias.
     #[arg(long, value_name = "TYPE")]
     pub actr_type: Option<String>,
@@ -407,7 +407,7 @@ impl InstallCommand {
 
         println!("🔍 Phase 1: Complete Validation");
         println!("  ├─ 📋 Alias: {}", alias);
-        println!("  ├─ 🏷️  Actor Type: {}", actr_type.to_string_repr());
+        println!("  ├─ 🏷️  Actr Type: {}", actr_type.to_string_repr());
 
         // Discover service by dependencies value (actr_type)
         // Step 1: Match any version of publisher/program in the discovered types

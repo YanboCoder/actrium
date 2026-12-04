@@ -3,7 +3,7 @@
 """Concurrency probe workload for the run_concurrent e2e suite (#430).
 
 Mirrors the in-flight probe contract of the Rust fixture
-(`crates/actr-hyper/tests/wasm_actor_fixture`):
+(`crates/actr-hyper/tests/wasm_actr_fixture`):
 
 * `InflightProbe` bumps a per-instance in-flight counter, parks on the
   host-gated `test/gate` crossing, then reports the peak concurrency this

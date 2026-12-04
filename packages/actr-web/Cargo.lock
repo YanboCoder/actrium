@@ -242,6 +242,7 @@ dependencies = [
  "opentelemetry",
  "parking_lot",
  "rexie",
+ "semver",
  "serde",
  "serde-wasm-bindgen",
  "serde_json",

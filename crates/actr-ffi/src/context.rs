@@ -35,7 +35,7 @@ pub trait DataChunkCallback: Send + Sync + 'static {
     ) -> ActrResult<()>;
 }
 
-/// Host callback for an Actor-bound Service reply stream.
+/// Host callback for an Actr-bound Service reply stream.
 #[uniffi::export(callback_interface)]
 #[async_trait]
 pub trait ServiceReplyStreamCallback: Send + Sync + 'static {
@@ -51,9 +51,8 @@ pub trait ServiceReplyStreamCallback: Send + Sync + 'static {
 
 pub(crate) fn bridge_data_chunk_callback(
     callback: Box<dyn DataChunkCallback>,
-) -> impl Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, actr_protocol::ActorResult<()>>
-+ Send
-+ Sync {
+) -> impl Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, actr_protocol::ActrResult<()>> + Send + Sync
+{
     let callback: Arc<dyn DataChunkCallback> = Arc::from(callback);
     move |chunk, sender| {
         let callback = callback.clone();
@@ -114,12 +113,12 @@ impl ContextBridge {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl ContextBridge {
-    /// Current actor ID associated with this context.
+    /// Current actr ID associated with this context.
     pub fn self_id(&self) -> crate::types::ActrId {
         self.inner.self_id().clone().into()
     }
 
-    /// Caller actor ID when this context was created from an inbound actor call.
+    /// Caller actr ID when this context was created from an inbound actr call.
     pub fn caller_id(&self) -> Option<crate::types::ActrId> {
         self.inner.caller_id().cloned().map(Into::into)
     }
@@ -134,10 +133,10 @@ impl ContextBridge {
         self.inner.log(level.into(), &msg);
     }
 
-    /// Call a remote actor via RPC (simplified for FFI)
+    /// Call a remote actr via RPC (simplified for FFI)
     ///
     /// # Arguments
-    /// - `target`: Target actor ID
+    /// - `target`: Target actr ID
     /// - `route_key`: RPC route key (e.g., "echo.EchoService.Echo")
     /// - `payload_type`: Payload transmission type (RpcReliable, RpcSignal, etc.)
     /// - `payload`: Request payload bytes (protobuf encoded)
@@ -226,10 +225,10 @@ impl ContextBridge {
         Ok(())
     }
 
-    /// Send a one-way message to an actor (fire-and-forget)
+    /// Send a one-way message to an actr (fire-and-forget)
     ///
     /// # Arguments
-    /// - `target`: Target actor ID
+    /// - `target`: Target actr ID
     /// - `route_key`: RPC route key (e.g., "echo.EchoService.Echo")
     /// - `payload_type`: Payload transmission type (RpcReliable, RpcSignal, etc.)
     /// - `payload`: Message payload bytes (protobuf encoded)
@@ -256,10 +255,10 @@ impl ContextBridge {
         .await
     }
 
-    /// Send a DataChunk to a remote actor (Fast Path)
+    /// Send a DataChunk to a remote actr (Fast Path)
     ///
     /// # Arguments
-    /// - `target`: Target actor ID
+    /// - `target`: Target actr ID
     /// - `chunk`: DataChunk containing stream_id, sequence, payload, etc.
     /// - `payload_type`: Stream lane selection for delivery guarantees.
     pub async fn send_data_chunk(
@@ -300,13 +299,13 @@ impl ContextBridge {
         Ok(())
     }
 
-    /// Discover an actor of the specified type
+    /// Discover an actr of the specified type
     ///
     /// # Arguments
-    /// - `target_type`: Actor type to discover (publisher + name)
+    /// - `target_type`: Actr type to discover (publisher + name)
     ///
     /// # Returns
-    /// The ActrId of a discovered actor
+    /// The ActrId of a discovered actr
     pub async fn discover(
         &self,
         target_type: crate::types::ActrType,
@@ -316,7 +315,7 @@ impl ContextBridge {
         Ok(id.into())
     }
 
-    /// Resolve a declared dependency alias to its canonical actor type.
+    /// Resolve a declared dependency alias to its canonical actr type.
     pub async fn resolve_dependency(
         &self,
         alias: String,

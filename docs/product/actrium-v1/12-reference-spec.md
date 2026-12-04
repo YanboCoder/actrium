@@ -11,7 +11,7 @@ Syntax: see [Actr URI](../../../actr/protocols/uri.md).
 ```text
 actr://acme.com/k7m2q9xh                         ; open instance k7m2q9xh@acme.com
 actr://acme.com/notes/today?filter=assigned      ; an explicit readable RealmId, with a page path and query
-actr://acme.com/2af01.k7m2q9xh                   ; an Actor within the instance (ActorId 2af01.k7m2q9xh@acme.com)
+actr://acme.com/2af01.k7m2q9xh                   ; an Actr within the instance (ActrId 2af01.k7m2q9xh@acme.com)
 actr://<installation-id>.actr.alt/h3x8p2wq       ; a local Realm, not shareable
 ```
 
@@ -20,11 +20,11 @@ program name); the readable name goes into the Realm Profile's `display_name`. T
 explicitly switch to a readable RealmId on the create-confirmation page, as with `notes` in the
 example above.
 
-An Actor within an instance is identified by an ActorId, e.g. `2af01.k7m2q9xh@acme.com`: dropping
+An Actr within an instance is identified by an ActrId, e.g. `2af01.k7m2q9xh@acme.com`: dropping
 `2af01.` gives the Realm name. Its link form is `actr://acme.com/2af01.k7m2q9xh`; this kind of
-link stops working once a program upgrade replaces the Actor, so instance links are the default
+link stops working once a program upgrade replaces the Actr, so instance links are the default
 for sharing. The program identity `publisher/program@version` is carried by the package manifest
-and the Actor credential.
+and the Actr credential.
 
 Legacy forms (`actr://notes.example/team-notes@1.4.2?service=…`, or `2af01@42/notes.example:team-notes:1.4.2`
 with only a numeric `realm_id`) are always rejected and can only be imported through an explicit
@@ -102,7 +102,7 @@ optional `rotations` follow the format, acceptance, and rotation rules of
 `realm_signing_keys` (Actr Authority Discovery §4.4). A package signing key's `id` is computed
 from its public key and equals the manifest `signature.key-id`; `keys` has at most 8 entries, at
 most 2 of them `active`, and a rotation publishes the new key first and signs packages with it
-only 24 hours or more later ([Actor Package](../../../actr/protocols/actor-package.zh.md) §6.8,
+only 24 hours or more later ([Actr Package](../../../actr/protocols/actr-package.zh.md) §6.8,
 Chinese only).
 
 ## 3. Package download
@@ -111,7 +111,7 @@ Resolve `primary_package` and `front_package` in the verified Realm Profile. A c
 existing Realm fetches only the Front archive. The Service Host verifies the selected Service
 archive for deployment. For each archive fetched, use a credential-free HTTPS GET, verify the
 whole-archive SHA-256, and verify `manifest.sig` with the trusted Publisher key for the selected
-Actor type. The client checks the Front's Service dependency against the signed Service reference
+Actr type. The client checks the Front's Service dependency against the signed Service reference
 and confirms the RPC contract with the authenticated Service during Attach. See [§6.2](#62-realm-profile)
 for the complete example.
 
@@ -127,7 +127,7 @@ The WASM Component is this package's Workload. Its only Proto file is the Servic
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "notes.example"
 name = "team-notes"
 version = "1.4.2"
@@ -181,7 +181,7 @@ The Keel Guest is this package's Workload. `workload.keel.contract` selects its 
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "notes.example"
 name = "team-notes-front"
 version = "1.4.2"
@@ -199,11 +199,11 @@ contract = "contracts/notes.json"
 [host]
 profile = "actr.host/1"
 api = "^1.0.0"
-required-capabilities = ["actor.call", "ui.render"]
+required-capabilities = ["actr.call", "ui.render"]
 optional-capabilities = []
 
 [dependencies.service]
-actor = "notes.example/team-notes"
+actr = "notes.example/team-notes"
 version = "=1.4.2"
 contract = "contracts/service.proto"
 required = true
@@ -381,7 +381,7 @@ In the [complete signed Echo example](../../../actr/protocols/examples/realm-pro
 ```json
 {
   "realm": "notes@acme.com",
-  "serviceActorId": "2af01.notes@acme.com",
+  "serviceActrId": "2af01.notes@acme.com",
   "program": {
     "publisher": "notes.example",
     "name": "team-notes",
@@ -406,7 +406,7 @@ In the [complete signed Echo example](../../../actr/protocols/examples/realm-pro
 }
 ```
 
-Does not include the Actor private key, a Workspace credential, or a signaling/TURN token.
+Does not include the Actr private key, a Workspace credential, or a signaling/TURN token.
 
 ## 8. Permission Grant
 
@@ -420,7 +420,7 @@ Does not include the Actor private key, a Workspace credential, or a signaling/T
   },
   "capability": "host:clipboard.write",
   "scope": {
-    "serviceActorId": "2af01.notes@acme.com",
+    "serviceActrId": "2af01.notes@acme.com",
     "workspaceId": "ws_01..."
   },
   "decision": "allow-while-open",
@@ -463,7 +463,7 @@ Not provided:
 - Front/Service credential;
 - session id/secret;
 - Workspace path;
-- an arbitrary Actor-call API;
+- an arbitrary Actr-call API;
 - Realm client key;
 - signaling/TURN endpoint credential.
 
@@ -484,7 +484,7 @@ The Guest sees only a minimized, user-facing summary:
 }
 ```
 
-The Guest does not get the Actor graph, raw evidence, an attestation token, or a hidden ActorId.
+The Guest does not get the Actr graph, raw evidence, an attestation token, or a hidden ActrId.
 For the full object see [13](13-privacy-state-and-aggregation.md); for semantics see
 [docs/security](../../architecture/security/actrium/README.zh.md).
 
@@ -549,7 +549,7 @@ SERVICE_SUSPENDED
 SERVICE_OFFLINE
 SERVICE_UNREACHABLE
 SERVICE_NOT_FOUND
-SERVICE_ACTOR_TYPE_MISMATCH
+SERVICE_ACTR_TYPE_MISMATCH
 SERVICE_MIGRATING
 SERVICE_TRASHED
 SERVICE_DELETED
@@ -603,7 +603,7 @@ POLICY_UNSUPPORTED
 GRAPH_INCOMPLETE
 SNAPSHOT_NOT_CURRENT
 GRAPH_LIMIT_EXCEEDED
-ACTOR_SUSPENDED
+ACTR_SUSPENDED
 UNDECLARED_EGRESS
 GENERATION_VIOLATION
 TERMINAL_NOT_AUTHORIZED
@@ -729,7 +729,7 @@ they are not repeated here.
 
 - [Actr repository](https://github.com/Actrium/actr)
 - [Keel repository](https://github.com/Actrium/keel)
-- [Actr ActorId/ActrType formatting](https://github.com/Actrium/actr/blob/main/core/protocol/src/actr_ext.rs)
+- [ActrId/ActrType formatting](https://github.com/Actrium/actr/blob/main/core/protocol/src/actr_ext.rs)
 - [Actr package manifest](https://github.com/Actrium/actr/blob/main/core/pack/src/manifest.rs)
 - [Actr package builder](https://github.com/Actrium/actr/blob/main/cli/src/commands/package_build.rs)
 - [Keel Guest–Host interaction](https://github.com/Actrium/keel/blob/main/docs/architecture/guest-host-interaction.md)

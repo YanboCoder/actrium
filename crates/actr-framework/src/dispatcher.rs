@@ -1,6 +1,6 @@
 //! MessageDispatcher trait - Message routing and dispatching
 
-use actr_protocol::{ActorResult, RpcEnvelope};
+use actr_protocol::{ActrResult, RpcEnvelope};
 use async_trait::async_trait;
 use bytes::Bytes;
 
@@ -30,7 +30,7 @@ use crate::{Context, Workload};
 ///         workload: &Self::Workload,
 ///         envelope: RpcEnvelope,
 ///         ctx: &C,
-///     ) -> ActorResult<Bytes> {
+///     ) -> ActrResult<Bytes> {
 ///         actr_dispatch(
 ///             ctx,
 ///             &workload.0,
@@ -74,7 +74,7 @@ pub trait MessageDispatcher: crate::MaybeSendSync + 'static {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes>;
+    ) -> ActrResult<Bytes>;
 
     /// The `ReplyMode` declared for `route_key` via the proto
     /// `actr.reply_mode` option (RFC-0323). Used by the runtime pump to decide

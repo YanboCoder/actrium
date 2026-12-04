@@ -57,7 +57,7 @@ class WorkloadDslTest {
         }
 
     @Test
-    fun `workload builder accepts direct and named actor types`() {
+    fun `workload builder accepts direct and named actr types`() {
         val direct =
             WorkloadBuilder()
                 .apply {
@@ -88,7 +88,7 @@ class WorkloadDslTest {
     @Test
     fun `simple workload tracks target server and rejects unimplemented dispatch`() =
         runTest {
-            val target = actorId(42uL)
+            val target = actrId(42uL)
             val workload = SimpleWorkload("acme/EchoClient@1.0.0")
 
             assertNull(workload.getTargetServerId())
@@ -111,7 +111,7 @@ class WorkloadDslTest {
         runTest {
             val workload =
                 object : RoutedWorkload(typeString = "acme/RoutedClient@1.0.0") {}
-            val target = actorId(43uL)
+            val target = actrId(43uL)
 
             assertNull(workload.getTargetServerId())
             workload.setTargetServerId(target)
@@ -141,5 +141,5 @@ class WorkloadDslTest {
             assertTrue("dispatch()" in error.message.orEmpty())
         }
 
-    private fun actorId(serialNumber: ULong): ActrId = ActrId(realm = "test@example.com", serialNumber = serialNumber)
+    private fun actrId(serialNumber: ULong): ActrId = ActrId(realm = "test@example.com", serialNumber = serialNumber)
 }

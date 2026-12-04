@@ -20,6 +20,8 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum Commands {
+    /// Check an existing database without initializing or migrating it
+    CheckDatabase,
     /// Test configuration file
     Test {
         /// Configuration file path (optional, defaults to config.toml)

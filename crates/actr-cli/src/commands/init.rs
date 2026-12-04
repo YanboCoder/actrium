@@ -39,7 +39,7 @@ pub struct InitCommand {
     #[arg(long)]
     pub role: Option<EchoRole>,
 
-    /// Publisher for generated actor types (overrides CLI config default: acme)
+    /// Publisher for generated actr types (overrides CLI config default: acme)
     #[arg(long)]
     publisher: Option<String>,
 
@@ -65,7 +65,7 @@ impl Command for InitCommand {
     }
 
     fn description(&self) -> &str {
-        "Initialize a new Actor project"
+        "Initialize a new Actr project"
     }
 }
 
@@ -75,7 +75,7 @@ impl InitCommand {
         let cli_config = resolve_effective_cli_config().unwrap_or_default();
 
         // Show welcome header
-        println!("🎯 Actor-RTC Project Initialization");
+        println!("🎯 Actr Project Initialization");
         println!("----------------------------------------");
 
         // Interactive prompt for missing required fields
@@ -127,7 +127,7 @@ impl InitCommand {
 
         let (project_dir, project_name) = self.resolve_project_info(&name)?;
 
-        info!("🚀 Initializing Actor-RTC project: {}", project_name);
+        info!("🚀 Initializing Actr project: {}", project_name);
 
         // Check if target directory exists and is not empty
         if project_dir.exists() && project_dir != Path::new(".") {
@@ -379,7 +379,7 @@ impl InitCommand {
         };
 
         info!(
-            "🚀 Initializing Actor-RTC echo projects: {} and {}",
+            "🚀 Initializing Actr echo projects: {} and {}",
             app_dir.display(),
             service_dir.display()
         );
@@ -472,14 +472,14 @@ impl InitCommand {
                 println!("│     my-chat-service, user-manager, media_streamer        │");
                 println!("│                                                          │");
                 println!("└──────────────────────────────────────────────────────────┘");
-                print!("🎯 Enter project name [my-actor-project]: ");
+                print!("🎯 Enter project name [my-actr-project]: ");
             }
             "signaling server URL" => {
                 println!("┌──────────────────────────────────────────────────────────┐");
                 println!("│ 🌐  Signaling Server Configuration                       │");
                 println!("├──────────────────────────────────────────────────────────┤");
                 println!("│                                                          │");
-                println!("│  📡 WebSocket URL for Actor-RTC signaling coordination   │");
+                println!("│  📡 WebSocket URL for Actr signaling coordination   │");
                 println!("│                                                          │");
                 println!("│  💡 Examples:                                            │");
                 println!("│     ws://localhost:8080/                (development)    │");
@@ -507,7 +507,7 @@ impl InitCommand {
         if trimmed.is_empty() {
             // Provide sensible defaults
             let default = match field_name {
-                "project name" => "my-actor-project",
+                "project name" => "my-actr-project",
                 "signaling server URL" => "wss://loran.example.com/signaling/ws",
                 _ => {
                     return Err(ActrCliError::InvalidProject(format!(

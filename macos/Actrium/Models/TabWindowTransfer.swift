@@ -8,7 +8,8 @@ final class TabTransferOutlineView: NSOutlineView {
 @MainActor
 protocol TabWindowTransferOwner: AnyObject {
     var tabs: [Tab] { get }
-    func insertTabFromCrossWindow(_ tab: Tab, at index: Int, groupId: UUID?)
+    func hasPendingLocalInstanceVisit(for id: UUID) -> Bool
+    func insertTabFromCrossWindow(_ tab: Tab, at index: Int, groupId: UUID?, recordLocalInstanceVisit: Bool)
     func removeTabById(_ id: UUID)
     func createGroupFromTabs(_ ids: [UUID], name: String, color: TabGroupColor)
 }
@@ -25,7 +26,10 @@ enum TabWindowTransfer {
         at index: Int, groupId: UUID?
     ) -> Bool {
         guard source !== destination, let tab = source.tabs.first(where: { $0.id == id }) else { return false }
-        destination.insertTabFromCrossWindow(copy(tab), at: index, groupId: groupId)
+        destination.insertTabFromCrossWindow(
+            copy(tab), at: index, groupId: groupId,
+            recordLocalInstanceVisit: source.hasPendingLocalInstanceVisit(for: id)
+        )
         source.removeTabById(id)
         return true
     }
@@ -36,8 +40,11 @@ enum TabWindowTransfer {
         let originals = source.tabs.filter { $0.groupId == group.id }
         guard source !== destination, !originals.isEmpty else { return false }
         let copies = originals.map(copy)
-        for tab in copies {
-            destination.insertTabFromCrossWindow(tab, at: destination.tabs.count, groupId: nil)
+        for (original, tab) in zip(originals, copies) {
+            destination.insertTabFromCrossWindow(
+                tab, at: destination.tabs.count, groupId: nil,
+                recordLocalInstanceVisit: source.hasPendingLocalInstanceVisit(for: original.id)
+            )
         }
         destination.createGroupFromTabs(copies.map(\.id), name: group.name, color: group.color)
         for tab in originals { source.removeTabById(tab.id) }
@@ -47,7 +54,7 @@ enum TabWindowTransfer {
     private static func copy(_ tab: Tab) -> Tab {
         var result = Tab(
             title: tab.title, url: tab.url, appId: tab.appId, serviceCallUrl: tab.serviceCallUrl,
-            legacyActorBridge: tab.legacyActorBridge, htmlContent: tab.htmlContent,
+            legacyActrBridge: tab.legacyActrBridge, htmlContent: tab.htmlContent,
             systemTabType: tab.systemTabType, guestScript: tab.guestScript,
             leftPanelScript: tab.leftPanelScript, rightPanelScript: tab.rightPanelScript,
             unifiedScript: tab.unifiedScript, guestExtractedPath: tab.guestExtractedPath,
@@ -63,6 +70,8 @@ enum TabWindowTransfer {
             verifiedAppName: tab.verifiedAppName
         )
         result.realmProfileSigner = tab.realmProfileSigner
+        result.actrOpenFailure = tab.actrOpenFailure
+        result.actrOpenRetryId = tab.actrOpenRetryId
         result.historyPageIndex = tab.historyPageIndex
         return result
     }

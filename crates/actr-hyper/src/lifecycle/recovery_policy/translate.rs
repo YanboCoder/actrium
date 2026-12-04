@@ -2,7 +2,7 @@
 //!
 //! [`translate`] is the single place in the supervisor that turns one accepted
 //! input into a [`Decision`]: an ordered list of machine inputs plus the
-//! revision, trigger, cancellation, and timer consequences the actor shell
+//! revision, trigger, cancellation, and timer consequences the actr shell
 //! then applies. It performs no I/O, reads no ambient clock (it is handed
 //! `now`), and draws no ambient randomness (it is handed an [`EntropySource`]);
 //! identical arguments produce an identical, byte-comparable decision.

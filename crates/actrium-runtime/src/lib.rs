@@ -26,7 +26,7 @@ pub use lifecycle::{
     AttachmentState, CreateInstanceRequest, CreationIntent, CreationStage, CredentialState,
     DesiredState, Health, InstanceTombstone, LifecycleError, LifecycleService, LifecycleState,
     Placement, Reachability, ServiceInstance, TombstoneReason, UpgradeOutcome, WorkspaceBinding,
-    actor_id_hash,
+    actr_id_hash,
 };
 pub use policy::{
     AttachQuotaContext, AuthorizeAttach, AuthorizeRequest, AuthorizeTakeover, Clock,

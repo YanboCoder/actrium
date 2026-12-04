@@ -12,7 +12,7 @@ use crate::util::sha256_hex;
 pub struct PackOptions {
     /// Manifest template (binary.hash/size will be computed and filled)
     pub manifest: PackageManifest,
-    /// Binary bytes (the actor wasm/native binary)
+    /// Binary bytes (the actr wasm/native binary)
     pub binary_bytes: Vec<u8>,
     /// Resources: (path, bytes) pairs
     pub resources: Vec<(String, Vec<u8>)>,
@@ -138,10 +138,10 @@ mod tests {
     fn test_manifest() -> PackageManifest {
         PackageManifest {
             publisher: "test-publisher".to_string(),
-            name: "TestActor".to_string(),
+            name: "TestActr".to_string(),
             version: "1.0.0".to_string(),
             binary: BinaryEntry {
-                path: "bin/actor.wasm".to_string(),
+                path: "bin/actr.wasm".to_string(),
                 target: "wasm32-wasip1".to_string(),
                 hash: String::new(), // will be computed
                 size: None,
@@ -189,7 +189,7 @@ mod tests {
         let package = pack(&opts).unwrap();
         let result = crate::verify::verify(&package, &verifying_key).unwrap();
         assert_eq!(result.manifest.publisher, "test-publisher");
-        assert_eq!(result.manifest.name, "TestActor");
+        assert_eq!(result.manifest.name, "TestActr");
         assert_eq!(result.manifest.version, "1.0.0");
     }
 }

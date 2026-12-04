@@ -1,4 +1,4 @@
-//! Top-level error types for the Actor-RTC framework.
+//! Top-level error types for the Actr framework.
 //!
 //! ## Design
 //!
@@ -105,7 +105,7 @@ pub enum ActrError {
     DeliveryUncertain { operation_id: String, cause: String },
 
     // ── Client ─────────────────────────────────────────────────────────────
-    /// Target actor not found.
+    /// Target actr not found.
     ///
     /// `ErrorKind::Client` — do not retry; check service discovery first.
     #[error("not found: {0}")]
@@ -234,8 +234,8 @@ impl Classify for ActrError {
 
 // ── Convenience type aliases ──────────────────────────────────────────────────
 
-/// Result type for actor RPC calls.
-pub type ActorResult<T> = Result<T, ActrError>;
+/// Result type for actr RPC calls.
+pub type ActrResult<T> = Result<T, ActrError>;
 
 #[cfg(test)]
 mod tests {

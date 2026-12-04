@@ -351,7 +351,7 @@ final class RealmServiceBindings {
         eventGeneration &+= 1
         let generation = eventGeneration
         bindingEventGenerations[binding.id] = generation
-        // The actor may publish as soon as subscribe selects its event peer,
+        // The actr may publish as soon as subscribe selects its event peer,
         // before the subscribe reply crosses the Renderer/Host IPC boundary.
         // Register first so publish can already address this subscription.
         subscriptions[request.id] = (binding.id, Set(request.events))
@@ -661,7 +661,7 @@ actor RealmServiceEventPeerController {
 
     func suspend(ifGeneration generation: UInt64) {
         // The manager may already have issued a newer generation whose
-        // discovery never reached this actor. That newer empty-set teardown
+        // discovery never reached this actr. That newer empty-set teardown
         // must still clear the current peer; only an older teardown is stale.
         guard generation >= self.generation else { return }
         clear()
@@ -1059,7 +1059,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
             let connection = try await self.readyConnection()
             let reference = connection.reference
             return DiscoveryConnection(
-                front: reference.actorId(), service: connection.target,
+                front: reference.actrId(), service: connection.target,
                 prepareService: { target in
                     // An attached session has already been verified by readyConnection().
                     if connection.session == nil {
@@ -1095,12 +1095,12 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     }
 
     private struct DiscoveryTarget: Sendable {
-        let actorType: String
+        let actrType: String
         let aliases: [String]
 
-        func rows(actorId: String? = nil, errorMessage: String? = nil) -> [RealmDiscoveryDependency] {
+        func rows(actrId: String? = nil, errorMessage: String? = nil) -> [RealmDiscoveryDependency] {
             aliases.map {
-                RealmDiscoveryDependency(alias: $0, actorType: actorType, actorId: actorId, errorMessage: errorMessage)
+                RealmDiscoveryDependency(alias: $0, actrType: actrType, actrId: actrId, errorMessage: errorMessage)
             }
         }
     }
@@ -1118,8 +1118,8 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         let connection = try await connect()
         try await connection.prepareService(connection.service)
         try connection.validate()
-        let frontId = renderActorId(connection.front)
-        let serviceId = renderActorId(connection.service)
+        let frontId = renderActrId(connection.front)
+        let serviceId = renderActrId(connection.service)
         try await publish(.connected(frontId: frontId, serviceId: serviceId), connection.validate)
         let dependencies = try await discoverDependencies(
             targets, publish: publish, validate: connection.validate, lookup: connection.lookup
@@ -1151,7 +1151,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
             guard let package = profile.packages.first(where: { $0.reference == reference }) else {
                 throw RealmServiceError(message: "The verified Realm Profile is missing dependency package \(reference).")
             }
-            return DiscoveryTarget(actorType: package.actorType, aliases: dependencies.map(\.alias))
+            return DiscoveryTarget(actrType: package.actrType, aliases: dependencies.map(\.alias))
         }
     }
 
@@ -1164,13 +1164,13 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
                 group.addTask {
                     let outcome: (id: String?, error: String?)
                     do {
-                        let parts = try ActriumCore.parseActrActorType(raw: target.actorType)
+                        let parts = try ActriumCore.parseActrType(raw: target.actrType)
                         let type = ActrBindings.ActrType(publisher: parts.publisher, name: parts.name, version: parts.version)
-                        outcome = (try await findActor(type, lookup: lookup).map(renderActorId), nil)
+                        outcome = (try await findActr(type, lookup: lookup).map(renderActrId), nil)
                     } catch {
                         outcome = (nil, error.localizedDescription)
                     }
-                    return target.rows(actorId: outcome.id, errorMessage: outcome.error)
+                    return target.rows(actrId: outcome.id, errorMessage: outcome.error)
                 }
             }
             var results: [RealmDiscoveryDependency] = []
@@ -1183,7 +1183,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         }
     }
 
-    private static func findActor(
+    private static func findActr(
         _ type: ActrBindings.ActrType, lookup: DiscoveryLookup
     ) async throws -> ActrBindings.ActrId? {
         do {
@@ -1193,7 +1193,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         }
     }
 
-    private static func renderActorId(_ id: ActrBindings.ActrId) -> String {
+    private static func renderActrId(_ id: ActrBindings.ActrId) -> String {
         "\(String(id.serialNumber, radix: 16)).\(id.realm)"
     }
 
@@ -1203,7 +1203,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     }
 
     /// Release the old lease only after its replacement has been verified.
-    /// The node and Actor identity remain alive so a failed replacement can
+    /// The node and Actr identity remain alive so a failed replacement can
     /// restore an authenticated session without restarting the old renderer.
     func suspendForLocalFrontReplacement() async throws {
         guard localFrontHandoff == nil else { return }
@@ -1456,7 +1456,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
             return try await awaitRecovery(id: recovery.id, task: recovery.task)
         }
         let id = UUID()
-        // Reserve the shared slot before connect() can suspend this actor.
+        // Reserve the shared slot before connect() can suspend this actr.
         // Every reentrant caller then awaits this same Resume/re-Attach.
         let task = Task<RuntimeConnection, Error> {
             let connection = try await self.connect()
@@ -1506,7 +1506,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
             )
         }
         // If the original owner has not published yet, the joined task may have
-        // replaced an expired session with a fresh Attach to the same Actor.
+        // replaced an expired session with a fresh Attach to the same Actr.
         // Carry that result through the handoff instead of reading stale startup.
         let ownsRecoverySlot = recovery?.id == previousID
         let id = UUID()
@@ -1594,7 +1594,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         return try await recover(joined)
     }
 
-    /// Publish a same-Actor re-Attach before the new recovery can suspend on
+    /// Publish a same-Actr re-Attach before the new recovery can suspend on
     /// Discovery. The old owner cannot overwrite it because the slot ID changes
     /// in the same actor turn.
     static func publishJoinedRecovery<RecoveredConnection>(
@@ -1607,7 +1607,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         }
     }
 
-    /// Internal for the same-Actor re-Attach handoff tests. While the waiter
+    /// Internal for the same-Actr re-Attach handoff tests. While the waiter
     /// owns the old recovery slot, its joined result is newer than startup.
     static func joinedRecoveryConnection<RecoveredConnection>(
         joined: RecoveredConnection,
@@ -1693,7 +1693,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     /// Internal for the shutdown-race tests: a stopped binding must reject
     /// before it creates or reuses a startup task.
     func connect() async throws -> RuntimeConnection {
-        // A caller may have been suspended on another actor (for example while
+        // A caller may have been suspended on another actr (for example while
         // registering an upload session) when `stop()` ran. Re-check on this
         // actor before starting or reusing a startup task so teardown can
         // never resurrect a Realm node.
@@ -1790,8 +1790,8 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     /// consistent, so reuse the verified Front declarations.
     private var serviceConfiguration: ActriumServiceConfig {
         ActriumServiceConfig(
-            serviceActorId: "",
-            allowedFrontActorTypes: [frontType],
+            serviceActrId: "",
+            allowedFrontActrTypes: [frontType],
             program: metadata.program,
             packageDigest: metadata.packageDigest,
             guestDigest: metadata.guestDigest,

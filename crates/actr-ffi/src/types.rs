@@ -6,7 +6,7 @@
 
 use actr_hyper::lifecycle as runtime_lifecycle;
 
-/// Actor type (publisher + name + version)
+/// Actr type (publisher + name + version)
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct ActrType {
     pub publisher: String,
@@ -34,7 +34,7 @@ impl From<ActrType> for actr_protocol::ActrType {
     }
 }
 
-/// Actor identifier (Realm name + Actor serial)
+/// Actr identifier (Realm name + Actr serial)
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct ActrId {
     /// Realm name, `<realm_id>@<domain>`

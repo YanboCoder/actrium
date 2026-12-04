@@ -58,7 +58,7 @@ struct Membership {
 impl Membership {
     fn set_role(&self, front: &Front, role: MemberRole) {
         let mut principals = self.principals.lock().unwrap();
-        let principal = principals.get_mut(&front.actor_id).unwrap();
+        let principal = principals.get_mut(&front.actr_id).unwrap();
         principal.role = role;
         principal.capabilities = role_capabilities(role);
     }
@@ -68,11 +68,11 @@ impl Membership {
 impl MembershipProvider for Membership {
     async fn principal(
         &self,
-        front_actor_id: &str,
+        front_actr_id: &str,
         _member: &str,
         _client_key: &str,
     ) -> Result<Option<Principal>, SessionError> {
-        Ok(self.principals.lock().unwrap().get(front_actor_id).cloned())
+        Ok(self.principals.lock().unwrap().get(front_actr_id).cloned())
     }
 }
 
@@ -134,7 +134,7 @@ impl PrivacyPolicy for Privacy {
         let allowed = self.allowed.load(Ordering::SeqCst);
         Ok(PrivacyDecision {
             state: PrivacyState {
-                actor_state_digest: test_digest("actor-state"),
+                actr_state_digest: test_digest("actr-state"),
                 application_state_digest: test_digest("application-state"),
                 assurance_digest: test_digest("assurance"),
                 expires_at_epoch_secs: self.expires_at.load(Ordering::SeqCst),
@@ -195,7 +195,7 @@ impl Policies {
             .iter()
             .map(|front| {
                 (
-                    front.actor_id.clone(),
+                    front.actr_id.clone(),
                     Principal {
                         member: front.member.clone(),
                         client_key: front.client_key.clone(),
@@ -242,7 +242,7 @@ impl Policies {
 
 #[derive(Clone)]
 struct Front {
-    actor_id: String,
+    actr_id: String,
     member: String,
     client_key: String,
     key: SigningKey,
@@ -252,7 +252,7 @@ impl Front {
     fn new(name: &str) -> Self {
         let key = test_key(name);
         Self {
-            actor_id: format!("front:{name}"),
+            actr_id: format!("front:{name}"),
             member: format!("member:{name}"),
             client_key: format!("client:{name}"),
             key,
@@ -289,10 +289,10 @@ impl Fixture {
 
 fn service_config(service_signing_key: SigningKey) -> ServiceConfig {
     ServiceConfig {
-        service_actor_id: "service:documents".into(),
+        service_actr_id: "service:documents".into(),
         runtime_instance_id: "runtime-1".into(),
         service_signing_key,
-        allowed_front_actor_types: BTreeSet::from(["actrium.front".into()]),
+        allowed_front_actr_types: BTreeSet::from(["actrium.front".into()]),
         program: program(),
         package_digest: test_digest("package"),
         guest_digest: test_digest("guest"),
@@ -350,12 +350,12 @@ fn channel_with_runtime(
     VerifiedChannel {
         channel_id: id.into(),
         channel_transcript_digest: test_digest(id),
-        peer_actor_id: front.actor_id.clone(),
-        peer_actor_type: "actrium.front".into(),
+        peer_actr_id: front.actr_id.clone(),
+        peer_actr_type: "actrium.front".into(),
         peer_member: front.member.clone(),
         peer_client_key: front.client_key.clone(),
         peer_role: MemberRole::Owner,
-        peer_actor_public_key: front.key.verifying_key().to_bytes().to_vec(),
+        peer_actr_public_key: front.key.verifying_key().to_bytes().to_vec(),
         peer_credential_expires_at_epoch_secs: credential_expiry,
         local_runtime_instance_id: runtime_instance.into(),
         peer_runtime_instance_id: format!("{id}-front-runtime"),
@@ -366,8 +366,8 @@ fn channel_with_runtime(
 fn attach_request(front: &Front, channel: &VerifiedChannel, attach_id: &str) -> AttachRequest {
     let mut request = AttachRequest {
         attach_id: attach_id.into(),
-        front_actor_id: front.actor_id.clone(),
-        service_actor_id: "service:documents".into(),
+        front_actr_id: front.actr_id.clone(),
+        service_actr_id: "service:documents".into(),
         channel_id: channel.channel_id.clone(),
         channel_transcript_digest: channel.channel_transcript_digest.clone(),
         program: program(),
@@ -398,7 +398,7 @@ fn business(
     let mut request = BusinessRequest {
         session_id: outcome.response.session_id.clone(),
         lease_epoch: outcome.response.lease_epoch,
-        service_actor_id: "service:documents".into(),
+        service_actr_id: "service:documents".into(),
         channel_id: channel.channel_id.clone(),
         route: route.into(),
         capability: capability.into(),
@@ -447,7 +447,7 @@ async fn independent_identity_attach_and_service_proof() {
         .await
         .unwrap();
 
-    assert_eq!(outcome.response.service.actor_id, "service:documents");
+    assert_eq!(outcome.response.service.actr_id, "service:documents");
     assert_eq!(outcome.response.session_capability_ceiling, [READ, WRITE]);
     assert_eq!(outcome.response.lease_epoch, 1);
     assert_eq!(outcome.response.lease.expires_at_epoch_secs, 1_030);
@@ -532,7 +532,7 @@ async fn occupied_returns_safe_lease_metadata() {
     };
     assert_eq!(error.code, AttachErrorCode::SessionOccupied);
     let occupied = error.occupied.unwrap();
-    assert_eq!(occupied.occupant.as_deref(), Some(alice.actor_id.as_str()));
+    assert_eq!(occupied.occupant.as_deref(), Some(alice.actr_id.as_str()));
     assert_eq!(occupied.lease_epoch, 1);
 }
 
@@ -575,7 +575,7 @@ fn takeover_request(front: &Front, old: &AttachOutcome, attach: &AttachRequest) 
     let mut request = TakeoverRequest {
         session_id: old.response.session_id.clone(),
         lease_epoch: old.response.lease_epoch,
-        requesting_front_actor_id: front.actor_id.clone(),
+        requesting_front_actr_id: front.actr_id.clone(),
         takeover_proof: Vec::new(),
     };
     request.takeover_proof = front
@@ -1425,7 +1425,7 @@ async fn signature_compatibility_privacy_and_quota_fail_closed_before_lease() {
     );
 
     let mut bad_target = attach_request(&front, &channel, "bad-target");
-    bad_target.service_actor_id = "service:other".into();
+    bad_target.service_actr_id = "service:other".into();
     sign_attach_request(&mut bad_target, &front.key);
     assert_code(
         fixture.service.attach(bad_target, &channel).await,
@@ -1816,7 +1816,7 @@ async fn identity_type_nonce_and_compatibility_checks_fail_before_lease() {
     let channel = make_channel(&front, "a", 2_000);
 
     let mut wrong_front = attach_request(&front, &channel, "wrong-front");
-    wrong_front.front_actor_id = "front:other".into();
+    wrong_front.front_actr_id = "front:other".into();
     sign_attach_request(&mut wrong_front, &front.key);
     assert_code(
         fixture.service.attach(wrong_front, &channel).await,
@@ -1824,7 +1824,7 @@ async fn identity_type_nonce_and_compatibility_checks_fail_before_lease() {
     );
 
     let mut wrong_type = make_channel(&front, "wrong-type", 2_000);
-    wrong_type.peer_actor_type = "actrium.guest".into();
+    wrong_type.peer_actr_type = "actrium.guest".into();
     assert_code(
         fixture
             .service
@@ -1833,7 +1833,7 @@ async fn identity_type_nonce_and_compatibility_checks_fail_before_lease() {
                 &wrong_type,
             )
             .await,
-        AttachErrorCode::ServiceActorTypeMismatch,
+        AttachErrorCode::ServiceActrTypeMismatch,
     );
 
     let mut wrong_channel = attach_request(&front, &channel, "wrong-channel");

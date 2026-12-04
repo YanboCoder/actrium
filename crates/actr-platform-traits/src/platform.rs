@@ -15,7 +15,7 @@ use crate::storage::{KvStore, StorageNamespace};
 /// | Method          | Question                                |
 /// |-----------------|-----------------------------------------|
 /// | `instance_uid`  | "What's my stable ID, across restarts?" |
-/// | `secret_store`  | "Where do I keep actor credentials?"    |
+/// | `secret_store`  | "Where do I keep actr credentials?"    |
 /// | `crypto`        | "How do I verify signatures?"           |
 ///
 /// Implementations own their own root (a filesystem dir on native, a localStorage
@@ -30,7 +30,7 @@ pub trait PlatformProvider: Send + Sync {
     /// (e.g. a given `data_dir` on native, a given localStorage prefix on web).
     async fn instance_uid(&self) -> Result<String, PlatformError>;
 
-    /// Open a namespaced KV store for per-actor credentials.
+    /// Open a namespaced KV store for per-actr credentials.
     ///
     /// The namespace is an opaque, versioned [`StorageNamespace`] — **not** a
     /// filesystem path. The provider maps it onto its own root to produce a real

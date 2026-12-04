@@ -1,22 +1,22 @@
 //! ACL (Access Control List) permission checking
 //!
-//! Starting from the caller of an inbound message (its ActorId and Actor type)
-//! and the target actor_id, determines whether the call is permitted based on
-//! configured ACL rules. The ActorId carries no type, so the caller's type is
+//! Starting from the caller of an inbound message (its ActrId and Actr type)
+//! and the target actr_id, determines whether the call is permitted based on
+//! configured ACL rules. The ActrId carries no type, so the caller's type is
 //! passed separately; it comes from verified credential claims.
 //! This module is pure functions with no IO dependencies, suitable for
 //! both native and wasm32 targets.
 
 use actr_protocol::{Acl, AclRule, ActrId, ActrType};
 
-/// Check whether the caller has permission to access the target Actor
+/// Check whether the caller has permission to access the target Actr
 ///
 /// # Returns
 /// - `Ok(true)`: allowed
 /// - `Ok(false)`: denied
 /// - `Err(String)`: check error (should be treated as denied)
 ///
-/// `caller_type` is the caller's verified Actor type; `None` when it is not
+/// `caller_type` is the caller's verified Actr type; `None` when it is not
 /// known, in which case no rule matches.
 ///
 /// # Evaluation logic

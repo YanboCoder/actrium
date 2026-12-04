@@ -112,7 +112,7 @@ blindly:
 | --- | --- | --- |
 | `76b52313` | `dedefa89` | Migrated with the Loran signaling path mapping |
 | `87f2a6ee` | `0bdd56c6` | Migrated with the C ABI package path mapping |
-| `b19f03ab` | `581f8989` | Migrated and reconciled with the unified Actor package layout |
+| `b19f03ab` | `581f8989` | Migrated and reconciled with the unified Actr package layout |
 | `61bc611f` | — | Superseded by the consolidated repository's explicit Wasmtime `46.0.3` security and MSRV policy |
 | `812c12c4` | `e23a0797` | Migrated across the language package mappings |
 | `9dbd215f` | `ce6e1b78` | Migrated |

@@ -31,7 +31,7 @@ use actr_hyper::outbound::HostGate;
 use actr_hyper::test_support::TestHarness;
 use actr_hyper::transport::HostTransport;
 use actr_protocol::PayloadType;
-use actr_protocol::{ActorResult, ActrError, ActrId, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, RpcEnvelope};
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 
@@ -67,7 +67,7 @@ impl MessageDispatcher for TraceEchoDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let tp = envelope
             .traceparent
             .as_deref()
@@ -105,7 +105,7 @@ impl Context for MockCtx {
         _target: &actr_framework::Dest,
         _req: R,
         _timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -113,20 +113,20 @@ impl Context for MockCtx {
         &self,
         _target: &actr_framework::Dest,
         _msg: R,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
-    async fn register_stream<F>(&self, _id: String, _cb: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, _id: String, _cb: F) -> ActrResult<()>
     where
-        F: Fn(actr_protocol::DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(actr_protocol::DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
-    async fn unregister_stream(&self, _id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, _id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -135,14 +135,14 @@ impl Context for MockCtx {
         _target: &actr_framework::Dest,
         _chunk: actr_protocol::DataChunk,
         _pt: actr_protocol::PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
     async fn discover_route_candidate(
         &self,
         _target_type: &actr_protocol::ActrType,
-    ) -> ActorResult<ActrId> {
+    ) -> ActrResult<ActrId> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -152,16 +152,16 @@ impl Context for MockCtx {
         _route_key: &str,
         _payload: bytes::Bytes,
         _timeout_ms: i64,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
-    async fn register_media_track<F>(&self, _id: String, _cb: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _id: String, _cb: F) -> ActrResult<()>
     where
         F: Fn(
                 actr_framework::MediaSample,
                 ActrId,
-            ) -> futures_util::future::BoxFuture<'static, ActorResult<()>>
+            ) -> futures_util::future::BoxFuture<'static, ActrResult<()>>
             + Send
             + Sync
             + 'static,
@@ -169,7 +169,7 @@ impl Context for MockCtx {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
-    async fn unregister_media_track(&self, _id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -178,7 +178,7 @@ impl Context for MockCtx {
         _target: &actr_framework::Dest,
         _track_id: &str,
         _sample: actr_framework::MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -188,7 +188,7 @@ impl Context for MockCtx {
         _track_id: &str,
         _codec: &str,
         _media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 
@@ -196,7 +196,7 @@ impl Context for MockCtx {
         &self,
         _target: &actr_framework::Dest,
         _track_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented("mock".to_string()))
     }
 }
@@ -205,14 +205,14 @@ impl Context for MockCtx {
 
 struct InprocHarness {
     shell_gate: Arc<HostGate>,
-    actor_id: ActrId,
+    actr_id: ActrId,
     shutdown: CancellationToken,
     _tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl InprocHarness {
     async fn build() -> Self {
-        let actor_id = ActrId {
+        let actr_id = ActrId {
             realm: "test@example.com".to_string(),
             serial_number: 77,
         };
@@ -298,13 +298,13 @@ impl InprocHarness {
 
         Self {
             shell_gate,
-            actor_id,
+            actr_id,
             shutdown,
             _tasks: vec![wl_task, shell_task],
         }
     }
 
-    async fn send_traced(&self, traceparent: &str, tracestate: Option<&str>) -> ActorResult<Bytes> {
+    async fn send_traced(&self, traceparent: &str, tracestate: Option<&str>) -> ActrResult<Bytes> {
         let envelope = RpcEnvelope {
             route_key: "trace/echo".to_string(),
             payload: Some(Bytes::from_static(b"ping")),
@@ -315,7 +315,7 @@ impl InprocHarness {
             timeout_ms: 5000,
             ..Default::default()
         };
-        self.shell_gate.send_request(&self.actor_id, envelope).await
+        self.shell_gate.send_request(&self.actr_id, envelope).await
     }
 }
 
@@ -362,7 +362,7 @@ async fn inproc_no_traceparent_yields_empty() {
     };
     let result = harness
         .shell_gate
-        .send_request(&harness.actor_id, envelope)
+        .send_request(&harness.actr_id, envelope)
         .await
         .expect("inproc RPC must succeed");
 

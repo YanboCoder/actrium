@@ -4,7 +4,7 @@ use actr_protocol::realm_profile::{FrontUpdate, RealmProfile, sign_document};
 use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::SigningKey;
-use platform::realm::acl::ActorAcl;
+use platform::realm::acl::ActrAcl;
 use platform::realm::membership::check_key_on;
 use platform::realm::{PackageRelease, RealmError, RealmPackageReleaseRecord, RealmProfileRecord};
 use platform::storage::db::{Database, get_database, set_db_path};
@@ -21,7 +21,7 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     let dir = tempfile::tempdir()?;
     let old_db = Database::new(dir.path()).await?;
     let old_pool = old_db.get_pool();
-    sqlx::query("ALTER TABLE actoracl DROP COLUMN owner_key_id")
+    sqlx::query("ALTER TABLE actr_acl DROP COLUMN owner_key_id")
         .execute(old_pool)
         .await?;
     sqlx::query("PRAGMA user_version = 16")
@@ -86,7 +86,7 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     .execute(old_pool)
     .await?;
     sqlx::query(
-        "INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+        "INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
          VALUES (?1, ?1, ?2, ?3, 1)",
     )
     .bind(REALM)
@@ -137,13 +137,13 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
 
     let mut tx = pool.begin().await?;
     let owner = check_key_on(&mut tx, REALM, "owner-key").await?;
-    let rules = [ActorAcl::new(
+    let rules = [ActrAcl::new(
         REALM.into(),
         FRONT.into(),
         OLD_SERVICE.into(),
         true,
     )];
-    ActorAcl::replace_registration_policy(&mut tx, OLD_SERVICE, &rules, &owner).await?;
+    ActrAcl::replace_registration_policy(&mut tx, OLD_SERVICE, &rules, &owner).await?;
     tx.commit().await?;
     RealmProfileRecord::store_package_release(
         &switched_profile,
@@ -179,6 +179,6 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
         .verify(&keys)?;
     assert_eq!(restored.sequence, 3);
     assert_eq!(restored.selection, initial_profile.selection);
-    assert!(ActorAcl::can_discover(REALM, REALM, FRONT, OLD_SERVICE).await?);
+    assert!(ActrAcl::can_discover(REALM, REALM, FRONT, OLD_SERVICE).await?);
     Ok(())
 }

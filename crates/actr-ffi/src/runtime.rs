@@ -31,11 +31,11 @@ pub fn verify_realm_front(
         .map_err(|_| invalid("Invalid Front Publisher public key length".into()))?;
     let key = ed25519_dalek::VerifyingKey::from_bytes(key_bytes)
         .map_err(|error| invalid(error.to_string()))?;
-    let verified = actr_pack::verify_actor_package(&front_archive, &key)
+    let verified = actr_pack::verify_actr_package(&front_archive, &key)
         .map_err(|error| invalid(error.to_string()))?;
-    if verified.manifest.actor_type() != front_type {
+    if verified.manifest.actr_type() != front_type {
         return Err(invalid(
-            "The Front does not match the Actor type in the Realm profile.".into(),
+            "The Front does not match the Actr type in the Realm profile.".into(),
         ));
     }
     let service_type = actr_protocol::ActrType::from_string_repr(&service_type)
@@ -54,7 +54,7 @@ pub fn verify_realm_front(
 ///
 /// Parses the manifest, looks up the dependency by alias, and returns its
 /// `actr_type` field as a structured `ActrType` record. This is the canonical
-/// way for linked-runtime hosts (iOS, Android) to discover which remote actor
+/// way for linked-runtime hosts (iOS, Android) to discover which remote actr
 /// type a dependency resolves to, without hardcoding `"publisher/program@version"`
 /// strings in application code.
 #[uniffi::export]
@@ -95,7 +95,7 @@ pub fn resolve_manifest_dependency(
 ///
 /// Parses the manifest and returns the `[package]` block's actr_type fields
 /// as a structured `ActrType` record. Linked-runtime hosts (iOS, Android) use
-/// this to determine their own actor type without hardcoding
+/// this to determine their own actr type without hardcoding
 /// `"publisher/program@version"` strings.
 #[uniffi::export]
 pub fn resolve_manifest_package_actr_type(manifest_path: String) -> ActrResult<ActrType> {
@@ -148,10 +148,9 @@ impl ActrNode {
     pub async fn new_from_package_file(
         config_path: String,
         package_path: String,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
-        new_from_package_file_inner(config_path, package_path, None, None, actor_key_namespace)
-            .await
+        new_from_package_file_inner(config_path, package_path, None, None, actr_key_namespace).await
     }
 
     /// Create a package-backed runtime and install host-side observers.
@@ -160,14 +159,14 @@ impl ActrNode {
         config_path: String,
         package_path: String,
         observers: Arc<RuntimeObservers>,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
         new_from_package_file_inner(
             config_path,
             package_path,
             Some(observers),
             None,
-            actor_key_namespace,
+            actr_key_namespace,
         )
         .await
     }
@@ -176,20 +175,20 @@ impl ActrNode {
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn new_from_linked_workload(
         config_path: String,
-        actor_type: ActrType,
+        actr_type: ActrType,
         workload: Arc<DynamicWorkload>,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
-        let actor_type: actr_protocol::ActrType = actor_type.into();
-        let init = load_linked_init(&config_path, &actor_type).await?;
+        let actr_type: actr_protocol::ActrType = actr_type.into();
+        let init = load_linked_init(&config_path, &actr_type).await?;
         let attached = init
-            .with_actor_type(actor_type.clone())
+            .with_actr_type(actr_type.clone())
             .link(workload.as_ref().clone())
             .await
             .map_err(|e| ActrError::Internal {
                 msg: format!("Failed to link foreign workload: {e}"),
             })?;
-        register_linked_node(attached, actor_key_namespace).await
+        register_linked_node(attached, actr_key_namespace).await
     }
 
     /// Create a package-backed runtime using an OS-managed Realm identity.
@@ -199,7 +198,7 @@ impl ActrNode {
         package_path: String,
         membership: Arc<crate::RealmMembership>,
         observers: Option<Arc<RuntimeObservers>>,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
         run_on_tokio_runtime("package membership bootstrap", async move {
             new_from_package_file_inner(
@@ -207,7 +206,7 @@ impl ActrNode {
                 package_path,
                 observers,
                 Some(membership),
-                actor_key_namespace,
+                actr_key_namespace,
             )
             .await
         })
@@ -218,21 +217,21 @@ impl ActrNode {
     /// OS-managed Realm identity.
     ///
     /// The Guest is rendered by the platform Host; this node owns only the
-    /// Front Actor identity, the network side, and the Actrium session client.
+    /// Front Actr identity, the network side, and the Actrium session client.
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn new_from_front_with_membership(
         config_path: String,
         front_archive: Vec<u8>,
         service_type: ActrType,
         membership: Arc<crate::RealmMembership>,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
         new_from_front_inner(
             config_path,
             front_archive,
             service_type,
             membership,
-            actor_key_namespace,
+            actr_key_namespace,
             None,
         )
         .await
@@ -240,7 +239,7 @@ impl ActrNode {
 
     /// Start a Realm Front and deliver declared Service business events to the
     /// host. No Service peer is trusted until `set_service_event_peer` is called
-    /// with the ActorId returned by discovery.
+    /// with the ActrId returned by discovery.
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn new_from_front_with_membership_and_events(
         config_path: String,
@@ -268,25 +267,25 @@ impl ActrNode {
     #[uniffi::constructor(async_runtime = "tokio")]
     pub async fn new_from_linked_workload_with_membership(
         config_path: String,
-        actor_type: ActrType,
+        actr_type: ActrType,
         workload: Arc<DynamicWorkload>,
         membership: Arc<crate::RealmMembership>,
-        actor_key_namespace: Option<String>,
+        actr_key_namespace: Option<String>,
     ) -> ActrResult<Arc<Self>> {
         // UniFFI's Tokio compatibility enters the runtime but still polls on
         // the foreign executor. Keep native bootstrap and signing callbacks
         // on a Tokio worker, with the existing cancellation-on-drop boundary.
         run_on_tokio_runtime("linked membership bootstrap", async move {
-            let actor_type: actr_protocol::ActrType = actor_type.into();
-            let init = load_linked_init(&config_path, &actor_type).await?;
+            let actr_type: actr_protocol::ActrType = actr_type.into();
+            let init = load_linked_init(&config_path, &actr_type).await?;
             let attached = init
-                .with_actor_type(actor_type)
+                .with_actr_type(actr_type)
                 .link(workload.as_ref().clone())
                 .await
                 .map_err(|_| ActrError::Internal {
                     msg: "failed to link foreign workload".into(),
                 })?;
-            register_linked_node(membership.bind(attached)?, actor_key_namespace).await
+            register_linked_node(membership.bind(attached)?, actr_key_namespace).await
         })
         .await
     }
@@ -365,7 +364,7 @@ async fn new_from_package_file_inner(
     package_path: String,
     observers: Option<Arc<RuntimeObservers>>,
     membership: Option<Arc<crate::RealmMembership>>,
-    actor_key_namespace: Option<String>,
+    actr_key_namespace: Option<String>,
 ) -> ActrResult<Arc<ActrNode>> {
     let package_bytes = std::fs::read(&package_path).map_err(|e| {
         error!("Failed to read package at {}: {}", package_path, e);
@@ -399,12 +398,12 @@ async fn new_from_package_file_inner(
             msg: format!("Failed to attach package-backed node: {e}"),
         }
     })?;
-    if let Some(namespace) = actor_key_namespace {
+    if let Some(namespace) = actr_key_namespace {
         attached =
             attached
-                .with_actor_key_namespace(namespace)
+                .with_actr_key_namespace(namespace)
                 .map_err(|e| ActrError::Internal {
-                    msg: format!("Failed to set Actor key namespace: {e}"),
+                    msg: format!("Failed to set Actr key namespace: {e}"),
                 })?;
     }
     if let Some(observers) = observers {
@@ -430,7 +429,7 @@ async fn new_from_package_file_inner(
 
 #[uniffi::export(async_runtime = "tokio")]
 impl ActrNode {
-    /// Start the package-backed node and return a running actor reference.
+    /// Start the package-backed node and return a running actr reference.
     pub async fn start(self: Arc<Self>) -> ActrResult<Arc<ActrRefWrapper>> {
         let front_event_router = self.front_event_router.clone();
         let hyper = self
@@ -619,7 +618,7 @@ impl actr_hyper::FrontEventListener for FrontEventListenerAdapter {
     }
 }
 
-/// Wrapper for a running actor reference.
+/// Wrapper for a running actr reference.
 #[derive(uniffi::Object)]
 pub struct ActrRefWrapper {
     inner: ActrRef,
@@ -650,9 +649,9 @@ impl Drop for RtcPeerStateSubscription {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl ActrRefWrapper {
-    /// Get the actor's ID.
-    pub fn actor_id(&self) -> ActrId {
-        self.inner.actor_id().clone().into()
+    /// Get the actr's ID.
+    pub fn actr_id(&self) -> ActrId {
+        self.inner.actr_id().clone().into()
     }
 
     /// Resolve a dependency alias to its declared `ActrType`.
@@ -669,7 +668,7 @@ impl ActrRefWrapper {
         Ok(actr_type.into())
     }
 
-    /// Discover actors of the specified type.
+    /// Discover actrs of the specified type.
     pub async fn discover(&self, target_type: ActrType, count: u32) -> ActrResult<Vec<ActrId>> {
         let proto_type: actr_protocol::ActrType = target_type.into();
         info!(
@@ -696,7 +695,7 @@ impl ActrRefWrapper {
         }
     }
 
-    /// Attach to a peer Service over the verified Actor channel.
+    /// Attach to a peer Service over the verified Actr channel.
     pub async fn attach_actrium(
         &self,
         service: ActrId,
@@ -792,7 +791,7 @@ impl ActrRefWrapper {
             self.front_event_router
                 .as_ref()
                 .ok_or_else(|| ActrError::InvalidArgument {
-                    msg: "This actor was not created with a Front event router".into(),
+                    msg: "This actr was not created with a Front event router".into(),
                 })?;
         router.set_service(peer.map(Into::into));
         Ok(())
@@ -823,7 +822,7 @@ impl ActrRefWrapper {
         Ok(response_bytes.to_vec())
     }
 
-    /// Call a discovered remote actor using this node's authenticated identity.
+    /// Call a discovered remote actr using this node's authenticated identity.
     pub async fn call_peer(
         &self,
         target: ActrId,
@@ -846,7 +845,7 @@ impl ActrRefWrapper {
         Ok(response.to_vec())
     }
 
-    /// Send a DataChunk to a discovered remote actor.
+    /// Send a DataChunk to a discovered remote actr.
     pub async fn send_data_chunk(
         &self,
         target: ActrId,
@@ -957,12 +956,12 @@ impl ActrRefWrapper {
 
 async fn load_linked_init(
     config_path: &str,
-    actor_type: &actr_protocol::ActrType,
+    actr_type: &actr_protocol::ActrType,
 ) -> ActrResult<Node<actr_hyper::Init>> {
     // The Swift/Kotlin public APIs document `manifest.toml` as a valid
     // `config_path` for linked runtimes (dependency aliases are resolved from
     // it), so a manifest must not be parsed as node config. Load it as a
-    // manifest, verify its identity matches the requested actor type, and
+    // manifest, verify its identity matches the requested actr type, and
     // resolve the real node config from the manifest's config dir.
     let path = std::path::Path::new(config_path);
     let init = if path.file_name().is_some_and(|name| name == "manifest.toml") {
@@ -971,12 +970,12 @@ async fn load_linked_init(
                 msg: format!("Failed to load linked manifest `{config_path}`: {error}"),
             }
         })?;
-        if manifest.package.actr_type != *actor_type {
+        if manifest.package.actr_type != *actr_type {
             return Err(ActrError::Config {
                 msg: format!(
-                    "Linked manifest identity {} does not match requested actor type {}",
+                    "Linked manifest identity {} does not match requested actr type {}",
                     manifest.package.actr_type.to_string_repr(),
-                    actor_type.to_string_repr()
+                    actr_type.to_string_repr()
                 ),
             });
         }
@@ -1001,7 +1000,7 @@ async fn new_from_front_inner(
     front_archive: Vec<u8>,
     service_type: ActrType,
     membership: Arc<crate::RealmMembership>,
-    actor_key_namespace: Option<String>,
+    actr_key_namespace: Option<String>,
     event_router: Option<actr_hyper::FrontEventRouter>,
 ) -> ActrResult<Arc<ActrNode>> {
     run_on_tokio_runtime("Front membership bootstrap", async move {
@@ -1019,7 +1018,7 @@ async fn new_from_front_inner(
             .map_err(|e| ActrError::Config { msg: e.to_string() })?;
         register_linked_node_with_router(
             membership.bind(attached)?,
-            actor_key_namespace,
+            actr_key_namespace,
             event_router,
         )
         .await
@@ -1029,22 +1028,22 @@ async fn new_from_front_inner(
 
 async fn register_linked_node(
     attached: Node<actr_hyper::Attached>,
-    actor_key_namespace: Option<String>,
+    actr_key_namespace: Option<String>,
 ) -> ActrResult<Arc<ActrNode>> {
-    register_linked_node_with_router(attached, actor_key_namespace, None).await
+    register_linked_node_with_router(attached, actr_key_namespace, None).await
 }
 
 async fn register_linked_node_with_router(
     mut attached: Node<actr_hyper::Attached>,
-    actor_key_namespace: Option<String>,
+    actr_key_namespace: Option<String>,
     front_event_router: Option<actr_hyper::FrontEventRouter>,
 ) -> ActrResult<Arc<ActrNode>> {
-    if let Some(namespace) = actor_key_namespace {
+    if let Some(namespace) = actr_key_namespace {
         attached =
             attached
-                .with_actor_key_namespace(namespace)
+                .with_actr_key_namespace(namespace)
                 .map_err(|e| ActrError::Internal {
-                    msg: format!("Failed to set Actor key namespace: {e}"),
+                    msg: format!("Failed to set Actr key namespace: {e}"),
                 })?;
     }
     let issuer_endpoint = attached.issuer_endpoint().to_string();
@@ -1183,7 +1182,7 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
         write_test_config(temp.path(), &server);
         let manifest_path = write_test_manifest(temp.path());
         let manifest_type = actr_protocol::ActrType::from_string_repr("acme/LinkedProbe@0.1.0")
-            .expect("manifest actor type");
+            .expect("manifest actr type");
 
         let init = load_linked_init(manifest_path.to_str().unwrap(), &manifest_type)
             .await
@@ -1199,7 +1198,7 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
             None,
         );
         let attached = init
-            .with_actor_type(manifest_type.clone())
+            .with_actr_type(manifest_type.clone())
             .link(workload.as_ref().clone())
             .await
             .expect("link manifest-backed workload");
@@ -1231,7 +1230,7 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
         assert!(
             error
                 .to_string()
-                .contains("does not match requested actor type")
+                .contains("does not match requested actr type")
         );
         server.shutdown().await;
     }
@@ -1270,18 +1269,18 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
             .await
             .expect("linked workload node should be created");
         let mut config = crate::session::tests::service_config_for_test();
-        config.service_actor_id.clear();
+        config.service_actr_id.clear();
         config.program_capabilities = vec!["service".into()];
         config.routes.clear();
 
         node.clone()
             .with_actrium_service(config, ActriumServicePolicies::allow_all())
             .expect("an event-only peer accepts an empty deny-all RPC table");
-        if !actr_hyper::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+        if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
             assert!(matches!(
                 node.start().await,
                 Err(ActrError::InvalidArgument { msg })
-                    if msg.contains("Actor channel authentication")
+                    if msg.contains("Actr channel authentication")
             ));
             server.shutdown().await;
             return;
@@ -1307,8 +1306,8 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
             .expect("linked workload node should be created");
         let mut config = crate::session::tests::service_config_for_test();
         // Hosts cannot read the pre-start Node identity through FFI. An empty
-        // Service ActorId therefore selects the registered Node's own identity.
-        config.service_actor_id.clear();
+        // Service ActrId therefore selects the registered Node's own identity.
+        config.service_actr_id.clear();
         config.package_digest.clear();
 
         let error = match node
@@ -1327,11 +1326,11 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
         node.clone()
             .with_actrium_service(config, ActriumServicePolicies::allow_all())
             .expect("the same node accepts a corrected config");
-        if !actr_hyper::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+        if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
             assert!(matches!(
                 node.start().await,
                 Err(ActrError::InvalidArgument { msg })
-                    if msg.contains("Actor channel authentication")
+                    if msg.contains("Actr channel authentication")
             ));
             server.shutdown().await;
             return;
@@ -1504,7 +1503,7 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn actor_ref_stream_methods_delegate_to_runtime_context() {
+    async fn actr_ref_stream_methods_delegate_to_runtime_context() {
         let mut server = MockLoranServer::start()
             .await
             .expect("mock loran server should start");
@@ -1514,7 +1513,7 @@ echo = { actr_type = "acme/EchoService@1.0.0" }
             .await
             .expect("linked workload node should be created");
         let actr_ref = node.start().await.expect("node should start");
-        let target = actr_ref.actor_id();
+        let target = actr_ref.actr_id();
 
         actr_ref
             .register_stream("ffi-result".to_string(), Box::new(TestDataChunkCallback))

@@ -9,13 +9,13 @@
 
 ## 1. 目的
 
-`actr:` URI 指向一个应用实例（Realm），或实例里的某个 Actor。第一段就是 Realm 名或
-ActorId 在 `@` 左边的部分，后面可以跟页面路径：
+`actr:` URI 指向一个应用实例（Realm），或实例里的某个 Actr。第一段就是 Realm 名或
+ActrId 在 `@` 左边的部分，后面可以跟页面路径：
 
 ```text
 actr://acme.com/k7m2q9xh                    ; 实例 k7m2q9xh@acme.com
 actr://acme.com/k7m2q9xh/today?view=week    ; 同一实例，带页面路径
-actr://acme.com/2af01.k7m2q9xh              ; Actor 2af01.k7m2q9xh@acme.com
+actr://acme.com/2af01.k7m2q9xh              ; Actr 2af01.k7m2q9xh@acme.com
 ```
 
 打开实例时，Actr Host 取得该 Realm 的 Realm Profile，按其中的包启动应用并连接该实例的
@@ -38,7 +38,7 @@ path        = *( "/" segment-nz )
 
 - `domain` 是 Realm 域名。它不含端口、userinfo，也不是 IP literal。
 - 第一个 path segment 不含 `.` 时是 RealmId，`<realm_id>@<domain>` 即 Realm 名；含 `.` 时是
-  `<serial>.<realm_id>`，加上 `@<domain>` 即 ActorId。RealmId 不含 `.`，因此两者不会混淆。
+  `<serial>.<realm_id>`，加上 `@<domain>` 即 ActrId。RealmId 不含 `.`，因此两者不会混淆。
 - 其余 path、query 和 fragment 原样交给应用，用于页面内定位。本协议不赋予它们任何含义。
 - 只有 `domain`、没有 RealmId 的 URI 只表示该域名本身，不打开任何应用。
 - 不允许空 segment 和 dot segment `.`、`..`。
@@ -79,17 +79,17 @@ Actr Host 打开 `actr://<domain>/<realm_id>[…]`（实例）时：
 3. 在 `packages` 中解析 `primary_package` 和 `front_package`。任一引用无效即停止打开。
 4. 按 [Realm Profile §6](realm-profile.zh.md#6-使用-realm) 获取并验证 Front 归档，按已签名的 Service
    引用检查 Front 的必需依赖。Attach 后将余下的 path、query 和 fragment 交给选定的 Front。
-5. 经 Realm Profile 指定的 Actr Facility Provider 连接该实例的 Service：本 Realm 内 Actor 类型与 Service 包
-   相同的 Actor 恰好一个；找到零个或多于一个都是错误，Actr Host 不做选择。连接需要 Realm
+5. 经 Realm Profile 指定的 Actr Facility Provider 连接该实例的 Service：本 Realm 内 Actr 类型与 Service 包
+   相同的 Actr 恰好一个；找到零个或多于一个都是错误，Actr Host 不做选择。连接需要 Realm
    membership；没有时进入加入流程（例如 Realm 邀请）。运行 Guest 前，在 Attach 时与通过身份验证的 Service 核对 RPC 契约。
 
-打开 `actr://<domain>/<serial>.<realm_id>[…]`（某个 Actor）时流程相同，只是第 5 步直接连接该
-ActorId，不按类型查找；它的 Actor 类型必须与 Service 包相同，否则以 `SERVICE_ACTOR_TYPE_MISMATCH`
-失败。Actor 被替换（例如程序升级）后，这类链接失效；指向实例的链接不受影响。
+打开 `actr://<domain>/<serial>.<realm_id>[…]`（某个 Actr）时流程相同，只是第 5 步直接连接该
+ActrId，不按类型查找；它的 Actr 类型必须与 Service 包相同，否则以 `SERVICE_ACTR_TYPE_MISMATCH`
+失败。Actr 被替换（例如程序升级）后，这类链接失效；指向实例的链接不受影响。
 
 持有 URI 不授予任何访问权。
 
-## 5. Realm 名与 ActorId
+## 5. Realm 名与 ActrId
 
 ### 5.1 Realm 名
 
@@ -111,10 +111,10 @@ installation-id = 26( %x61-7A / %x32-37 )      ; 小写 base32，a-z 与 2-7
 
 Realm 名形似电子邮件地址，但不是。Actr Host **MUST NOT** 把它渲染为 `mailto:` 链接。
 
-### 5.2 ActorId
+### 5.2 ActrId
 
 ```abnf
-actor-id        = serial "." realm-name
+actr-id        = serial "." realm-name
 serial          = "0" / non-zero-hex *12hex-digit / %x31-33 13hex-digit
 hex-digit       = DIGIT / %x61-66            ; 小写十六进制
 non-zero-hex    = %x31-39 / %x61-66          ; 1-9 或 a-f
@@ -126,11 +126,11 @@ non-zero-hex    = %x31-39 / %x61-66          ; 1-9 或 a-f
 必须以 `1`、`2` 或 `3` 开头，超过 14 位的 serial 无效。实现 **MUST** 拒绝大写
 十六进制、前导零和超出范围的 serial，**MUST NOT** 将其改写为有效的 serial。
 
-ActorId 不含程序类型，程序类型由 Actor credential 携带。ActorId 本身不是 URI，其 URI
+ActrId 不含程序类型，程序类型由 Actr credential 携带。ActrId 本身不是 URI，其 URI
 形式见第 2 节。
 
-Actor URI/ActorId serial 边界的共享测试向量见
-[`actor-uri-serial.json`](../../contracts/actr/test-vectors/actor-uri-serial.json)。
+Actr URI/ActrId serial 边界的共享测试向量见
+[`actr-uri-serial.json`](../../contracts/actr/test-vectors/actr-uri-serial.json)。
 serial 精确值（包括十进制预期值）均使用字符串，避免 JSON 消费方在超出 JavaScript
 安全整数范围时丢失精度。
 
@@ -139,7 +139,7 @@ serial 精确值（包括十进制预期值）均使用字符串，避免 JSON �
 1. scheme 小写为 `actr`；
 2. `domain` 转为小写 IDNA A-label；
 3. percent-encoding 的十六进制数字大写，表示 unreserved 字符的编码解码；
-4. Actor 的 `serial` MUST 使用第 5.2 节的规范文本形式，不得删除前导零、改变大小写或截断；
+4. Actr 的 `serial` MUST 使用第 5.2 节的规范文本形式，不得删除前导零、改变大小写或截断；
 5. 拒绝空 segment 与 dot segment；
 6. 只有 `domain` 时省略尾部 `/`。
 
@@ -153,7 +153,7 @@ serial 精确值（包括十进制预期值）均使用字符串，避免 JSON �
 静默接受：
 
 - `actr://<realm>:<publisher>+<name>@<version>`（早期原型）；
-- `actr://<publisher>/<program>@<version>[?service=<ActorId>]`（早期产品草案）；
+- `actr://<publisher>/<program>@<version>[?service=<ActrId>]`（早期产品草案）；
 - 以不透明 target 经 `packages` 服务解析入口包的形式（已退役）。
 
 ## 8. 安全与隐私考虑

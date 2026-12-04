@@ -1,7 +1,7 @@
 /** Public aliases for the Kotlin DSL. */
 package io.actrium.actr.dsl
 
-/** Actor context exposed by workload and observer callbacks. */
+/** Actr context exposed by workload and observer callbacks. */
 typealias ActrContext = io.actrium.actr.ContextBridge
 
 /** Incoming RPC envelope delivered to a workload. */

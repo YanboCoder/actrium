@@ -11,7 +11,7 @@ use tracing_subscriber::EnvFilter;
 #[command(
     author,
     version,
-    about = "Mock loran server for Actor-RTC integration tests"
+    about = "Mock loran server for Actr integration tests"
 )]
 struct Args {
     /// TCP port to bind. Defaults to 8081 to match the echo e2e config.

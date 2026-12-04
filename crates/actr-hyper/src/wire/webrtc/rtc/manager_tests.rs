@@ -28,7 +28,7 @@ use crate::wire::webrtc::rtc::signaling::SignalingDispatch;
 
 const WAIT: Duration = Duration::from_secs(5);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -229,7 +229,7 @@ fn manager() -> (Arc<RtcConnectionManager>, mpsc::Receiver<SignalingDispatch>) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn ensure_controller_is_idempotent_per_peer() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
 
     let first = mgr.ensure_controller(peer.clone()).await;
     let second = mgr.ensure_controller(peer.clone()).await;
@@ -266,7 +266,7 @@ async fn peer_connection_builds_are_not_serialized_by_a_node_wide_limit() {
     mgr.supervisor().set_signaling_generation(Some(0));
 
     for serial in 1..=PEERS as u64 {
-        let peer = test_actor_id(1_000 + serial);
+        let peer = test_actr_id(1_000 + serial);
         mgr.connect(peer.clone()).await;
         mgr.get_controller(&peer)
             .await
@@ -314,7 +314,7 @@ async fn ice_restarts_are_not_serialized_by_a_node_wide_limit() {
     mgr.supervisor().set_signaling_generation(Some(0));
 
     let peers: Vec<_> = (1..=PEERS as u64)
-        .map(|serial| test_actor_id(3_000 + serial))
+        .map(|serial| test_actr_id(3_000 + serial))
         .collect();
     for peer in &peers {
         mgr.connect(peer.clone()).await;
@@ -420,7 +420,7 @@ async fn ensure_waits_for_inflight_close_before_recreating_peer() {
         }),
         signaling_tx,
     ));
-    let peer = test_actor_id(90);
+    let peer = test_actr_id(90);
 
     mgr.connect(peer.clone()).await;
     let handle = mgr.get_controller(&peer).await.expect("controller");
@@ -485,7 +485,7 @@ async fn cancelled_close_peer_retires_its_closing_tombstone() {
         }),
         signaling_tx,
     ));
-    let peer = test_actor_id(91);
+    let peer = test_actr_id(91);
 
     mgr.connect(peer.clone()).await;
     let handle = mgr.get_controller(&peer).await.expect("controller");
@@ -524,7 +524,7 @@ async fn cancelled_close_peer_retires_its_closing_tombstone() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn incoming_offer_creates_answerer_controller() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(2);
+    let peer = test_actr_id(2);
 
     // No controller yet.
     assert!(mgr.get_controller(&peer).await.is_none());
@@ -541,7 +541,7 @@ async fn incoming_offer_creates_answerer_controller() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn connect_creates_controller_and_drives_offer() {
     let (mgr, mut signaling_rx) = manager();
-    let peer = test_actor_id(3);
+    let peer = test_actr_id(3);
 
     mgr.connect(peer.clone()).await;
     assert_eq!(mgr.peer_count().await, 1);
@@ -557,7 +557,7 @@ async fn connect_creates_controller_and_drives_offer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn target_unavailable_result_preserves_the_matching_bounded_attempt() {
     let (mgr, mut signaling_rx) = manager();
-    let peer = test_actor_id(583);
+    let peer = test_actr_id(583);
 
     mgr.connect(peer.clone()).await;
     let dispatch = timeout(WAIT, signaling_rx.recv())
@@ -607,7 +607,7 @@ async fn target_unavailable_result_preserves_the_matching_bounded_attempt() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_peer_removes_and_converges() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(4);
+    let peer = test_actr_id(4);
 
     mgr.ensure_controller(peer.clone()).await;
     assert_eq!(mgr.peer_count().await, 1);
@@ -620,7 +620,7 @@ async fn close_peer_removes_and_converges() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_peer_allows_fresh_offer_rebuild_with_monotone_lifecycle_floors() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(45);
+    let peer = test_actr_id(45);
     let retired = mgr.ensure_controller(peer.clone()).await;
     retired.connect().await.expect("connect command");
     retired
@@ -694,7 +694,7 @@ async fn close_peer_allows_fresh_offer_rebuild_with_monotone_lifecycle_floors() 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_all_rejects_late_inbound_recreation_until_local_connect() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(5);
+    let peer = test_actr_id(5);
     mgr.ensure_controller(peer.clone()).await;
     mgr.close_all().await;
 
@@ -718,7 +718,7 @@ async fn close_all_rejects_late_inbound_recreation_until_local_connect() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn new_signaling_generation_reopens_passive_inbound_admission() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(55);
+    let peer = test_actr_id(55);
     mgr.ensure_controller(peer.clone()).await;
     mgr.close_all().await;
 
@@ -739,7 +739,7 @@ async fn new_signaling_generation_reopens_passive_inbound_admission() {
 async fn close_all_wins_against_inbound_offer_paused_before_publication() {
     let (mgr, _rx) = manager();
     let mgr = Arc::new(mgr);
-    let peer = test_actor_id(6);
+    let peer = test_actr_id(6);
     mgr.ensure_controller(peer.clone()).await;
 
     let publish = Arc::new(tokio::sync::Barrier::new(2));
@@ -770,7 +770,7 @@ async fn close_all_wins_against_inbound_offer_paused_before_publication() {
 async fn close_all_converges_every_controller() {
     let (mgr, _rx) = manager();
     for serial in 10..15 {
-        mgr.connect(test_actor_id(serial)).await;
+        mgr.connect(test_actr_id(serial)).await;
     }
     assert_eq!(mgr.peer_count().await, 5);
 
@@ -797,7 +797,7 @@ async fn close_all_deadline_retries_explicit_session_cleanup_after_controller_ab
         }),
         signaling_tx,
     ));
-    let peer = test_actor_id(16);
+    let peer = test_actr_id(16);
 
     let handle = mgr.ensure_controller(peer).await;
     handle.connect().await.expect("connect command");
@@ -868,7 +868,7 @@ async fn close_peer_deadline_retries_cleanup_and_allows_recreation() {
         }),
         signaling_tx,
     ));
-    let peer = test_actor_id(17);
+    let peer = test_actr_id(17);
 
     let handle = mgr.ensure_controller(peer.clone()).await;
     handle.connect().await.expect("connect command");
@@ -925,7 +925,7 @@ async fn close_peer_deadline_retries_cleanup_and_allows_recreation() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn snapshots_and_subscribe_reflect_controllers() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(20);
+    let peer = test_actr_id(20);
     mgr.ensure_controller(peer.clone()).await;
 
     let snapshot = mgr.get_snapshot(&peer).await.expect("snapshot exists");
@@ -950,7 +950,7 @@ async fn snapshots_and_subscribe_reflect_controllers() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn response_recovery_hint_is_submitted_to_the_current_controller() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(21);
+    let peer = test_actr_id(21);
     mgr.ensure_controller(peer.clone()).await;
 
     assert!(
@@ -965,7 +965,7 @@ async fn response_recovery_hint_is_submitted_to_the_current_controller() {
 #[tokio::test(flavor = "current_thread")]
 async fn response_recovery_hint_reports_full_controller_mailbox() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(22);
+    let peer = test_actr_id(22);
     let handle = mgr.ensure_controller(peer.clone()).await;
 
     // No controller turn can run on this current-thread runtime until this
@@ -998,7 +998,7 @@ async fn response_recovery_hint_reports_closing_controller() {
         }),
         signaling_tx,
     ));
-    let peer = test_actor_id(23);
+    let peer = test_actr_id(23);
 
     let handle = mgr.ensure_controller(peer.clone()).await;
     handle.connect().await.expect("connect command");
@@ -1050,7 +1050,7 @@ async fn response_recovery_hint_reports_closing_controller() {
 #[tokio::test]
 async fn response_recovery_hint_reports_missing_controller() {
     let (mgr, _rx) = manager();
-    let peer = test_actor_id(24);
+    let peer = test_actr_id(24);
 
     assert!(
         !mgr.submit_recovery_hint(&peer, "response-hint-missing")
@@ -1064,8 +1064,8 @@ async fn response_recovery_hint_reports_missing_controller() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn observe_aggregates_recovery_resource_and_teardown_signals() {
     let (mgr, _rx) = manager();
-    let a = test_actor_id(10);
-    let b = test_actor_id(11);
+    let a = test_actr_id(10);
+    let b = test_actr_id(11);
     mgr.ensure_controller(a.clone()).await;
     mgr.ensure_controller(b.clone()).await;
 

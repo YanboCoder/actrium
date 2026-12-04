@@ -11,7 +11,7 @@ Well-Known URI 登记项所引用的规范。
 
 每个域名在 `https://<domain>/.well-known/actr` 发布一份公开的 authority descriptor，说明
 该域名提供哪些 Actr 服务，并可携带 Realm 签名 key、Publisher Profile 和 Realm 链接前缀。
-它不定义运行时 Actor discovery、signaling、认证或 ICE configuration 的协议；`actr:` URI
+它不定义运行时 Actr discovery、signaling、认证或 ICE configuration 的协议；`actr:` URI
 由 [Actr URI 规范](uri.zh.md) 定义。
 
 本文中的大写关键词 **MUST**、**MUST NOT**、**SHOULD**、**SHOULD NOT** 和 **MAY**
@@ -123,11 +123,11 @@ request 时使用的 authority 一致。redirect 不改变此绑定关系。
 
 | Relation | 用途 |
 | --- | --- |
-| `signaling` | 建立 Actor 连通性并交换 session negotiation 消息。 |
+| `signaling` | 建立 Actr 连通性并交换 session negotiation 消息。 |
 | `identity` | 解析 identity、key 和 authentication metadata。 |
-| `discovery` | Actor 启动后，按依赖、contract 和 capability 发现可用的 Actor instance。 |
+| `discovery` | Actr 启动后，按依赖、contract 和 capability 发现可用的 Actr instance。 |
 | `ice-config` | 按 [Actr ICE Configuration](ice-configuration.zh.md) 获取 ICE server 配置，并在授权后取得短期 TURN credential。 |
-| `contracts` | 获取公开的 Actor contract 和 interface description。 |
+| `contracts` | 获取公开的 Actr contract 和 interface description。 |
 | `realms` | 从存放位置获取以该域名命名的各 Realm 的签名 Realm Profile，见 [Actr Realm Profile](realm-profile.zh.md)。protocol 值为 `actr-realm-profile/1`。 |
 | `realm-management` | 接受该 authority 作为 Actr Facility Provider 所服务 Realm 的 Realm 管理请求（`POST`），见 [Actr Realm Profile](realm-profile.zh.md) 第 8 节。protocol 值为 `actr-realm-management/1`。 |
 
@@ -227,7 +227,7 @@ key 泄露时跳过等待，立即移除它。域名 **SHOULD** 另列一把离�
 `/.well-known/actrium-publisher.json` 等 Well-Known 位置。
 
 Publisher Profile 使用 snake_case member 名与 `"schema": "actr.publisher/v1"`，其完整
-格式、key 角色与轮换规则留给 Actor Package 规范定义（第 10 节）。在 descriptor 层面：
+格式、key 角色与轮换规则留给 Actr Package 规范定义（第 10 节）。在 descriptor 层面：
 
 - `domain` **MUST** 等于 `authority` 的 host；
 - Publisher Profile 由 `active` 的 Publisher Profile 签名 key 签名，只凭自身签名验证，与 HTTPS 通道无关；
@@ -235,7 +235,7 @@ Publisher Profile 使用 snake_case member 名与 `"schema": "actr.publisher/v1"
 - 接受首个 Publisher Profile 后，其 `profile_signing_keys` 与可选的 `rotations` 按第 4.4 节
   处理：格式、上限、接受规则与轮换步骤都相同，以 Publisher Profile 的 `sequence` 作为 member
   `sequence`，不受 descriptor 的 HTTP 缓存语义影响；包签名 key 见
-  [Actor Package](actor-package.zh.md) 第 6.8 节。
+  [Actr Package](actr-package.zh.md) 第 6.8 节。
 
 登记 publisher 的 Actr Facility Provider 使用 `register_publisher` 请求：采用
 [Actr Realm Profile](realm-profile.zh.md) 第 8 节的 Actr 管理信封，以 `publisher` member
@@ -332,7 +332,7 @@ Related information: none
 - 稳定 Actr URI 规范及其 authority 映射；
 - 定义各 service protocol 及其允许使用的 URI scheme；
 - 决定是否需要 service ordering、priority 或 failover metadata；
-- 在 Actor Package 规范中定义 `actr.publisher/v1` Publisher Profile 格式；
+- 在 Actr Package 规范中定义 `actr.publisher/v1` Publisher Profile 格式；
 - 定义受限的 Realm 创建委派 key（版本 1 不提供）；
 - 增加 interoperability fixture 和 negative test case；
 - 确立 IANA 登记使用的长期公开规范地址和项目联系人。

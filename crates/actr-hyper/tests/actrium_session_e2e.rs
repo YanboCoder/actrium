@@ -1,4 +1,4 @@
-//! Actrium v1 session e2e: two real nodes, a mock relay minting Actor channel
+//! Actrium v1 session e2e: two real nodes, a mock relay minting Actr channel
 //! certificates, verified-channel Attach, and a session-signed business call.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -62,7 +62,7 @@ impl MessageDispatcher for EchoDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo" => Ok(envelope.payload.unwrap_or_default()),
             reply_stream::ROUTE => reply_stream::dispatch(ctx, workload.reply_ready.clone()),
@@ -122,7 +122,7 @@ struct AllowPolicies;
 impl actrium_runtime::MembershipProvider for AllowPolicies {
     async fn principal(
         &self,
-        _front_actor_id: &str,
+        _front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<actrium_runtime::Principal>, actrium_runtime::SessionError> {
@@ -180,7 +180,7 @@ impl actrium_runtime::PrivacyPolicy for AllowPolicies {
     ) -> Result<actrium_runtime::PrivacyDecision, actrium_runtime::SessionError> {
         Ok(actrium_runtime::PrivacyDecision {
             state: actrium_runtime::PrivacyState {
-                actor_state_digest: vec![1; 32],
+                actr_state_digest: vec![1; 32],
                 application_state_digest: vec![2; 32],
                 assurance_digest: vec![3; 32],
                 expires_at_epoch_secs: u64::MAX,
@@ -249,14 +249,14 @@ fn attach_params() -> ActriumAttachParams {
 }
 
 fn make_service_config(
-    service_actor_id: &str,
+    service_actr_id: &str,
     signing_key: ed25519_dalek::SigningKey,
 ) -> ServiceConfig {
     ServiceConfig {
-        service_actor_id: service_actor_id.into(),
+        service_actr_id: service_actr_id.into(),
         runtime_instance_id: actr_hyper::process_runtime_instance_id().to_owned(),
         service_signing_key: signing_key,
-        allowed_front_actor_types: BTreeSet::from([
+        allowed_front_actr_types: BTreeSet::from([
             front_type().to_string_repr(),
             service_type().to_string_repr(),
         ]),
@@ -294,7 +294,7 @@ fn make_service_config(
 async fn register_node(
     server: &TestSignalingServer,
     dir: &TempDir,
-    actor_type: ActrType,
+    actr_type: ActrType,
     workload: EchoWorkload,
 ) -> Node<actr_hyper::Registered> {
     let hyper = Hyper::new(HyperConfig::new(
@@ -303,7 +303,7 @@ async fn register_node(
     ))
     .await
     .unwrap();
-    let config = runtime_config(dir, server, actor_type);
+    let config = runtime_config(dir, server, actr_type);
     Node::from_hyper(hyper, config)
         .link(workload)
         .await
@@ -319,7 +319,7 @@ async fn start_service_node(
     reply_ready: Arc<tokio::sync::Notify>,
 ) -> (ActrRef, ActrId) {
     let registered = register_node(server, dir, service_type(), EchoWorkload { reply_ready }).await;
-    let service_actor_id = registered.actor_id();
+    let service_actr_id = registered.actr_id();
 
     let policies = ServicePolicies {
         membership: Arc::new(AllowPolicies),
@@ -331,8 +331,8 @@ async fn start_service_node(
     };
     let service = InMemorySessionService::new(
         make_service_config(
-            &service_actor_id.to_string_repr(),
-            registered.actrium_actor_signing_key().unwrap(),
+            &service_actr_id.to_string_repr(),
+            registered.actrium_actr_signing_key().unwrap(),
         ),
         policies,
     )
@@ -342,7 +342,7 @@ async fn start_service_node(
         .start()
         .await
         .unwrap();
-    (actr, service_actor_id)
+    (actr, service_actr_id)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -362,7 +362,7 @@ async fn two_fronts_use_the_same_service_over_ordinary_relay() {
     .await
     .with_ordinary_service_authorization(FrontSessionMetadata {
         service_type: service_type(),
-        front_actor_type: front_type(),
+        front_actr_type: front_type(),
         package_digest: params.package_digest,
         guest_digest: params.guest_digest,
         protocol_fingerprint: params.protocol_fingerprint,
@@ -383,7 +383,7 @@ async fn two_fronts_use_the_same_service_over_ordinary_relay() {
         .start()
         .await
         .unwrap();
-    assert_ne!(first.actor_id(), second.actor_id());
+    assert_ne!(first.actr_id(), second.actr_id());
     tokio::time::timeout(Duration::from_secs(30), async {
         while server.relay_connection_count() != 3 {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -392,7 +392,7 @@ async fn two_fronts_use_the_same_service_over_ordinary_relay() {
     .await
     .expect("all three nodes connect to Relay");
 
-    let service_id = service.actor_id();
+    let service_id = service.actr_id();
     first.prepare_peer_rpc(&service_id, 15_000).await.unwrap();
     let unknown = ActrId {
         serial_number: service_id.serial_number + 10_000,
@@ -450,7 +450,7 @@ async fn two_fronts_use_the_same_service_over_ordinary_relay() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn attach_and_session_signed_business_call_over_verified_relay() {
-    if !actr_hyper::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+    if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
         return;
     }
     let _ = tracing_subscriber::fmt()
@@ -458,15 +458,15 @@ async fn attach_and_session_signed_business_call_over_verified_relay() {
         .with_test_writer()
         .try_init();
     let mut server = TestSignalingServer::start_with_relay().await.unwrap();
-    server.enable_actor_certificates();
+    server.enable_actr_certificates();
     // Block SDP offer/answer/ICE forwarding so data can only flow over the
-    // verified Actor channel on the relay (no legacy WebRTC bypass).
+    // verified Actr channel on the relay (no legacy WebRTC bypass).
     server.pause_forwarding();
 
     let service_dir = TempDir::new().unwrap();
     let front_dir = TempDir::new().unwrap();
     let reply_ready = Arc::new(tokio::sync::Notify::new());
-    let (service, service_actor_id) =
+    let (service, service_actr_id) =
         start_service_node(&server, &service_dir, reply_ready.clone()).await;
     let front = reply_stream::start_front_node(&server, &front_dir).await;
 
@@ -479,11 +479,11 @@ async fn attach_and_session_signed_business_call_over_verified_relay() {
     .expect("both nodes authenticate their relay sockets");
 
     // The peer handshake may still be in flight; Attach retries until the
-    // verified Actor channel exists on both ends.
+    // verified Actr channel exists on both ends.
     let session = tokio::time::timeout(Duration::from_secs(20), async {
         loop {
             match front
-                .attach_actrium(&service_actor_id, attach_params())
+                .attach_actrium(&service_actr_id, attach_params())
                 .await
             {
                 Ok(session) => return session,
@@ -507,7 +507,7 @@ async fn attach_and_session_signed_business_call_over_verified_relay() {
     .expect("session-signed business call succeeds");
     assert_eq!(response, payload, "echo returns the signed request payload");
 
-    reply_stream::verify(&front, &service_actor_id, &session, &reply_ready).await;
+    reply_stream::verify(&front, &service_actr_id, &session, &reply_ready).await;
 
     // A fire-and-forget tell is admitted by the same Guard pipeline.
     session

@@ -169,7 +169,7 @@ impl From<RealmProfileError> for ProfileError {
 pub struct RealmProfiles {
     endpoints: ProviderEndpoints,
     signer: SignerClientWrapper,
-    /// Longest Actor credential lifetime, which a retired issuer key
+    /// Longest Actr credential lifetime, which a retired issuer key
     /// outlives.
     credential_ttl_secs: u64,
     /// SQLite data directory for the credential key cache and Publisher trust records.

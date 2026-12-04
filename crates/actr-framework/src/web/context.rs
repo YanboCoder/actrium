@@ -33,7 +33,7 @@
 use std::rc::Rc;
 
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, ConnectionNotReadyInfo, DataChunk, PayloadType,
+    ActrError, ActrId, ActrResult, ActrType, ConnectionNotReadyInfo, DataChunk, PayloadType,
     RpcRequest,
 };
 use async_trait::async_trait;
@@ -178,13 +178,13 @@ fn wit_connection_not_ready_info_to_proto(
 
 /// Collapse the double-Result returned by every
 /// `actr_web_abi::guest::*_with_request_id` wrapper into a single
-/// [`ActorResult`]. The outer `Result<_, JsValue>` reflects a JS-side
+/// [`ActrResult`]. The outer `Result<_, JsValue>` reflects a JS-side
 /// trap (serde marshaling, undefined host fn), the inner
 /// `Result<T, wit::ActrError>` is the WIT-declared return variant. Both
 /// are errors from the caller's perspective.
 fn flatten_js<T>(
     outcome: Result<Result<T, wit::ActrError>, wasm_bindgen::JsValue>,
-) -> ActorResult<T> {
+) -> ActrResult<T> {
     match outcome {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err(wit_error_to_proto(e)),
@@ -224,11 +224,11 @@ impl Context for WebContext {
         target: &Dest,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         // Typed convenience: encode request via prost, delegate to call_raw,
         // decode response back to the typed Response. Mirrors the wasip2
         // `WasmContext::call` path so handler code is target-agnostic.
-        let actor = match target {
+        let actr = match target {
             Dest::Peer(id) => id,
             Dest::Host | Dest::Workload => {
                 return Err(Self::not_implemented("call → Host/Workload dest"));
@@ -237,7 +237,7 @@ impl Context for WebContext {
         let payload = request.encode_to_vec();
         let bytes = self
             .call_raw(
-                actor,
+                actr,
                 R::route_key(),
                 bytes::Bytes::from(payload),
                 timeout_ms,
@@ -248,7 +248,7 @@ impl Context for WebContext {
         })
     }
 
-    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActrResult<()> {
         // Fire-and-forget: route through `tell_with_request_id` so the host
         // can short-circuit without a response round-trip. Dest conversion
         // matches the guest-import contract exactly (§3.4).
@@ -274,7 +274,7 @@ impl Context for WebContext {
         route_key: &str,
         payload: bytes::Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         // The raw entry point is the one the typed `call` delegates to and
         // the only shape that actually traverses the sw-host HashMap
         // keyed by `request_id` (gamma-unified §3.6).
@@ -289,7 +289,7 @@ impl Context for WebContext {
         flatten_js(outcome).map(bytes::Bytes::from)
     }
 
-    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActrResult<ActrId> {
         // Signalling lookup. Even though discovery doesn't depend on the
         // per-dispatch runtime context today, we still thread the
         // `request_id` so the host import signatures stay uniform and the
@@ -303,7 +303,7 @@ impl Context for WebContext {
         flatten_js(outcome).map(|wit_id| actr_id_from_wit(&wit_id))
     }
 
-    async fn resolve_dependency(&self, alias: &str) -> ActorResult<ActrType> {
+    async fn resolve_dependency(&self, alias: &str) -> ActrResult<ActrType> {
         let outcome = actr_web_abi::guest::resolve_dependency_with_request_id(
             self.request_id(),
             alias.to_string(),
@@ -314,16 +314,16 @@ impl Context for WebContext {
 
     // ── DataChunk fast path (not supported on web) ─────────────────────
 
-    async fn register_stream<F>(&self, _stream_id: String, _callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, _stream_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
         Err(Self::not_implemented("register_stream"))
     }
 
-    async fn unregister_stream(&self, _stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, _stream_id: &str) -> ActrResult<()> {
         Err(Self::not_implemented("unregister_stream"))
     }
 
@@ -332,20 +332,20 @@ impl Context for WebContext {
         _target: &Dest,
         _chunk: DataChunk,
         _payload_type: PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("send_data_chunk"))
     }
 
     // ── MediaTrack fast path (WebRTC native, not available to web guests) ──
 
-    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         Err(Self::not_implemented("register_media_track"))
     }
 
-    async fn unregister_media_track(&self, _track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _track_id: &str) -> ActrResult<()> {
         Err(Self::not_implemented("unregister_media_track"))
     }
 
@@ -354,7 +354,7 @@ impl Context for WebContext {
         _target: &Dest,
         _track_id: &str,
         _sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("send_media_sample"))
     }
 
@@ -364,11 +364,11 @@ impl Context for WebContext {
         _track_id: &str,
         _codec: &str,
         _media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("add_media_track"))
     }
 
-    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActrResult<()> {
         Err(Self::not_implemented("remove_media_track"))
     }
 

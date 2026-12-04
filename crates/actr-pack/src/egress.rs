@@ -6,13 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
-use crate::{ActorPackageManifest, PackError, util::sha256_hex};
+use crate::{ActrPackageManifest, PackError, util::sha256_hex};
 
 pub const PRIVACY_CONTRACT_PATH: &str = "contracts/privacy.toml";
 pub const HTTPS_CAPABILITY: &str = "net.https";
-pub const ACTOR_CALL_CAPABILITY: &str = "actor.call";
+pub const ACTR_CALL_CAPABILITY: &str = "actr.call";
 
-/// Validated rules for the Actor release that owns the signed package.
+/// Validated rules for the Actr release that owns the signed package.
 #[derive(Debug)]
 pub struct PackagePrivacyContract {
     pub sha256: String,
@@ -23,28 +23,32 @@ pub struct PackagePrivacyContract {
 #[derive(Debug, Default)]
 pub struct EgressPermissions {
     pub https: BTreeMap<String, HttpsPermission>,
-    pub actor: BTreeMap<String, ActorPermission>,
+    pub actr: BTreeMap<String, ActrPermission>,
 }
 
 impl EgressPermissions {
     pub fn is_empty(&self) -> bool {
-        self.https.is_empty() && self.actor.is_empty()
+        self.https.is_empty() && self.actr.is_empty()
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct HttpsPermission {
     pub url: String,
     pub method: String,
     pub required: bool,
     pub data_classes: Vec<String>,
+    #[serde(default)]
+    pub streaming: bool,
+    #[serde(default)]
+    pub bearer: bool,
 }
 
 #[derive(Debug)]
-pub struct ActorPermission {
+pub struct ActrPermission {
     pub rpc_routes: Vec<String>,
     pub data_classes: Vec<String>,
-    pub target_actor_type: String,
+    pub target_actr_type: String,
 }
 
 #[derive(Deserialize)]
@@ -56,22 +60,22 @@ struct ContractDocument {
 struct Contract {
     schema_version: u32,
     release_id: String,
-    #[serde(rename = "actor_role", default)]
-    roles: Vec<ActorRole>,
+    #[serde(rename = "actr_role", default)]
+    roles: Vec<ActrRole>,
     #[serde(rename = "edge", default)]
-    edges: Vec<ActorEdge>,
+    edges: Vec<ActrEdge>,
     #[serde(rename = "terminal", default)]
     terminals: Vec<HttpsTerminal>,
 }
 
 #[derive(Deserialize)]
-struct ActorRole {
+struct ActrRole {
     role: String,
     actr_type: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct ActorEdge {
+struct ActrEdge {
     source: String,
     target: String,
     #[serde(default)]
@@ -91,7 +95,7 @@ struct HttpsTerminal {
 }
 
 pub(crate) fn validate_privacy_contract<B: AsRef<[u8]>>(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     read: impl Fn(&str) -> Result<B, PackError>,
 ) -> Result<Option<PackagePrivacyContract>, PackError> {
     let entry = manifest
@@ -100,7 +104,7 @@ pub(crate) fn validate_privacy_contract<B: AsRef<[u8]>>(
         .find(|entry| entry.path == PRIVACY_CONTRACT_PATH);
     let scoped_profile = matches!(
         manifest.workload.profile.as_str(),
-        "actr.component/1" | crate::oci::OCI_PROFILE
+        "actr.component/1" | crate::oci::CONTAINER_PROFILE
     );
     let mut privacy = None;
     if let Some(entry) = entry {
@@ -118,24 +122,24 @@ pub(crate) fn validate_privacy_contract<B: AsRef<[u8]>>(
         let doc: ContractDocument = toml::from_str(source)
             .map_err(|error| invalid(format!("invalid Privacy Contract: {error}")))?;
         let contract = doc.privacy_contract;
-        if contract.schema_version != 1 || contract.release_id != manifest.actor_type() {
+        if contract.schema_version != 1 || contract.release_id != manifest.actr_type() {
             return Err(invalid("Privacy Contract does not match selected Service"));
         }
         let egress = contract.into_permissions()?;
         if !egress.is_empty() && !scoped_profile {
             return Err(invalid(
-                "scoped egress requires actr.component/1 or actr.oci/1",
+                "scoped egress requires actr.component/1 or actr.container/1",
             ));
         }
         let mut dependency_digests = BTreeMap::new();
-        if !egress.actor.is_empty() {
+        if !egress.actr.is_empty() {
             const LOCK: &str = "manifest.lock.toml";
             if !manifest
                 .files
                 .iter()
                 .any(|file| file.path == LOCK && file.role == "lock")
             {
-                return Err(invalid("Actor egress requires a signed manifest.lock.toml"));
+                return Err(invalid("Actr egress requires a signed manifest.lock.toml"));
             }
             if manifest.files.iter().any(|file| {
                 (file.path == LOCK && file.role != "lock")
@@ -146,7 +150,7 @@ pub(crate) fn validate_privacy_contract<B: AsRef<[u8]>>(
                 ));
             }
             dependency_digests = validate_lock(manifest, &egress, read(LOCK)?.as_ref(), &read)?;
-            validate_actor_contracts(manifest, &egress, &read)?;
+            validate_actr_contracts(manifest, &egress, &read)?;
         }
         privacy = Some(PackagePrivacyContract {
             sha256,
@@ -157,10 +161,10 @@ pub(crate) fn validate_privacy_contract<B: AsRef<[u8]>>(
     if scoped_profile {
         for (capability, rules_present) in [
             (
-                ACTOR_CALL_CAPABILITY,
+                ACTR_CALL_CAPABILITY,
                 privacy
                     .as_ref()
-                    .is_some_and(|contract| !contract.egress.actor.is_empty()),
+                    .is_some_and(|contract| !contract.egress.actr.is_empty()),
             ),
             (
                 HTTPS_CAPABILITY,
@@ -203,17 +207,17 @@ impl Contract {
             }
             let (Some(alias), Some(rpc_routes)) = (edge.dependency_alias, edge.rpc_routes) else {
                 return Err(invalid(
-                    "scoped Actor edges require both dependency_alias and rpc_routes",
+                    "scoped Actr edges require both dependency_alias and rpc_routes",
                 ));
             };
-            let source = role_actor_type(&roles, &edge.source)?;
-            let target = role_actor_type(&roles, &edge.target)?;
+            let source = role_actr_type(&roles, &edge.source)?;
+            let target = role_actr_type(&roles, &edge.target)?;
             let mut distinct = BTreeSet::new();
             if !valid_alias(&alias)
                 || !edge
                     .capabilities
                     .iter()
-                    .any(|id| id == ACTOR_CALL_CAPABILITY)
+                    .any(|id| id == ACTR_CALL_CAPABILITY)
                 || !valid_data_classes(&edge.data_classes)
                 || rpc_routes.is_empty()
                 || !rpc_routes.iter().all(|route| {
@@ -222,27 +226,27 @@ impl Contract {
                         && distinct.insert(route)
                 })
             {
-                return Err(invalid(format!("invalid scoped Actor edge {alias}")));
+                return Err(invalid(format!("invalid scoped Actr edge {alias}")));
             }
             if source == self.release_id
                 && permissions
-                    .actor
+                    .actr
                     .insert(
                         alias.clone(),
-                        ActorPermission {
+                        ActrPermission {
                             rpc_routes,
                             data_classes: edge.data_classes,
-                            target_actor_type: target.to_owned(),
+                            target_actr_type: target.to_owned(),
                         },
                     )
                     .is_some()
             {
-                return Err(invalid(format!("duplicate Actor dependency alias {alias}")));
+                return Err(invalid(format!("duplicate Actr dependency alias {alias}")));
             }
         }
 
         for terminal in self.terminals {
-            let source = role_actor_type(&roles, &terminal.source)?;
+            let source = role_actr_type(&roles, &terminal.source)?;
             validate_https(&terminal.alias, &terminal.permission)?;
             if source == self.release_id
                 && permissions
@@ -259,33 +263,33 @@ impl Contract {
         if !permissions.is_empty()
             && roles
                 .values()
-                .filter(|actor_type| actor_type.as_deref() == Some(self.release_id.as_str()))
+                .filter(|actr_type| actr_type.as_deref() == Some(self.release_id.as_str()))
                 .count()
                 != 1
         {
             return Err(invalid(
-                "scoped egress requires exactly one local Actor role",
+                "scoped egress requires exactly one local Actr role",
             ));
         }
         Ok(permissions)
     }
 }
 
-fn role_actor_type<'a>(
+fn role_actr_type<'a>(
     roles: &'a BTreeMap<String, Option<String>>,
     role: &str,
 ) -> Result<&'a str, PackError> {
-    let actor_type = roles
+    let actr_type = roles
         .get(role)
-        .and_then(|actor_type| actor_type.as_deref())
+        .and_then(|actr_type| actr_type.as_deref())
         .ok_or_else(|| {
             invalid(format!(
                 "scoped egress role {role} requires an exact actr_type"
             ))
         })?;
-    actr_protocol::ActrType::from_string_repr(actor_type)
+    actr_protocol::ActrType::from_string_repr(actr_type)
         .map_err(|error| invalid(format!("invalid actr_type for role {role}: {error}")))?;
-    Ok(actor_type)
+    Ok(actr_type)
 }
 
 fn valid_data_classes(classes: &[String]) -> bool {
@@ -293,6 +297,11 @@ fn valid_data_classes(classes: &[String]) -> bool {
 }
 
 fn validate_https(alias: &str, rule: &HttpsPermission) -> Result<(), PackError> {
+    if rule.bearer && !rule.streaming {
+        return Err(invalid(
+            "HTTPS bearer authentication requires a streaming terminal",
+        ));
+    }
     let url = url::Url::parse(&rule.url)
         .map_err(|error| invalid(format!("invalid HTTPS URL for {alias}: {error}")))?;
     let authority = rule
@@ -322,18 +331,18 @@ fn validate_https(alias: &str, rule: &HttpsPermission) -> Result<(), PackError> 
 
 /// Validate the signed Unary routes at both signing and verification boundaries.
 #[cfg(not(target_arch = "wasm32"))]
-fn validate_actor_contracts<B: AsRef<[u8]>>(
-    manifest: &ActorPackageManifest,
+fn validate_actr_contracts<B: AsRef<[u8]>>(
+    manifest: &ActrPackageManifest,
     permissions: &EgressPermissions,
     read: impl Fn(&str) -> Result<B, PackError>,
 ) -> Result<(), PackError> {
-    for (alias, permission) in &permissions.actor {
+    for (alias, permission) in &permissions.actr {
         let path = manifest
             .dependencies
             .get(alias)
             .and_then(|dependency| dependency.contract.as_deref())
             .filter(|path| path.ends_with(".proto"))
-            .ok_or_else(|| invalid(format!("Actor permission `{alias}` has no contract")))?;
+            .ok_or_else(|| invalid(format!("Actr permission `{alias}` has no contract")))?;
         let bytes = read(path)?;
         let proto = std::str::from_utf8(bytes.as_ref())
             .map_err(|error| invalid(format!("{path}: {error}")))?;
@@ -351,23 +360,23 @@ fn validate_actor_contracts<B: AsRef<[u8]>>(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn validate_actor_contracts<B: AsRef<[u8]>>(
-    _manifest: &ActorPackageManifest,
+fn validate_actr_contracts<B: AsRef<[u8]>>(
+    _manifest: &ActrPackageManifest,
     permissions: &EgressPermissions,
     _read: impl Fn(&str) -> Result<B, PackError>,
 ) -> Result<(), PackError> {
-    if permissions.actor.is_empty() {
+    if permissions.actr.is_empty() {
         Ok(())
     } else {
         Err(invalid(
-            "Actor permission contracts require a native verifier",
+            "Actr permission contracts require a native verifier",
         ))
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn validate_lock<B: AsRef<[u8]>>(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     permissions: &EgressPermissions,
     bytes: &[u8],
     read: impl Fn(&str) -> Result<B, PackError>,
@@ -388,13 +397,13 @@ fn validate_lock<B: AsRef<[u8]>>(
             .dependencies
             .get(&entry.alias)
             .ok_or_else(|| invalid(format!("undeclared dependency alias {}", entry.alias)))?;
-        let actor_type = actr_protocol::ActrType::from_string_repr(&entry.actr_type)
-            .map_err(|error| invalid(format!("invalid locked Actor type: {error}")))?;
+        let actr_type = actr_protocol::ActrType::from_string_repr(&entry.actr_type)
+            .map_err(|error| invalid(format!("invalid locked Actr type: {error}")))?;
         let version_matches = VersionReq::parse(&declared.version)
             .ok()
-            .zip(Version::parse(&actor_type.version).ok())
+            .zip(Version::parse(&actr_type.version).ok())
             .is_some_and(|(requirement, version)| requirement.matches(&version));
-        if format!("{}/{}", actor_type.publisher, actor_type.name) != declared.actor
+        if format!("{}/{}", actr_type.publisher, actr_type.name) != declared.actr
             || !version_matches
             || entry.fingerprint.trim().is_empty()
         {
@@ -436,7 +445,7 @@ fn validate_lock<B: AsRef<[u8]>>(
                 )));
             }
         }
-        if entry.actr_type == manifest.actor_type() && entry.package_sha256.is_some() {
+        if entry.actr_type == manifest.actr_type() && entry.package_sha256.is_some() {
             return Err(invalid(format!(
                 "dependency {} creates a self-referencing package digest",
                 entry.alias
@@ -455,31 +464,31 @@ fn validate_lock<B: AsRef<[u8]>>(
         }
     }
     let mut digests = BTreeMap::new();
-    for (alias, permission) in &permissions.actor {
+    for (alias, permission) in &permissions.actr {
         let entry = entries
             .get(alias)
-            .ok_or_else(|| invalid(format!("Actor permission {alias} requires a lock entry")))?;
+            .ok_or_else(|| invalid(format!("Actr permission {alias} requires a lock entry")))?;
         let declared = manifest.dependencies.get(alias).ok_or_else(|| {
             invalid(format!(
-                "Actor edge alias {alias} is not a declared dependency"
+                "Actr edge alias {alias} is not a declared dependency"
             ))
         })?;
-        let (actor, version) = entry.actr_type.rsplit_once('@').ok_or_else(|| {
+        let (actr, version) = entry.actr_type.rsplit_once('@').ok_or_else(|| {
             invalid(format!(
-                "Actor permission {alias} requires a locked Actor type"
+                "Actr permission {alias} requires a locked Actr type"
             ))
         })?;
         let matches_version = VersionReq::parse(&declared.version)
             .ok()
             .zip(Version::parse(version).ok())
             .is_some_and(|(requirement, version)| requirement.matches(&version));
-        if entry.actr_type != permission.target_actor_type
-            || actor != declared.actor
+        if entry.actr_type != permission.target_actr_type
+            || actr != declared.actr
             || !matches_version
             || entry.fingerprint.trim().is_empty()
         {
             return Err(invalid(format!(
-                "dependency lock does not match Actor permission {alias}"
+                "dependency lock does not match Actr permission {alias}"
             )));
         }
         if !entry.package_sha256.as_deref().is_some_and(is_digest) {
@@ -500,13 +509,13 @@ fn validate_lock<B: AsRef<[u8]>>(
 
 #[cfg(target_arch = "wasm32")]
 fn validate_lock<B: AsRef<[u8]>>(
-    _manifest: &ActorPackageManifest,
+    _manifest: &ActrPackageManifest,
     _permissions: &EgressPermissions,
     _bytes: &[u8],
     _read: impl Fn(&str) -> Result<B, PackError>,
 ) -> Result<BTreeMap<String, String>, PackError> {
     Err(invalid(
-        "Actor permission contracts require a native verifier",
+        "Actr permission contracts require a native verifier",
     ))
 }
 
@@ -539,13 +548,13 @@ fn invalid(message: impl Into<String>) -> PackError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ActorPackOptions, pack_actor_package, verify_actor_package};
+    use crate::{ActrPackOptions, pack_actr_package, verify_actr_package};
     use ed25519_dalek::SigningKey;
 
     #[test]
     fn fixed_https_rules_require_the_signed_capability_and_reject_invalid_targets() {
         let mut manifest =
-            ActorPackageManifest::from_toml(include_str!("../tests/fixtures/registration-v2.toml"))
+            ActrPackageManifest::from_toml(include_str!("../tests/fixtures/registration-v2.toml"))
                 .unwrap();
         manifest.files.push(crate::PackageFileEntry {
             path: "contracts/privacy.toml".into(),
@@ -555,16 +564,16 @@ mod tests {
             sha256: "0".repeat(64),
         });
         let fixed = "https://api.open-meteo.com/v1/forecast?latitude=35.6762&longitude=139.6503";
-        let privacy = |actor: &str, url: &str| {
+        let privacy = |actr: &str, url: &str| {
             format!(
                 r#"
 [privacy_contract]
 schema_version = 1
-release_id = {actor:?}
-[[privacy_contract.actor_role]]
+release_id = {actr:?}
+[[privacy_contract.actr_role]]
 role = "notebook"
-actr_type = {actor:?}
-[[privacy_contract.actor_role]]
+actr_type = {actr:?}
+[[privacy_contract.actr_role]]
 role = "remote"
 actr_type = "egress.example/weather@1.0.0"
 [[privacy_contract.terminal]]
@@ -577,9 +586,9 @@ data_classes = ["public"]
 "#
             )
         };
-        let actor_type = manifest.actor_type();
-        let contract = privacy(&actor_type, fixed);
-        let mut options = ActorPackOptions {
+        let actr_type = manifest.actr_type();
+        let contract = privacy(&actr_type, fixed);
+        let mut options = ActrPackOptions {
             payloads: manifest
                 .files
                 .iter()
@@ -592,7 +601,7 @@ data_classes = ["public"]
             .payloads
             .insert(PRIVACY_CONTRACT_PATH.into(), contract.as_bytes().to_vec());
         assert!(
-            pack_actor_package(&options)
+            pack_actr_package(&options)
                 .unwrap_err()
                 .to_string()
                 .contains(HTTPS_CAPABILITY)
@@ -602,9 +611,8 @@ data_classes = ["public"]
             .host
             .required_capabilities
             .push(HTTPS_CAPABILITY.into());
-        let archive = pack_actor_package(&options).unwrap();
-        let verified =
-            verify_actor_package(&archive, &options.signing_key.verifying_key()).unwrap();
+        let archive = pack_actr_package(&options).unwrap();
+        let verified = verify_actr_package(&archive, &options.signing_key.verifying_key()).unwrap();
         let verified = verified
             .manifest
             .read_privacy_contract(&archive, 4096)
@@ -622,9 +630,9 @@ data_classes = ["public"]
         ] {
             options.payloads.insert(
                 PRIVACY_CONTRACT_PATH.into(),
-                privacy(&actor_type, invalid_url).into_bytes(),
+                privacy(&actr_type, invalid_url).into_bytes(),
             );
-            assert!(pack_actor_package(&options).is_err());
+            assert!(pack_actr_package(&options).is_err());
         }
 
         let remote = contract.replace("source = \"notebook\"", "source = \"remote\"");
@@ -632,15 +640,14 @@ data_classes = ["public"]
             .payloads
             .insert(PRIVACY_CONTRACT_PATH.into(), remote.into_bytes());
         assert!(
-            pack_actor_package(&options)
+            pack_actr_package(&options)
                 .unwrap_err()
                 .to_string()
                 .contains(HTTPS_CAPABILITY)
         );
         options.manifest.host.required_capabilities.clear();
-        let archive = pack_actor_package(&options).unwrap();
-        let verified =
-            verify_actor_package(&archive, &options.signing_key.verifying_key()).unwrap();
+        let archive = pack_actr_package(&options).unwrap();
+        let verified = verify_actr_package(&archive, &options.signing_key.verifying_key()).unwrap();
         let verified = verified
             .manifest
             .read_privacy_contract(&archive, 4096)
@@ -655,7 +662,7 @@ data_classes = ["public"]
         let manifest = format!(
             r#"
 format = "actr-package/2"
-[actor]
+[actr]
 publisher = "egress.example"
 name = "notebook"
 version = "1.0.0"
@@ -665,9 +672,9 @@ entry = "notebook.wasm"
 [host]
 profile = "actr.host/1"
 api = "^1.0.0"
-required-capabilities = ["actor.call"]
+required-capabilities = ["actr.call"]
 [dependencies.index]
-actor = "egress.example/index"
+actr = "egress.example/index"
 version = "^1.0.0"
 contract = "contracts/index.proto"
 required = false
@@ -687,7 +694,7 @@ key-id = "placeholder"
             ))
             .join("\n")
         );
-        let manifest = ActorPackageManifest::from_toml(&manifest).unwrap();
+        let manifest = ActrPackageManifest::from_toml(&manifest).unwrap();
         let mut payloads: BTreeMap<_, _> = manifest
             .files
             .iter()
@@ -709,17 +716,17 @@ service Index { rpc Search(SearchRequest) returns (SearchResponse); }
 [privacy_contract]
 schema_version = 1
 release_id = "egress.example/notebook@1.0.0"
-[[privacy_contract.actor_role]]
+[[privacy_contract.actr_role]]
 role = "notebook"
 actr_type = "egress.example/notebook@1.0.0"
-[[privacy_contract.actor_role]]
+[[privacy_contract.actr_role]]
 role = "index"
 actr_type = "egress.example/index@1.0.2"
 [[privacy_contract.edge]]
 source = "notebook"
 target = "index"
 data_classes = ["private"]
-capabilities = ["actor.call"]
+capabilities = ["actr.call"]
 dependency_alias = "index"
 rpc_routes = ["notes.Index.Search"]
 "#
@@ -750,13 +757,13 @@ files = [{{ path = "index/index.proto", fingerprint = {:?} }}]
             spec.fingerprint, spec.protobufs[0].fingerprint
         );
         payloads.insert("manifest.lock.toml".into(), lock.as_bytes().to_vec());
-        let mut options = ActorPackOptions {
+        let mut options = ActrPackOptions {
             manifest,
             payloads,
             signing_key: SigningKey::from_bytes(&[19; 32]),
         };
         assert!(
-            pack_actor_package(&options)
+            pack_actr_package(&options)
                 .unwrap_err()
                 .to_string()
                 .contains("package-sha256")
@@ -768,13 +775,13 @@ files = [{{ path = "index/index.proto", fingerprint = {:?} }}]
         options
             .payloads
             .insert("manifest.lock.toml".into(), partial_lock.into_bytes());
-        assert!(pack_actor_package(&options).is_err());
+        assert!(pack_actr_package(&options).is_err());
         options.payloads.insert(
             "manifest.lock.toml".into(),
             format!("{lock}package-sha256 = \"{digest}\"\n").into_bytes(),
         );
-        let bytes = pack_actor_package(&options).unwrap();
-        let verified = verify_actor_package(&bytes, &options.signing_key.verifying_key()).unwrap();
+        let bytes = pack_actr_package(&options).unwrap();
+        let verified = verify_actr_package(&bytes, &options.signing_key.verifying_key()).unwrap();
         let contract = verified
             .manifest
             .read_privacy_contract(&bytes, 4096)
@@ -791,6 +798,6 @@ files = [{{ path = "index/index.proto", fingerprint = {:?} }}]
         options
             .payloads
             .insert("another.lock.toml".into(), Vec::new());
-        assert!(pack_actor_package(&options).is_err());
+        assert!(pack_actr_package(&options).is_err());
     }
 }

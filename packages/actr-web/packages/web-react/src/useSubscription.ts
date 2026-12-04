@@ -3,7 +3,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { Actor } from '@actrium/actr-web';
+import { Actr } from '@actrium/actr-web';
 
 export interface UseSubscriptionResult<T> {
   /** Array of received data */
@@ -22,7 +22,7 @@ export interface UseSubscriptionResult<T> {
 /**
  * Hook to subscribe to a data stream
  *
- * @param client - Actor client instance
+ * @param client - Actr client instance
  * @param service - Service name
  * @param topic - Topic name
  * @param enabled - Whether the subscription is enabled (default: true)
@@ -55,7 +55,7 @@ export interface UseSubscriptionResult<T> {
  * ```
  */
 export function useSubscription<T>(
-  client: Actor | null,
+  client: Actr | null,
   service: string,
   topic: string,
   enabled: boolean = true

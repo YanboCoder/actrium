@@ -73,7 +73,7 @@ export function SignerService() {
           Signer keeps Ed25519 private keys in its configured storage and performs signing over authenticated
           gRPC. Its API returns public keys and signatures. Issuer handles App membership and credential policy.
         </p>
-        <ol className="grid gap-3 lg:grid-cols-3" aria-label="Actor credential signing and verification">
+        <ol className="grid gap-3 lg:grid-cols-3" aria-label="Actr credential signing and verification">
           <li className="rounded-lg border border-blue-100 bg-blue-50 p-3">
             <h3 className="mb-1 text-sm font-semibold text-blue-900">1. Issuer prepares the claims</h3>
             <p className="text-xs text-blue-900">
@@ -84,14 +84,14 @@ export function SignerService() {
             <h3 className="mb-1 text-sm font-semibold text-violet-900">2. Signer signs</h3>
             <p className="text-xs text-violet-900">
               Signer returns an Ed25519 signature. Issuer returns the claims, <code>key_id</code> and signature
-              in the Actor credential.
+              in the Actr credential.
             </p>
           </li>
           <li className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
             <h3 className="mb-1 text-sm font-semibold text-emerald-900">3. Signaling verifies</h3>
             <p className="text-xs text-emerald-900">
               Signaling verifies the signature locally using a public key for the Realm and <code>key_id</code>.
-              It also checks the credential expiry and whether the Actor and client key are still active.
+              It also checks the credential expiry and whether the Actr and client key are still active.
             </p>
           </li>
         </ol>
@@ -100,7 +100,7 @@ export function SignerService() {
             <strong className="text-gray-600">Public keys and rotation.</strong> Issuer makes verification keys
             available through the local key cache. The signed Realm Profile can list <code>next</code>,
             <code className="ml-1">current</code> and <code>retired</code> issuer keys. Only the current key signs
-            new Actor credentials. A retired key can still verify previously issued credentials during the
+            new Actr credentials. A retired key can still verify previously issued credentials during the
             rotation overlap.
           </li>
           <li>
@@ -111,8 +111,8 @@ export function SignerService() {
           </li>
           <li>
             <strong className="text-gray-600">TURN credentials.</strong> In the Actr Realm mode, TURN validates its
-            own short-lived credential, checks its binding to the active Actor and device, and does not use the
-            Actor credential’s Ed25519 signature.
+            own short-lived credential, checks its binding to the active Actr and device, and does not use the
+            Actr credential’s Ed25519 signature.
           </li>
         </ul>
       </HowItWorks>

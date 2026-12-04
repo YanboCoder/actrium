@@ -25,7 +25,7 @@ export function Realms() {
   }, [refresh]);
   return (
     <ServicePageLayout
-      title="Apps"
+      title="Applications"
       description="Applications hosted by this node. Each App ID is its full Realm name."
       headerActions={
         <button

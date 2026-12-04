@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::{Notify, broadcast};
 use uuid::Uuid;
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -43,21 +43,21 @@ fn test_credential() -> AIdCredential {
     }
 }
 
-fn test_credential_for_actor(actor_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
+fn test_credential_for_actr(actr_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
     let claims = IdentityClaims {
-        realm: actor_id.realm.clone(),
-        actor_id: actor_id.to_string_repr(),
+        realm: actr_id.realm.clone(),
+        actr_id: actr_id.to_string_repr(),
         expires_at,
         protocol_version: 1,
-        issuer: actor_id.realm.clone(),
+        issuer: actr_id.realm.clone(),
         provider: "provider.example".to_string(),
         audience: "actr.signaling".to_string(),
-        actor_type: test_actr_type(),
+        actr_type: test_actr_type(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: None,
+        actr_public_key: None,
     };
     AIdCredential {
         key_id,
@@ -130,7 +130,7 @@ impl SignalingClient for ExpiredHeartbeatSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -139,7 +139,7 @@ impl SignalingClient for ExpiredHeartbeatSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -152,7 +152,7 @@ impl SignalingClient for ExpiredHeartbeatSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -161,7 +161,7 @@ impl SignalingClient for ExpiredHeartbeatSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -188,7 +188,7 @@ impl SignalingClient for ExpiredHeartbeatSignalingClient {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -224,7 +224,7 @@ impl SignalingClient for WarningHeartbeatSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -233,7 +233,7 @@ impl SignalingClient for WarningHeartbeatSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -251,7 +251,7 @@ impl SignalingClient for WarningHeartbeatSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -260,7 +260,7 @@ impl SignalingClient for WarningHeartbeatSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -288,7 +288,7 @@ impl SignalingClient for WarningHeartbeatSignalingClient {
         rx
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -335,7 +335,7 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -344,7 +344,7 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -366,7 +366,7 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -375,7 +375,7 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -407,7 +407,7 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
         self.reconnect_wakes.fetch_add(1, Ordering::SeqCst);
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -416,20 +416,20 @@ impl SignalingClient for ReconnectBeforeHeartbeatClient {
 
 #[tokio::test]
 async fn heartbeat_tick_requests_recovery_without_driving_disconnected_socket() {
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let credential_state = CredentialState::new(test_credential(), None, None);
     let client = Arc::new(ReconnectBeforeHeartbeatClient::new_disconnected());
     let shutdown = CancellationToken::new();
     let task = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client.clone() as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         credential_state,
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         Duration::from_millis(20),
         RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         },
         "http://127.0.0.1:1".to_string(),
@@ -457,10 +457,10 @@ async fn heartbeat_tick_requests_recovery_without_driving_disconnected_socket() 
 
 #[tokio::test]
 async fn membership_heartbeat_never_drives_disconnected_socket() {
-    let actor_id = test_actor_id(1);
-    let credential = test_credential_for_actor(&actor_id, 7, 4_000_000_000);
+    let actr_id = test_actr_id(1);
+    let credential = test_credential_for_actr(&actr_id, 7, 4_000_000_000);
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor_id.clone(),
+        actr_id: actr_id.clone(),
         credential: credential.clone(),
         credential_expires_at: prost_types::Timestamp {
             seconds: 4_000_000_000,
@@ -478,7 +478,7 @@ async fn membership_heartbeat_never_drives_disconnected_socket() {
         session,
         RegistrationContext::linked_for_test(RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         }),
         "http://127.0.0.1:1",
@@ -491,7 +491,7 @@ async fn membership_heartbeat_never_drives_disconnected_socket() {
             credential: credential.clone(),
             credential_expires_at: None,
             turn_credential: None,
-            actor_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             revision: 1,
         },
         Arc::new(|_| {}),
@@ -501,13 +501,13 @@ async fn membership_heartbeat_never_drives_disconnected_socket() {
     let task = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client.clone() as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         CredentialState::new(credential, None, None),
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         Duration::from_millis(20),
         RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         },
         "http://127.0.0.1:1".to_string(),
@@ -531,13 +531,13 @@ async fn membership_heartbeat_never_drives_disconnected_socket() {
 async fn run_membership_heartbeat_ticks(
     session: SessionState,
 ) -> (Arc<ReconnectBeforeHeartbeatClient>, usize, usize) {
-    let actor_id = test_actor_id(1);
-    let credential = test_credential_for_actor(&actor_id, 7, 4_000_000_000);
+    let actr_id = test_actr_id(1);
+    let credential = test_credential_for_actr(&actr_id, 7, 4_000_000_000);
     let manager = CredentialManager::new(
         session,
         RegistrationContext::linked_for_test(RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         }),
         "http://127.0.0.1:1",
@@ -550,7 +550,7 @@ async fn run_membership_heartbeat_ticks(
             credential: credential.clone(),
             credential_expires_at: None,
             turn_credential: None,
-            actor_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             revision: 1,
         },
         Arc::new(|_| {}),
@@ -560,13 +560,13 @@ async fn run_membership_heartbeat_ticks(
     let task = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client.clone() as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         CredentialState::new(credential, None, None),
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         Duration::from_millis(20),
         RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         },
         "http://127.0.0.1:1".to_string(),
@@ -585,10 +585,10 @@ async fn run_membership_heartbeat_ticks(
     (client, wakes, connects)
 }
 
-fn membership_session(actor_id: &ActrId) -> SessionState {
+fn membership_session(actr_id: &ActrId) -> SessionState {
     SessionState::new(SessionSnapshot {
-        actor_id: actor_id.clone(),
-        credential: test_credential_for_actor(actor_id, 7, 4_000_000_000),
+        actr_id: actr_id.clone(),
+        credential: test_credential_for_actr(actr_id, 7, 4_000_000_000),
         credential_expires_at: prost_types::Timestamp {
             seconds: 4_000_000_000,
             nanos: 0,
@@ -607,7 +607,7 @@ fn membership_session(actor_id: &ActrId) -> SessionState {
 /// waking the reconnect manager (and never drives the socket itself).
 #[tokio::test]
 async fn membership_heartbeat_wakes_reconnect_while_active() {
-    let session = membership_session(&test_actor_id(1));
+    let session = membership_session(&test_actr_id(1));
     let (_client, wakes, connects) = run_membership_heartbeat_ticks(session).await;
     assert!(
         wakes >= 1,
@@ -622,7 +622,7 @@ async fn membership_heartbeat_wakes_reconnect_while_active() {
 /// violating the no-automatic-reprobe contract.
 #[tokio::test]
 async fn membership_heartbeat_does_not_wake_reconnect_after_terminal_denial() {
-    let session = membership_session(&test_actor_id(1));
+    let session = membership_session(&test_actr_id(1));
     session.set_realm_unavailable().await;
     let (_client, wakes, connects) = run_membership_heartbeat_ticks(session).await;
     assert_eq!(
@@ -634,8 +634,8 @@ async fn membership_heartbeat_does_not_wake_reconnect_after_terminal_denial() {
 
 #[tokio::test]
 async fn credential_expiry_does_not_re_register_or_update_webrtc_local_id() {
-    let initial_id = test_actor_id(1);
-    let renewed_id = test_actor_id(2);
+    let initial_id = test_actr_id(1);
+    let renewed_id = test_actr_id(2);
     let credential_state = CredentialState::new(test_credential(), None, None);
     let signaling_client = Arc::new(ExpiredHeartbeatSignalingClient::new());
     let register_response = RegisterResponse {
@@ -648,7 +648,7 @@ async fn credential_expiry_does_not_re_register_or_update_webrtc_local_id() {
                     realm: "test@example.com".to_string(),
                     provider: "provider.example".to_string(),
                     audience: "actr.turn".to_string(),
-                    username: "1000:actor".to_string(),
+                    username: "1000:actr".to_string(),
                     password: "password".to_string(),
                     expires_at: 1000,
                 },
@@ -700,7 +700,7 @@ async fn credential_expiry_does_not_re_register_or_update_webrtc_local_id() {
 
 #[tokio::test]
 async fn invalid_expiry_skips_both_expired_and_warning_hooks() {
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let credential_state = CredentialState::new(
         test_credential(),
         Some(prost_types::Timestamp {
@@ -712,7 +712,7 @@ async fn invalid_expiry_skips_both_expired_and_warning_hooks() {
     let mailbox = Arc::new(EmptyMailbox) as Arc<dyn Mailbox>;
     let register_request = RegisterRequest {
         actr_type: test_actr_type(),
-        realm: actor_id.realm.clone(),
+        realm: actr_id.realm.clone(),
         ..Default::default()
     };
     let hook_calls = Arc::new(AtomicUsize::new(0));
@@ -729,7 +729,7 @@ async fn invalid_expiry_skips_both_expired_and_warning_hooks() {
         let mut consecutive_failures = 0;
         let updated_id = send_heartbeat_and_handle_response(
             &client,
-            &actor_id,
+            &actr_id,
             &credential_state,
             &mailbox,
             Duration::from_secs(30),
@@ -756,19 +756,19 @@ async fn invalid_expiry_skips_both_expired_and_warning_hooks() {
 async fn credential_warning_triggers_credential_manager_renewal() {
     const OLD_EXPIRY: i64 = 4_000_000_000;
     const NEW_EXPIRY: i64 = 4_000_001_000;
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let mut server = mockito::Server::new_async().await;
     let renew_response = RenewCredentialResponse {
         result: Some(renew_credential_response::Result::Success(
             register_response::RegisterOk {
-                actr_id: actor_id.clone(),
-                credential: test_credential_for_actor(&actor_id, 9, NEW_EXPIRY as u64),
+                actr_id: actr_id.clone(),
+                credential: test_credential_for_actr(&actr_id, 9, NEW_EXPIRY as u64),
                 turn_credential: TurnCredential {
                     protocol_version: 1,
                     realm: "test@example.com".to_string(),
                     provider: "provider.example".to_string(),
                     audience: "actr.turn".to_string(),
-                    username: "4000001000:actor".to_string(),
+                    username: "4000001000:actr".to_string(),
                     password: "new-password".to_string(),
                     expires_at: NEW_EXPIRY as u64,
                 },
@@ -797,8 +797,8 @@ async fn credential_warning_triggers_credential_manager_renewal() {
         .await;
 
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor_id.clone(),
-        credential: test_credential_for_actor(&actor_id, 7, OLD_EXPIRY as u64),
+        actr_id: actr_id.clone(),
+        credential: test_credential_for_actr(&actr_id, 7, OLD_EXPIRY as u64),
         credential_expires_at: prost_types::Timestamp {
             seconds: OLD_EXPIRY,
             nanos: 0,
@@ -808,7 +808,7 @@ async fn credential_warning_triggers_credential_manager_renewal() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "4000000000:actor".to_string(),
+            username: "4000000000:actr".to_string(),
             password: "old-password".to_string(),
             expires_at: OLD_EXPIRY as u64,
         },
@@ -823,7 +823,7 @@ async fn credential_warning_triggers_credential_manager_renewal() {
         session.clone(),
         RegistrationContext::linked_for_test(RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         }),
         server.url(),
@@ -833,9 +833,9 @@ async fn credential_warning_triggers_credential_manager_renewal() {
     let mut consecutive_failures = 0;
     let updated_id = send_heartbeat_and_handle_response(
         &(Arc::new(WarningHeartbeatSignalingClient) as Arc<dyn SignalingClient>),
-        &actor_id,
+        &actr_id,
         &CredentialState::new(
-            test_credential_for_actor(&actor_id, 7, OLD_EXPIRY as u64),
+            test_credential_for_actr(&actr_id, 7, OLD_EXPIRY as u64),
             None,
             None,
         ),
@@ -843,7 +843,7 @@ async fn credential_warning_triggers_credential_manager_renewal() {
         Duration::from_secs(30),
         &RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         },
         &mut consecutive_failures,
@@ -872,7 +872,7 @@ async fn credential_warning_triggers_credential_manager_renewal() {
 use actr_protocol::RegisterAuthMode;
 use std::sync::Mutex;
 
-fn test_re_register_actor_id(serial_number: u64) -> ActrId {
+fn test_re_register_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test7@example.com".to_string(),
         serial_number,
@@ -889,7 +889,7 @@ fn test_re_register_credential(key_id: u32) -> AIdCredential {
 
 #[derive(Default)]
 struct FakeSignalingClient {
-    actor_id: Mutex<Option<ActrId>>,
+    actr_id: Mutex<Option<ActrId>>,
 }
 
 #[async_trait::async_trait]
@@ -911,7 +911,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -920,7 +920,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -931,7 +931,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -940,7 +940,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -968,8 +968,8 @@ impl SignalingClient for FakeSignalingClient {
         rx
     }
 
-    async fn set_actor_id(&self, actor_id: ActrId) {
-        *self.actor_id.lock().expect("actor_id mutex poisoned") = Some(actor_id);
+    async fn set_actr_id(&self, actr_id: ActrId) {
+        *self.actr_id.lock().expect("actr_id mutex poisoned") = Some(actr_id);
     }
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
@@ -980,11 +980,11 @@ impl SignalingClient for FakeSignalingClient {
 #[tokio::test]
 async fn re_registration_signs_a_client_proof() {
     let mut server = mockito::Server::new_async().await;
-    let new_actor_id = test_re_register_actor_id(42);
+    let new_actr_id = test_re_register_actr_id(42);
     let register_response = RegisterResponse {
         result: Some(register_response::Result::Success(
             register_response::RegisterOk {
-                actr_id: new_actor_id.clone(),
+                actr_id: new_actr_id.clone(),
                 credential: test_re_register_credential(2),
                 turn_credential: TurnCredential {
                     protocol_version: 1,
@@ -1015,7 +1015,7 @@ async fn re_registration_signs_a_client_proof() {
         .create_async()
         .await;
 
-    let old_actor_id = test_re_register_actor_id(1);
+    let old_actr_id = test_re_register_actr_id(1);
     let credential_state = CredentialState::new(
         test_re_register_credential(1),
         Some(prost_types::Timestamp {
@@ -1026,15 +1026,15 @@ async fn re_registration_signs_a_client_proof() {
     );
     let register_request = RegisterRequest {
         actr_type: test_actr_type(),
-        realm: old_actor_id.realm.clone(),
+        realm: old_actr_id.realm.clone(),
         auth_mode: Some(RegisterAuthMode::Linked as i32),
         ..Default::default()
     };
     let client = Arc::new(FakeSignalingClient::default());
 
-    let returned_actor_id = re_register_task(
+    let returned_actr_id = re_register_task(
         client,
-        old_actor_id,
+        old_actr_id,
         register_request,
         credential_state,
         server.url(),
@@ -1047,7 +1047,7 @@ async fn re_registration_signs_a_client_proof() {
     )
     .await;
 
-    assert_eq!(returned_actor_id, new_actor_id);
+    assert_eq!(returned_actr_id, new_actr_id);
 }
 
 /// A connected socket whose heartbeats the realm rejects with 403.
@@ -1069,7 +1069,7 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
     }
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -1077,7 +1077,7 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
     }
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -1090,7 +1090,7 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
     }
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -1098,7 +1098,7 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
     }
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -1120,7 +1120,7 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
         let (_tx, rx) = broadcast::channel(1);
         rx
     }
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
     async fn clear_identity(&self) {}
 }
@@ -1131,10 +1131,10 @@ impl SignalingClient for RealmDeniedHeartbeatClient {
 /// forever.
 #[tokio::test]
 async fn connected_heartbeat_403_reports_terminal_realm_denied() {
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor_id.clone(),
-        credential: test_credential_for_actor(&actor_id, 1, 4_000_000_000),
+        actr_id: actr_id.clone(),
+        credential: test_credential_for_actr(&actr_id, 1, 4_000_000_000),
         credential_expires_at: prost_types::Timestamp {
             seconds: 4_000_000_000,
             nanos: 0,
@@ -1159,17 +1159,17 @@ async fn connected_heartbeat_403_reports_terminal_realm_denied() {
         session,
         RegistrationContext::linked_for_test(RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         }),
         "http://127.0.0.1:1".to_string(),
         None,
     );
     let seed = PublishedCredential {
-        credential: test_credential_for_actor(&actor_id, 1, 4_000_000_000),
+        credential: test_credential_for_actr(&actr_id, 1, 4_000_000_000),
         credential_expires_at: None,
         turn_credential: None,
-        actor_id: actor_id.clone(),
+        actr_id: actr_id.clone(),
         revision: 1,
     };
     let shutdown = CancellationToken::new();
@@ -1179,7 +1179,7 @@ async fn connected_heartbeat_403_reports_terminal_realm_denied() {
 
     let client = Arc::new(RealmDeniedHeartbeatClient);
     let credential_state = CredentialState::new(
-        test_credential_for_actor(&actor_id, 1, 4_000_000_000),
+        test_credential_for_actr(&actr_id, 1, 4_000_000_000),
         Some(prost_types::Timestamp {
             seconds: 4_000_000_000,
             nanos: 0,
@@ -1189,13 +1189,13 @@ async fn connected_heartbeat_403_reports_terminal_realm_denied() {
     let heartbeat_handle = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         credential_state,
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         Duration::from_millis(20),
         RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         },
         "http://127.0.0.1:1".to_string(),
@@ -1258,7 +1258,7 @@ impl SignalingClient for StalledHeartbeatClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -1267,7 +1267,7 @@ impl SignalingClient for StalledHeartbeatClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -1280,7 +1280,7 @@ impl SignalingClient for StalledHeartbeatClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -1289,7 +1289,7 @@ impl SignalingClient for StalledHeartbeatClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -1317,7 +1317,7 @@ impl SignalingClient for StalledHeartbeatClient {
         rx
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -1353,10 +1353,10 @@ async fn wait_for_with_bounded_advance(label: &str, mut condition: impl FnMut() 
     panic!("timed out waiting for {label} (virtual advance budget exhausted at {advanced:?})");
 }
 
-fn heartbeat_register_request(actor_id: &ActrId) -> RegisterRequest {
+fn heartbeat_register_request(actr_id: &ActrId) -> RegisterRequest {
     RegisterRequest {
         actr_type: test_actr_type(),
-        realm: actor_id.realm.clone(),
+        realm: actr_id.realm.clone(),
         ..Default::default()
     }
 }
@@ -1370,17 +1370,17 @@ async fn heartbeat_ticks_track_the_configured_interval_in_virtual_time() {
     const INTERVAL: Duration = Duration::from_secs(3600);
     const SLACK: Duration = Duration::from_secs(60);
 
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let client = Arc::new(ReconnectBeforeHeartbeatClient::new_connected());
     let shutdown = CancellationToken::new();
     let task = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client.clone() as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         CredentialState::new(test_credential(), None, None),
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         INTERVAL,
-        heartbeat_register_request(&actor_id),
+        heartbeat_register_request(&actr_id),
         "http://127.0.0.1:1".to_string(),
         None,
         None,
@@ -1432,17 +1432,17 @@ async fn heartbeat_ticks_track_the_configured_interval_in_virtual_time() {
 async fn heartbeat_interval_bursts_missed_ticks_after_a_long_virtual_pause() {
     const INTERVAL: Duration = Duration::from_secs(60);
 
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let client = Arc::new(ReconnectBeforeHeartbeatClient::new_connected());
     let shutdown = CancellationToken::new();
     let task = tokio::spawn(heartbeat_task(
         shutdown.clone(),
         client.clone() as Arc<dyn SignalingClient>,
-        actor_id.clone(),
+        actr_id.clone(),
         CredentialState::new(test_credential(), None, None),
         Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
         INTERVAL,
-        heartbeat_register_request(&actor_id),
+        heartbeat_register_request(&actr_id),
         "http://127.0.0.1:1".to_string(),
         None,
         None,
@@ -1480,21 +1480,21 @@ async fn heartbeat_interval_bursts_missed_ticks_after_a_long_virtual_pause() {
 /// a double-sided boundary: still pending one millisecond before the
 /// deadline, resolved (as one consecutive failure) once the clock reaches it.
 async fn assert_ping_timeout_boundary(heartbeat_interval: Duration, expected_timeout: Duration) {
-    let actor_id = test_actor_id(1);
+    let actr_id = test_actr_id(1);
     let client = Arc::new(StalledHeartbeatClient::new());
 
     let task = tokio::spawn({
         let client = client.clone() as Arc<dyn SignalingClient>;
-        let actor_id = actor_id.clone();
+        let actr_id = actr_id.clone();
         async move {
             let mut consecutive_failures = 0u64;
             send_heartbeat_and_handle_response(
                 &client,
-                &actor_id,
+                &actr_id,
                 &CredentialState::new(test_credential(), None, None),
                 &(Arc::new(EmptyMailbox) as Arc<dyn Mailbox>),
                 heartbeat_interval,
-                &heartbeat_register_request(&actor_id),
+                &heartbeat_register_request(&actr_id),
                 &mut consecutive_failures,
                 "http://127.0.0.1:1",
                 None,

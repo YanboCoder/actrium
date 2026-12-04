@@ -10,7 +10,7 @@
 - `cargo build` — standard local build; run from the workspace root to compile every crate.
 - `cargo check` — fast type/lint verification; run after editing any crate to ensure shared interfaces still compile.
 - `cargo test` — CI-only; do not run it locally unless the user explicitly authorizes local tests in the current task.
-- `actr gen --input=../echo-service/proto --output=../echo-service/src/generated --clean` — regenerates protobuf + actor scaffolding for the `echo-service` sample (run from workspace root).
+- `actr gen --input=../echo-service/proto --output=../echo-service/src/generated --clean` — regenerates protobuf + actr scaffolding for the `echo-service` sample (run from workspace root).
 
 ### Local test prohibition (mandatory)
 
@@ -58,7 +58,7 @@ match exactly.
 
 ## Testing Guidelines
 - Unit tests live beside implementation files; integration tests belong in `tests/` when present.
-- Use `#[cfg(test)] mod tests` patterns and meaningful test names (`test_actor_registration_flow`).
+- Use `#[cfg(test)] mod tests` patterns and meaningful test names (`test_actr_registration_flow`).
 - Do not execute tests locally. Add or update appropriate tests, then let remote
   CI run both targeted and workspace-wide suites.
 

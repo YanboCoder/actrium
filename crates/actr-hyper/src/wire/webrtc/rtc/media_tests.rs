@@ -14,7 +14,7 @@ use crate::wire::webrtc::rtc::media::{TrackMeta, track_pump};
 
 const WAIT: Duration = Duration::from_secs(5);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -67,7 +67,7 @@ async fn rtp_packets_dispatch_as_media_samples_with_014_labels() {
         );
     }
 
-    track_pump(test_actor_id(7), 1, track, meta, Some(registry.clone())).await;
+    track_pump(test_actr_id(7), 1, track, meta, Some(registry.clone())).await;
 
     // The dispatch spawns per-sample tasks; wait for both callbacks.
     tokio::time::timeout(WAIT, async {
@@ -84,7 +84,7 @@ async fn rtp_packets_dispatch_as_media_samples_with_014_labels() {
     assert_eq!(got[0].0.timestamp, 1000);
     assert_eq!(got[0].0.codec, "VP8");
     assert_eq!(got[0].0.media_type, actr_framework::MediaType::Video);
-    assert_eq!(got[0].1, test_actor_id(7));
+    assert_eq!(got[0].1, test_actr_id(7));
     assert_eq!(got[1].0.data.as_ref(), b"frame-two");
 }
 
@@ -111,7 +111,7 @@ async fn pump_without_registry_drops_frames_quietly() {
     crate::timer::timeout(
         crate::timer::ids::WEBRTC_PEER_SENDABLE,
         WAIT,
-        track_pump(test_actor_id(3), 1, track, meta, None),
+        track_pump(test_actr_id(3), 1, track, meta, None),
     )
     .await
     .expect("pump should exit after the scripted events");
@@ -125,7 +125,7 @@ async fn poll_stream_end_exits_the_pump() {
     crate::timer::timeout(
         crate::timer::ids::WEBRTC_PEER_SENDABLE,
         WAIT,
-        track_pump(test_actor_id(4), 1, track, meta, None),
+        track_pump(test_actr_id(4), 1, track, meta, None),
     )
     .await
     .expect("pump must exit when the event stream closes");
@@ -139,7 +139,7 @@ async fn session_close_stops_owned_tracks() {
     let mut session = PeerConnectionSession::new(1, Arc::new(NoopSessionOps));
     let track = Arc::new(ScriptedTrackRemote::new("video-77", "video/VP8", vec![]));
     let track_id = session
-        .register_track(track.clone(), &test_actor_id(5), None)
+        .register_track(track.clone(), &test_actr_id(5), None)
         .await;
     assert_eq!(track_id, "video-77");
     assert_eq!(track.stop_calls.load(Ordering::SeqCst), 0);

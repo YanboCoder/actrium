@@ -10,14 +10,14 @@ use uuid::Uuid;
 
 // ─── helpers ─────────────────────────────────────────────────────────────
 
-fn test_actor_id(serial: u64) -> ActrId {
+fn test_actr_id(serial: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number: serial,
     }
 }
 
-fn test_actor_type() -> ActrType {
+fn test_actr_type() -> ActrType {
     ActrType {
         publisher: "acme".to_string(),
         name: "node".to_string(),
@@ -33,24 +33,24 @@ fn signing_key(seed: u8) -> SigningKey {
 /// Construct a complete AIdCredential that passes verification
 fn make_valid_credential(
     sk: &SigningKey,
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     expires_at: u64,
     key_id: u32,
 ) -> AIdCredential {
     let claims = IdentityClaims {
-        actor_id: actor_id.to_string_repr(),
+        actr_id: actr_id.to_string_repr(),
         expires_at,
-        realm: actor_id.realm.clone(),
+        realm: actr_id.realm.clone(),
         protocol_version: 1,
-        issuer: actor_id.realm.clone(),
+        issuer: actr_id.realm.clone(),
         provider: "provider.example".to_string(),
         audience: "actr.signaling".to_string(),
-        actor_type: test_actor_type(),
+        actr_type: test_actr_type(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: None,
+        actr_public_key: None,
     };
     let claims_bytes = actr_protocol::prost::Message::encode_to_vec(&claims);
     let signature = sk.sign(&claims_bytes);
@@ -100,7 +100,7 @@ impl crate::wire::SignalingClient for NullSignaling {
     ) -> tokio::sync::broadcast::Receiver<crate::wire::webrtc::SignalingEvent> {
         tokio::sync::broadcast::channel(1).1
     }
-    async fn set_actor_id(&self, _: ActrId) {}
+    async fn set_actr_id(&self, _: ActrId) {}
     async fn set_credential_state(&self, _: crate::lifecycle::CredentialState) {}
     async fn clear_identity(&self) {}
     async fn send_register_request(
@@ -159,7 +159,7 @@ impl crate::wire::SignalingClient for NullSignaling {
 }
 
 /// Construct WsAuthContext with pre-seeded public key (key_id already in cache, no signaling needed)
-async fn make_auth_ctx(sk: &SigningKey, key_id: u32, local_actor: ActrId) -> WsAuthContext {
+async fn make_auth_ctx(sk: &SigningKey, key_id: u32, local_actr: ActrId) -> WsAuthContext {
     let pubkey_bytes = sk.verifying_key().as_bytes().to_vec();
     let cache = IssuerKeyCache::new();
     cache.seed(key_id, &pubkey_bytes).await.unwrap();
@@ -173,7 +173,7 @@ async fn make_auth_ctx(sk: &SigningKey, key_id: u32, local_actor: ActrId) -> WsA
 
     WsAuthContext {
         issuer_key_cache: cache,
-        actor_id: local_actor,
+        actr_id: local_actr,
         credential_state: cred_state,
         signaling_client: Arc::new(NullSignaling),
         peer_types: PeerTypes::default(),
@@ -182,20 +182,20 @@ async fn make_auth_ctx(sk: &SigningKey, key_id: u32, local_actor: ActrId) -> WsA
 
 // ─── verify_credential ────────────────────────────────────────────────────
 
-/// Happy path: valid credential + matching actor_id -> Some(())
+/// Happy path: valid credential + matching actr_id -> Some(())
 #[tokio::test]
 async fn verify_credential_valid_returns_some() {
     let sk = signing_key(1);
-    let actor = test_actor_id(100);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let credential = make_valid_credential(&sk, &actor, future_ts(), 1);
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let actr = test_actr_id(100);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let credential = make_valid_credential(&sk, &actr, future_ts(), 1);
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
 
     let result = WebSocketGate::verify_credential(&credential, &source_bytes, &ctx).await;
     assert_eq!(
         result,
-        Some(test_actor_type()),
-        "valid credential should pass and yield the verified Actor type"
+        Some(test_actr_type()),
+        "valid credential should pass and yield the verified Actr type"
     );
 }
 
@@ -203,15 +203,15 @@ async fn verify_credential_valid_returns_some() {
 #[tokio::test]
 async fn verify_credential_tampered_signature_returns_none() {
     let sk = signing_key(2);
-    let actor = test_actor_id(101);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let mut credential = make_valid_credential(&sk, &actor, future_ts(), 1);
+    let actr = test_actr_id(101);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let mut credential = make_valid_credential(&sk, &actr, future_ts(), 1);
 
     let mut sig = credential.signature.to_vec();
     sig[0] ^= 0xFF;
     credential.signature = sig.into();
 
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
             .await
@@ -223,13 +223,13 @@ async fn verify_credential_tampered_signature_returns_none() {
 #[tokio::test]
 async fn verify_credential_short_signature_returns_none() {
     let sk = signing_key(3);
-    let actor = test_actor_id(102);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let mut credential = make_valid_credential(&sk, &actor, future_ts(), 1);
+    let actr = test_actr_id(102);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let mut credential = make_valid_credential(&sk, &actr, future_ts(), 1);
 
     credential.signature = bytes::Bytes::from(vec![0u8; 32]); // too short
 
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
             .await
@@ -241,10 +241,10 @@ async fn verify_credential_short_signature_returns_none() {
 #[tokio::test]
 async fn verify_credential_expired_returns_none() {
     let sk = signing_key(4);
-    let actor = test_actor_id(103);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let credential = make_valid_credential(&sk, &actor, past_ts(), 1);
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let actr = test_actr_id(103);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let credential = make_valid_credential(&sk, &actr, past_ts(), 1);
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
 
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
@@ -254,23 +254,23 @@ async fn verify_credential_expired_returns_none() {
     );
 }
 
-/// claims.actor_id does not match ActrId from X-Actr-Source-ID -> None (prevent identity spoofing)
+/// claims.actr_id does not match ActrId from X-Actr-Source-ID -> None (prevent identity spoofing)
 #[tokio::test]
-async fn verify_credential_actor_id_mismatch_returns_none() {
+async fn verify_credential_actr_id_mismatch_returns_none() {
     let sk = signing_key(5);
-    let claimed_actor = test_actor_id(200); // Credential claims actor 200.
-    let actual_source = test_actor_id(201); // Actual connecting peer is 201.
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let claimed_actr = test_actr_id(200); // Credential claims actr 200.
+    let actual_source = test_actr_id(201); // Actual connecting peer is 201.
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
 
-    // The credential is signed for `claimed_actor(200)`, but the source ID is `actual_source(201)`.
-    let credential = make_valid_credential(&sk, &claimed_actor, future_ts(), 1);
+    // The credential is signed for `claimed_actr(200)`, but the source ID is `actual_source(201)`.
+    let credential = make_valid_credential(&sk, &claimed_actr, future_ts(), 1);
     let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actual_source);
 
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
             .await
             .is_none(),
-        "actor_id mismatch should be rejected"
+        "actr_id mismatch should be rejected"
     );
 }
 
@@ -278,28 +278,28 @@ async fn verify_credential_actor_id_mismatch_returns_none() {
 #[tokio::test]
 async fn verify_credential_realm_or_issuer_mismatch_returns_none() {
     let sk = signing_key(5);
-    let actor = test_actor_id(200);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let actr = test_actr_id(200);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
 
     for (realm, issuer) in [
-        ("other@example.com", actor.realm.as_str()),
-        (actor.realm.as_str(), "other@example.com"),
+        ("other@example.com", actr.realm.as_str()),
+        (actr.realm.as_str(), "other@example.com"),
     ] {
         let claims = IdentityClaims {
-            actor_id: actor.to_string_repr(),
+            actr_id: actr.to_string_repr(),
             expires_at: future_ts(),
             realm: realm.to_string(),
             protocol_version: 1,
             issuer: issuer.to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.signaling".to_string(),
-            actor_type: test_actor_type(),
+            actr_type: test_actr_type(),
             member: "member-1".to_string(),
             client_key: "0000000000000000".to_string(),
             role: actr_protocol::MemberRole::Owner as i32,
             development: None,
-            actor_public_key: None,
+            actr_public_key: None,
         };
         let claims_bytes = actr_protocol::prost::Message::encode_to_vec(&claims);
         let credential = AIdCredential {
@@ -320,8 +320,8 @@ async fn verify_credential_realm_or_issuer_mismatch_returns_none() {
 #[tokio::test]
 async fn verify_credential_invalid_claims_proto_returns_none() {
     let sk = signing_key(6);
-    let actor = test_actor_id(104);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let actr = test_actr_id(104);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
 
     // Build garbage claim bytes and sign them. The signature is valid, but the claims cannot be decoded.
     let garbage = b"\xFF\xFF\xFF\xFF\xFF";
@@ -331,7 +331,7 @@ async fn verify_credential_invalid_claims_proto_returns_none() {
         claims: bytes::Bytes::from(garbage.to_vec()),
         signature: signature.to_bytes().to_vec().into(),
     };
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
 
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
@@ -344,9 +344,9 @@ async fn verify_credential_invalid_claims_proto_returns_none() {
 #[tokio::test]
 async fn verify_credential_invalid_source_id_returns_none() {
     let sk = signing_key(7);
-    let actor = test_actor_id(105);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
-    let credential = make_valid_credential(&sk, &actor, future_ts(), 1);
+    let actr = test_actr_id(105);
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
+    let credential = make_valid_credential(&sk, &actr, future_ts(), 1);
 
     let bad_source_id = b"\xFF\xFF\xFF\xFF"; // Invalid protobuf.
 
@@ -361,7 +361,7 @@ async fn verify_credential_invalid_source_id_returns_none() {
 #[tokio::test]
 async fn verify_credential_unknown_key_id_returns_none() {
     let sk = signing_key(8);
-    let actor = test_actor_id(106);
+    let actr = test_actr_id(106);
     // `key_id=99` is not in cache, so `NullSignaling` returns an error.
     let cache = IssuerKeyCache::new();
     let local_credential = AIdCredential {
@@ -371,14 +371,14 @@ async fn verify_credential_unknown_key_id_returns_none() {
     };
     let ctx = WsAuthContext {
         issuer_key_cache: cache,
-        actor_id: test_actor_id(999),
+        actr_id: test_actr_id(999),
         credential_state: crate::lifecycle::CredentialState::new(local_credential, None, None),
         signaling_client: Arc::new(NullSignaling),
         peer_types: PeerTypes::default(),
     };
 
-    let credential = make_valid_credential(&sk, &actor, future_ts(), 99); // `key_id=99` does not exist.
-    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actor);
+    let credential = make_valid_credential(&sk, &actr, future_ts(), 99); // `key_id=99` does not exist.
+    let source_bytes = actr_protocol::prost::Message::encode_to_vec(&actr);
 
     assert!(
         WebSocketGate::verify_credential(&credential, &source_bytes, &ctx)
@@ -476,7 +476,7 @@ async fn insert_sink_entry(inbound_sinks: &InboundSinkMap, peer: &ActrId, sink: 
 
 #[tokio::test]
 async fn finish_lane_task_last_lane_removes_sink_and_fires_disconnect() {
-    let peer = test_actor_id(298);
+    let peer = test_actr_id(298);
     let active_lanes = Arc::new(AtomicUsize::new(1));
     let inbound_sinks: InboundSinkMap = Arc::new(RwLock::new(HashMap::new()));
     insert_sink_entry(
@@ -517,7 +517,7 @@ async fn finish_lane_task_last_lane_removes_sink_and_fires_disconnect() {
 
 #[tokio::test]
 async fn finish_lane_task_non_last_lane_keeps_sink_and_skips_disconnect() {
-    let peer = test_actor_id(299);
+    let peer = test_actr_id(299);
     let active_lanes = Arc::new(AtomicUsize::new(2));
     let inbound_sinks: InboundSinkMap = Arc::new(RwLock::new(HashMap::new()));
     insert_sink_entry(
@@ -556,7 +556,7 @@ async fn finish_lane_task_non_last_lane_keeps_sink_and_skips_disconnect() {
 
 #[tokio::test]
 async fn spawn_connection_tasks_get_lane_failure_removes_sink_and_fires_disconnect() {
-    let peer = test_actor_id(300);
+    let peer = test_actr_id(300);
     let source_id = actr_protocol::prost::Message::encode_to_vec(&peer);
     let inbound_sinks: InboundSinkMap = Arc::new(RwLock::new(HashMap::new()));
     let peer_types = PeerTypes::default();
@@ -571,7 +571,7 @@ async fn spawn_connection_tasks_get_lane_failure_removes_sink_and_fires_disconne
     WebSocketGate::spawn_connection_tasks(
         crate::wire::websocket::connection::WebSocketConnection::new("ws://127.0.0.1:0".into()),
         source_id,
-        test_actor_type(),
+        test_actr_type(),
         empty_pending(),
         Arc::new(DataChunkRegistry::new()),
         CapturingMailbox::new(),
@@ -609,15 +609,15 @@ async fn spawn_connection_tasks_get_lane_failure_removes_sink_and_fires_disconne
 #[tokio::test]
 async fn verified_websocket_request_persists_its_actual_channel_context() {
     let mailbox = CapturingMailbox::new();
-    let peer = test_actor_id(401);
+    let peer = test_actr_id(401);
     let context = Arc::new(VerifiedPeerContext {
-        local_actor_id: test_actor_id(999),
-        peer_actor_id: peer.clone(),
-        peer_actor_type: test_actor_type(),
+        local_actr_id: test_actr_id(999),
+        peer_actr_id: peer.clone(),
+        peer_actr_type: test_actr_type(),
         peer_member: "member".into(),
         peer_client_key: "client-key".into(),
         peer_role: "owner".into(),
-        peer_actor_public_key: vec![1],
+        peer_actr_public_key: vec![1],
         channel_id: "channel-2".into(),
         channel_generation: 2,
         transcript_digest: vec![2],
@@ -789,7 +789,7 @@ async fn handle_envelope_tell_direction_is_enqueued() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
     let _rx = pending
-        .register("tell-ws-1".to_string(), test_actor_id(11))
+        .register("tell-ws-1".to_string(), test_actr_id(11))
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("tell-ws-1");
@@ -827,10 +827,10 @@ async fn handle_envelope_tell_direction_is_enqueued() {
 async fn handle_envelope_response_resolves_pending_not_mailbox() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
-    let actor = test_actor_id(1);
+    let actr = test_actr_id(1);
 
     let rx = pending
-        .register("req-2".to_string(), actor.clone())
+        .register("req-2".to_string(), actr.clone())
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-2");
@@ -840,7 +840,7 @@ async fn handle_envelope_response_resolves_pending_not_mailbox() {
 
     WebSocketGate::handle_envelope(
         envelope,
-        actr_protocol::prost::Message::encode_to_vec(&actor),
+        actr_protocol::prost::Message::encode_to_vec(&actr),
         None,
         bytes::Bytes::from(data),
         PayloadType::RpcReliable,
@@ -863,9 +863,9 @@ async fn handle_envelope_response_resolves_pending_not_mailbox() {
 async fn handle_envelope_response_both_payload_and_error_gives_decode_failure() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
-    let actor = test_actor_id(2);
+    let actr = test_actr_id(2);
     let rx = pending
-        .register("req-3".to_string(), actor.clone())
+        .register("req-3".to_string(), actr.clone())
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-3");
@@ -879,7 +879,7 @@ async fn handle_envelope_response_both_payload_and_error_gives_decode_failure() 
 
     WebSocketGate::handle_envelope(
         envelope,
-        actr_protocol::prost::Message::encode_to_vec(&actor),
+        actr_protocol::prost::Message::encode_to_vec(&actr),
         None,
         bytes::Bytes::from(data),
         PayloadType::RpcReliable,
@@ -900,9 +900,9 @@ async fn handle_envelope_response_both_payload_and_error_gives_decode_failure() 
 async fn handle_envelope_response_error_only_gives_unavailable() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
-    let actor = test_actor_id(3);
+    let actr = test_actr_id(3);
     let rx = pending
-        .register("req-4".to_string(), actor.clone())
+        .register("req-4".to_string(), actr.clone())
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-4");
@@ -916,7 +916,7 @@ async fn handle_envelope_response_error_only_gives_unavailable() {
 
     WebSocketGate::handle_envelope(
         envelope,
-        actr_protocol::prost::Message::encode_to_vec(&actor),
+        actr_protocol::prost::Message::encode_to_vec(&actr),
         None,
         bytes::Bytes::from(data),
         PayloadType::RpcReliable,
@@ -938,9 +938,9 @@ async fn handle_envelope_response_error_only_gives_unavailable() {
 async fn handle_envelope_response_removes_pending_entry() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
-    let actor = test_actor_id(4);
+    let actr = test_actr_id(4);
     let _rx = pending
-        .register("req-5".to_string(), actor.clone())
+        .register("req-5".to_string(), actr.clone())
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-5");
@@ -949,7 +949,7 @@ async fn handle_envelope_response_removes_pending_entry() {
 
     WebSocketGate::handle_envelope(
         envelope,
-        actr_protocol::prost::Message::encode_to_vec(&actor),
+        actr_protocol::prost::Message::encode_to_vec(&actr),
         None,
         bytes::Bytes::from(data),
         PayloadType::RpcReliable,
@@ -1005,7 +1005,7 @@ async fn handle_envelope_explicit_request_always_enqueues() {
     // A stale pending entry with the same id must NOT divert an explicit
     // request into the response path, and must not be consumed.
     let _rx = pending
-        .register("req-stale".to_string(), test_actor_id(9))
+        .register("req-stale".to_string(), test_actr_id(9))
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-stale");
@@ -1043,9 +1043,9 @@ async fn handle_envelope_explicit_request_always_enqueues() {
 async fn handle_envelope_explicit_response_with_pending_wakes_caller() {
     let mailbox = CapturingMailbox::new();
     let pending = empty_pending();
-    let actor = test_actor_id(7);
+    let actr = test_actr_id(7);
     let rx = pending
-        .register("req-resp".to_string(), actor.clone())
+        .register("req-resp".to_string(), actr.clone())
         .into_receiver();
 
     let mut envelope = make_rpc_envelope("req-resp");
@@ -1055,7 +1055,7 @@ async fn handle_envelope_explicit_response_with_pending_wakes_caller() {
 
     WebSocketGate::handle_envelope(
         envelope,
-        actr_protocol::prost::Message::encode_to_vec(&actor),
+        actr_protocol::prost::Message::encode_to_vec(&actr),
         None,
         bytes::Bytes::from(data),
         PayloadType::RpcReliable,
@@ -1083,7 +1083,7 @@ async fn send_response_returns_false_for_unknown_peer() {
         None,
     );
     let sent = gate
-        .send_response(&test_actor_id(1), RpcEnvelope::default())
+        .send_response(&test_actr_id(1), RpcEnvelope::default())
         .await
         .unwrap();
     assert!(!sent, "unknown peer should yield Ok(false)");
@@ -1101,7 +1101,7 @@ async fn send_response_returns_false_when_sink_is_none() {
         None,
     );
     // Insert a None sink for the peer.
-    let peer = test_actor_id(2);
+    let peer = test_actr_id(2);
     let sink: WsSink = Arc::new(tokio::sync::Mutex::new(None));
     insert_sink_entry(&gate.inbound_sinks, &peer, sink).await;
     let sent = gate
@@ -1299,7 +1299,7 @@ async fn receive_loop_rejects_every_connection_when_auth_ctx_missing() {
     // No auth context is a configuration error: the loop must refuse to admit
     // anyone rather than fall through to an unauthenticated fast path.
     let mut running = start_loop(None).await;
-    let peers = [test_actor_id(401), test_actor_id(402)];
+    let peers = [test_actr_id(401), test_actr_id(402)];
 
     for peer in &peers {
         let source_id = actr_protocol::prost::Message::encode_to_vec(peer);
@@ -1333,9 +1333,9 @@ async fn receive_loop_rejects_every_connection_when_auth_ctx_missing() {
 #[tokio::test]
 async fn receive_loop_rejects_connection_without_credential_and_keeps_serving() {
     let sk = signing_key(11);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
     let mut running = start_loop(Some(ctx)).await;
-    let peers = [test_actor_id(411), test_actor_id(412)];
+    let peers = [test_actr_id(411), test_actr_id(412)];
 
     for peer in &peers {
         let source_id = actr_protocol::prost::Message::encode_to_vec(peer);
@@ -1368,10 +1368,10 @@ async fn receive_loop_rejects_connection_without_credential_and_keeps_serving() 
 #[tokio::test]
 async fn receive_loop_rejects_connection_with_tampered_credential() {
     let sk = signing_key(12);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
     let mut running = start_loop(Some(ctx)).await;
 
-    let peer = test_actor_id(421);
+    let peer = test_actr_id(421);
     let mut credential = make_valid_credential(&sk, &peer, future_ts(), 1);
     let mut sig = credential.signature.to_vec();
     sig[0] ^= 0xFF;
@@ -1405,10 +1405,10 @@ async fn receive_loop_rejection_tears_down_the_socket() {
     use tokio_tungstenite::tungstenite::Message as WsMessage;
 
     let sk = signing_key(14);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
     let mut running = start_loop(Some(ctx)).await;
 
-    let peer = test_actor_id(441);
+    let peer = test_actr_id(441);
     let mut credential = make_valid_credential(&sk, &peer, future_ts(), 1);
     let mut sig = credential.signature.to_vec();
     sig[0] ^= 0xFF;
@@ -1462,10 +1462,10 @@ async fn receive_loop_rejection_tears_down_the_socket() {
 #[tokio::test]
 async fn receive_loop_admits_verified_connection() {
     let sk = signing_key(13);
-    let ctx = make_auth_ctx(&sk, 1, test_actor_id(999)).await;
+    let ctx = make_auth_ctx(&sk, 1, test_actr_id(999)).await;
     let mut running = start_loop(Some(ctx)).await;
 
-    let peer = test_actor_id(431);
+    let peer = test_actr_id(431);
     let credential = make_valid_credential(&sk, &peer, future_ts(), 1);
     let source_id = actr_protocol::prost::Message::encode_to_vec(&peer);
 
@@ -1490,7 +1490,7 @@ async fn send_response_falls_back_before_sending_when_channel_not_ready() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(310);
+    let peer = test_actr_id(310);
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
     let sink = futures_util::sink::unfold((), move |(), _: WsMessage| {
@@ -1525,7 +1525,7 @@ async fn send_response_strict_cell_rejects_legacy_bypass_without_writing() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(316);
+    let peer = test_actr_id(316);
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
     let sink = futures_util::sink::unfold((), move |(), _: WsMessage| {
@@ -1566,7 +1566,7 @@ async fn send_response_preserves_uncertain_sink_errors() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(312);
+    let peer = test_actr_id(312);
     let sink = futures_util::sink::unfold((), |(), _: WsMessage| async {
         Err::<(), _>(tokio_tungstenite::tungstenite::Error::ConnectionClosed)
     });
@@ -1587,7 +1587,7 @@ async fn send_response_falls_back_if_session_closes_while_waiting_for_sink() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(313);
+    let peer = test_actr_id(313);
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
     let sink = futures_util::sink::unfold((), move |(), _: WsMessage| {
@@ -1627,7 +1627,7 @@ async fn send_response_keeps_an_inflight_write_uncertain_on_close() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(314);
+    let peer = test_actr_id(314);
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
     let sink = futures_util::sink::unfold((), move |(), _: WsMessage| {
@@ -1660,7 +1660,7 @@ async fn send_response_rechecks_sendability_after_acquiring_sink() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(315);
+    let peer = test_actr_id(315);
     let writes = Arc::new(AtomicUsize::new(0));
     let observed = writes.clone();
     let sink = futures_util::sink::unfold((), move |(), _: WsMessage| {
@@ -1703,7 +1703,7 @@ async fn send_response_terminal_state_removes_registration() {
         Arc::new(DataChunkRegistry::new()),
         None,
     );
-    let peer = test_actor_id(311);
+    let peer = test_actr_id(311);
     let sink: WsSink = Arc::new(tokio::sync::Mutex::new(None));
     gate.inbound_sinks.write().await.insert(
         peer.clone(),

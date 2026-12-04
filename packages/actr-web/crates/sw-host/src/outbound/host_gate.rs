@@ -1,8 +1,8 @@
 //! HostGate - in-process outbound transport adapter.
 //!
-//! Web-specific HostGate for communication between actors inside the Service Worker.
+//! Web-specific HostGate for communication between actrs inside the Service Worker.
 
-use actr_protocol::{ActorResult, ActrError, ActrId, Direction, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, Direction, PayloadType, RpcEnvelope};
 use bytes::Bytes;
 use futures::channel::oneshot;
 use futures::future::{Either, select};
@@ -25,7 +25,7 @@ use actr_framework::MediaSample;
 /// 1. **Request/response (`send_request`)**
 ///    - Create a oneshot channel
 ///    - Register `request_id -> sender` in `pending_requests`
-///    - Send the request to the target actor
+///    - Send the request to the target actr
 ///    - Wait for the response
 ///
 /// 2. **One-way message (`send_message`)**
@@ -38,7 +38,7 @@ pub struct HostGate {
     pending_requests: Arc<Mutex<HashMap<String, oneshot::Sender<Bytes>>>>,
 
     /// Message handling callback installed by System.
-    /// Receives `(target_id, payload_type, envelope)` and routes it to the target actor.
+    /// Receives `(target_id, payload_type, envelope)` and routes it to the target actr.
     message_handler: Arc<Mutex<Option<MessageHandler>>>,
 }
 
@@ -62,7 +62,7 @@ impl HostGate {
     /// - `handler`: Callback receiving `(target_id, envelope)`
     ///
     /// # Purpose
-    /// Called during System initialization to route messages to the appropriate actor.
+    /// Called during System initialization to route messages to the appropriate actr.
     pub fn set_message_handler<F>(&self, handler: F)
     where
         F: Fn(ActrId, PayloadType, RpcEnvelope) + 'static,
@@ -78,7 +78,7 @@ impl HostGate {
     /// 2. Register the pending request
     /// 3. Invoke `message_handler` to deliver the request
     /// 4. Wait for the response
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         self.send_request_with_type(target, PayloadType::RpcReliable, envelope)
             .await
     }
@@ -88,7 +88,7 @@ impl HostGate {
         target: &ActrId,
         payload_type: PayloadType,
         mut envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         log::debug!(
             "HostGate::send_request to {:?}, request_id={}",
@@ -114,7 +114,7 @@ impl HostGate {
             pending.insert(request_id.clone(), tx);
         }
 
-        // 3. Send the request to the target actor.
+        // 3. Send the request to the target actr.
         {
             let guard = self.message_handler.lock();
             match guard.as_ref() {
@@ -152,7 +152,7 @@ impl HostGate {
     /// receiver runs the handler without replying. This method is for
     /// terminal tell traffic only; relayed request envelopes must go through
     /// `Gate::relay_envelope` so their explicit direction is preserved.
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.send_message_with_type(target, PayloadType::RpcSignal, envelope)
             .await
     }
@@ -162,7 +162,7 @@ impl HostGate {
         target: &ActrId,
         payload_type: PayloadType,
         mut envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         log::debug!(
             "HostGate::send_message to {:?}, request_id={}",
@@ -188,7 +188,7 @@ impl HostGate {
     /// Send a DataChunk through the Fast Path.
     ///
     /// # Parameters
-    /// - `target`: Target actor ID
+    /// - `target`: Target actr ID
     /// - `payload_type`: PayloadType (`StreamReliable` or `StreamLatencyFirst`)
     /// - `data`: Serialized DataChunk bytes
     pub async fn send_data_chunk(
@@ -196,7 +196,7 @@ impl HostGate {
         target: &ActrId,
         _payload_type: PayloadType,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::debug!(
             "HostGate::send_data_chunk to {:?}, size={} bytes",
             target,
@@ -224,7 +224,7 @@ impl HostGate {
     /// Send a MediaSample through the Fast Path.
     ///
     /// # Parameters
-    /// - `target`: Target actor ID
+    /// - `target`: Target actr ID
     /// - `track_id`: Track ID
     /// - `sample`: Media sample
     pub async fn send_media_sample(
@@ -232,7 +232,7 @@ impl HostGate {
         target: &ActrId,
         track_id: &str,
         _sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::warn!(
             "HostGate::send_media_sample to {:?}, track={} - not implemented",
             target,

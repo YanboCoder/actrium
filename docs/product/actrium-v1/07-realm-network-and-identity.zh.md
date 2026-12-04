@@ -11,7 +11,7 @@ flowchart TB
     SG2["Signaling endpoint B"]
     ICE["STUN / TURN Pool"]
     ACL["Membership / 连接 ACL / Revocation"]
-    F["Front Actor"]
+    F["Front Actr"]
     S["Service"]
 
     NS -->|签署 Realm Profile| R
@@ -20,13 +20,13 @@ flowchart TB
     R -->|委派| SG1
     R -->|委派| SG2
     R -->|委派| ICE
-    ISS -->|Actor credential| F
-    ISS -->|Actor credential| S
+    ISS -->|Actr credential| F
+    ISS -->|Actr credential| S
     ISS -->|short-lived TURN credential| ICE
     F --> SG1
     S --> SG1
     SG2 -.故障切换副本.-> SG1
-    F == "Authenticated E2E Actor channel" ==> S
+    F == "Authenticated E2E Actr channel" ==> S
 ```
 
 结论：
@@ -36,25 +36,25 @@ flowchart TB
 - Realm 与信令通常强绑定，但这种绑定是「信任和配置委派」，不是「一个 Realm 等于一台信令服务器」；
 - 一个 Realm 可以委派多个信令集群；
 - 一个 Actr Facility Provider（AFP）提供信令、STUN/TURN、Issuer 等共享基础设施，承载大量 Realm。
-- Realm 在创建时绑定一个 Actr Facility Provider，此后不可更换；同一 Actr Facility Provider 内部的机器与端点可以替换，Realm 身份和 ActorId 不变。
+- Realm 在创建时绑定一个 Actr Facility Provider，此后不可更换；同一 Actr Facility Provider 内部的机器与端点可以替换，Realm 身份和 ActrId 不变。
 
-v1 中多个 signaling endpoint 必须属于同一个逻辑控制面，使用共享/复制的 presence，或按确定规则让所有 Actor 使用同一 active primary。它们是副本与故障切换入口，不是任意相互联邦的独立 Actr Facility Provider；跨 Actr Facility Provider federation 是后续协议。
+v1 中多个 signaling endpoint 必须属于同一个逻辑控制面，使用共享/复制的 presence，或按确定规则让所有 Actr 使用同一 active primary。它们是副本与故障切换入口，不是任意相互联邦的独立 Actr Facility Provider；跨 Actr Facility Provider federation 是后续协议。
 
 ## 2. Realm 的定义
 
 ### 2.1 Realm 是实例概念
 
 Realm 是一个应用实例的逻辑信任和治理域。在 Actrium 中，新建实例就是在所选域名下创建一个新 Realm。
-该实例的 Service、它编排的其他 Actor，以及 Attach 到它的 Front，都属于这个 Realm。
+该实例的 Service、它编排的其他 Actr，以及 Attach 到它的 Front，都属于这个 Realm。
 Realm Profile 选定 Service 和 Front 包。
 
 Realm 不跟程序走：同一个 `notes.example/team-notes` 被 A 组织创建一次、被 B 组织创建一次，就是两个 Realm。Realm 也不是组织级成员域：一个组织运营多少个应用实例，就有多少个 Realm。
 
 Realm 负责：
 
-- 本实例的成员、设备和 Actor 准入；
-- Actor serial 分配；
-- Actor credential 签发与续期；
+- 本实例的成员、设备和 Actr 准入；
+- Actr serial 分配；
+- Actr credential 签发与续期；
 - 连接 ACL、撤销与审计；
 - 通过 Realm Profile 委派受信任的信令、STUN、TURN、Issuer 端点；
 - 为信令和 TURN 颁发短期、限 audience 的凭据。
@@ -144,7 +144,7 @@ Realm Profile 至少包含：
 - `status`：`active` 或 `retired`；
 - `active` Profile 用 `primary_package` 和 `front_package` 指定 Service 和 Front。见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。
 - 单调 `sequence` 与签发时间 `issued_at`（Realm Profile 不设过期时间）；
-- issuer URL、Realm issuer keys/key ids（Actor credential 的 issuer 即 Realm 名）；
+- issuer URL、Realm issuer keys/key ids（Actr credential 的 issuer 即 Realm 名）；
 - Actr Facility Provider ID、signaling endpoints、STUN/TURN endpoints；
 - credential audience；
 - 加入策略（`policy`）；
@@ -171,9 +171,9 @@ Actrium 只凭一个可判定条件区分两条路径：在规范化 A-label 上
 
 由 Realm 签名 key 签发受限的「创建委派 key」（限定 RealmId 前缀、配额、有效期）属于后续能力。
 
-### 3.3 ActorId 如何携带 Realm
+### 3.3 ActrId 如何携带 Realm
 
-ActorId 自带 Realm 名，且只包含 Actor serial 与 Realm 名：
+ActrId 自带 Realm 名，且只包含 Actr serial 与 Realm 名：
 
 ```text
 <serial>.<realm_id>@<domain>
@@ -181,7 +181,7 @@ ActorId 自带 Realm 名，且只包含 Actor serial 与 Realm 名：
 2af01.h3x8p2wq@<installation-id>.actr.alt
 ```
 
-ActorId 类似进程 ID，只回答「哪个 Realm 里的哪个 Actor」。程序身份（Actor 类型 `publisher/program@version`）不在 ActorId 中，由注册与 Actor credential 携带；连接 ACL 与服务发现使用注册/credential 中的类型。Publisher 改域名或程序升级都不会改变 ActorId 的格式。
+ActrId 类似进程 ID，只回答「哪个 Realm 里的哪个 Actr」。程序身份（Actr 类型 `publisher/program@version`）不在 ActrId 中，由注册与 Actr credential 携带；连接 ACL 与服务发现使用注册/credential 中的类型。Publisher 改域名或程序升级都不会改变 ActrId 的格式。
 
 只含 `u32` 且内嵌类型的旧 `ActrId` 视为 legacy，导入时必须显式补足 Realm 名并重写成 v1 标准形式，不能猜测。
 
@@ -191,7 +191,7 @@ ActorId 类似进程 ID，只回答「哪个 Realm 里的哪个 Actor」。程�
 
 信令即使不承载应用明文，仍可以：
 
-- 观察 ActorId、IP、上线时间和连接关系；
+- 观察 ActrId、IP、上线时间和连接关系；
 - 决定谁能注册、发现和交换协商信息；
 - 延迟、丢弃、分区、限流或封禁；
 - 返回恶意/错误 ICE candidate；
@@ -205,17 +205,17 @@ ActorId 类似进程 ID，只回答「哪个 Realm 里的哪个 Actor」。程�
 
 正确设计后，信令不应能够：
 
-- 伪造任意 Actor 身份；
-- 解密 Actor 应用消息；
+- 伪造任意 Actr 身份；
+- 解密 Actr 应用消息；
 - 修改已认证的 offer/answer 而不被发现；
-- 颁发任意 Actor credential；
+- 颁发任意 Actr credential；
 - 获得 Workspace capability；
-- 用 ActorId 绕过应用权限。
+- 用 ActrId 绕过应用权限。
 
 这些边界依赖：
 
-- Realm-signed Actor credential；
-- Actor 长期 key；
+- Realm-signed Actr credential；
+- Actr 长期 key；
 - 双方 challenge；
 - SDP/ICE 与会话 nonce 的签名绑定；
 - DTLS/SRTP/DataChannel E2E 保护；
@@ -224,7 +224,7 @@ ActorId 类似进程 ID，只回答「哪个 Realm 里的哪个 Actor」。程�
 ### 4.3 Signaling 的职责
 
 - 在线 presence；
-- ActorId 到当前连接的临时映射；
+- ActrId 到当前连接的临时映射；
 - 类型发现与候选排序；
 - WebRTC offer/answer/ICE 交换；
 - 连接 ACL 初筛；
@@ -260,9 +260,9 @@ Actrium 不写死：
 - embedded signaling 只处理本机 Realm；
 - 不需要公网 STUN/TURN；
 - 离线可用；
-- ActorId 仍是持久身份，形如 `2af01.h3x8p2wq@<installation-id>.actr.alt`；
+- ActrId 仍是持久身份，形如 `2af01.h3x8p2wq@<installation-id>.actr.alt`；
 - 只有同一 installation 可以解析该 Realm；
-- 「复制链接」必须禁用；迁移到域名下即创建新 Realm，并签发新 ActorId。
+- 「复制链接」必须禁用；迁移到域名下即创建新 Realm，并签发新 ActrId。
 
 ### 5.2 联网 Realm
 
@@ -271,30 +271,30 @@ Actrium 不写死：
 - 用户或管理员先信任该 Realm 域名（首次确认并固定其 Realm 签名 key）；
 - 创建实例时，Actrium 在该域名下创建新 Realm，实例创建者是该 Realm 唯一的 owner；
 - 其他用户通过 Realm 邀请加入这个实例的 Realm，取得 Realm membership；
-- Actor 运行时使用 Realm Profile 中的 Actr Facility Provider，该 Actr Facility Provider 在 Realm 生命周期内不变；
+- Actr 运行时使用 Realm Profile 中的 Actr Facility Provider，该 Actr Facility Provider 在 Realm 生命周期内不变；
 - Realm Profile 与 `realm_signing_keys` 的更新都必须验证签名、轮换链和 `sequence`。
 
-## 6. Actor 身份
+## 6. Actr 身份
 
 ### 6.1 身份材料
 
 Service 的身份至少由以下组成：
 
 ```text
-ActorId
-+ Actor long-term public key
-+ Realm-signed Actor credential/certificate
+ActrId
++ Actr long-term public key
++ Realm-signed Actr credential/certificate
 + private key proof
 ```
 
-Realm 客户端 key 是某个成员的某个客户端安装在某个 Realm 中使用的 key：每个 Realm 独立生成（Actrium 内部如何生成不对外规定），不跨 Realm 复用，可单独吊销某个客户端，不同实例也无法据此关联同一客户端。Actor credential 中的 principal/client binding 即成员 id 与该 Realm 客户端 key 的 id。
+Realm 客户端 key 是某个成员的某个客户端安装在某个 Realm 中使用的 key：每个 Realm 独立生成（Actrium 内部如何生成不对外规定），不跨 Realm 复用，可单独吊销某个客户端，不同实例也无法据此关联同一客户端。Actr credential 中的 principal/client binding 即成员 id 与该 Realm 客户端 key 的 id。
 
 Credential claims 应包含：
 
-- ActorId；
+- ActrId；
 - Realm；
-- Actor 类型；
-- actor public key；
+- Actr 类型；
+- actr public key；
 - principal/client binding（成员 id、Realm 客户端 key id）；
 - issuer/key id；
 - issued/expiry；
@@ -309,23 +309,23 @@ Credential claims 应包含：
 - device management claim；
 - attestation nonce 和有效期。
 
-没有这类证明时，Actor credential 不证明设备正在运行官方 Front Host（应用如何应对见[应用开发建议](app-development-guidance.zh.md)）。
+没有这类证明时，Actr credential 不证明设备正在运行官方 Front Host（应用如何应对见[应用开发建议](app-development-guidance.zh.md)）。
 
-### 6.2 持久 ActorId
+### 6.2 持久 ActrId
 
-Service 的长期私钥和 ActorId 在创建事务中一次生成/签发并持久化。
+Service 的长期私钥和 ActrId 在创建事务中一次生成/签发并持久化。
 
-以下操作必须保持 ActorId：
+以下操作必须保持 ActrId：
 
 - Actrium/Service 进程重启；
-- Actor credential 正常续期；
-- Actor credential 的 renewal token 丢失后的重新认证，只要能证明同一长期 key；
+- Actr credential 正常续期；
+- Actr credential 的 renewal token 丢失后的重新认证，只要能证明同一长期 key；
 - signaling reconnect；
 - endpoint/IP 变化；
 - P2P 与 TURN 切换；
 - Realm 内主机迁移。
 
-以下操作产生新 ActorId：
+以下操作产生新 ActrId：
 
 - 创建新 Service；
 - Service 升级为新 Program Release（新 Service 仍创建在同一 Realm，成员与应用权限延续）；
@@ -333,17 +333,17 @@ Service 的长期私钥和 ActorId 在创建事务中一次生成/签发并持�
 - 长期 key 被撤销且不能恢复；
 - 显式 clone/fork（总是新建 Realm）。
 
-Actr 当前 hard rebind 可能返回新 ID。v1 前必须新增「凭长期 key reclaim 原 ActorId」的协议，并持久化 identity/renewal state。
+Actr 当前 hard rebind 可能返回新 ID。v1 前必须新增「凭长期 key reclaim 原 ActrId」的协议，并持久化 identity/renewal state。
 
 ### 6.3 ID 分配
 
-Realm 必须保证 Actor serial 在本 Realm 内永久不复用：
+Realm 必须保证 Actr serial 在本 Realm 内永久不复用：
 
 - 使用带唯一约束的 Realm allocator；
 - 或使用足够强的 key-derived/随机 ID 并做碰撞检查；
 - 不能依赖 hostname/PID 哈希的弱 worker id 就宣称无条件唯一；
-- 撤销 Actor 后其 Actor serial 由 Actr Facility Provider 永久保留、不再分配；
-- Realm 与 Actr Facility Provider 永久绑定，Actor serial 始终由同一 Actr Facility Provider 分配。
+- 撤销 Actr 后其 Actr serial 由 Actr Facility Provider 永久保留、不再分配；
+- Realm 与 Actr Facility Provider 永久绑定，Actr serial 始终由同一 Actr Facility Provider 分配。
 
 ### 6.4 Actr Host 证据身份
 
@@ -353,11 +353,11 @@ Actr Host 为 workload 出口闭包提供证据时，必须使用独立、可验
 - 联网 Realm 可以把 Actr Host key 绑定到 Realm 客户端 key；
 - 受管场景可以进一步绑定 platform/runtime attestation；
 - Actr Host 证据键撤销必须使依赖该键的尚未过期结论立即失效；
-- Actr Host 不得自签自己的最终 `ActorAssurance`；
-- Actor 自身的长期 key 不能冒充 Actr Host 证据键；
+- Actr Host 不得自签自己的最终 `ActrAssurance`；
+- Actr 自身的长期 key 不能冒充 Actr Host 证据键；
 - signaling 只能转发结论摘要，不能签发 workload kind、egress closure 或图完整性主张。
 
-远端验证方根据自身策略决定是否信任该 Actr Host 的证据。没有被接受的 `ActorAssurance` 时，身份仍可能 authentic，但节点结论不得为 `CONTROLLED`。
+远端验证方根据自身策略决定是否信任该 Actr Host 的证据。没有被接受的 `ActrAssurance` 时，身份仍可能 authentic，但节点结论不得为 `CONTROLLED`。
 
 ## 7. 身份验证流程
 
@@ -378,26 +378,26 @@ Actr Host 为 workload 出口闭包提供证据时，必须使用独立、可验
 5. OS 安全存储保存 Realm 客户端 key；
 6. Actrium 建立 Realm record。
 
-此后每次申请、重签或续期 Actor credential，客户端都用 Realm 客户端 key 签名证明持有；Issuer 只对已注册且未撤销、属于 active 成员的 Realm 客户端 key 签发。撤销的效果见 7.4。协议见 [Actr Realm Membership](../../../actr/protocols/realm-membership.zh.md)。
+此后每次申请、重签或续期 Actr credential，客户端都用 Realm 客户端 key 签名证明持有；Issuer 只对已注册且未撤销、属于 active 成员的 Realm 客户端 key 签发。撤销的效果见 7.4。协议见 [Actr Realm Membership](../../../actr/protocols/realm-membership.zh.md)。
 
 加入 Realm 只针对这一个实例；用户使用多个实例时，Actrium 自动完成各 Realm 的客户端注册，每个 Realm 使用不同的 Realm 客户端 key。域名级 SSO/目录属于后续能力，v1 不做。
 
-membership 与实例授权是两层：Realm membership 只决定能否进入该实例的网络，即取得 Actor credential、连接 signaling、进行 Attach 握手的前提；实例内的角色与权限（读写、管理、分享）属于应用权限，由应用与会话授权决定，其中成员角色（owner/editor/viewer）由 Actr Facility Provider 随成员记录保存、写入 Actor credential，由 Service 执行；Actr 运行时按 Actor 类型决定谁能发现、连接谁，称为连接 ACL。两者即使同属一个实例也不合并，取得 membership 不等于获得任何实例内权限。
+membership 与实例授权是两层：Realm membership 只决定能否进入该实例的网络，即取得 Actr credential、连接 signaling、进行 Attach 握手的前提；实例内的角色与权限（读写、管理、分享）属于应用权限，由应用与会话授权决定，其中成员角色（owner/editor/viewer）由 Actr Facility Provider 随成员记录保存、写入 Actr credential，由 Service 执行；Actr 运行时按 Actr 类型决定谁能发现、连接谁，称为连接 ACL。两者即使同属一个实例也不合并，取得 membership 不等于获得任何实例内权限。
 
-### 7.2 Actor 注册
+### 7.2 Actr 注册
 
-1. Actr Host 生成或读取 Actor长期 key；
-2. 请求新 ActorId 或 reclaim 已有 ActorId；
-3. Issuer 验证请求由已登记、未撤销的 Realm 客户端 key 签名（Realm membership）、Actor 类型和允许的 claim；该实例程序（`packages[primary_package].type` 的 publisher 与程序名，不论版本）的 Actor 只接受 owner 的客户端注册；需要受管 runtime 时另验 platform attestation；
-4. Issuer 签发短期 Actor credential，携带 ActorId、Actor 类型、成员 id、Realm 客户端 key id 与角色；
-5. Actor 使用短期 ticket 连接 signaling；
-6. signaling 验证 issuer、audience、ActorId 和 proof。
+1. Actr Host 生成或读取 Actr长期 key；
+2. 请求新 ActrId 或 reclaim 已有 ActrId；
+3. Issuer 验证请求由已登记、未撤销的 Realm 客户端 key 签名（Realm membership）、Actr 类型和允许的 claim；该实例程序（`packages[primary_package].type` 的 publisher 与程序名，不论版本）的 Actr 只接受 owner 的客户端注册；需要受管 runtime 时另验 platform attestation；
+4. Issuer 签发短期 Actr credential，携带 ActrId、Actr 类型、成员 id、Realm 客户端 key id 与角色；
+5. Actr 使用短期 ticket 连接 signaling；
+6. signaling 验证 issuer、audience、ActrId 和 proof。
 
 ### 7.3 Peer handshake
 
 1. 信令交换已签名协商数据；
 2. WebRTC/transport 建立；
-3. 双方验证 Actor credential 与 Actor key；需要时再验证独立 runtime attestation；
+3. 双方验证 Actr credential 与 Actr key；需要时再验证独立 runtime attestation；
 4. challenge/nonce 防止重放；
 5. Front–Service Attach 再验证 Program digest 与会话的应用权限；
 6. 成功后 Guest capability 才可用。
@@ -409,13 +409,13 @@ membership 与实例授权是两层：Realm membership 只决定能否进入该�
 - 邀请：owner 签发新成员邀请（角色 editor 或 viewer，带过期时间）；成员可为自己签发「添加客户端」邀请，owner 可为任何成员签发。邀请一次性、可过期、签发者可在兑换前撤销，只经带外渠道交付，不进入 `actr://` URI。
 - 客户端撤销：成员撤销自己的客户端，owner 可撤销任何客户端。
 - 移除成员：只有 owner；同时撤销该成员的全部 Realm 客户端 key。
-- 改角色：只有 owner，只改应用权限，不撤销 key；在该成员下一份 Actor credential 生效。
+- 改角色：只有 owner，只改应用权限，不撤销 key；在该成员下一份 Actr credential 生效。
 - 转让 owner：原子完成，原 owner 默认改为 editor。owner 离开前必须先转让，也不能撤销自己最后一个客户端。
 - 离开 Realm：成员移除自己，效果同移除成员。
 - 更新与退役：Actr Facility Provider 域名下的实例由 owner 发 `update_realm`，Actr Facility Provider 签署新的或退役的 Realm Profile；其他 Realm 经 Realm 签名 key 持有方。
 - owner 恢复：owner 丢失全部客户端时，由 Realm 签名 key 持有方（`reissue_owner_invite`）或 Actr Facility Provider 运营者签发新的 owner 邀请；兑换后成为 owner 的新客户端，owner 原有客户端 key 全部撤销。
 
-撤销 Realm 客户端 key 后，Actr Facility Provider 立即拒绝它的新请求与新 Actor credential，撤销它签发的未用邀请，停用绑定到它的全部 Actor 并关闭这些 Actor 的 signaling 连接与 TURN allocation；同一成员可用自己另一把未撤销的 key 凭 Actor 私钥重签，把 Actor 移过来（FR-NET-006），被移除的成员则不能；已签发的 Actor credential 在 Actr Facility Provider 之外（例如 Service 对 Front 的校验）到期失效（Loran 默认最多 1 小时）。Service 以 Front credential 的到期时间为 Attach 会话的上限，Front 续期后出示新 credential 时重新读取角色。
+撤销 Realm 客户端 key 后，Actr Facility Provider 立即拒绝它的新请求与新 Actr credential，撤销它签发的未用邀请，停用绑定到它的全部 Actr 并关闭这些 Actr 的 signaling 连接与 TURN allocation；同一成员可用自己另一把未撤销的 key 凭 Actr 私钥重签，把 Actr 移过来（FR-NET-006），被移除的成员则不能；已签发的 Actr credential 在 Actr Facility Provider 之外（例如 Service 对 Front 的校验）到期失效（Loran 默认最多 1 小时）。Service 以 Front credential 的到期时间为 Attach 会话的上限，Front 续期后出示新 credential 时重新读取角色。
 
 ## 8. 信令认证凭据
 
@@ -428,7 +428,7 @@ membership 与实例授权是两层：Realm membership 只决定能否进入该�
 
 - WebSocket `Authorization` header；或
 - Issuer 签发的一次性、极短期 signaling ticket；
-- ticket 绑定 ActorId、endpoint audience、nonce 和到期；
+- ticket 绑定 ActrId、endpoint audience、nonce 和到期；
 - 成功连接后立即作废；
 - 日志只记录 ticket key id，不记录值。
 
@@ -455,7 +455,7 @@ TurnAuthRealm
 必须：
 
 - 短期；
-- 绑定 Actor/会话或 principal；
+- 绑定 Actr/会话或 principal；
 - 绑定 TURN pool audience；
 - 有到期、带宽、并发 allocation 配额；
 - 由该 Realm 的 Issuer 或其授权的 credential broker 签发；
@@ -497,7 +497,7 @@ Realm Profile 可以声明多个 endpoint：
 - 由 Realm 签名 key 签署的 Realm Profile 构成委派授权；
 - Realm Profile 的存放位置不影响其有效性；
 - 非默认端口允许；
-- endpoint 切换不改变 Realm 或 ActorId；
+- endpoint 切换不改变 Realm 或 ActrId；
 - failover 不能跳到未声明 Actr Facility Provider；
 - Actr Facility Provider 证书和 ticket audience 必须匹配。
 
@@ -521,7 +521,7 @@ Realm Profile 可以声明多个 endpoint：
 | 信任链 | 根 | 验证对象 | 失败后 |
 |---|---|---|---|
 | Publisher/Package | DNS/TLS + Publisher key | package bytes/digest | 不加载程序 |
-| Realm/Actor | DNS/TLS + authority descriptor 中的 Realm 签名 key → Realm Profile → Realm issuer key；Actor key | 对端身份/准入 | 不连接 Actor |
+| Realm/Actr | DNS/TLS + authority descriptor 中的 Realm 签名 key → Realm Profile → Realm issuer key；Actr key | 对端身份/准入 | 不连接 Actr |
 | Front Session | Service policy + challenge | 当前 Front/用户/lease | 不开放业务 RPC |
 | Signaling/TURN | Realm 签名 key 签署的 Realm Profile 委派 | 控制面与中继资源 | 切换或离线 |
 | Marketplace | 市场签名/策略 | 审核与撤销信息 | 降低信任/阻止安装 |
@@ -533,7 +533,7 @@ Realm Profile 可以声明多个 endpoint：
 ### 13.1 本机 Realm
 
 - 已安装固定 digest 可离线运行；
-- 本机 Actor credential 可以由 Actrium 内嵌 issuer 恢复；
+- 本机 Actr credential 可以由 Actrium 内嵌 issuer 恢复；
 - loopback 不需要 TURN；
 - 撤销只影响本机管理。
 
@@ -551,7 +551,7 @@ Realm Profile、credential 或撤销信息不可达时：
 
 Realm 与 Actr Facility Provider 可以观察的元数据必须在隐私页说明：
 
-- ActorId；
+- ActrId；
 - IP；
 - online/offline；
 - 连接目标；
@@ -568,4 +568,4 @@ Realm 与 Actr Facility Provider 可以观察的元数据必须在隐私页说�
 - 支持多个 Actr Facility Provider 和透明状态显示；
 - authority descriptor 不列出 Realm 清单。
 
-Realm 名出现在 ActorId 和 URL 中，会暴露域名与实例名；Actrium 默认生成完全随机的 RealmId，避免名字被猜测和枚举；显式选择可读名时，应知晓它会随分享暴露。
+Realm 名出现在 ActrId 和 URL 中，会暴露域名与实例名；Actrium 默认生成完全随机的 RealmId，避免名字被猜测和枚举；显式选择可读名时，应知晓它会随分享暴露。

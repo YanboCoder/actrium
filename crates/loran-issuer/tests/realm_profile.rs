@@ -54,7 +54,7 @@ async fn setup() -> (Arc<RealmProfiles>, TempDir) {
     let dir = TempDir::new().unwrap();
     let pool = platform::storage::db::get_database().get_pool();
     for statement in [
-        "DELETE FROM actoracl",
+        "DELETE FROM actr_acl",
         "DELETE FROM realm_issuer_key",
         "DELETE FROM realm_profile",
         "DELETE FROM realm_domain",
@@ -1756,18 +1756,18 @@ async fn removed_profile_key_cannot_verify_or_be_redistributed_from_cache() {
         .unwrap();
     let claims = actr_protocol::IdentityClaims {
         realm: name.into(),
-        actor_id: format!("1.{name}"),
+        actr_id: format!("1.{name}"),
         expires_at,
         protocol_version: 1,
         issuer: name.into(),
         provider: PROVIDER.into(),
         audience: "actr.signaling".into(),
-        actor_type: actr_protocol::ActrType::from_string_repr("acme.com/notes@1.0.0").unwrap(),
+        actr_type: actr_protocol::ActrType::from_string_repr("acme.com/notes@1.0.0").unwrap(),
         member: "member".into(),
         client_key: "aaaaaaaaaaaaaaaa".into(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: None,
+        actr_public_key: None,
     }
     .encode_to_vec();
     let credential = actr_protocol::AIdCredential {

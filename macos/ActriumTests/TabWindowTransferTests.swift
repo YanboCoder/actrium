@@ -59,6 +59,18 @@ struct TabWindowTransferTests {
         #expect(source.tabs.map(\.id) == [tab.id])
     }
 
+    @Test func groupTransferForwardsHistoryIntentOnlyForThePendingOpen() {
+        let group = TabGroup(name: "Apps")
+        let pending = Tab(title: "Pending open", groupId: group.id)
+        let restored = Tab(title: "Restored", groupId: group.id)
+        let source = TransferWindow(tabs: [pending, restored])
+        source.pendingLocalInstanceVisits = [pending.id]
+        let destination = TransferWindow()
+
+        #expect(TabWindowTransfer.moveGroup(group, from: source, to: destination))
+        #expect(destination.receivedLocalInstanceVisits == [true, false])
+    }
+
     @Test func ordinaryTabsRemainWithoutStorageIdentity() {
         let tab = Tab(title: "Page", url: URL(string: "https://example.com"))
         let source = TransferWindow(tabs: [tab])
@@ -153,13 +165,20 @@ private final class TransferWindow: TabWindowTransferOwner {
     var tabs: [Tab]
     var group: TabGroup?
     var beforeRemoval: (() -> Void)?
+    var pendingLocalInstanceVisits: Set<UUID> = []
+    var receivedLocalInstanceVisits: [Bool] = []
 
     init(tabs: [Tab] = []) { self.tabs = tabs }
 
-    func insertTabFromCrossWindow(_ tab: Tab, at index: Int, groupId: UUID?) {
+    func hasPendingLocalInstanceVisit(for id: UUID) -> Bool {
+        pendingLocalInstanceVisits.contains(id)
+    }
+
+    func insertTabFromCrossWindow(_ tab: Tab, at index: Int, groupId: UUID?, recordLocalInstanceVisit: Bool) {
         var tab = tab
         tab.groupId = groupId
         tabs.insert(tab, at: min(index, tabs.count))
+        receivedLocalInstanceVisits.insert(recordLocalInstanceVisit, at: min(index, receivedLocalInstanceVisits.count))
     }
 
     func removeTabById(_ id: UUID) {

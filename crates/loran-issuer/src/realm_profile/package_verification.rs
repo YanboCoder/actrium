@@ -1,8 +1,8 @@
 use super::ProfileError;
 use actr_protocol::realm_profile::RealmPackageSelection;
-use platform::realm::PackageRelease;
+use platform::realm::{PACKAGE_VERIFICATION_TIMEOUT, PackageRelease};
 use serde::Deserialize;
-use std::{io, path::Path, time::Duration};
+use std::{io, path::Path};
 use tokio::process::Command;
 
 #[derive(Deserialize)]
@@ -72,7 +72,7 @@ pub(super) async fn verify(
         .arg(work.path().join("verified"))
         .arg("--trust-dir")
         .arg(trust_dir);
-    let output = tokio::time::timeout(Duration::from_secs(120), command.output())
+    let output = tokio::time::timeout(PACKAGE_VERIFICATION_TIMEOUT, command.output())
         .await
         .map_err(|_| ProfileError::Unavailable("Package verification timed out.".into()))?
         .map_err(|error| {

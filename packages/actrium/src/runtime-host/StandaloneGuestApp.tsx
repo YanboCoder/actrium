@@ -20,6 +20,7 @@ import {
 } from 'keel/host/preset';
 
 import { GuestTextInput } from './GuestTextInput';
+import { ActrErrorPage } from './ActrErrorPage';
 import { hasDeclaredCapability } from './capabilities';
 import {
   capabilitiesFromSnapshotJSON,
@@ -29,7 +30,7 @@ import {
 import {
   contract, type FileExportSaveInput, type FileExportSaveOutput, type FileImportPickInput, type FileImportPickOutput,
 } from './contract';
-import { createHostModules, type ActorCall } from './host-modules';
+import { createHostModules, type ActrCall } from './host-modules';
 import { createGuestMenuComponents, guestMenuNames } from './guest-menu';
 import { GuestTTS, type GuestTTSBridge } from './guest-tts';
 import { isAllowedImageSource, pickGuestImageProps } from './image-asset';
@@ -209,7 +210,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
   containerHeight,
 }) => {
   const [content, setContent] = React.useState<React.ReactElement | null>(null);
-  const [error, setError] = React.useState('');
+  const [error, setError] = React.useState<{ code: string; detail?: string } | null>(null);
   const [preview, setPreview] = React.useState<{ fileId: string; uri: string } | null>(null);
   const guestScript = tab.unifiedScript || tab.guestScript;
   const hasServiceCapability = hasDeclaredCapability(
@@ -257,21 +258,26 @@ export const StandaloneGuestApp: React.FC<Props> = ({
   React.useEffect(() => {
     // A reload must start from a clean state, otherwise a previous load
     // failure keeps rendering even after the new bundle loads successfully.
-    setError('');
+    setError(null);
     setContent(null);
     setPreview(null);
 
+    const fail = (code: string, diagnostic: unknown, detail?: string) => {
+      logToNative(`[StandaloneGuestApp] ${code}: ${String(diagnostic)}`);
+      setError({ code, detail });
+    };
+    const failMissingFeature = (detail: string) => fail('ACTR_HOST_FEATURE_MISSING', detail, detail);
     if (!guestScript) {
-      setError('The application does not contain a Keel guest bundle.');
+      fail('PACKAGE_INVALID', 'The application does not contain a Keel guest bundle.');
       return;
     }
     const capabilityManifestJSON = tab.capabilityManifestJSON;
     if (!capabilityManifestJSON) {
-      setError('The package does not contain a capability manifest.');
+      fail('PACKAGE_INVALID', 'The package does not contain a capability manifest.');
       return;
     }
     // Only the Host-designated Echo demo may use the earlier Guest bundle format.
-    const legacyEchoTab = tab.legacyActorBridge === true;
+    const legacyEchoTab = tab.legacyActrBridge === true;
     const v1 = legacyEchoTab
       ? undefined
       : verifyV1RuntimeGuest(guestScript, capabilityManifestJSON, tab.permissions ?? []);
@@ -280,45 +286,41 @@ export const StandaloneGuestApp: React.FC<Props> = ({
       tab.permissions ?? []
     );
     if (!verification.ok) {
-      const details = verification.details.join(' ');
-      logToNative(
-        `[StandaloneGuestApp] capability verification failed: ${details}`
-      );
-      setError(`Capability manifest verification failed: ${details}`);
+      fail(verification.code ?? 'capability_mismatch', verification.details.join(' '), verification.userDetail);
       return;
     }
     if (v1?.ok && v1.manifest.components.includes('Supramark') && !Supramark) {
-      setError('Supramark rendering is unavailable in this Host build.');
+      failMissingFeature('Supramark rendering is unavailable.');
       return;
     }
     if (v1?.ok && v1.manifest.components.includes('Svg') && !Svg) {
-      setError('SVG rendering is unavailable in this Host build.');
+      failMissingFeature('SVG rendering is unavailable.');
       return;
     }
     const menus = createGuestMenuComponents(tab.id, tab.reloadKey ?? 0, (error) => {
       logToNative(`[StandaloneGuestApp] Guest menu failed: ${String(error)}`);
     });
     if (v1?.ok && !menus && guestMenuNames.some((name) => v1.manifest.components.includes(name))) {
-      setError('Native menus are unavailable in this Host build.');
+      failMissingFeature('Native menus are unavailable.');
       return;
     }
     const authorizer = authorizerRef.current;
     if (!authorizer) {
-      setError('The Native capability authorization snapshot is unavailable.');
+      fail('GUEST_START_FAILED', 'The Native capability authorization snapshot is unavailable.');
       return;
     }
 
     let disposed = false;
-    const callLegacyActor: ActorCall = (request) => {
+    const callLegacyActr: ActrCall = (request) => {
       const gatewayUrl =
         globalThis.__ACTRIUM_ACTR_GATEWAY_URL__ ??
         'http://127.0.0.1:8391/v1/call';
-      logToNative(`[StandaloneGuestApp] legacy actor call ${request.route}`);
+      logToNative(`[StandaloneGuestApp] legacy actr call ${request.route}`);
       return callHttpService(gatewayUrl, request);
     };
-    const callServiceActor: ActorCall = (request) => {
+    const callServiceActr: ActrCall = (request) => {
       // The global echo gateway is legacy-bridge only. New service calls must
-      // target the tab's attached Service actor.
+      // target the tab's attached Service actr.
       if (!tab.serviceCallUrl) {
         return callNativeService(NativeModules.RealmService, tab.id, request, tab.reloadKey ?? 0);
       }
@@ -329,7 +331,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
       NativeModules.GuestLocalStorage, tab.id, tab.localStorageDocumentId
     );
     if (v1?.ok && v1.linkage.links.some(([id]) => id === 'host:local-storage') && !localStorage) {
-      setError('Local storage is unavailable for this application.');
+      failMissingFeature('Local storage is unavailable.');
       return;
     }
 
@@ -373,12 +375,12 @@ export const StandaloneGuestApp: React.FC<Props> = ({
     const nativePick = fileImport?.pick?.bind(fileImport, tab.id, tab.reloadKey ?? 0);
     const nativePickCached = fileImport?.pickCached?.bind(fileImport, tab.id, tab.reloadKey ?? 0);
     if (v1?.ok && v1.linkage.links.some(([id]) => id === 'host:file-import') && !nativePick) {
-      setError('File import is unavailable for this application.');
+      failMissingFeature('File import is unavailable.');
       return;
     }
     const speechAvailable = isGuestSpeechAvailable();
     if (v1?.ok && v1.linkage.links.some(([id]) => id === 'host:speech') && !speechAvailable) {
-      setError('Speech recognition is unavailable for this application.');
+      failMissingFeature('Speech recognition is unavailable.');
       return;
     }
     const ttsBridge = NativeModules.GuestTTS as GuestTTSBridge | undefined;
@@ -395,7 +397,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
         })
       : undefined;
     if (ttsLinked && !tts) {
-      setError('Text-to-speech is unavailable for this application.');
+      failMissingFeature('Text-to-speech is unavailable.');
       return;
     }
     const streamBridge = !tab.serviceCallUrl && !legacyEchoTab ? NativeModules.RealmService : undefined;
@@ -406,14 +408,25 @@ export const StandaloneGuestApp: React.FC<Props> = ({
         })
       : undefined;
     let stopEngine: (() => void) | undefined;
-    const start = async () => {
-      if (disposed) {
-        return;
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      try {
+        cancelSpeech();
+        void tts?.dispose().catch(reportTTSCleanupError);
+        for (const cleanup of [...eventSubscriptions]) cleanup();
+        eventSubscriptions.clear();
+        serviceStreams?.dispose();
+      } finally {
+        stopEngine?.();
       }
+    };
+    const start = async () => {
+      if (disposed) return;
     const hostModules = createHostModules({
       hasServiceCapability,
       hasServiceOnCapability,
-      callActor: callServiceActor,
+      callActr: callServiceActr,
       serviceEventSource,
       serviceStreams,
       sendServiceUpload: (input) => sendNativeServiceUpload(streamBridge, tab.id, tab.reloadKey ?? 0, input),
@@ -459,6 +472,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
     const engine = linked
       ? new Engine({
           debug: false,
+          reportRootRenderErrors: true,
           ...bindV1HostModules(linked.linkage, hostModules, (capability) =>
             authorizer.authorize(capability)
           ),
@@ -467,7 +481,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
           // Implicit text needs a renderer even when Text is absent from the manifest.
           textNodeRenderer: Text,
         })
-      : new Engine({ debug: false, contract, hostModules });
+      : new Engine({ debug: false, reportRootRenderErrors: true, contract, hostModules });
     engine.register(
       linked
         ? Object.fromEntries(
@@ -485,6 +499,11 @@ export const StandaloneGuestApp: React.FC<Props> = ({
       setContent(next as React.ReactElement | null);
     };
     const unsubscribeUpdate = engine.on('update', update);
+    const unsubscribeRootError = engine.on('rootRenderError', (cause) => {
+      if (disposed) return;
+      fail('GUEST_ROOT_CRASHED', cause);
+      dispose();
+    });
     // The legacy bridge is confined to the host-designated demo package. The
     // designation comes from launch configuration, never from package data.
     // Every other package must use the per-tab host:service path.
@@ -524,7 +543,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
             }
 
             logToNative(`[StandaloneGuestApp] ACTR_CALL ${payload.routeKey}`);
-            const response = await callLegacyActor({
+            const response = await callLegacyActr({
               requestId: requestId ?? `actr-${Date.now()}`,
               route: payload.routeKey,
               payloadBase64: payload.payloadBase64,
@@ -548,39 +567,23 @@ export const StandaloneGuestApp: React.FC<Props> = ({
     })
       : () => {};
 
-    void engine
-      .loadBundle(guestScript, { containerHeight, containerWidth })
-      .then(() => {
-        const stats = engine.getReceiver()?.getStats();
-        logToNative(
-          `[StandaloneGuestApp] guest loaded: roots=${stats?.rootChildrenCount ?? 0}, nodes=${stats?.nodeCount ?? 0}`,
-        );
-        update();
-        setTimeout(update, 0);
-      })
-      .catch((cause) => {
-        if (!disposed) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-        }
-      });
-
       stopEngine = () => {
         unsubscribeEvents();
         unsubscribeUpdate();
+        unsubscribeRootError();
         engine.destroy();
       };
+      await engine.loadBundle(guestScript, { containerHeight, containerWidth });
+      update();
+      setTimeout(update, 0);
     };
-    void start();
+    void start().catch((cause) => {
+      if (disposed) return;
+      fail('GUEST_START_FAILED', cause);
+      dispose();
+    });
 
-    return () => {
-      disposed = true;
-      cancelSpeech();
-      void tts?.dispose().catch(reportTTSCleanupError);
-      for (const cleanup of [...eventSubscriptions]) cleanup();
-      eventSubscriptions.clear();
-      serviceStreams?.dispose();
-      stopEngine?.();
-    };
+    return dispose;
   }, [
     // Do not recreate the engine on window resize. The first layout size is
     // enough for the guest bundle, and RN handles later size changes.
@@ -589,7 +592,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
     hasServiceCapability,
     hasServiceOnCapability,
     tab.id,
-    tab.legacyActorBridge,
+    tab.legacyActrBridge,
     tab.serviceCallUrl,
     tab.serviceEventsUrl,
     tab.reloadKey,
@@ -603,13 +606,7 @@ export const StandaloneGuestApp: React.FC<Props> = ({
   ]);
 
   if (error) {
-    return (
-      <NativeView
-        style={{ flex: 1, padding: 24, backgroundColor: '#2b0b0b' }}
-      >
-        <NativeText style={{ color: '#fda4af' }}>{error}</NativeText>
-      </NativeView>
-    );
+    return <ActrErrorPage code={error.code} detail={error.detail} />;
   }
 
   const body = (

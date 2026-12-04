@@ -30,7 +30,7 @@ namespace actrium_core {
     [Throws=CoreError]
     void validate_installation_id(string id);
 
-    /// Parse and validate an `actr://` Realm link or Actor address.
+    /// Parse and validate an `actr://` Realm link or Actr address.
     ///
     /// Layer-0 verification-funnel step: zero network. Delegates to
     /// `realm_link::open_realm_link`; `installation_id` is this
@@ -987,9 +987,9 @@ namespace actrium_core {
     /// Return the canonical ActrBridge native module/event/payload contract.
     ActrBridgeContractInfo actr_bridge_contract();
 
-    /// Parse an Actor type in `publisher/program@version` form.
+    /// Parse an Actr type in `publisher/program@version` form.
     [Throws=CoreError]
-    ActrActorTypeInfo parse_actr_actor_type(string raw);
+    ActrTypeInfo parse_actr_type(string raw);
 
     /// Map a BCP-47-ish ASR language code to an available bundled model dir.
     string asr_model_language_dir(string language);
@@ -1039,7 +1039,7 @@ dictionary ActrPackageManifestInfo {
     string? theme_color;
 };
 
-/// Parsed `actr://` Realm link or Actor address.
+/// Parsed `actr://` Realm link or Actr address.
 dictionary ActrUriInfo {
     /// Lowercase IDNA A-label domain, or `<installation-id>.actr.alt`.
     string domain;
@@ -1105,7 +1105,7 @@ dictionary RealmPackageInfo {
     string reference;
     string href;
     string sha256;
-    string actor_type;
+    string actr_type;
     sequence<RealmDependencyInfo> dependencies;
     LocalRealmFront? local_path;
 };
@@ -1124,14 +1124,14 @@ dictionary RealmProfileInfo {
     string package_href;
     /// Lowercase hex SHA-256 the package must match.
     string package_sha256;
-    /// Actor type `publisher/program@version`.
+    /// Actr type `publisher/program@version`.
     string package_type;
     /// Service package: deployed and verified by the Service Host.
     string service_href;
     string service_sha256;
     string service_type;
-    /// Serial number of the signed Service Actor in realm_name.
-    /// Issuer endpoint that serves Actor credentials.
+    /// Serial number of the signed Service Actr in realm_name.
+    /// Issuer endpoint that serves Actr credentials.
     string issuer_url;
     /// Actr Facility Provider ID; a membership client binds to it.
     string provider_id;
@@ -1283,7 +1283,7 @@ dictionary ActrBridgeContractInfo {
     string error_actr;
     string error_generic;
     string key_tab_id;
-    string key_actor_type;
+    string key_actr_type;
     string key_path;
     string key_status;
     string key_message_id;
@@ -1320,7 +1320,7 @@ dictionary ActrBridgeContractInfo {
     string key_timestamp_ms;
 };
 
-dictionary ActrActorTypeInfo {
+dictionary ActrTypeInfo {
     string publisher;
     string name;
     string version;
@@ -1680,6 +1680,7 @@ enum GuestLocalStorageError {
     "MigrationRequired",
     "MigrationConflict",
     "Conflict",
+    "ExpiredBeforeStart",
 };
 
 dictionary GuestLocalStorageItem {
@@ -1687,9 +1688,22 @@ dictionary GuestLocalStorageItem {
     string value;
 };
 
+[Enum]
+interface GuestLocalStorageMutation {
+    Set(string key, string value);
+    Remove(string key);
+    Replace(string key, string? expected, sequence<string> remove, sequence<GuestLocalStorageItem> set);
+};
+
+callback interface GuestLocalStorageDeadline {
+    boolean expired();
+};
+
 /// A profile database. Callers supply an origin from the authorized Host document.
 interface GuestLocalStorage {
     constructor(string path);
+    [Name=new_split]
+    constructor(string path, GuestLocalStorage publisher);
     [Throws=GuestLocalStorageError]
     sequence<PublisherProfileInfo> accepted_publishers(sequence<string> domains);
     [Throws=GuestLocalStorageError]
@@ -1698,6 +1712,8 @@ interface GuestLocalStorage {
     PublisherProfileAcceptance accept_publisher_profile(string body, string domain, string? previous_pins_json, string? previous_profile_body);
     [Throws=GuestLocalStorageError]
     string resolve_signed_origin(string origin, string? publisher_identity, string? migration_approval);
+    [Throws=GuestLocalStorageError]
+    string authorized_signed_origin(string origin, string? publisher_identity);
     [Throws=GuestLocalStorageError]
     string? storage_migration_token(string origin, string publisher_identity);
     [Throws=GuestLocalStorageError]
@@ -1710,6 +1726,10 @@ interface GuestLocalStorage {
     void remove_item(string origin, string key);
     [Throws=GuestLocalStorageError]
     void replace_items(string origin, string key, string? expected, sequence<string> remove, sequence<GuestLocalStorageItem> set);
+    [Throws=GuestLocalStorageError]
+    void write_authorized(string origin, string principal, string publisher_identity, GuestLocalStorageMutation mutation, GuestLocalStorageDeadline deadline);
+    [Throws=GuestLocalStorageError]
+    string? read_authorized(string origin, string principal, string publisher_identity, string key, GuestLocalStorageDeadline deadline);
 };
 
 [Error]
@@ -1720,7 +1740,7 @@ enum CoreError {
     "ContractTooNew",
     "UnknownSystemAppType",
     "UnknownAppSourceType",
-    "InvalidActrActorType",
+    "InvalidActrType",
     "UriSchemeInvalid",
     "UriDomainInvalid",
     "UriLabelInvalid",

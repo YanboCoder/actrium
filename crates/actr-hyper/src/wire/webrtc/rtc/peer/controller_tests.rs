@@ -45,7 +45,7 @@ const RETENTION_RELEASE_WAIT: Duration = Duration::from_secs(1);
 /// only has to outlast the wake-up, not any production timer.
 const NO_REPLAY_WAIT: Duration = Duration::from_millis(500);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -186,7 +186,7 @@ fn spawn_harness_with_signaling_capacity(serial: u64, capacity: usize) -> Harnes
             let _ = outcome_tx.send((outcome, generation));
         });
     let (handle, lane_tx, task) = RtcPeerController::spawn(
-        test_actor_id(serial),
+        test_actr_id(serial),
         factory,
         signaling_tx,
         supervisor.subscribe(),
@@ -413,7 +413,7 @@ async fn controller_offerer_flow_reaches_sendable() {
         .await
         .expect("timed out waiting for offer")
         .expect("signaling closed");
-    assert_eq!(dispatch.peer, test_actor_id(1));
+    assert_eq!(dispatch.peer, test_actr_id(1));
     assert!(matches!(&dispatch.message, SignalingMessage::Offer { .. }));
 
     // Remote answers; controller applies it.
@@ -694,7 +694,7 @@ async fn multiple_controllers_run_in_parallel_isolated() {
     // B is unaffected by A's progress.
     let snap_b = b.handle.snapshot();
     assert!(!snap_b.sendable, "controller B must be isolated from A");
-    assert_eq!(snap_b.peer, test_actor_id(11));
+    assert_eq!(snap_b.peer, test_actr_id(11));
 
     // Explicitly close A; B remains independently controlled.
     a.handle.close().await.unwrap();
@@ -703,7 +703,7 @@ async fn multiple_controllers_run_in_parallel_isolated() {
     })
     .await;
     assert!(!b.handle.snapshot().sendable);
-    assert_eq!(b.handle.snapshot().peer, test_actor_id(11));
+    assert_eq!(b.handle.snapshot().peer, test_actr_id(11));
 }
 
 /// N1 regression: the controller task must converge on a *terminal* Close even
@@ -1109,7 +1109,7 @@ async fn lane_pump_routes_all_events_to_inbound() {
     use std::sync::Mutex as StdMutex;
     use webrtc::data_channel::{DataChannelEvent, RTCDataChannelMessage};
 
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let received: std::sync::Arc<StdMutex<Vec<InboundMessage>>> =
         std::sync::Arc::new(StdMutex::new(Vec::new()));
     let received2 = received.clone();
@@ -1214,7 +1214,7 @@ async fn lane_pump_rejects_message_from_non_sendable_generation() {
     use std::sync::Mutex as StdMutex;
     use webrtc::data_channel::{DataChannelEvent, RTCDataChannelMessage};
 
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let received: std::sync::Arc<StdMutex<Vec<InboundMessage>>> =
         std::sync::Arc::new(StdMutex::new(Vec::new()));
     let received2 = received.clone();
@@ -1283,7 +1283,7 @@ async fn lane_pump_releases_message_when_same_generation_becomes_sendable() {
     use std::sync::Mutex as StdMutex;
     use webrtc::data_channel::{DataChannelEvent, RTCDataChannelMessage};
 
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let received: std::sync::Arc<StdMutex<Vec<InboundMessage>>> =
         std::sync::Arc::new(StdMutex::new(Vec::new()));
     let received2 = received.clone();
@@ -1353,7 +1353,7 @@ async fn lane_pump_admission_deadline_is_shared_across_stale_messages() {
     use webrtc::data_channel::{DataChannelEvent, RTCDataChannelMessage};
 
     tokio::time::pause();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let inbound = std::sync::Arc::new(InboundRouter::discard());
     let gate = std::sync::Arc::new(super::session::InboundGenerationGate::new());
     let (lane_tx, mut lane_rx) = mpsc::channel(4);
@@ -1418,7 +1418,7 @@ async fn session_close_explicitly_closes_owned_channels_and_cancels_pumps() {
     use super::effects::test_support::recording_data_channel;
     use std::sync::atomic::Ordering;
 
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let ops: Arc<dyn SessionOps> = Arc::new(super::effects::test_support::NoopSessionOps);
     let mut session = super::session::PeerConnectionSession::new(1, ops);
 
@@ -1673,7 +1673,7 @@ async fn negotiation_needed_after_topology_change_produces_one_offer() {
         .await
         .expect("renegotiation offer")
         .expect("signaling closed");
-    assert_eq!(dispatch.peer, test_actor_id(4));
+    assert_eq!(dispatch.peer, test_actr_id(4));
     assert!(
         matches!(&dispatch.message, SignalingMessage::Offer { .. }),
         "expected a renegotiation offer, got {:?}",

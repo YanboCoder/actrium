@@ -20,7 +20,7 @@ actr://acme.com/k7m2q9xh/today?view=week#item-3
 
 - `acme.com` 是 Realm 域名，也是用户看到的信任根；`k7m2q9xh` 是 RealmId；
 - RealmId 之后的路径、query 和 fragment 原样交给应用，用于页面内定位，不影响打开哪个实例；
-- 第一段写成 `<serial>.<realm_id>`（如 `actr://acme.com/2af01.k7m2q9xh`）时指向该实例里的某个 Actor：打开流程相同，只是直接连接这个 Actor 而不按类型查找，它的类型必须与包相同；程序升级替换 Actor 后这类链接失效，所以分享时默认用实例链接；
+- 第一段写成 `<serial>.<realm_id>`（如 `actr://acme.com/2af01.k7m2q9xh`）时指向该实例里的某个 Actr：打开流程相同，只是直接连接这个 Actr 而不按类型查找，它的类型必须与包相同；程序升级替换 Actr 后这类链接失效，所以分享时默认用实例链接；
 - Realm 链接的输入与分享只支持 `actr://`。`https://` 地址以 `URI_SCHEME_INVALID` 拒绝，Actrium 不通过 `links` 转换；
 - 本机 Realm 的地址形如 `actr://<installation-id>.actr.alt/h3x8p2wq`，只在本安装有效。
 
@@ -63,8 +63,8 @@ Actrium 验证已签名的 Realm Profile，从 `packages` 解析 `primary_packag
 
 以下格式一律拒绝，只能通过显式迁移工具导入：
 
-- `actr://<publisher>/<program>@<version>[?service=<ActorId>]`（早期产品草案的 Create/Attach URI）；
-- 只含数值 `realm_id` 的旧 ActorId；
+- `actr://<publisher>/<program>@<version>[?service=<ActrId>]`（早期产品草案的 Create/Attach URI）；
+- 只含数值 `realm_id` 的旧 ActrId；
 - `actr://<realm>:<publisher>+<name>@<version>`（早期原型）。
 
 ## 7. 错误码
@@ -86,7 +86,7 @@ Actrium 验证已签名的 Realm Profile，从 `packages` 解析 `primary_packag
 | `REALM_RETIRED` | Realm 已退役 |
 | `PACKAGE_DIGEST_MISMATCH` | 下载的归档与其包角色所固定的摘要不符 |
 | `PACKAGE_SIGNATURE_INVALID` | 包签名验证失败 |
-| `SERVICE_NOT_FOUND` | Realm 内匹配固定 Service 包类型的 Actor 为零个或多个 |
-| `SERVICE_ACTOR_TYPE_MISMATCH` | 链接所指 Actor 的类型与固定的 Service 包类型不符 |
+| `SERVICE_NOT_FOUND` | Realm 内匹配固定 Service 包类型的 Actr 为零个或多个 |
+| `SERVICE_ACTR_TYPE_MISMATCH` | 链接所指 Actr 的类型与固定的 Service 包类型不符 |
 
 错误码供日志、测试和开发者工具使用；给用户的文案必须说明可以怎么做。

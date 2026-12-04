@@ -18,9 +18,9 @@ lazy_static! {
 
     // ========== Business metrics ==========
 
-    /// Total number of registered actors (grouped by realm)
-    pub static ref ACTORS_TOTAL: IntGaugeVec = IntGaugeVec::new(
-        Opts::new("loran_actors_total", "Total number of registered actors")
+    /// Total number of registered actrs (grouped by realm)
+    pub static ref ACTRS_TOTAL: IntGaugeVec = IntGaugeVec::new(
+        Opts::new("loran_actrs_total", "Total number of registered actrs")
             .namespace("loran"),
         &["realm", "service"]
     ).unwrap();
@@ -242,7 +242,7 @@ pub fn register_metrics() -> Result<(), prometheus::Error> {
     METRICS_INIT.call_once(|| {
         let register_result = (|| {
             // Business metrics
-            REGISTRY.register(Box::new(ACTORS_TOTAL.clone()))?;
+            REGISTRY.register(Box::new(ACTRS_TOTAL.clone()))?;
             REGISTRY.register(Box::new(SERVICES_TOTAL.clone()))?;
             REGISTRY.register(Box::new(WEBSOCKET_CONNECTIONS.clone()))?;
             REGISTRY.register(Box::new(TOKENS_ISSUED.clone()))?;

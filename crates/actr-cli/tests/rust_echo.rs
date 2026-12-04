@@ -362,7 +362,7 @@ fn rust_echo_service_scaffold() {
     // -- echo_service.rs --
     let svc = std::fs::read_to_string(dir.join("src/echo_service.rs")).unwrap();
     assert!(
-        svc.contains("echo_actor::EchoServiceHandler"),
+        svc.contains("echo_actr::EchoServiceHandler"),
         "import EchoServiceHandler"
     );
     assert!(
@@ -455,7 +455,7 @@ fn rust_echo_init_fails_if_directory_exists() {
 }
 
 // ---------------------------------------------------------------------------
-// Rust codegen: bridge local_actor generation
+// Rust codegen: bridge local_actr generation
 // ---------------------------------------------------------------------------
 
 const ECHO_PROTO: &str = r#"syntax = "proto3";
@@ -826,7 +826,7 @@ fn rust_gen_two_local_services_same_rpc_name() {
 
 /// End-to-end P1 repro: regenerate WITHOUT `--clean` after the workload
 /// loses its local routes. The stale `actr_handler.rs` (and stale
-/// `*_actor.rs`) from the previous run must be removed instead of being
+/// `*_actr.rs`) from the previous run must be removed instead of being
 /// re-exported by mod.rs against the regenerated marker-trait dispatcher.
 #[test]
 fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
@@ -879,8 +879,8 @@ fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
         "stale actr_handler.rs must be removed when no local routes remain"
     );
     assert!(
-        !dir.join("src/generated/chat_actor.rs").exists(),
-        "stale chat_actor.rs must be removed with its proto"
+        !dir.join("src/generated/chat_actr.rs").exists(),
+        "stale chat_actr.rs must be removed with its proto"
     );
     // ...and mod.rs no longer exports them.
     let mod_rs = std::fs::read_to_string(dir.join("src/generated/mod.rs")).unwrap();
@@ -889,8 +889,8 @@ fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
         "mod.rs must drop the adapter:\n{mod_rs}"
     );
     assert!(
-        !mod_rs.contains("chat_actor"),
-        "mod.rs must drop stale actor modules:\n{mod_rs}"
+        !mod_rs.contains("chat_actr"),
+        "mod.rs must drop stale actr modules:\n{mod_rs}"
     );
 
     // The dispatcher is the remote-only marker-trait shape with the unit

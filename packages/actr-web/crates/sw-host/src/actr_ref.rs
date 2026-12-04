@@ -1,10 +1,10 @@
-//! ActrRef - lightweight reference to a running actor (Web version)
+//! ActrRef - lightweight reference to a running actr (Web version)
 //!
 //! # Design Philosophy
 //!
-//! `ActrRef` is a lightweight reference to a running actor and provides:
+//! `ActrRef` is a lightweight reference to a running actr and provides:
 //!
-//! - **RPC calls**: invoke actor methods from the DOM side to the SW side
+//! - **RPC calls**: invoke actr methods from the DOM side to the SW side
 //! - **Lifecycle control**: trigger shutdown and wait for completion
 //!
 //! # Key Characteristics
@@ -33,14 +33,14 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 use actr_protocol::prost::Message as ProstMessage;
-use actr_protocol::{ActorResult, ActrError, ActrId, Direction, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, Direction, RpcEnvelope};
 use bytes::Bytes;
 
 use crate::outbound::HostGate;
 use crate::trace::inject_span_context_to_rpc;
 use actr_framework::Workload;
 
-/// ActrRef - lightweight reference to a running actor (Web version)
+/// ActrRef - lightweight reference to a running actr (Web version)
 ///
 /// This is the primary handle returned by `ActrNode::start()`.
 ///
@@ -60,7 +60,7 @@ use actr_framework::Workload;
 ///
 /// ```rust,ignore
 /// impl ActrRef<EchoServiceWorkload> {
-///     pub async fn echo(&self, request: EchoRequest) -> ActorResult<EchoResponse> {
+///     pub async fn echo(&self, request: EchoRequest) -> ActrResult<EchoResponse> {
 ///         self.call(request, 30_000).await
 ///     }
 /// }
@@ -84,8 +84,8 @@ impl<W: Workload> Clone for ActrRef<W> {
 /// This is an internal implementation detail. When the final `ActrRef` is dropped,
 /// the `Drop` implementation on this structure triggers shutdown and cleanup.
 pub(crate) struct ActrRefShared {
-    /// Actor ID
-    pub(crate) actor_id: ActrId,
+    /// Actr ID
+    pub(crate) actr_id: ActrId,
 
     /// Host gate for DOM → SW RPC
     /// Unlike core actr, the Web version only needs a Host gate here.
@@ -107,12 +107,12 @@ impl<W: Workload> ActrRef<W> {
         }
     }
 
-    /// Get Actor ID
-    pub fn actor_id(&self) -> &ActrId {
-        &self.shared.actor_id
+    /// Get Actr ID
+    pub fn actr_id(&self) -> &ActrId {
+        &self.shared.actr_id
     }
 
-    /// Call Actor method (DOM → SW RPC)
+    /// Call Actr method (DOM → SW RPC)
     ///
     /// This is a generic method used by generated RPC methods.
     /// Most users should call the generated methods instead.
@@ -130,7 +130,7 @@ impl<W: Workload> ActrRef<W> {
     ///     message: "Hello".to_string(),
     /// }).await?;
     /// ```
-    pub async fn call<R>(&self, request: R, timeout_ms: i64) -> ActorResult<R::Response>
+    pub async fn call<R>(&self, request: R, timeout_ms: i64) -> ActrResult<R::Response>
     where
         R: actr_protocol::RpcRequest + ProstMessage,
     {
@@ -157,7 +157,7 @@ impl<W: Workload> ActrRef<W> {
         let response_bytes = self
             .shared
             .host_gate
-            .send_request_with_type(&self.shared.actor_id, R::payload_type(), envelope)
+            .send_request_with_type(&self.shared.actr_id, R::payload_type(), envelope)
             .await?;
 
         // Decode the response.
@@ -165,7 +165,7 @@ impl<W: Workload> ActrRef<W> {
             .map_err(|e| ActrError::DecodeFailure(format!("Failed to decode response: {e}")))
     }
 
-    /// Send one-way message to Actor (DOM → SW, fire-and-forget)
+    /// Send one-way message to Actr (DOM → SW, fire-and-forget)
     ///
     /// Unlike `call()`, this method does not wait for a response.
     /// Use it for notifications or commands that need no acknowledgement.
@@ -179,7 +179,7 @@ impl<W: Workload> ActrRef<W> {
     ///     message: "User logged in".to_string(),
     /// }).await?;
     /// ```
-    pub async fn tell<R>(&self, message: R) -> ActorResult<()>
+    pub async fn tell<R>(&self, message: R) -> ActrResult<()>
     where
         R: actr_protocol::RpcRequest + ProstMessage,
     {
@@ -207,21 +207,21 @@ impl<W: Workload> ActrRef<W> {
         // Send the message without waiting for a response.
         self.shared
             .host_gate
-            .send_message_with_type(&self.shared.actor_id, R::payload_type(), envelope)
+            .send_message_with_type(&self.shared.actr_id, R::payload_type(), envelope)
             .await
     }
 
-    /// Trigger Actor shutdown
+    /// Trigger Actr shutdown
     ///
-    /// This signals the actor to stop without waiting for completion.
+    /// This signals the actr to stop without waiting for completion.
     /// Use `wait_for_shutdown()` to wait for cleanup.
     pub fn shutdown(&self) {
-        log::info!("🛑 Shutdown requested for Actor {:?}", self.shared.actor_id);
+        log::info!("🛑 Shutdown requested for Actr {:?}", self.shared.actr_id);
         let mut shutdown = self.shared.shutdown.lock();
         *shutdown = true;
     }
 
-    /// Wait for Actor to fully shutdown
+    /// Wait for Actr to fully shutdown
     ///
     /// Wait until the shutdown flag is set.
     /// The Web version uses polling because tokio is not available.
@@ -237,7 +237,7 @@ impl<W: Workload> ActrRef<W> {
         }
     }
 
-    /// Check if Actor is shutting down
+    /// Check if Actr is shutting down
     pub fn is_shutting_down(&self) -> bool {
         *self.shared.shutdown.lock()
     }
@@ -246,13 +246,13 @@ impl<W: Workload> ActrRef<W> {
 impl Drop for ActrRefShared {
     fn drop(&mut self) {
         log::info!(
-            "🧹 ActrRefShared dropping - cleaning up Actor {:?}",
-            self.actor_id
+            "🧹 ActrRefShared dropping - cleaning up Actr {:?}",
+            self.actr_id
         );
 
         // Set the shutdown flag.
         *self.shutdown.lock() = true;
 
-        log::debug!("✅ Actor {:?} marked for shutdown", self.actor_id);
+        log::debug!("✅ Actr {:?} marked for shutdown", self.actr_id);
     }
 }

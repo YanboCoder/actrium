@@ -3,7 +3,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { Actor, RpcOptions } from '@actrium/actr-web';
+import { Actr, RpcOptions } from '@actrium/actr-web';
 
 export interface UseServiceCallResult<TRequest, TResponse> {
   /** Call the service method */
@@ -25,7 +25,7 @@ export interface UseServiceCallResult<TRequest, TResponse> {
 /**
  * Hook to call a service method
  *
- * @param client - Actor client instance
+ * @param client - Actr client instance
  * @param service - Service name
  * @param method - Method name
  * @returns Service call state and controls
@@ -57,7 +57,7 @@ export interface UseServiceCallResult<TRequest, TResponse> {
  * ```
  */
 export function useServiceCall<TRequest, TResponse>(
-  client: Actor | null,
+  client: Actr | null,
   service: string,
   method: string
 ): UseServiceCallResult<TRequest, TResponse> {

@@ -553,7 +553,7 @@ mod tests {
             drop(tx);
             rx
         }
-        async fn set_actor_id(&self, _: ActrId) {}
+        async fn set_actr_id(&self, _: ActrId) {}
         async fn set_credential_state(&self, _: CredentialState) {}
         async fn clear_identity(&self) {}
     }

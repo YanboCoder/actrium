@@ -47,15 +47,15 @@ relay 仍可见 namespace、endpoint、连接关系、时序和帧大小，并�
 
 原生和浏览器使用同一个 Rust 引擎，经 `snow` 实现标准 `Noise_XX_25519_ChaChaPoly_SHA256`：X25519 密钥协商、ChaCha20-Poly1305 认证加密、SHA-256 握手摘要。每个逻辑 channel 使用新临时密钥，握手摘要绑定排序后的双方完整 endpoint 和服务端 channel 编号。channel 重建不能复用旧密文；会话中每个方向独立维护有序 nonce，并定期重新派生加密密钥。详见 [Noise 规范](https://noiseprotocol.org/noise.html)。
 
-1. The SDK generates a private random relay admission secret and sends its domain-separated SHA-256 commitment, X25519 public key, canonical endpoint and private renewal token to `POST /issuer/relay-identity`, together with a signed `relay_identity` Realm client proof. The Issuer checks current membership, Actor binding, the unexpired renewal token and Actor authorization before signing. The admission secret itself is not sent to the Issuer.
-2. The domain-separated `ACTR-RELAY-IDENTITY-V2` certificate binds the endpoint, Actor type, Realm client key, public key, admission commitment and expiry. The SDK sends the certificate and its private admission secret to the relay over the authenticated WebSocket; peers receive only the certificate. The relay verifies the commitment before registering or replacing an endpoint. The signaling bearer, renewal token and Noise private key are never sent to the relay.
+1. The SDK generates a private random relay admission secret and sends its domain-separated SHA-256 commitment, X25519 public key, canonical endpoint and private renewal token to `POST /issuer/relay-identity`, together with a signed `relay_identity` Realm client proof. The Issuer checks current membership, Actr binding, the unexpired renewal token and Actr authorization before signing. The admission secret itself is not sent to the Issuer.
+2. The domain-separated `ACTR-RELAY-IDENTITY-V2` certificate binds the endpoint, Actr type, Realm client key, public key, admission commitment and expiry. The SDK sends the certificate and its private admission secret to the relay over the authenticated WebSocket; peers receive only the certificate. The relay verifies the commitment before registering or replacing an endpoint. The signaling bearer, renewal token and Noise private key are never sent to the relay.
 3. Noise XX verifies each peer certificate against its endpoint, actual Noise public key and the Realm-scoped Issuer key. Unknown keys are fetched through `GET /issuer/relay-key/{realm}/{key_id}`; keys supplied by the relay are never trusted.
 4. 双方完成额外的加密密钥确认后，SDK 才注册业务通道、报告 relay 就绪并允许 RPC/流发送。仅仅打开 WSS、接受 channel 或完成部分握手都不能提前发送业务明文。
 5. SDK 在证书临近过期时更新本地密钥和证书，重新建立 relay 会话。每次重连使用新 Noise 临时密钥。握手超时、证书过期、签名错误、篡改、乱序或重放均关闭受影响会话；没有旧明文协议回退。
 
 外层 `loran-relay.v1` 转发格式不变。SDK 在八字节 channel 之后使用带 `ACTRE2E1` 标识的加密记录；每条记录的 Noise 部分至多 65,535 字节，大业务消息拆为多条有序认证加密记录，在接收端完整重组后交给既有 API。业务消息上限保留 8 MiB，收发队列和分片缓存有界。浏览器密钥与续期证明由 Service Worker/WASM 持有，不经过 DOM 消息桥。
 
-Loran 的 `auth = "aid"` 配置名称保留，外部适配器验证专用签名证书与私有接入凭证，并拒绝 signaling AId bearer。创建 channel 时，relay 根据签名证书中的双方 Actor 类型异步查询 Realm ACL；查询失败时拒绝配对。通用 relay 核心与静态认证部署继续只转发字节；独立使用它的其他客户端负责选择自己的端到端协议与身份信任根，不能把通用转发器的存在当成任意负载已加密。
+Loran 的 `auth = "aid"` 配置名称保留，外部适配器验证专用签名证书与私有接入凭证，并拒绝 signaling AId bearer。创建 channel 时，relay 根据签名证书中的双方 Actr 类型异步查询 Realm ACL；查询失败时拒绝配对。通用 relay 核心与静态认证部署继续只转发字节；独立使用它的其他客户端负责选择自己的端到端协议与身份信任根，不能把通用转发器的存在当成任意负载已加密。
 
 ## 验收
 

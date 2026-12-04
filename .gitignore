@@ -77,7 +77,7 @@ loran-*.toml
 loran-*.db*
 loran-*.db*
 
-# Generated Actor package locks
+# Generated Actr package locks
 **/manifest.lock.toml
 !examples/actr/typescript/generated-echo-workload/manifest.lock.toml
 !packages/actr-web/examples/echo/client-guest/manifest.lock.toml
@@ -86,7 +86,7 @@ loran-*.db*
 # Generated workload and CLI artifacts
 examples/actr/rust/wasm-echo/guest/built/
 examples/actr/rust/dynclib-echo/guest/target/
-crates/actr-hyper/tests/wasm_actor_fixture/built/
+crates/actr-hyper/tests/wasm_actr_fixture/built/
 crates/actr-cli/assets/web-runtime/actr_sw_host.js
 crates/actr-cli/assets/web-runtime/actr_sw_host_bg.wasm
 examples/actr/rust/echo-actr/dist/

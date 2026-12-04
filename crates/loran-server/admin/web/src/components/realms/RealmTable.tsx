@@ -13,7 +13,7 @@ export function RealmTable({ realms, onOpen }: { realms: RealmInfo[]; onOpen: (i
   const tones = { Active: "success", Suspended: "warning", Pending: "info", Retired: "neutral" } as const;
   return (
     <div className={"overflow-hidden " + managementCard}>
-      <ManagementTable label="Apps" columns={["Application", "App ID", "Status", "Admission", "Members", "Created"]}>
+      <ManagementTable label="Applications" columns={["Application", "App ID", "Status", "Admission", "Members", "Created"]}>
         {realms.map((app) => {
           const status = appStatus(app);
           return (

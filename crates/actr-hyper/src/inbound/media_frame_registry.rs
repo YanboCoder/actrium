@@ -1,6 +1,6 @@
 //! MediaFrameRegistry - Fast path media frame registry (WebRTC native)
 
-use actr_protocol::{ActorResult, ActrId};
+use actr_protocol::{ActrId, ActrResult};
 use dashmap::DashMap;
 use futures_util::future::BoxFuture;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use actr_framework::MediaSample;
 /// - Sender ActrId provided for source identification
 /// - Fast path: direct callback, no queue
 pub type MediaTrackCallback =
-    Arc<dyn Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync>;
+    Arc<dyn Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync>;
 
 /// MediaFrameRegistry - WebRTC native media track callback manager
 ///

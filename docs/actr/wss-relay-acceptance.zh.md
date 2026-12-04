@@ -2,7 +2,7 @@
 
 > Realm integration update (English): Validation records below describe the original
 > pre-merge baseline. The current implementation also requires a signed Realm
-> client proof for relay enrollment and checks Actor revocation and bindings.
+> client proof for relay enrollment and checks Actr revocation and bindings.
 
 # Loran TURN/STUN 与 WSS relay 验收记录
 

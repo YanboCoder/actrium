@@ -1,10 +1,10 @@
-# Actor-RTC Web 架构评估报告
+# Actr Web 架构评估报告
 
 **评估日期**: 2026-01-08
 **评估版本**: v0.1 (MVP 阶段)
 **评估者**: 架构审查
 
-> **历史评估说明**：本文主体保留 2026-01-08 的架构审查快照，不作为当前源码事实入口。当前浏览器路径已经切到 Option U / wasm-bindgen：`actor.sw.js` 验证自包含 `.actr`，从中提取 package binary 与 `resources/glue.js`，不再执行旧 `.wbg` sibling；Fast Path 当前为 DOM `FastPathForwarder` → SW `handle_dom_fast_path` → runtime / stream handlers，不是 DOM 本地 Registry callback。下方性能数字如未标明实测，均应视为历史估算。
+> **历史评估说明**：本文主体保留 2026-01-08 的架构审查快照，不作为当前源码事实入口。当前浏览器路径已经切到 Option U / wasm-bindgen：`actr.sw.js` 验证自包含 `.actr`，从中提取 package binary 与 `resources/glue.js`，不再执行旧 `.wbg` sibling；Fast Path 当前为 DOM `FastPathForwarder` → SW `handle_dom_fast_path` → runtime / stream handlers，不是 DOM 本地 Registry callback。下方性能数字如未标明实测，均应视为历史估算。
 
 ---
 
@@ -26,7 +26,7 @@
 SW (Service Worker)：总控制器
 ├─ 所有入站出站控制
 ├─ State Path (可靠持久)
-└─ Actor 调度和状态管理
+└─ Actr 调度和状态管理
 
 DOM：WebRTC 专用层
 ├─ PeerConnection 管理
@@ -166,7 +166,7 @@ MailboxProcessor.dequeue (~5ms)
   ↓
 Scheduler (~2ms)
   ↓
-Actor 处理 (~5ms)
+Actr 处理 (~5ms)
 ```
 
 **问题**：
@@ -228,7 +228,7 @@ SW: SwLifecycleManager → SwErrorHandler
   ├─ 错误历史记录（100 条）
   └─ 调用用户回调
        ↓
-Actor: 用户注册的错误处理回调
+Actr: 用户注册的错误处理回调
 ```
 
 **已实现功能**：
@@ -245,8 +245,8 @@ handler.register_callback(Arc::new(|report| {
     // 调用用户回调
 }));
 
-// ✅ Actor 层集成
-impl Actor {
+// ✅ Actr 层集成
+impl Actr {
     async fn started(&mut self, ctx: &mut Context<Self>) {
         if let Some(handler) = get_global_error_handler() {
             handler.register_callback(Arc::new(|report| {
@@ -268,7 +268,7 @@ impl Actor {
 **文档**: `docs/error-handling.md`
 
 **评分提升理由**：
-- ✅ 完整的错误传播链（DOM → SW → Actor）
+- ✅ 完整的错误传播链（DOM → SW → Actr）
 - ✅ 自动状态管理（WirePool 自动更新）
 - ✅ 用户友好的回调机制
 - ✅ 丰富的错误上下文（category, severity, context）
@@ -307,7 +307,7 @@ impl Actor {
 
 **限制**：
 - ⚠️ 无法使用真正的多线程
-- ⚠️ Actor 并发受限于事件循环
+- ⚠️ Actr 并发受限于事件循环
 - ⚠️ 计算密集型任务会阻塞
 
 **现状**：
@@ -377,7 +377,7 @@ RPC（需要响应）：
 #### 2. **提供内存 Mailbox 选项**
 
 ```rust
-ActorSystem::builder()
+ActrSystem::builder()
     .mailbox_mode(MailboxMode::InMemory) // 延迟降至 ~5-10ms
     .build()
 ```
@@ -394,10 +394,10 @@ ActorSystem::builder()
 
 ```rust
 // 简单模式：只用 WebSocket + State Path
-ActorSystem::simple_mode();
+ActrSystem::simple_mode();
 
 // 完整模式：WebSocket + WebRTC + 双路径
-ActorSystem::full_mode();
+ActrSystem::full_mode();
 ```
 
 #### 5. **性能监控和优化**
@@ -479,7 +479,7 @@ ActorSystem::full_mode();
 - **代码实现**：
   - `packages/actr-dom/src/fast-path-forwarder.ts` - DOM fast_path_data 转发
   - `crates/sw-host/src/runtime.rs` - `handle_dom_fast_path` / `handle_fast_path`
-  - `packages/web-sdk/src/actor.sw.js` - Option U WBG guest bridge
+  - `packages/web-sdk/src/actr.sw.js` - Option U WBG guest bridge
 
 **评估方法**：
 - 基于现有文档分析

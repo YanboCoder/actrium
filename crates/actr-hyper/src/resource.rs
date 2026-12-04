@@ -6,7 +6,7 @@
 
 #![allow(dead_code)]
 
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use serde::{Deserialize, Serialize};
 
 /// Resource quota
@@ -97,7 +97,7 @@ impl ResourceManager {
     }
 
     /// Check whether the required resources are available
-    pub fn check_resource_availability(&self, required: &ResourceUsage) -> ActorResult<bool> {
+    pub fn check_resource_availability(&self, required: &ResourceUsage) -> ActrResult<bool> {
         if !self.config.enable_limits {
             return Ok(true);
         }
@@ -119,7 +119,7 @@ impl ResourceManager {
     }
 
     /// Allocate resources
-    pub fn allocate_resources(&mut self, usage: &ResourceUsage) -> ActorResult<()> {
+    pub fn allocate_resources(&mut self, usage: &ResourceUsage) -> ActrResult<()> {
         if !self.check_resource_availability(usage)? {
             return Err(ActrError::Unavailable(
                 "Insufficient resources available".to_string(),
@@ -135,7 +135,7 @@ impl ResourceManager {
     }
 
     /// Release resources
-    pub fn release_resources(&mut self, usage: &ResourceUsage) -> ActorResult<()> {
+    pub fn release_resources(&mut self, usage: &ResourceUsage) -> ActrResult<()> {
         self.current_usage.cpu_usage = (self.current_usage.cpu_usage - usage.cpu_usage).max(0.0);
         self.current_usage.memory_used_bytes = self
             .current_usage

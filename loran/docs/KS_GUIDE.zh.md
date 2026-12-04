@@ -14,7 +14,7 @@ Issuer Signer 是 Issuer 的最小私钥边界：
 3. 对 Issuer 提交的精确消息签名；
 4. 退役 key：退役即销毁私钥，此后不再签名。key 都是具名 key，不按时间过期。
 
-Issuer Signer 不负责 Actor 路由、Realm 管理、Publisher 下载，也不提供「获取私钥」接口。
+Issuer Signer 不负责 Actr 路由、Realm 管理、Publisher 下载，也不提供「获取私钥」接口。
 
 ## 接口
 

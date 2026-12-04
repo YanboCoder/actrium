@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use super::{
     DirectedRtcFaultMetrics, DirectedSignalingFaultMetrics, LinkDirection, LoranTestServices,
     PacketRule, SignalingFaultRule, SignalingMessageClass, SignalingTraceEvent,
-    TestEvidenceFailureGuard, TestEvidenceTimeline, TestHarness, TestRtcRole, make_actor_id,
+    TestEvidenceFailureGuard, TestEvidenceTimeline, TestHarness, TestRtcRole, make_actr_id,
 };
 use crate::lifecycle::{
     AppLifecycleState, CleanupReason, NetworkAvailability, NetworkEventHandle, NetworkSnapshot,
@@ -242,8 +242,8 @@ impl MobileRtcPairHarness {
         } else {
             TestHarness::with_external_signaling(services.signaling_url()).await
         };
-        let a_id = make_actor_id(a_serial);
-        let b_id = make_actor_id(b_serial);
+        let a_id = make_actr_id(a_serial);
+        let b_id = make_actr_id(b_serial);
         harness
             .add_peer_with_rtc_configuration_and_credential(
                 a_serial,
@@ -259,9 +259,9 @@ impl MobileRtcPairHarness {
             )
             .await;
         // `connect_to_with_identity()` returns after the WebSocket handshake,
-        // but the Loran upgrade task registers the actor asynchronously.
+        // but the Loran upgrade task registers the actr asynchronously.
         // Wait for both Ping/Pong barriers before any RoleNegotiation can
-        // address the peer through actor_id_index.
+        // address the peer through actr_id_index.
         harness
             .wait_for_signaling_registration(a_serial, Duration::from_secs(5))
             .await;
@@ -332,7 +332,7 @@ impl MobileRtcPairHarness {
         let a_key = (a.realm.as_str(), a.serial_number);
         let b_key = (b.realm.as_str(), b.serial_number);
         // The fixture registers no explicit `webrtc_role=answer` preference,
-        // so production Loran falls back to its reverse ActorId ordering.
+        // so production Loran falls back to its reverse ActrId ordering.
         let expected = if a_key > b_key {
             (TestRtcRole::Offerer, TestRtcRole::Answerer)
         } else {
@@ -547,7 +547,7 @@ impl MobileRtcPairHarness {
         from: PairEndpoint,
         to: PairEndpoint,
         request_id: &str,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         self.rpc_with_timeout(from, to, request_id, 15_000).await
     }
 
@@ -557,7 +557,7 @@ impl MobileRtcPairHarness {
         to: PairEndpoint,
         request_id: &str,
         timeout_ms: u32,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         assert_ne!(from, to, "pair RPC requires distinct endpoints");
         self.harness.evidence.record(
             Some(self.id(from)),
@@ -598,7 +598,7 @@ impl MobileRtcPairHarness {
         request_id: &str,
         payload: bytes::Bytes,
         timeout: Duration,
-    ) -> tokio::task::JoinHandle<actr_protocol::ActorResult<actr_framework::Bytes>> {
+    ) -> tokio::task::JoinHandle<actr_protocol::ActrResult<actr_framework::Bytes>> {
         let gate = self.harness.peer(self.serial(from)).gate.clone();
         let target = self.id(to);
         let request_id = request_id.to_owned();
@@ -700,7 +700,7 @@ impl MobileRtcPairHarness {
         to: PairEndpoint,
         stream_id: &str,
         payload: bytes::Bytes,
-    ) -> tokio::task::JoinHandle<actr_protocol::ActorResult<()>> {
+    ) -> tokio::task::JoinHandle<actr_protocol::ActrResult<()>> {
         let chunk = DataChunk {
             stream_id: stream_id.to_owned(),
             sequence: 1,
@@ -1053,7 +1053,7 @@ impl MobileRtcPairHarness {
             "endpoint must exist"
         );
 
-        let id = make_actor_id(serial);
+        let id = make_actr_id(serial);
         self.harness
             .add_peer_with_rtc_configuration_and_credential(
                 serial,

@@ -1,6 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use actr_config::{ConfigParser, LockFile, ManifestConfig};
+use actr_pack::{
+    ACTR_PACKAGE_FORMAT_V2, ActrDependency, ActrDescriptor, ActrPackOptions, ActrPackageManifest,
+    ActriumExtension, BROWSER_PROFILE_V1, HostRequirements, PackageExtensions, PackageFileEntry,
+    SignatureDescriptor, WorkloadDescriptor,
+};
 use anyhow::{Context, Result};
 use base64::Engine;
 use ed25519_dalek::SigningKey;
@@ -31,11 +39,16 @@ struct ValidatedLock {
     bytes: Vec<u8>,
 }
 
-pub(crate) fn binary_kind_for_target(target: &str) -> Option<actr_pack::BinaryKind> {
+fn workload_for_target(target: &str) -> Result<(&str, &str, &str)> {
     match target {
-        "wasm32-wasip2" => Some(actr_pack::BinaryKind::Component),
-        "wasm32-unknown-unknown" => Some(actr_pack::BinaryKind::CoreModule),
-        _ => None,
+        "wasm32-wasip2" => Ok(("actr.component/1", "bin/actr.wasm", "application/wasm")),
+        "wasm32-unknown-unknown" => Ok((BROWSER_PROFILE_V1, "bin/actr.wasm", "application/wasm")),
+        other if other.starts_with("wasm") => {
+            anyhow::bail!(
+                "unsupported target {other}; build a Component with wasm32-wasip2 or a browser module with wasm32-unknown-unknown"
+            )
+        }
+        _ => Ok(("actr.native/1", "bin/actr", "application/octet-stream")),
     }
 }
 
@@ -111,12 +124,6 @@ fn validate_packaged_dependencies(
         }
     }
     Ok(())
-}
-
-pub(crate) fn validated_packaged_lock(config: &ManifestConfig) -> Result<Option<Vec<u8>>> {
-    let lock = read_validated_lock(&config.config_dir.join("manifest.lock.toml"))?;
-    validate_packaged_dependencies(config, lock.as_ref())?;
-    Ok(lock.map(|lock| lock.bytes))
 }
 
 pub fn resolve_key_path(custom: Option<&Path>, config_keychain: Option<&str>) -> Result<PathBuf> {
@@ -261,81 +268,161 @@ fn default_package_file_name(config_path: &Path, target: &str) -> Result<String>
     }
 }
 
-pub fn build_package(input: PackageBuildInput) -> Result<PackageBuildSummary> {
+pub(crate) fn prepare_package(input: &PackageBuildInput) -> Result<ActrPackOptions> {
     let (signing_key, keychain_publisher) = load_signing_key_with_publisher(&input.key_path)?;
-    let verifying_key = signing_key.verifying_key();
-
     let config = ConfigParser::from_manifest_file(&input.config_path).with_context(|| {
         format!(
-            "Failed to parse manifest configuration: {}",
+            "Failed to parse manifest configuration from {}",
             input.config_path.display()
         )
     })?;
+    let actr = &config.package.actr_type;
+    ensure_publisher_matches(keychain_publisher.as_deref(), &actr.publisher)?;
+    let lock = read_validated_lock(&config.config_dir.join("manifest.lock.toml"))?;
+    validate_packaged_dependencies(&config, lock.as_ref())?;
 
-    // Reject cross-publisher signing before any packaging work: a keychain
-    // that declares a `publisher` binding may only sign packages for that
-    // same publisher (issue #425).
-    ensure_publisher_matches(
-        keychain_publisher.as_deref(),
-        &config.package.actr_type.publisher,
-    )?;
-
-    let binary_bytes = std::fs::read(&input.binary_path)
-        .with_context(|| format!("Failed to read binary: {}", input.binary_path.display()))?;
-
-    let resources = input
-        .resources
-        .iter()
-        .map(|(zip_path, local_path)| {
-            let bytes = std::fs::read(local_path)
-                .with_context(|| format!("Failed to read resource: {}", local_path.display()))?;
-            Ok((zip_path.clone(), bytes))
-        })
-        .collect::<Result<Vec<_>>>()?;
-
-    let proto_files = config
-        .exports
-        .iter()
-        .map(|proto| {
-            (
-                proto.file_name().unwrap_or("unknown.proto").to_string(),
-                proto.content.as_bytes().to_vec(),
-            )
-        })
-        .collect::<Vec<_>>();
-
-    let lock_file = validated_packaged_lock(&config)?;
-
-    let manifest = actr_pack::PackageManifest {
-        publisher: config.package.actr_type.publisher.clone(),
-        name: config.package.actr_type.name.clone(),
-        version: config.package.actr_type.version.clone(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
-            target: input.target.clone(),
-            hash: String::new(),
-            size: None,
-            kind: binary_kind_for_target(&input.target),
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: Some(actr_pack::compute_key_id(&verifying_key.to_bytes())),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata {
-            description: config.package.description.clone(),
-            license: config.package.license.clone(),
-        },
+    let (profile, entry, media_type) = workload_for_target(&input.target)?;
+    let mut files = Vec::new();
+    let mut payloads = BTreeMap::new();
+    let mut add_file = |path: &str, role: &str, media_type: &str, bytes: Vec<u8>| -> Result<()> {
+        anyhow::ensure!(
+            !payloads.contains_key(path),
+            "duplicate package payload {path}"
+        );
+        files.push(PackageFileEntry {
+            path: path.to_owned(),
+            role: role.to_owned(),
+            media_type: media_type.to_owned(),
+            size: bytes.len() as u64,
+            sha256: hex::encode(Sha256::digest(&bytes)),
+        });
+        payloads.insert(path.to_owned(), bytes);
+        Ok(())
     };
+    let binary = std::fs::read(&input.binary_path)
+        .with_context(|| format!("Failed to read binary: {}", input.binary_path.display()))?;
+    add_file(entry, "workload", media_type, binary)?;
+    for (path, local) in &input.resources {
+        add_file(
+            path,
+            "resource",
+            "application/javascript",
+            std::fs::read(local)
+                .with_context(|| format!("Failed to read resource: {}", local.display()))?,
+        )?;
+    }
+    for proto in &config.exports {
+        let name = proto
+            .file_name()
+            .context("RPC export path has no file name")?;
+        add_file(
+            &format!("contracts/{name}"),
+            "contract",
+            "text/plain",
+            proto.content.as_bytes().to_vec(),
+        )?;
+    }
 
-    let package_bytes = actr_pack::pack(&actr_pack::PackOptions {
+    let mut dependencies = BTreeMap::new();
+    if let Some(lock) = lock {
+        for locked in &lock.parsed.dependencies {
+            let target = actr_protocol::ActrType::from_string_repr(&locked.actr_type)
+                .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+            dependencies.insert(
+                locked.alias.clone(),
+                ActrDependency {
+                    actr: format!("{}/{}", target.publisher, target.name),
+                    version: format!("={}", target.version),
+                    contract: None,
+                    required: true,
+                },
+            );
+        }
+        add_file("manifest.lock.toml", "lock", "application/toml", lock.bytes)?;
+    }
+
+    let mut rpc_contract = None;
+    if profile == "actr.component/1" {
+        let mut contracts = files
+            .iter()
+            .filter(|file| file.role == "contract" && file.path.ends_with(".proto"));
+        if let Some(name) = config
+            .binary
+            .as_ref()
+            .and_then(|binary| binary.rpc_contract.as_deref())
+        {
+            let path = format!("contracts/{name}");
+            anyhow::ensure!(
+                contracts.any(|file| file.path == path),
+                "[binary].rpc_contract must match the filename of an exported Proto: {name}"
+            );
+            rpc_contract = Some(path);
+        } else if contracts.nth(1).is_some() {
+            anyhow::bail!(
+                "multiple Component Proto exports; set [binary].rpc_contract to the filename of the exported Proto to publish"
+            );
+        }
+    }
+
+    let manifest = ActrPackageManifest {
+        format: ACTR_PACKAGE_FORMAT_V2.into(),
+        actr: ActrDescriptor {
+            publisher: actr.publisher.clone(),
+            name: actr.name.clone(),
+            version: actr.version.clone(),
+        },
+        workload: WorkloadDescriptor {
+            profile: profile.into(),
+            entry: entry.into(),
+            rpc_contract,
+            keel: None,
+            oci: None,
+        },
+        host: HostRequirements {
+            profile: "actr.host/1".into(),
+            api: "^1.0.0".into(),
+            required_capabilities: Vec::new(),
+            optional_capabilities: Vec::new(),
+        },
+        dependencies,
+        extensions: PackageExtensions {
+            actrium: config
+                .package
+                .description
+                .clone()
+                .map(|description| ActriumExtension {
+                    description: Some(description),
+                    ..Default::default()
+                }),
+        },
+        signature: SignatureDescriptor {
+            algorithm: "ed25519".into(),
+            key_id: actr_pack::compute_key_id(signing_key.verifying_key().as_bytes()),
+        },
+        files,
+    };
+    Ok(ActrPackOptions {
         manifest,
-        binary_bytes: binary_bytes.clone(),
-        resources,
-        proto_files,
+        payloads,
         signing_key,
-        lock_file,
-    })?;
+    })
+}
+
+pub(crate) fn pack_verified_package(options: &ActrPackOptions) -> Result<Vec<u8>> {
+    let package = actr_pack::pack_actr_package(options)?;
+    actr_pack::verify_actr_package(&package, &options.signing_key.verifying_key())?
+        .manifest
+        .validate_workload_payload(&package)?;
+    Ok(package)
+}
+
+pub fn build_package(input: PackageBuildInput) -> Result<PackageBuildSummary> {
+    let package = prepare_package(&input)?;
+    let binary_hash = package.manifest.workload_file()?.sha256.clone();
+    let actr_type = package.manifest.actr_type();
+    let public_key = base64::engine::general_purpose::STANDARD
+        .encode(package.signing_key.verifying_key().as_bytes());
+    let package_bytes = pack_verified_package(&package)?;
 
     if let Some(parent) = input.output_path.parent() {
         std::fs::create_dir_all(parent)
@@ -343,10 +430,6 @@ pub fn build_package(input: PackageBuildInput) -> Result<PackageBuildSummary> {
     }
     std::fs::write(&input.output_path, &package_bytes)
         .with_context(|| format!("Failed to write package: {}", input.output_path.display()))?;
-
-    let binary_hash = hex::encode(Sha256::digest(&binary_bytes));
-    let public_key = base64::engine::general_purpose::STANDARD.encode(verifying_key.to_bytes());
-    let actr_type = config.package.actr_type.to_string_repr();
 
     Ok(PackageBuildSummary {
         actr_type,
@@ -503,13 +586,50 @@ mod tests {
     #[test]
     fn package_binary_kind_distinguishes_native_components_and_browser_modules() {
         assert_eq!(
-            binary_kind_for_target("wasm32-wasip2"),
-            Some(actr_pack::BinaryKind::Component)
+            workload_for_target("wasm32-wasip2").unwrap().0,
+            "actr.component/1"
         );
         assert_eq!(
-            binary_kind_for_target("wasm32-unknown-unknown"),
-            Some(actr_pack::BinaryKind::CoreModule)
+            workload_for_target("wasm32-unknown-unknown").unwrap().0,
+            BROWSER_PROFILE_V1
         );
+    }
+
+    #[test]
+    fn prepare_component_records_the_selected_rpc_export() {
+        let dir = TempDir::new().unwrap();
+        let config_path = write_manifest(&dir, "1.0.0");
+        let project = fs::read_to_string(&config_path).unwrap().replace(
+            "edition = 1",
+            "edition = 1\nexports = [\"echo.proto\", \"other.proto\"]",
+        ) + "\n[binary]\npath = \"actr.wasm\"\nrpc_contract = \"echo.proto\"\n";
+        fs::write(&config_path, project).unwrap();
+        for proto in ["echo", "other"] {
+            fs::write(
+                dir.path().join(format!("{proto}.proto")),
+                format!("syntax = \"proto3\"; package {proto};"),
+            )
+            .unwrap();
+        }
+        let binary_path = dir.path().join("actr.wasm");
+        fs::write(&binary_path, []).unwrap();
+        let key_path = dir.path().join("key.json");
+        write_keychain(&key_path, Some("acme"));
+
+        let package = prepare_package(&PackageBuildInput {
+            config_path,
+            binary_path,
+            key_path,
+            output_path: dir.path().join("component.actr"),
+            target: "wasm32-wasip2".into(),
+            resources: vec![],
+        })
+        .unwrap();
+        assert_eq!(
+            package.manifest.workload.rpc_contract.as_deref(),
+            Some("contracts/echo.proto")
+        );
+        assert!(package.payloads.contains_key("contracts/other.proto"));
     }
 
     #[test]

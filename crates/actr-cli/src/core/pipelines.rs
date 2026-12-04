@@ -684,7 +684,7 @@ impl InstallPipeline {
     /// Atomic install execution
     /// A valid manifest must not assign multiple aliases to the same canonical
     /// service lookup or `ActrType`, because v2 lock validation treats both
-    /// alias and canonical actor type as unique identities.
+    /// alias and canonical actr type as unique identities.
     async fn execute_atomic_install(&self, specs: &[DependencySpec]) -> Result<InstallResult> {
         use std::collections::HashSet;
 

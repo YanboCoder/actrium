@@ -1,6 +1,6 @@
-import { createActor, type Actor } from '@actrium/actr-web';
+import { createActr, type Actr } from '@actrium/actr-web';
 import { actrConfig } from './config';
-import { StreamClientActorRef } from './actorref';
+import { StreamClientActrRef } from './actrref';
 
 const statusEl = document.getElementById('status')!;
 const logEl = document.getElementById('log')!;
@@ -8,8 +8,8 @@ const startBtn = document.getElementById('startBtn') as HTMLButtonElement;
 const clientIdInput = document.getElementById('clientId') as HTMLInputElement;
 const messageCountInput = document.getElementById('messageCount') as HTMLInputElement;
 
-let actor: Actor | null = null;
-let streamClient: StreamClientActorRef | null = null;
+let actr: Actr | null = null;
+let streamClient: StreamClientActrRef | null = null;
 let started = false;
 
 function appendLog(message: string): void {
@@ -70,16 +70,16 @@ async function init(): Promise<void> {
     readQuery();
     setupSwLogListener();
     setStatus('Connecting...', true);
-    appendLog('initializing actor...');
+    appendLog('initializing actr...');
 
     try {
-        actor = await createActor(actrConfig);
-        streamClient = new StreamClientActorRef(actor);
+        actr = await createActr(actrConfig);
+        streamClient = new StreamClientActrRef(actr);
         setStatus('✅ Connected', true);
-        appendLog('actor initialized');
+        appendLog('actr initialized');
         startBtn.disabled = false;
 
-        actor.on('stateChange', (state) => appendLog(`stateChange: ${String(state)}`));
+        actr.on('stateChange', (state) => appendLog(`stateChange: ${String(state)}`));
 
         const params = new URLSearchParams(window.location.search);
         if (params.get('autoStart') === '1') {
@@ -98,7 +98,7 @@ startBtn.addEventListener('click', () => {
 });
 
 window.addEventListener('beforeunload', async () => {
-    if (actor) await actor.close();
+    if (actr) await actr.close();
 });
 
 setInterval(() => {

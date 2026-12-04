@@ -408,7 +408,7 @@ PY
     cat >"$payload/manifest.toml" <<EOF
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "$PUBLISHER"
 name = "EchoService"
 version = "$SERVICE_VERSION"
@@ -596,7 +596,7 @@ run_client_and_assert() {
 }
 
 # Removing the client's member revokes its Realm client key: the same client
-# host can no longer obtain an Actor credential.
+# host can no longer obtain an Actr credential.
 assert_removed_member_refused() {
     section "🚫 Removing the client's member"
     run_actr realm remove-member --key "$REALM_OWNER_KEY" "$REALM_CLIENT_MEMBER_ID" >/dev/null
@@ -784,8 +784,8 @@ mode_runtime() {
     assert_publisher_provenance
     if [ "$BACKEND" = v2-component ]; then
         local registrations
-        registrations="$(sqlite3 "$LORAN_DB" "SELECT count(*) FROM issued_actor_identity
-            WHERE actor_type = '$PUBLISHER/EchoService@$SERVICE_VERSION' AND target IS NULL AND auth_mode = 1;")"
+        registrations="$(sqlite3 "$LORAN_DB" "SELECT count(*) FROM issued_actr_identity
+            WHERE actr_type = '$PUBLISHER/EchoService@$SERVICE_VERSION' AND target IS NULL AND auth_mode = 1;")"
         [ "$registrations" -gt 0 ] || fail "Issuer did not record a target-less package registration"
     fi
     if [[ "${REALM_FRONT_RELEASE:-0}" = 1 || "${REALM_SERVICE_SWITCH:-0}" = 1 ]]; then
@@ -812,13 +812,13 @@ mode_rotation() {
     section "🧪 MODE=rotation (retired key passes, revoked key rejects)"
     assert_no_publication_tables
 
-    # The manifest's signing_key_id (key A) — needed to find the history_id after rotation.
+    # The manifest's signature key ID (key A) — needed to find the history_id after rotation.
     local signing_key_id
     signing_key_id="$(python3 - "$SERVICE_PACKAGE" <<'PY'
 import sys, tomllib, zipfile
 with zipfile.ZipFile(sys.argv[1]) as zf:
     m = tomllib.loads(zf.read("manifest.toml").decode())
-print(m["signing_key_id"])
+print(m["signature"]["key-id"])
 PY
 )"
     [ -n "$signing_key_id" ] || fail "Could not read signing_key_id from manifest"

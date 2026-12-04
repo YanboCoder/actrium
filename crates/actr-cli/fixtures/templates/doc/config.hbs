@@ -131,7 +131,7 @@ actr gen --output src/generated{{/if}}</code></pre>
             <p><em>Note: Your own service definitions should be placed in <code>protos/local/</code>. They are
                     automatically detected and do not need to be configured here.</em></p>
 
-            <pre><code class="language-toml"># Actor registry (alias = { name, actr_type, ... })
+            <pre><code class="language-toml"># Actr registry (alias = { name, actr_type, ... })
 [dependencies.payment]
 name = "payment-service"
 actr_type = "my-company/PaymentService@1.0.0"

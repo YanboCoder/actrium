@@ -1,6 +1,6 @@
 //! # actr-framework
 //!
-//! Actor-RTC core programming interface layer - defines the contract for user-framework interaction.
+//! Actr core programming interface layer - defines the contract for user-framework interaction.
 //!
 //! ## Architectural Positioning
 //!
@@ -30,7 +30,7 @@
 //! ```rust,ignore
 //! // ✅ Framework defines
 //! pub trait Context {
-//!     async fn call<R: RpcRequest>(...) -> ActorResult<R::Response>;
+//!     async fn call<R: RpcRequest>(...) -> ActrResult<R::Response>;
 //! }
 //!
 //! // ✅ Runtime implements
@@ -96,7 +96,7 @@
 //!         &self,
 //!         req: EchoRequest,
 //!         ctx: &C,
-//!     ) -> ActorResult<EchoResponse>;
+//!     ) -> ActrResult<EchoResponse>;
 //! }
 //!
 //! // User implements business logic
@@ -105,7 +105,7 @@
 //!         &self,
 //!         req: EchoRequest,
 //!         ctx: &C,
-//!     ) -> ActorResult<EchoResponse> {
+//!     ) -> ActrResult<EchoResponse> {
 //!         // Access context data
 //!         tracing::info!("trace_id: {}", ctx.trace_id());
 //!
@@ -144,7 +144,9 @@ pub mod web;
 pub mod test_support;
 
 // Public re-exports
-pub use context::{Context, LogLevel, MaybeSendBoxFuture, MaybeSendSync, MediaSample, MediaType};
+pub use context::{
+    Context, HttpsStreamBatch, LogLevel, MaybeSendBoxFuture, MaybeSendSync, MediaSample, MediaType,
+};
 pub use dest::Dest;
 pub use dispatcher::MessageDispatcher;
 pub use reply::{Deliver, Reply, ReplyDeadline, ReplyDispatchGuard, ReplyOutcome};

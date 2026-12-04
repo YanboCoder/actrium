@@ -1,4 +1,4 @@
-//! # Actor-RTC Protocol Compatibility Analysis Library
+//! # Actr Protocol Compatibility Analysis Library
 //!
 //! A library providing semantic protocol compatibility analysis based on protobuf
 //! schema evolution rules, using proto-sign for professional breaking change detection.

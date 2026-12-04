@@ -58,4 +58,4 @@ Releases are published from the repository-root workflow `.github/workflows/publ
 
    protoc --actrframework-swift_out=. example.proto
    ```
-3. Confirm `example.actor.swift` is generated.
+3. Confirm `example.actr.swift` is generated.

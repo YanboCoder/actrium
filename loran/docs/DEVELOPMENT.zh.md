@@ -66,7 +66,7 @@ loran/
 │   ├── platform/               # 共享基础库（lifecycle/cfg/state/auth/events）
 │   │   ├── config/             # 配置系统
 │   │   ├── storage/            # SQLite 抽象
-│   │   └── aid/                # ActorId 相关
+│   │   └── aid/                # ActrId 相关
 │   ├── control/                # 控制面协议实现（package: admin）
 │   ├── sdk/                    # 统一导出门面（package: loran-sdk）
 │   └── services/               # 业务服务集合

@@ -30,7 +30,7 @@ impl EchoServiceHandler for EchoService {
         &self,
         ctx: &C,
         req: EchoRequest,
-    ) -> ActorResult<EchoResponse> {
+    ) -> ActrResult<EchoResponse> {
         // ctx.self_id() / ctx.request_id() / ctx.call(target, req) / ctx.tell(target, msg)
         ctx.log_info(&format!("handling echo from {:?}", ctx.caller_id()));
         Ok(EchoResponse { reply: format!("Echo: {}", req.message) })
@@ -71,7 +71,7 @@ pub trait Context: Clone + 'static {
         &self,
         target: &Dest,
         request: Req,
-    ) -> ActorResult<Resp>
+    ) -> ActrResult<Resp>
     where
         Req: ProtoEncode,
         Resp: ProtoDecode;
@@ -81,13 +81,13 @@ pub trait Context: Clone + 'static {
         target: &Dest,
         route_key: &str,
         body: &[u8],
-    ) -> ActorResult<Vec<u8>>;
+    ) -> ActrResult<Vec<u8>>;
 
-    async fn tell<Msg>(&self, target: &Dest, message: Msg) -> ActorResult<()>
+    async fn tell<Msg>(&self, target: &Dest, message: Msg) -> ActrResult<()>
     where
         Msg: ProtoEncode;
 
-    async fn discover(&self, realm: u32, actor_type: &str) -> ActorResult<ActrId>;
+    async fn discover(&self, realm: u32, actr_type: &str) -> ActrResult<ActrId>;
 
     // ── 观测 ──（可选，若 native 已有则沿用）
     fn log(&self, level: LogLevel, msg: &str);
@@ -106,9 +106,9 @@ pub trait Workload: 'static {
     type Dispatcher: MessageDispatcher<Workload = Self>;
 
     // Lifecycle hooks 都带 <C: Context>，与现有 native 一致
-    async fn on_start<C: Context>(&self, _ctx: &C) -> ActorResult<()>;
-    async fn on_ready<C: Context>(&self, _ctx: &C) -> ActorResult<()>;
-    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActorResult<()>;
+    async fn on_start<C: Context>(&self, _ctx: &C) -> ActrResult<()>;
+    async fn on_ready<C: Context>(&self, _ctx: &C) -> ActrResult<()>;
+    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActrResult<()>;
     // ... 其余 13 个 hook 同
 }
 ```
@@ -137,7 +137,7 @@ impl Context for WebContext {
     fn request_id(&self) -> &str { &self.inner.request_id }
 
     async fn call_raw(&self, target: &Dest, route_key: &str, body: &[u8])
-        -> ActorResult<Vec<u8>>
+        -> ActrResult<Vec<u8>>
     {
         // 内部调用 actr_web_abi::guest::__host_call_raw(
         //     self.inner.request_id.clone(),  ← 从 Context 本身取
@@ -344,7 +344,7 @@ pub async fn host_call_raw_async(
 
 - [I1] 等 P6-F / P6-S / P6-C 三个 commit 都 cherry-pick 到 main
 - [I2] 更新 `server-guest-wbg/src/lib.rs` + `client-guest-wbg/src/lib.rs` 用新的 `register_workload + WebContext` API（暂不用 entry! 宏，手动调）
-- [I3] `actor.sw.js`（Phase 8 后即原 wbg 版本）：`dispatchFn` 把 envelope.requestId 透传给 guest bootstrap 代码（检查是否已经走通）
+- [I3] `actr.sw.js`（Phase 8 后即原 wbg 版本）：`dispatchFn` 把 envelope.requestId 透传给 guest bootstrap 代码（检查是否已经走通）
 - [I4] `bash start-mock.sh`：BasicFunction + MultiTab 6-1~6-4 全跑
 - [I5] 验收：BasicFunction 6/6 ✓，MultiTab 6-1 ✓，6-2/6-3/6-4 ✓ (γ 并发隔离证明)
 
@@ -357,7 +357,7 @@ pub async fn host_call_raw_async(
 **Agent P6b**：
 
 - [b1] `crates/actr-framework/src/entry.rs`：`entry!` 宏按 `target_arch` cfg 展开两套
-- [b2] `tools/actr/protoc-gen/rust` 输出更新：Handler trait 方法签名改为 `fn xxx<C: Context>(&self, ctx: &C, req) -> ActorResult<Resp>`
+- [b2] `tools/actr/protoc-gen/rust` 输出更新：Handler trait 方法签名改为 `fn xxx<C: Context>(&self, ctx: &C, req) -> ActrResult<Resp>`
 - [b3] 如果 `protoc-gen/rust` 已经这样（现有 native 样子就是），只需要 web 路径也消费同一套 trait
 - [b4] 验收：一份 echo handler 源码，两 target 都编过 + 跑过
 

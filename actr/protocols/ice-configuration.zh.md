@@ -35,5 +35,5 @@
 客户端应忽略未知字段，拒绝不支持的版本，并应用正常的 WebRTC ICE URL、transport 与本地
 网络策略。服务不能仅因为调用者知道一个 `actr:` URI 就签发 credential。
 
-Loran 当前通过该 endpoint 公布配置的 STUN/TURN 地址；与 Actor 绑定、短期有效的 TURN
+Loran 当前通过该 endpoint 公布配置的 STUN/TURN 地址；与 Actr 绑定、短期有效的 TURN
 credential 仍由 Issuer 的 registration 与 renewal 签发。

@@ -20,7 +20,7 @@ async fn main() -> Result<()> {
     // Initialize observability (logging/tracing) using config
     let _obs_guard = actr_hyper::init_observability(&config.observability)?;
 
-    info!("🚀 Echo Client App - Actor-RTC Standard Pattern");
+    info!("🚀 Echo Client App - Actr Standard Pattern");
     info!("   [...] (Runtime Compatibility Negotiation)");
 
     // prepare workload and configure server target
@@ -51,7 +51,7 @@ async fn main() -> Result<()> {
 
     info!("🎯 Target server: {:?}", server_id);
     workload.set_server_id(server_id).await;
-    let local_id = actr_ref.actor_id().clone();
+    let local_id = actr_ref.actr_id().clone();
     info!("✅ ActrNode started with ID: {:?}", local_id);
 
     // run interactive app

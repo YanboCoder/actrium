@@ -265,7 +265,7 @@ realm = "dev@example.com"
     );
     let service = std::fs::read_to_string(&service_path).unwrap();
     assert!(
-        service.contains("use crate::generated::bridge_actor::EmptyShellHandler;"),
+        service.contains("use crate::generated::bridge_actr::EmptyShellHandler;"),
         "business code implements the per-service Handler trait:\n{service}"
     );
     assert!(service.contains("pub struct EmptyShellImpl;"));
@@ -396,11 +396,11 @@ fn multi_service_entry_composes_generated_actr_handler() {
     );
 
     // Per-service scaffolds keep the protobuf RPC names (both services
-    // define Ping here) and reference their own actor module.
+    // define Ping here) and reference their own actr module.
     let ask_scaffold = RustGenerator.generate_service_scaffold_content(&catalog.local_services[0]);
     let chat_scaffold = RustGenerator.generate_service_scaffold_content(&catalog.local_services[1]);
-    assert!(ask_scaffold.contains("use crate::generated::ask_actor::AskServiceHandler;"));
-    assert!(chat_scaffold.contains("use crate::generated::chat_actor::ChatServiceHandler;"));
+    assert!(ask_scaffold.contains("use crate::generated::ask_actr::AskServiceHandler;"));
+    assert!(chat_scaffold.contains("use crate::generated::chat_actr::ChatServiceHandler;"));
     assert!(ask_scaffold.contains("async fn ping<C: Context>"));
     assert!(chat_scaffold.contains("async fn ping<C: Context>"));
 }
@@ -434,16 +434,16 @@ fn explicit_method_scaffold_takes_reply_handle() {
     let scaffold = RustGenerator.generate_service_scaffold_content(&service);
     // RETURN method keeps the 0.6 plain-return signature.
     assert!(
-        scaffold.contains(") -> ActorResult<crate::generated::demo::shell::PingResponse>"),
+        scaffold.contains(") -> ActrResult<crate::generated::demo::shell::PingResponse>"),
         "RETURN signature:\n{scaffold}"
     );
-    // EXPLICIT method receives a Reply<T> and returns ActorResult<()>.
+    // EXPLICIT method receives a Reply<T> and returns ActrResult<()>.
     assert!(
         scaffold.contains("reply: Reply<crate::generated::demo::shell::PingResponse>,"),
         "EXPLICIT signature:\n{scaffold}"
     );
     assert!(
-        scaffold.contains(") -> ActorResult<()>"),
+        scaffold.contains(") -> ActrResult<()>"),
         "EXPLICIT signature:\n{scaffold}"
     );
     assert!(
@@ -511,10 +511,10 @@ fn stale_plugin_artifacts_are_removed_absent_from_run_metadata() {
     let output = tmp.path().join("generated");
     std::fs::create_dir_all(&output).unwrap();
 
-    // Simulate a previous local-services run: adapter + actor file, plus the
+    // Simulate a previous local-services run: adapter + actr file, plus the
     // artifacts this (remote-only) run also owns.
     std::fs::write(output.join("actr_handler.rs"), "// stale adapter").unwrap();
-    std::fs::write(output.join("chat_actor.rs"), "// stale actor").unwrap();
+    std::fs::write(output.join("chat_actr.rs"), "// stale actr").unwrap();
     std::fs::write(output.join("ask_client.rs"), "// current client").unwrap();
     std::fs::write(output.join("actr_dispatch.rs"), "// current dispatch").unwrap();
     let metadata = ActrGenMetadata {
@@ -533,7 +533,7 @@ fn stale_plugin_artifacts_are_removed_absent_from_run_metadata() {
         !output.join("actr_handler.rs").exists(),
         "stale adapter must be removed"
     );
-    assert!(!output.join("chat_actor.rs").exists());
+    assert!(!output.join("chat_actr.rs").exists());
     assert!(output.join("ask_client.rs").exists());
     assert!(output.join("actr_dispatch.rs").exists());
 }
@@ -553,7 +553,7 @@ fn current_plugin_artifacts_survive_cleanup() {
         generated_files: vec![
             "actr_dispatch.rs".into(),
             "actr_handler.rs".into(),
-            "ask_actor.rs".into(),
+            "ask_actr.rs".into(),
         ],
         ..Default::default()
     };
@@ -639,7 +639,7 @@ fn dotted_proto_modules_compile_cross_package_references_and_flat_aliases() {
         ("demo.self.rs", "pub struct PathKeyword;"),
         ("demo.api.nested.rs", "pub type Request = super::Request;"),
         (
-            "demo.types_actor.rs",
+            "demo.types_actr.rs",
             "pub type Payload = super::types::Payload;",
         ),
         ("common_client.rs", "pub struct Root;"),
@@ -659,7 +659,7 @@ pub use generated::demo_api_nested::Request as NestedRequest;
 pub use generated::demo_self::PathKeyword;
 pub use generated::demo_type::KeywordPayload;
 pub use generated::demo_types::Payload;
-pub use generated::demo_types_actor::Payload as ActorPayload;
+pub use generated::demo_types_actr::Payload as ActrPayload;
 pub use generated::common_client_nested::Root;
 pub use generated::gen_api::KeywordPrefix;
 pub use generated::demo_api_mixed_case::MixedCase;

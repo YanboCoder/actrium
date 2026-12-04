@@ -14,11 +14,11 @@ pub(crate) async fn attach_wasi_fixture(
     grant: WasiDataDir,
     requested: Option<WasiDataAccess>,
 ) -> HyperResult<Node<Attached>> {
-    use actr_pack::{ActorPackOptions, ActorPackageManifest};
+    use actr_pack::{ActrPackOptions, ActrPackageManifest};
     use std::collections::BTreeMap;
 
     let key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
-    let mut manifest = ActorPackageManifest::from_toml(include_str!(
+    let mut manifest = ActrPackageManifest::from_toml(include_str!(
         "../../actr-pack/tests/fixtures/registration-v2.toml"
     ))
     .unwrap();
@@ -30,7 +30,7 @@ pub(crate) async fn attach_wasi_fixture(
         manifest.host.required_capabilities.push(capability.into());
     }
     let package = WorkloadPackage::new(
-        actr_pack::pack_actor_package(&ActorPackOptions {
+        actr_pack::pack_actr_package(&ActrPackOptions {
             manifest,
             payloads: BTreeMap::from([(
                 "workload/echo.wasm".into(),
@@ -57,12 +57,12 @@ pub(crate) async fn attach_wasi_fixture(
 async fn metadata_only_contract_does_not_enable_scoped_runtime() {
     use crate::egress::{EgressPermit, EgressPolicy, EgressRequest};
     use crate::workload::InvocationContext;
-    use actr_pack::{ActorPackOptions, ActorPackageManifest, PackageFileEntry};
+    use actr_pack::{ActrPackOptions, ActrPackageManifest, PackageFileEntry};
     use std::collections::BTreeMap;
 
     struct DenyPolicy;
     impl EgressPolicy for DenyPolicy {
-        fn authorize(&self, _: EgressRequest<'_>) -> actr_protocol::ActorResult<EgressPermit> {
+        fn authorize(&self, _: EgressRequest<'_>) -> actr_protocol::ActrResult<EgressPermit> {
             panic!("metadata-only package must not authorize egress")
         }
         fn authorize_inbound(
@@ -71,20 +71,20 @@ async fn metadata_only_contract_does_not_enable_scoped_runtime() {
             _: &str,
             _: &str,
             _: &str,
-        ) -> actr_protocol::ActorResult<()> {
+        ) -> actr_protocol::ActrResult<()> {
             panic!("metadata-only package must not authorize inbound calls")
         }
     }
 
     let root = TempDir::new().unwrap();
     let key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
-    let mut manifest = ActorPackageManifest::from_toml(include_str!(
+    let mut manifest = ActrPackageManifest::from_toml(include_str!(
         "../../actr-pack/tests/fixtures/registration-v2.toml"
     ))
     .unwrap();
     let privacy = format!(
         "[privacy_contract]\nschema_version = 1\nrelease_id = {:?}\n",
-        manifest.actor_type()
+        manifest.actr_type()
     );
     manifest.files.push(PackageFileEntry {
         path: "contracts/privacy.toml".into(),
@@ -94,7 +94,7 @@ async fn metadata_only_contract_does_not_enable_scoped_runtime() {
         sha256: "0".repeat(64),
     });
     let package = WorkloadPackage::new(
-        actr_pack::pack_actor_package(&ActorPackOptions {
+        actr_pack::pack_actr_package(&ActrPackOptions {
             manifest,
             payloads: BTreeMap::from([
                 (
@@ -115,22 +115,22 @@ async fn metadata_only_contract_does_not_enable_scoped_runtime() {
         .attach(&package)
         .await
         .unwrap();
-    let actor = node.attachment.unwrap().node.workload_dispatch;
-    assert!(actor.egress_broker().is_none());
+    let actr = node.attachment.unwrap().node.workload_dispatch;
+    assert!(actr.egress_broker().is_none());
     assert!(
-        call_wasi_fixture(&actor, "test/echo", b"hello")
+        call_wasi_fixture(&actr, "test/echo", b"hello")
             .await
             .is_ok()
     );
-    actor.shutdown().await;
+    actr.shutdown().await;
 }
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 async fn call_wasi_fixture(
-    actor: &crate::executor::ActorHandle,
+    actr: &crate::executor::ActrHandle,
     route: &str,
     payload: &'static [u8],
-) -> actr_protocol::ActorResult<bytes::Bytes> {
+) -> actr_protocol::ActrResult<bytes::Bytes> {
     use crate::workload::{HostAbiFn, HostOperationResult, InvocationContext};
     use actr_protocol::{ActrId, Direction, RpcEnvelope};
 
@@ -139,24 +139,23 @@ async fn call_wasi_fixture(
         Arc::new(crate::transport::HostTransport::new()),
     );
     let host_abi: HostAbiFn = Arc::new(|_| Box::pin(async { HostOperationResult::Done }));
-    actor
-        .dispatch_envelope(
-            RpcEnvelope {
-                route_key: route.into(),
-                request_id: route.into(),
-                direction: Some(Direction::Request as i32),
-                payload: Some(bytes::Bytes::from_static(payload)),
-                ..Default::default()
-            },
-            ctx,
-            InvocationContext {
-                self_id: ActrId::default(),
-                caller_id: None,
-                request_id: route.into(),
-            },
-            &host_abi,
-        )
-        .await
+    actr.dispatch_envelope(
+        RpcEnvelope {
+            route_key: route.into(),
+            request_id: route.into(),
+            direction: Some(Direction::Request as i32),
+            payload: Some(bytes::Bytes::from_static(payload)),
+            ..Default::default()
+        },
+        ctx,
+        InvocationContext {
+            self_id: ActrId::default(),
+            caller_id: None,
+            request_id: route.into(),
+        },
+        &host_abi,
+    )
+    .await
 }
 
 #[cfg(all(unix, feature = "wasm-engine", actr_wasm_fixture_available))]
@@ -191,10 +190,10 @@ fn stalled_guest_file_io_does_not_block_mount_free_attach() {
         )
         .await
         .unwrap();
-        let actor = mounted.attachment.unwrap().node.workload_dispatch;
-        let request_actor = actor.clone();
+        let actr = mounted.attachment.unwrap().node.workload_dispatch;
+        let request_actr = actr.clone();
         let mut request = tokio::spawn(async move {
-            call_wasi_fixture(&request_actor, "test/wasi-data-block", b"").await
+            call_wasi_fixture(&request_actr, "test/wasi-data-block", b"").await
         });
         let marker = data.join("ready");
         let ready = tokio::time::timeout(Duration::from_secs(20), async {
@@ -233,7 +232,7 @@ fn stalled_guest_file_io_does_not_block_mount_free_attach() {
             .custom_flags(libc::O_NONBLOCK)
             .open(fifo);
         let release_error = release.err();
-        actor.shutdown().await;
+        actr.shutdown().await;
         assert!(ready.is_ok(), "the guest did not reach the FIFO open");
         assert!(blocked, "guest file operation did not block");
         assert!(timed_out, "the guest invocation did not time out");
@@ -272,13 +271,13 @@ async fn wasi_data_attach_reads_and_writes_original_directory_after_trap() {
     )
     .await
     .unwrap();
-    let actor = node.attachment.unwrap().node.workload_dispatch;
-    let writes = call_wasi_fixture(&actor, "test/wasi-data-write", b"before")
+    let actr = node.attachment.unwrap().node.workload_dispatch;
+    let writes = call_wasi_fixture(&actr, "test/wasi-data-write", b"before")
         .await
         .unwrap();
     assert_eq!(writes.as_ref(), &1u32.to_le_bytes());
     assert_eq!(
-        call_wasi_fixture(&actor, "test/wasi-data-read", b"")
+        call_wasi_fixture(&actr, "test/wasi-data-read", b"")
             .await
             .unwrap(),
         &b"before"[..],
@@ -299,17 +298,17 @@ async fn wasi_data_attach_reads_and_writes_original_directory_after_trap() {
     #[cfg(not(unix))]
     let original = path.clone();
 
-    let error = call_wasi_fixture(&actor, "test/wasi-data-trap", b"")
+    let error = call_wasi_fixture(&actr, "test/wasi-data-trap", b"")
         .await
         .unwrap_err();
     assert!(error.to_string().contains("trapped"), "{error}");
     assert_eq!(
-        call_wasi_fixture(&actor, "test/wasi-data-read", b"")
+        call_wasi_fixture(&actr, "test/wasi-data-read", b"")
             .await
             .unwrap(),
         &b"before"[..],
     );
-    let writes = call_wasi_fixture(&actor, "test/wasi-data-write", b"after")
+    let writes = call_wasi_fixture(&actr, "test/wasi-data-write", b"after")
         .await
         .unwrap();
     assert_eq!(
@@ -326,7 +325,7 @@ async fn wasi_data_attach_reads_and_writes_original_directory_after_trap() {
         std::fs::read(path.join("fixture-state")).unwrap(),
         b"replacement"
     );
-    actor.shutdown().await;
+    actr.shutdown().await;
 }
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
@@ -351,15 +350,15 @@ async fn wasi_data_attach_respects_absent_and_disabled_grants() {
         let node = attach_wasi_fixture(&dir, runtime_path, WasiDataDir::Inherit, None)
             .await
             .unwrap();
-        let actor = node.attachment.unwrap().node.workload_dispatch;
-        let error = call_wasi_fixture(&actor, "test/wasi-data-read", b"")
+        let actr = node.attachment.unwrap().node.workload_dispatch;
+        let error = call_wasi_fixture(&actr, "test/wasi-data-read", b"")
             .await
             .unwrap_err();
         assert!(
             error.to_string().contains("WASI data read failed"),
             "{error}"
         );
-        let error = call_wasi_fixture(&actor, "test/wasi-data-write", b"guest")
+        let error = call_wasi_fixture(&actr, "test/wasi-data-write", b"guest")
             .await
             .unwrap_err();
         assert!(
@@ -370,7 +369,7 @@ async fn wasi_data_attach_respects_absent_and_disabled_grants() {
             std::fs::read(path.join("fixture-state")).unwrap(),
             b"host only"
         );
-        actor.shutdown().await;
+        actr.shutdown().await;
     }
 }
 
@@ -391,20 +390,20 @@ async fn wasi_data_attach_read_only_denies_writes_even_after_rebuild() {
         let node = attach_wasi_fixture(&root, deployment, grant, Some(ReadOnly))
             .await
             .unwrap();
-        let actor = node.attachment.unwrap().node.workload_dispatch;
+        let actr = node.attachment.unwrap().node.workload_dispatch;
         for rebuild in [false, true] {
             if rebuild {
-                let error = call_wasi_fixture(&actor, "test/wasi-data-trap", b"")
+                let error = call_wasi_fixture(&actr, "test/wasi-data-trap", b"")
                     .await
                     .unwrap_err();
                 assert!(error.to_string().contains("trapped"), "{error}");
             }
 
-            let read = call_wasi_fixture(&actor, "test/wasi-data-read", b"")
+            let read = call_wasi_fixture(&actr, "test/wasi-data-read", b"")
                 .await
                 .unwrap();
             assert_eq!(read.as_ref(), b"host contents");
-            let error = call_wasi_fixture(&actor, "test/wasi-data-write", b"guest")
+            let error = call_wasi_fixture(&actr, "test/wasi-data-write", b"guest")
                 .await
                 .unwrap_err();
             assert!(
@@ -415,7 +414,7 @@ async fn wasi_data_attach_read_only_denies_writes_even_after_rebuild() {
         }
 
         std::fs::remove_file(&state).unwrap();
-        let error = call_wasi_fixture(&actor, "test/wasi-data-write", b"guest")
+        let error = call_wasi_fixture(&actr, "test/wasi-data-write", b"guest")
             .await
             .unwrap_err();
         assert!(
@@ -423,7 +422,7 @@ async fn wasi_data_attach_read_only_denies_writes_even_after_rebuild() {
             "{error}"
         );
         assert!(!state.exists());
-        actor.shutdown().await;
+        actr.shutdown().await;
     }
 }
 
@@ -532,13 +531,9 @@ async fn verify_package_rejects_invalid_identity_from_custom_provider() {
     let dir = TempDir::new().unwrap();
     let mut bad = fake_manifest();
     // A signed-but-malicious identity: traversal attempt in the version field.
-    bad.manifest.version = "../../victim".to_string();
-    let config = HyperConfig::new(
-        dir.path(),
-        Arc::new(FakeTrust {
-            verified: bad.into(),
-        }),
-    );
+    let RuntimePackageManifest::V2(manifest) = &mut bad.manifest;
+    manifest.actr.version = "../../victim".into();
+    let config = HyperConfig::new(dir.path(), Arc::new(FakeTrust { verified: bad }));
     let hyper = Hyper::new(config).await.unwrap();
     let result = hyper
         .verify_package(&WorkloadPackage::new(b"anything".to_vec()))
@@ -552,31 +547,17 @@ async fn verify_package_rejects_invalid_identity_from_custom_provider() {
 
 // ─── Issuer integration tests (mockito mock server) ────────────────────────
 
-/// Helper: build a [`VerifiedPackage`] for tests.
-///
-/// Uses the canonical `actr_pack::PackageManifest` shape wrapped with empty
-/// manifest_raw / sig_raw placeholders — bootstrap tests don't touch Issuer's
-/// re-verification path, so those bytes are not inspected.
-fn fake_manifest() -> VerifiedPackage {
+/// Signed manifest shape for tests where the mock does not inspect signature bytes.
+fn fake_manifest() -> VerifiedRuntimePackage {
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = "test-publisher".into();
+    manifest.actr.name = "TestActr".into();
+    manifest.actr.version = "0.1.0".into();
     VerifiedPackage {
-        manifest: actr_pack::PackageManifest {
-            publisher: "test-publisher".to_string(),
-            name: "TestActor".to_string(),
-            version: "0.1.0".to_string(),
-            binary: actr_pack::BinaryEntry {
-                path: "bin/actor.wasm".to_string(),
-                target: "wasm32-wasip1".to_string(),
-                hash: "0".repeat(64),
-                size: None,
-                kind: None,
-            },
-            signature_algorithm: "ed25519".to_string(),
-            signing_key_id: None,
-            resources: vec![],
-            proto_files: vec![],
-            lock_file: None,
-            metadata: actr_pack::ManifestMetadata::default(),
-        },
+        manifest: RuntimePackageManifest::V2(Box::new(manifest)),
         manifest_raw: vec![],
         sig_raw: vec![0u8; 64],
         signing_public_key: [0u8; 32],
@@ -592,18 +573,18 @@ fn fake_register_response_bytes() -> Vec<u8> {
 
     let claims = IdentityClaims {
         realm: "test@example.com".to_string(),
-        actor_id: "test-actor-id".to_string(),
+        actr_id: "test-actr-id".to_string(),
         expires_at: u64::MAX,
         protocol_version: 1,
         issuer: "test@example.com".to_string(),
         provider: "provider.example".to_string(),
         audience: "actr.signaling".to_string(),
-        actor_type: ActrType::default(),
+        actr_type: ActrType::default(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: None,
+        actr_public_key: None,
     };
     let claims_bytes = claims.encode_to_vec();
 
@@ -664,10 +645,10 @@ fn test_acl() -> Option<Acl> {
 fn linked_runtime_config(dir: &TempDir) -> actr_config::RuntimeConfig {
     actr_config::RuntimeConfig {
         package: actr_config::PackageInfo {
-            name: "LinkedActor".to_string(),
+            name: "LinkedActr".to_string(),
             actr_type: actr_protocol::ActrType {
                 publisher: "test-publisher".to_string(),
-                name: "LinkedActor".to_string(),
+                name: "LinkedActr".to_string(),
                 version: "0.1.0".to_string(),
             },
             description: None,
@@ -729,7 +710,7 @@ async fn registration_test_node(dir: &TempDir, package: bool) -> Node<Attached> 
         .await
         .unwrap();
     if package {
-        node.attachment.as_mut().unwrap().verified = Some(fake_manifest().into());
+        node.attachment.as_mut().unwrap().verified = Some(fake_manifest());
     }
     node
 }
@@ -739,6 +720,7 @@ async fn registration_preserves_the_sent_request_for_credential_recovery() {
     use crate::lifecycle::credential_manager::RegistrationContext;
 
     for package in [false, true] {
+        let spec = if package { None } else { test_service_spec() };
         let mut server = mockito::Server::new_async().await;
         let received = Arc::new(std::sync::Mutex::new(None));
         let captured = received.clone();
@@ -758,7 +740,7 @@ async fn registration_preserves_the_sent_request_for_credential_recovery() {
         let dir = TempDir::new().unwrap();
         let registered = registration_test_node(&dir, package)
             .await
-            .register_with(&server.url(), test_service_spec())
+            .register_with(&server.url(), spec.clone())
             .await
             .unwrap();
         mock.assert_async().await;
@@ -773,7 +755,7 @@ async fn registration_preserves_the_sent_request_for_credential_recovery() {
         };
         assert_eq!(saved, received.lock().unwrap().take().unwrap());
         assert_eq!(saved.realm, "test7@example.com");
-        assert_eq!(saved.service_spec, test_service_spec());
+        assert_eq!(saved.service_spec, spec);
         assert_eq!(saved.acl, test_acl());
         if package {
             assert_eq!(saved.publisher_signature, Some(vec![0; 64].into()));
@@ -823,13 +805,13 @@ async fn preregistered_credentials_keep_the_workload_recovery_context() {
 #[tokio::test]
 async fn v2_registration_preserves_original_material_for_credential_recovery() {
     use crate::lifecycle::credential_manager::RegistrationContext;
-    use actr_pack::{ActorPackOptions, ActorPackageManifest};
+    use actr_pack::{ActrPackOptions, ActrPackageManifest};
     use std::collections::BTreeMap;
 
     let key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let source = include_str!("../../actr-pack/tests/fixtures/registration-v2.toml");
-    let package = actr_pack::pack_actor_package(&ActorPackOptions {
-        manifest: ActorPackageManifest::from_toml(source).unwrap(),
+    let package = actr_pack::pack_actr_package(&ActrPackOptions {
+        manifest: ActrPackageManifest::from_toml(source).unwrap(),
         payloads: BTreeMap::from([("workload/echo.wasm".into(), b"\0asm\x0d\0\x01\0".to_vec())]),
         signing_key: key.clone(),
     })
@@ -859,7 +841,6 @@ async fn v2_registration_preserves_original_material_for_credential_recovery() {
     let dir = TempDir::new().unwrap();
     let mut attached = registration_test_node(&dir, false).await;
     attached.attachment.as_mut().unwrap().verified = Some(verified.clone());
-    attached.attachment.as_mut().unwrap().package_bytes = package.into();
     let registered = attached.register(&server.url()).await.unwrap();
     mock.assert_async().await;
     let node = registered.attachment.unwrap().node;
@@ -869,7 +850,7 @@ async fn v2_registration_preserves_original_material_for_credential_recovery() {
         panic!("v2 package must retain package-mode recovery context");
     };
     assert_eq!(saved, received.lock().unwrap().take().unwrap());
-    assert_eq!(saved.actr_type, verified.manifest.actor_type());
+    assert_eq!(saved.actr_type, verified.manifest.actr_type());
     assert_eq!(
         saved.manifest_raw.as_deref(),
         Some(verified.manifest_raw.as_slice())
@@ -887,30 +868,30 @@ async fn v2_registration_preserves_original_material_for_credential_recovery() {
 }
 
 #[tokio::test]
-async fn with_actor_type_overrides_pending_runtime_metadata() {
+async fn with_actr_type_overrides_pending_runtime_metadata() {
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config(&dir)).await.unwrap();
-    let node = Node::from_hyper(hyper, linked_runtime_config(&dir)).with_actor_type(
+    let node = Node::from_hyper(hyper, linked_runtime_config(&dir)).with_actr_type(
         actr_protocol::ActrType {
             publisher: "acme".into(),
-            name: "UnifiedActor".into(),
+            name: "UnifiedActr".into(),
             version: "1.0.0".into(),
         },
     );
 
     let actr_type = node.runtime_config().actr_type();
     assert_eq!(actr_type.publisher, "acme");
-    assert_eq!(actr_type.name, "UnifiedActor");
+    assert_eq!(actr_type.name, "UnifiedActr");
     assert_eq!(actr_type.version, "1.0.0");
 }
 
 #[tokio::test]
-async fn linked_manifest_identity_rejects_actor_type_override() {
+async fn linked_manifest_identity_rejects_actr_type_override() {
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config(&dir)).await.unwrap();
     let manifest_type = actr_protocol::ActrType {
         publisher: "acme".into(),
-        name: "ManifestActor".into(),
+        name: "ManifestActr".into(),
         version: "1.0.0".into(),
     };
     let manifest = actr_config::ManifestConfig {
@@ -938,123 +919,25 @@ async fn linked_manifest_identity_rejects_actor_type_override() {
 
     let node = Node::from_hyper(hyper, linked_runtime_config(&dir))
         .with_linked_manifest(manifest)
-        .with_actor_type(requested_type);
+        .with_actr_type(requested_type);
 
     assert_eq!(node.runtime_config().actr_type(), &manifest_type);
-}
-
-#[test]
-fn compatible_native_target_matches_current_host() {
-    // Current host should always match itself.
-    let current = format!(
-        "{}-unknown-{}",
-        std::env::consts::ARCH,
-        if std::env::consts::OS == "macos" {
-            "darwin"
-        } else {
-            std::env::consts::OS
-        }
-    );
-    assert!(
-        is_compatible_native_target(&current),
-        "current host target `{current}` should be compatible"
-    );
-}
-
-#[test]
-fn compatible_native_target_rejects_cross_platform() {
-    // A target for a different arch/os should be rejected.
-    assert!(!is_compatible_native_target("riscv64gc-unknown-linux-gnu"));
-    assert!(!is_compatible_native_target("s390x-unknown-linux-gnu"));
-}
-
-#[test]
-fn compatible_native_target_rejects_short_triples() {
-    assert!(!is_compatible_native_target("invalid-target"));
-    assert!(!is_compatible_native_target("single"));
-    assert!(!is_compatible_native_target(""));
-}
-
-#[cfg(feature = "dynclib-engine")]
-fn fake_dynclib_manifest() -> PackageManifest {
-    let target = format!(
-        "{}-unknown-{}",
-        std::env::consts::ARCH,
-        if std::env::consts::OS == "macos" {
-            "darwin"
-        } else {
-            std::env::consts::OS
-        }
-    );
-    PackageManifest {
-        publisher: "test-publisher".to_string(),
-        name: "DynActor".to_string(),
-        version: "1.0.0".to_string(),
-        binary: actr_pack::BinaryEntry {
-            path: format!("bin/actor{}", dynclib_tempfile_suffix()),
-            target,
-            hash: String::new(),
-            size: None,
-            kind: None,
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: None,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    }
-}
-
-#[cfg(feature = "dynclib-engine")]
-fn fake_dynclib_package_bytes(binary_bytes: &[u8]) -> (Vec<u8>, PackageManifest) {
-    let manifest = fake_dynclib_manifest();
-    let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
-    let package_bytes = actr_pack::pack(&actr_pack::PackOptions {
-        manifest: manifest.clone(),
-        binary_bytes: binary_bytes.to_vec(),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        signing_key,
-    })
-    .unwrap();
-    // `pack()` updates the embedded manifest's binary hash; re-parse so
-    // the returned manifest agrees with what's actually in the archive.
-    let packed_manifest = actr_pack::read_manifest(&package_bytes).unwrap();
-    (package_bytes, packed_manifest)
 }
 
 #[cfg(feature = "dynclib-engine")]
 #[test]
 fn dynclib_cache_path_uses_hash_and_platform_suffix() {
     let dir = TempDir::new().unwrap();
-    let path = dynclib_cache_path(dir.path(), &[0xAB; 32]);
+    let path = v2_dynclib_cache_path(dir.path(), &[0xAB; 32]);
 
-    assert_eq!(path.parent().unwrap(), dynclib_cache_dir(dir.path()));
+    assert_eq!(
+        path.parent().unwrap(),
+        dynclib_cache_dir(dir.path()).join("v2")
+    );
     assert_eq!(
         path.file_name().unwrap().to_string_lossy(),
         format!("{}{}", hex::encode([0xAB; 32]), dynclib_tempfile_suffix())
     );
-}
-
-#[cfg(feature = "dynclib-engine")]
-#[test]
-fn legacy_rebuild_does_not_remove_v2_cache_for_the_same_binary() {
-    let dir = TempDir::new().unwrap();
-    let binary = b"shared dylib bytes";
-    let (package, manifest) = fake_dynclib_package_bytes(binary);
-    let hash = manifest.binary.hash_bytes().unwrap();
-    let legacy_path = dynclib_cache_path(dir.path(), &hash);
-    let v2_path = v2_dynclib_cache_path(dir.path(), &hash);
-
-    ensure_v2_dynclib_cache_file(&v2_path, binary).unwrap();
-    std::fs::write(&legacy_path, b"corrupt").unwrap();
-    rebuild_dynclib_cache_file(&legacy_path, &package, &manifest).unwrap();
-
-    assert_ne!(legacy_path, v2_path);
-    assert_eq!(std::fs::read(&legacy_path).unwrap(), binary);
-    assert_eq!(std::fs::read(&v2_path).unwrap(), binary);
 }
 
 #[cfg(feature = "dynclib-engine")]
@@ -1114,12 +997,12 @@ fn v2_dynclib_cache_does_not_follow_a_symlink() {
 
 fn fake_v2_native_package(
     key: &SigningKey,
-    configure: impl FnOnce(&mut actr_pack::ActorPackageManifest),
+    configure: impl FnOnce(&mut actr_pack::ActrPackageManifest),
 ) -> WorkloadPackage {
-    use actr_pack::{ActorPackOptions, ActorPackageManifest};
+    use actr_pack::{ActrPackOptions, ActrPackageManifest};
     use std::collections::BTreeMap;
 
-    let mut manifest = ActorPackageManifest::from_toml(include_str!(
+    let mut manifest = ActrPackageManifest::from_toml(include_str!(
         "../../actr-pack/tests/fixtures/registration-v2.toml"
     ))
     .unwrap();
@@ -1129,7 +1012,7 @@ fn fake_v2_native_package(
     manifest.files[0].media_type = "application/octet-stream".into();
     configure(&mut manifest);
     WorkloadPackage::new(
-        actr_pack::pack_actor_package(&ActorPackOptions {
+        actr_pack::pack_actr_package(&ActrPackOptions {
             manifest,
             payloads: BTreeMap::from([("bin/test.so".into(), b"not a library".to_vec())]),
             signing_key: key.clone(),
@@ -1219,63 +1102,6 @@ async fn v2_native_package_rejects_unsupported_host_requirements_before_loading(
     }
 }
 
-#[cfg(feature = "dynclib-engine")]
-#[test]
-fn ensure_dynclib_cache_path_preserves_existing_file() {
-    let dir = TempDir::new().unwrap();
-    let initial_binary_bytes = b"initial dylib bytes";
-    let (initial_package_bytes, manifest) = fake_dynclib_package_bytes(initial_binary_bytes);
-    let cache_path =
-        ensure_dynclib_cache_path(dir.path(), &initial_package_bytes, &manifest).unwrap();
-
-    // Same initial binary -> same manifest.binary.hash -> same cache path;
-    // a second call with a different binary under that hash cannot land
-    // here, so re-run with the identical binary to assert idempotence.
-    let second_path =
-        ensure_dynclib_cache_path(dir.path(), &initial_package_bytes, &manifest).unwrap();
-
-    assert_eq!(cache_path, second_path);
-    assert_eq!(std::fs::read(&cache_path).unwrap(), initial_binary_bytes);
-}
-
-#[cfg(feature = "dynclib-engine")]
-#[test]
-fn ensure_dynclib_cache_path_handles_concurrent_creation() {
-    let dir = TempDir::new().unwrap();
-    let binary_bytes = b"shared dylib bytes".to_vec();
-    let (package_bytes, manifest) = fake_dynclib_package_bytes(&binary_bytes);
-    let package_bytes = Arc::new(package_bytes);
-    let binary_bytes = Arc::new(binary_bytes);
-    let data_dir = Arc::new(dir.path().to_path_buf());
-    let barrier = Arc::new(Barrier::new(3));
-
-    let handles: Vec<_> = (0..2)
-        .map(|_| {
-            let barrier = Arc::clone(&barrier);
-            let data_dir = Arc::clone(&data_dir);
-            let manifest = manifest.clone();
-            let package_bytes = Arc::clone(&package_bytes);
-            std::thread::spawn(move || {
-                barrier.wait();
-                ensure_dynclib_cache_path(&data_dir, &package_bytes, &manifest)
-            })
-        })
-        .collect();
-
-    barrier.wait();
-
-    let results: Vec<_> = handles
-        .into_iter()
-        .map(|handle| handle.join().unwrap().unwrap())
-        .collect();
-
-    assert_eq!(results[0], results[1]);
-    assert_eq!(
-        std::fs::read(&results[0]).unwrap(),
-        binary_bytes.as_ref().as_slice()
-    );
-}
-
 /// Package bootstrap always authenticates with the publisher manifest and does
 /// not read or write legacy PSK keys.
 #[tokio::test]
@@ -1299,7 +1125,7 @@ async fn bootstrap_package_uses_manifest_auth() {
     let manifest = fake_manifest();
     let result = hyper
         .bootstrap_credential(
-            &manifest.clone().into(),
+            &manifest,
             &server.url(),
             "test@example.com",
             test_service_spec(),
@@ -1315,14 +1141,12 @@ async fn bootstrap_package_uses_manifest_auth() {
         result.err()
     );
 
-    // Verify no legacy PSK keys are written to ActorStore.
-    let namespace =
-        storage_namespace_for(&RuntimePackageManifest::Legacy(Box::new(manifest.manifest)))
-            .unwrap();
+    // Verify no legacy PSK keys are written to ActrStore.
+    let namespace = storage_namespace_for(&manifest.manifest).unwrap();
     let root = SecureStorageRoot::new(hyper.config().storage_root())
         .await
         .unwrap();
-    let store = ActorStore::open_under(&root, &namespace).await.unwrap();
+    let store = ActrStore::open_under(&root, &namespace).await.unwrap();
     assert!(
         store.kv_get("hyper:psk:token").await.unwrap().is_none(),
         "PSK token must not be stored after PSK removal"
@@ -1358,7 +1182,7 @@ async fn bootstrap_issuer_error_propagates() {
     let manifest = fake_manifest();
     let result = hyper
         .bootstrap_credential(
-            &manifest.clone().into(),
+            &manifest,
             &server.url(),
             "test@example.com",
             test_service_spec(),
@@ -1374,7 +1198,7 @@ async fn bootstrap_issuer_error_propagates() {
     );
 }
 
-/// A rejected Issuer registration must not create the per-actor database
+/// A rejected Issuer registration must not create the per-actr database
 /// (issue #350 acceptance; repeated rejected identities must not accumulate
 /// empty databases). The store is opened only after a successful response.
 #[tokio::test]
@@ -1405,7 +1229,7 @@ async fn bootstrap_issuer_rejection_creates_no_database() {
     let manifest = fake_manifest();
     let result = hyper
         .bootstrap_credential(
-            &manifest.clone().into(),
+            &manifest,
             &server.url(),
             "test@example.com",
             test_service_spec(),
@@ -1416,9 +1240,7 @@ async fn bootstrap_issuer_rejection_creates_no_database() {
     assert!(matches!(result, Err(HyperError::IssuerBootstrapFailed(_))));
 
     // The would-be database path must not exist after a rejected registration.
-    let namespace =
-        storage_namespace_for(&RuntimePackageManifest::Legacy(Box::new(manifest.manifest)))
-            .unwrap();
+    let namespace = storage_namespace_for(&manifest.manifest).unwrap();
     let root = SecureStorageRoot::new(hyper.config().storage_root())
         .await
         .unwrap();
@@ -1446,52 +1268,6 @@ fn linked_registration_does_not_advertise_a_peer_websocket_endpoint() {
     assert!(req.ws_address.is_none());
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-#[test]
-fn is_compatible_native_target_validates_host_triple() {
-    // The current host triple must be accepted.
-    let host = format!(
-        "{}-unknown-{}",
-        std::env::consts::ARCH,
-        if std::env::consts::OS == "macos" {
-            "darwin"
-        } else {
-            std::env::consts::OS
-        }
-    );
-    assert!(is_compatible_native_target(&host));
-
-    // Bogus / too-short triples are rejected.
-    assert!(!is_compatible_native_target("not-a-triple"));
-    assert!(!is_compatible_native_target("only-two"));
-    assert!(!is_compatible_native_target(""));
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[test]
-fn detect_binary_kind_rejects_unsupported_target() {
-    let manifest = actr_pack::PackageManifest {
-        publisher: "m".into(),
-        name: "n".into(),
-        version: "1.0.0".into(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/x".into(),
-            target: "bogus-arch-unknown-os".into(),
-            hash: String::new(),
-            size: None,
-            kind: None,
-        },
-        signature_algorithm: "ed25519".into(),
-        signing_key_id: None,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    };
-    let err = detect_binary_kind(&manifest).unwrap_err();
-    assert!(matches!(err, HyperError::InvalidManifest(_)));
-}
-
 #[test]
 fn linked_dependency_metadata_loads_from_explicit_manifest_and_ignores_lock() {
     let dir = TempDir::new().unwrap();
@@ -1503,7 +1279,7 @@ publisher = "acme"
 version = "1.0.0"
 
 [dependencies]
-echo = { actr_type = "acme/EchoActor@1.0.0", service = "EchoService:service_semantic:echo" }
+echo = { actr_type = "acme/EchoActr@1.0.0", service = "EchoService:service_semantic:echo" }
 "#,
     )
     .unwrap();
@@ -1522,7 +1298,7 @@ echo = { actr_type = "acme/EchoActor@1.0.0", service = "EchoService:service_sema
             .get("echo")
             .map(ActrType::to_string_repr)
             .as_deref(),
-        Some("acme/EchoActor@1.0.0")
+        Some("acme/EchoActr@1.0.0")
     );
     assert_eq!(
         metadata.fingerprints.values().next().map(String::as_str),
@@ -1533,7 +1309,7 @@ echo = { actr_type = "acme/EchoActor@1.0.0", service = "EchoService:service_sema
     let mut duplicate = duplicate_alias_manifest.dependencies[0].clone();
     duplicate.actr_type = Some(ActrType {
         publisher: "acme".into(),
-        name: "OtherEchoActor".into(),
+        name: "OtherEchoActr".into(),
         version: "1.0.0".into(),
     });
     duplicate_alias_manifest.dependencies.push(duplicate);
@@ -1575,8 +1351,8 @@ publisher = "acme"
 version = "1.0.0"
 
 [dependencies]
-echo = { actr_type = "acme/EchoActor@1.0.0" }
-echo_copy = { actr_type = "acme/EchoActor@1.0.0" }
+echo = { actr_type = "acme/EchoActr@1.0.0" }
+echo_copy = { actr_type = "acme/EchoActr@1.0.0" }
 "#,
     )
     .unwrap();

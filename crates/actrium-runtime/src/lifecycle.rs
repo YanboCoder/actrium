@@ -31,7 +31,7 @@ const START_LOCK_FILE: &str = "start.lock";
 const LIFECYCLE_LOCK_FILE: &str = "lifecycle.lock";
 const OPERATION_LOCK_STRIPES: usize = 64;
 const PRIVATE_DIRECTORIES: [&str; 5] = [
-    "actor-store",
+    "actr-store",
     "workload-state",
     "snapshots",
     "logs",
@@ -59,9 +59,9 @@ pub enum LifecycleError {
     ConcurrentLifecycleOperation,
     #[error("cannot recover while another lifecycle operation or recovery is active")]
     ConcurrentRecovery,
-    #[error("Service {actor_id} cannot Attach while lifecycle is {state:?}")]
+    #[error("Service {actr_id} cannot Attach while lifecycle is {state:?}")]
     NotAttachable {
-        actor_id: String,
+        actr_id: String,
         state: LifecycleState,
     },
     #[error("invalid lifecycle request: {0}")]
@@ -273,7 +273,7 @@ pub struct CreationIntent {
     pub workspace_metadata: Option<Value>,
     pub requested_permissions: Vec<String>,
     pub stage: CreationStage,
-    pub result_actor_id: Option<String>,
+    pub result_actr_id: Option<String>,
     pub runtime_instance_id: Option<String>,
     pub created_at_epoch_secs: u64,
     pub updated_at_epoch_secs: u64,
@@ -294,7 +294,7 @@ impl CreationIntent {
             workspace_metadata: request.metadata.clone(),
             requested_permissions: request.requested_permissions.clone(),
             stage: CreationStage::Prepared,
-            result_actor_id: None,
+            result_actr_id: None,
             runtime_instance_id: None,
             created_at_epoch_secs: now,
             updated_at_epoch_secs: now,
@@ -318,8 +318,8 @@ impl CreationIntent {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceInstance {
     pub schema_version: u32,
-    pub actor_id: String,
-    pub actor_id_hash: String,
+    pub actr_id: String,
+    pub actr_id_hash: String,
     pub program_release: ProgramRelease,
     pub service_package_digest: String,
     pub realm_name: String,
@@ -344,17 +344,17 @@ pub struct ServiceInstance {
 
 impl ServiceInstance {
     fn creating(intent: &CreationIntent) -> Result<Self, LifecycleError> {
-        let actor_id = required_actor_id(intent)?.to_owned();
+        let actr_id = required_actr_id(intent)?.to_owned();
         let runtime_instance_id = required_runtime_id(intent)?.to_owned();
         Ok(Self {
             schema_version: SCHEMA_VERSION,
-            actor_id_hash: actor_id_hash(&actor_id),
-            actor_id,
+            actr_id_hash: actr_id_hash(&actr_id),
+            actr_id,
             program_release: intent.program_release.clone(),
             service_package_digest: intent.service_package_digest.clone(),
             realm_name: intent.realm_name.clone(),
             runtime_instance_id,
-            store_path: "actor-store".into(),
+            store_path: "actr-store".into(),
             workspace: None,
             metadata: None,
             permission_grants: Vec::new(),
@@ -383,8 +383,8 @@ pub enum TombstoneReason {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstanceTombstone {
     pub schema_version: u32,
-    pub actor_id: String,
-    pub actor_id_hash: String,
+    pub actr_id: String,
+    pub actr_id_hash: String,
     pub realm_name: String,
     pub runtime_instance_id: String,
     pub lifecycle_state: LifecycleState,
@@ -420,7 +420,7 @@ struct Inner {
     root: PathBuf,
     sessions: Option<InMemorySessionService>,
     locks: [Arc<AsyncMutex<()>>; OPERATION_LOCK_STRIPES],
-    // One shared root lock and one exclusive per-Actor ownership lock per live
+    // One shared root lock and one exclusive per-Actr ownership lock per live
     // instance, retained across API calls. Both close automatically on crash.
     active_guards: Mutex<HashMap<String, ActiveGuard>>,
 }
@@ -469,30 +469,27 @@ impl LifecycleService {
         self.inner.sessions.as_ref()
     }
 
-    pub fn instance_dir(&self, actor_id: &str) -> PathBuf {
-        self.inner
-            .root
-            .join("services")
-            .join(actor_id_hash(actor_id))
+    pub fn instance_dir(&self, actr_id: &str) -> PathBuf {
+        self.inner.root.join("services").join(actr_id_hash(actr_id))
     }
 
-    pub fn store_dir(&self, actor_id: &str) -> PathBuf {
-        self.instance_dir(actor_id).join("actor-store")
+    pub fn store_dir(&self, actr_id: &str) -> PathBuf {
+        self.instance_dir(actr_id).join("actr-store")
     }
 
     fn intent_path(&self, idempotency_key: &str) -> PathBuf {
         self.inner
             .root
             .join("creation-intents")
-            .join(format!("{}.json", actor_id_hash(idempotency_key)))
+            .join(format!("{}.json", actr_id_hash(idempotency_key)))
     }
 
-    fn instance_path(&self, actor_id: &str) -> PathBuf {
-        self.instance_dir(actor_id).join(INSTANCE_FILE)
+    fn instance_path(&self, actr_id: &str) -> PathBuf {
+        self.instance_dir(actr_id).join(INSTANCE_FILE)
     }
 
-    fn tombstone_path(&self, actor_id: &str) -> PathBuf {
-        self.instance_dir(actor_id).join(TOMBSTONE_FILE)
+    fn tombstone_path(&self, actr_id: &str) -> PathBuf {
+        self.instance_dir(actr_id).join(TOMBSTONE_FILE)
     }
 
     fn operation_lock(&self, key: String) -> Arc<AsyncMutex<()>> {
@@ -534,20 +531,20 @@ impl LifecycleService {
         }
     }
 
-    fn lock_active_instance(&self, actor_id: &str) -> Result<Option<File>, LifecycleError> {
-        // Unknown actors must not leave a permanent lock file behind. This is
+    fn lock_active_instance(&self, actr_id: &str) -> Result<Option<File>, LifecycleError> {
+        // Unknown actrs must not leave a permanent lock file behind. This is
         // only an allocation check; callers still read the authoritative record
         // after acquiring the lock when an instance exists.
-        if !self.instance_path(actor_id).exists() {
-            self.ensure_not_purged(actor_id)?;
-            return Err(LifecycleError::NotFound(actor_id.into()));
+        if !self.instance_path(actr_id).exists() {
+            self.ensure_not_purged(actr_id)?;
+            return Err(LifecycleError::NotFound(actr_id.into()));
         }
         let guards = self
             .inner
             .active_guards
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if guards.contains_key(actor_id) {
+        if guards.contains_key(actr_id) {
             return Ok(None);
         }
         drop(guards);
@@ -556,7 +553,7 @@ impl LifecycleService {
             .inner
             .root
             .join("active-locks")
-            .join(format!("{}.lock", actor_id_hash(actor_id)));
+            .join(format!("{}.lock", actr_id_hash(actr_id)));
         let file = File::options()
             .read(true)
             .write(true)
@@ -572,17 +569,17 @@ impl LifecycleService {
         }
     }
 
-    fn retain_active_guard(&self, actor_id: &str, lifecycle: File, ownership: Option<File>) {
+    fn retain_active_guard(&self, actr_id: &str, lifecycle: File, ownership: Option<File>) {
         let mut guards = self
             .inner
             .active_guards
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let ownership = ownership
-            .or_else(|| guards.remove(actor_id).map(|guard| guard._ownership))
-            .expect("an active transition must own or acquire the Actor lock");
+            .or_else(|| guards.remove(actr_id).map(|guard| guard._ownership))
+            .expect("an active transition must own or acquire the Actr lock");
         guards.insert(
-            actor_id.into(),
+            actr_id.into(),
             ActiveGuard {
                 _lifecycle: lifecycle,
                 _ownership: ownership,
@@ -590,12 +587,12 @@ impl LifecycleService {
         );
     }
 
-    fn release_active_guard(&self, actor_id: &str) {
+    fn release_active_guard(&self, actr_id: &str) {
         self.inner
             .active_guards
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(actor_id);
+            .remove(actr_id);
     }
 
     pub fn creation_intent(
@@ -605,35 +602,35 @@ impl LifecycleService {
         read_optional_json(&self.intent_path(idempotency_key))
     }
 
-    pub fn instance(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        self.ensure_not_purged(actor_id)?;
-        if let Some(instance) = read_optional_json(&self.instance_path(actor_id))? {
-            return self.validate_instance(actor_id, instance);
+    pub fn instance(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        self.ensure_not_purged(actr_id)?;
+        if let Some(instance) = read_optional_json(&self.instance_path(actr_id))? {
+            return self.validate_instance(actr_id, instance);
         }
-        Err(LifecycleError::NotFound(actor_id.into()))
+        Err(LifecycleError::NotFound(actr_id.into()))
     }
 
-    fn ensure_not_purged(&self, actor_id: &str) -> Result<(), LifecycleError> {
-        if read_optional_json::<InstanceTombstone>(&self.tombstone_path(actor_id))?
+    fn ensure_not_purged(&self, actr_id: &str) -> Result<(), LifecycleError> {
+        if read_optional_json::<InstanceTombstone>(&self.tombstone_path(actr_id))?
             .is_some_and(|tombstone| tombstone.reason == TombstoneReason::Purged)
         {
-            return Err(LifecycleError::Deleted(actor_id.into()));
+            return Err(LifecycleError::Deleted(actr_id.into()));
         }
         Ok(())
     }
 
-    pub fn tombstone(&self, actor_id: &str) -> Result<Option<InstanceTombstone>, LifecycleError> {
-        read_optional_json(&self.tombstone_path(actor_id))
+    pub fn tombstone(&self, actr_id: &str) -> Result<Option<InstanceTombstone>, LifecycleError> {
+        read_optional_json(&self.tombstone_path(actr_id))
     }
 
     fn validate_instance(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         instance: ServiceInstance,
     ) -> Result<ServiceInstance, LifecycleError> {
         if instance.schema_version != SCHEMA_VERSION
-            || instance.actor_id != actor_id
-            || instance.actor_id_hash != actor_id_hash(actor_id)
+            || instance.actr_id != actr_id
+            || instance.actr_id_hash != actr_id_hash(actr_id)
         {
             return Err(LifecycleError::InvalidRequest(
                 "instance identity, schema, or hash does not match its directory".into(),
@@ -651,7 +648,7 @@ impl LifecycleService {
 
     /// Runs or resumes a durable creation saga. The observer runs after the
     /// named stage has been atomically persisted. Returning an error simulates
-    /// a host crash without erasing the intent or an allocated ActorId.
+    /// a host crash without erasing the intent or an allocated ActrId.
     pub async fn create_with_observer<F>(
         &self,
         request: CreateInstanceRequest,
@@ -679,8 +676,8 @@ impl LifecycleService {
         };
 
         while let Some(next) = intent.stage.next() {
-            if let Some(actor_id) = intent.result_actor_id.as_deref() {
-                self.ensure_not_purged(actor_id)?;
+            if let Some(actr_id) = intent.result_actr_id.as_deref() {
+                self.ensure_not_purged(actr_id)?;
             }
             match next {
                 CreationStage::Prepared => unreachable!("Prepared has no predecessor"),
@@ -701,19 +698,19 @@ impl LifecycleService {
                 }
                 CreationStage::Completed => {
                     self.commit_stage(&path, &mut intent, next)?;
-                    self.clear_creation_tombstone(required_actor_id(&intent)?)?;
+                    self.clear_creation_tombstone(required_actr_id(&intent)?)?;
                 }
             }
             observer(next)?;
         }
 
-        let actor_id = required_actor_id(&intent)?;
-        self.clear_creation_tombstone(actor_id)?;
-        self.instance(actor_id)
+        let actr_id = required_actr_id(&intent)?;
+        self.clear_creation_tombstone(actr_id)?;
+        self.instance(actr_id)
     }
 
-    fn clear_creation_tombstone(&self, actor_id: &str) -> Result<(), LifecycleError> {
-        let path = self.tombstone_path(actor_id);
+    fn clear_creation_tombstone(&self, actr_id: &str) -> Result<(), LifecycleError> {
+        let path = self.tombstone_path(actr_id);
         if read_optional_json::<InstanceTombstone>(&path)?
             .is_some_and(|tombstone| tombstone.reason == TombstoneReason::CreationIncomplete)
         {
@@ -734,8 +731,8 @@ impl LifecycleService {
     }
 
     fn allocate_identity(&self, intent: &mut CreationIntent) -> Result<(), LifecycleError> {
-        if intent.result_actor_id.is_some() || intent.runtime_instance_id.is_some() {
-            if intent.result_actor_id.is_none() || intent.runtime_instance_id.is_none() {
+        if intent.result_actr_id.is_some() || intent.runtime_instance_id.is_some() {
+            if intent.result_actr_id.is_none() || intent.runtime_instance_id.is_none() {
                 return Err(LifecycleError::InvalidRequest(
                     "creation intent has a partial identity allocation".into(),
                 ));
@@ -743,27 +740,27 @@ impl LifecycleService {
             return Ok(());
         }
         let serial = Uuid::new_v4().simple().to_string()[..12].to_owned();
-        let actor_id = format!("{serial}.{}", intent.realm_name);
-        let dir = self.instance_dir(&actor_id);
+        let actr_id = format!("{serial}.{}", intent.realm_name);
+        let dir = self.instance_dir(&actr_id);
         if dir.join(INSTANCE_FILE).exists() || dir.join(TOMBSTONE_FILE).exists() {
             return Err(LifecycleError::InvalidRequest(
-                "allocated ActorId collides with an existing identity or tombstone".into(),
+                "allocated ActrId collides with an existing identity or tombstone".into(),
             ));
         }
-        intent.result_actor_id = Some(actor_id);
+        intent.result_actr_id = Some(actr_id);
         intent.runtime_instance_id = Some(fresh_runtime_instance_id());
         Ok(())
     }
 
     fn persist_allocated_identity(&self, intent: &CreationIntent) -> Result<(), LifecycleError> {
-        let actor_id = required_actor_id(intent)?;
-        self.ensure_not_purged(actor_id)?;
-        let dir = self.instance_dir(actor_id);
+        let actr_id = required_actr_id(intent)?;
+        self.ensure_not_purged(actr_id)?;
+        let dir = self.instance_dir(actr_id);
         fs::create_dir_all(&dir)?;
         let tombstone = InstanceTombstone {
             schema_version: SCHEMA_VERSION,
-            actor_id: actor_id.into(),
-            actor_id_hash: actor_id_hash(actor_id),
+            actr_id: actr_id.into(),
+            actr_id_hash: actr_id_hash(actr_id),
             realm_name: intent.realm_name.clone(),
             runtime_instance_id: required_runtime_id(intent)?.into(),
             lifecycle_state: LifecycleState::Creating,
@@ -784,9 +781,9 @@ impl LifecycleService {
     }
 
     fn commit_storage(&self, intent: &CreationIntent) -> Result<(), LifecycleError> {
-        let actor_id = required_actor_id(intent)?;
-        self.ensure_not_purged(actor_id)?;
-        let dir = self.instance_dir(actor_id);
+        let actr_id = required_actr_id(intent)?;
+        self.ensure_not_purged(actr_id)?;
+        let dir = self.instance_dir(actr_id);
         fs::create_dir_all(&dir)?;
         for private_dir in PRIVATE_DIRECTORIES {
             fs::create_dir_all(dir.join(private_dir))?;
@@ -806,7 +803,7 @@ impl LifecycleService {
     ) -> Result<FileLockGuard, LifecycleError> {
         let dir = self.inner.root.join("creation-intents");
         fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{}.lock", actor_id_hash(idempotency_key)));
+        let path = dir.join(format!("{}.lock", actr_id_hash(idempotency_key)));
         let mut file = match File::options().write(true).create_new(true).open(&path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -820,41 +817,41 @@ impl LifecycleService {
         Ok(guard)
     }
 
-    fn acquire_start_lock(&self, actor_id: &str) -> Result<FileLockGuard, LifecycleError> {
-        let dir = self.instance_dir(actor_id);
+    fn acquire_start_lock(&self, actr_id: &str) -> Result<FileLockGuard, LifecycleError> {
+        let dir = self.instance_dir(actr_id);
         fs::create_dir_all(&dir)?;
         let path = dir.join(START_LOCK_FILE);
         let mut file = match File::options().write(true).create_new(true).open(&path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                return Err(LifecycleError::ConcurrentStart(actor_id.into()));
+                return Err(LifecycleError::ConcurrentStart(actr_id.into()));
             }
             Err(error) => return Err(error.into()),
         };
         let guard = FileLockGuard { path };
-        writeln!(file, "{actor_id}\npid={}", std::process::id())?;
+        writeln!(file, "{actr_id}\npid={}", std::process::id())?;
         file.sync_all()?;
         Ok(guard)
     }
 
-    pub async fn start(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        self.start_with(actor_id, || Ok(())).await
+    pub async fn start(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        self.start_with(actr_id, || Ok(())).await
     }
 
     pub async fn start_with<F>(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         start: F,
     ) -> Result<ServiceInstance, LifecycleError>
     where
         F: FnOnce() -> Result<(), LifecycleError>,
     {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let lifecycle_guard = self.lock_operation()?;
-        let _start_lock = self.acquire_start_lock(actor_id)?;
-        let active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _start_lock = self.acquire_start_lock(actr_id)?;
+        let active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Starting)?;
         instance.desired_state = DesiredState::Running;
         instance.reachability = Reachability::Unknown;
@@ -874,32 +871,32 @@ impl LifecycleService {
         instance.attachment = AttachmentState::Idle;
         instance.last_opened_at_epoch_secs = Some(now_epoch_secs());
         self.persist_transition(&mut instance, LifecycleState::Running)?;
-        self.retain_active_guard(actor_id, lifecycle_guard, active_guard);
+        self.retain_active_guard(actr_id, lifecycle_guard, active_guard);
         Ok(instance)
     }
 
-    pub async fn stop(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        self.stop_with(actor_id, self.invalidate_and_rotate()).await
+    pub async fn stop(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        self.stop_with(actr_id, self.invalidate_and_rotate()).await
     }
 
     async fn stop_with<F>(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         invalidate: F,
     ) -> Result<ServiceInstance, LifecycleError>
     where
         F: Future<Output = Result<String, LifecycleError>> + Send,
     {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         // Stopping is a committed, resumable checkpoint. The owner retains its
         // active guard across an interrupted invalidation, so only that owner
         // can finish the transition and release the lease for recovery.
         if instance.lifecycle_state == LifecycleState::Stopped {
-            self.release_active_guard(actor_id);
+            self.release_active_guard(actr_id);
             return Ok(instance);
         }
         if instance.lifecycle_state != LifecycleState::Stopping {
@@ -910,7 +907,7 @@ impl LifecycleService {
         let runtime_instance_id = invalidate.await?;
         instance.runtime_instance_id = runtime_instance_id;
         self.persist_transition(&mut instance, LifecycleState::Stopped)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
@@ -919,13 +916,13 @@ impl LifecycleService {
     /// has actually started the runtime, it must call [`Self::mark_running`]
     /// with the returned runtime instance identity. A failed or abandoned Host
     /// start must instead call [`Self::mark_start_failed`] with that identity.
-    pub async fn restart(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn restart(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let lifecycle_guard = self.lock_operation()?;
-        let _start_lock = self.acquire_start_lock(actor_id)?;
-        let active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _start_lock = self.acquire_start_lock(actr_id)?;
+        let active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         if !matches!(
             instance.lifecycle_state,
             LifecycleState::Running
@@ -953,7 +950,7 @@ impl LifecycleService {
         instance.health = Health::Unknown;
         instance.attachment = AttachmentState::Idle;
         self.persist_transition(&mut instance, LifecycleState::Starting)?;
-        self.retain_active_guard(actor_id, lifecycle_guard, active_guard);
+        self.retain_active_guard(actr_id, lifecycle_guard, active_guard);
         Ok(instance)
     }
 
@@ -961,14 +958,14 @@ impl LifecycleService {
     /// stale start completion from marking a later restart as Online.
     pub async fn mark_running(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         runtime_instance_id: &str,
     ) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let lifecycle_guard = self.lock_operation()?;
-        let active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         // Only a pending start can commit Running. In particular, do not let a
         // stale completion revive a suspended instance through the ordinary
         // Suspended -> Running transition.
@@ -985,7 +982,7 @@ impl LifecycleService {
         instance.attachment = AttachmentState::Idle;
         instance.last_opened_at_epoch_secs = Some(now_epoch_secs());
         self.persist_transition(&mut instance, LifecycleState::Running)?;
-        self.retain_active_guard(actor_id, lifecycle_guard, active_guard);
+        self.retain_active_guard(actr_id, lifecycle_guard, active_guard);
         Ok(instance)
     }
 
@@ -994,14 +991,14 @@ impl LifecycleService {
     /// while the active-owner lock prevents another manager from releasing it.
     pub async fn mark_start_failed(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         runtime_instance_id: &str,
     ) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         if instance.lifecycle_state != LifecycleState::Starting {
             return Err(invalid_transition(&instance, LifecycleState::Stopped));
         }
@@ -1013,104 +1010,104 @@ impl LifecycleService {
         self.mark_offline(&mut instance, DesiredState::Stopped);
         instance.health = Health::Failed;
         self.persist_transition(&mut instance, LifecycleState::Stopped)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
-    pub async fn suspend(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn suspend(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let lifecycle_guard = self.lock_operation()?;
-        let active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Suspended)?;
         instance.desired_state = DesiredState::Running;
         instance.reachability = Reachability::Offline;
         instance.health = Health::Unknown;
         self.persist_transition(&mut instance, LifecycleState::Suspended)?;
-        self.retain_active_guard(actor_id, lifecycle_guard, active_guard);
+        self.retain_active_guard(actr_id, lifecycle_guard, active_guard);
         Ok(instance)
     }
 
-    pub async fn resume(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn resume(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let lifecycle_guard = self.lock_operation()?;
-        let active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Running)?;
         instance.desired_state = DesiredState::Running;
         instance.reachability = Reachability::Online;
         instance.health = Health::Healthy;
         self.persist_transition(&mut instance, LifecycleState::Running)?;
-        self.retain_active_guard(actor_id, lifecycle_guard, active_guard);
+        self.retain_active_guard(actr_id, lifecycle_guard, active_guard);
         Ok(instance)
     }
 
-    pub async fn archive(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn archive(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Archived)?;
         self.mark_offline(&mut instance, DesiredState::Archived);
         self.persist_transition(&mut instance, LifecycleState::Archived)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
-    pub async fn trash(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn trash(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Trashed)?;
         self.mark_offline(&mut instance, DesiredState::Stopped);
         instance.runtime_instance_id = self.invalidate_and_rotate().await?;
         self.persist_transition(&mut instance, LifecycleState::Trashed)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
     /// Restores both Archived and Trashed instances without replacing identity.
-    pub async fn restore(&self, actor_id: &str) -> Result<ServiceInstance, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn restore(&self, actr_id: &str) -> Result<ServiceInstance, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Stopped)?;
         self.mark_offline(&mut instance, DesiredState::Stopped);
         self.persist_transition(&mut instance, LifecycleState::Stopped)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
     pub async fn migrate(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         placement: Placement,
     ) -> Result<ServiceInstance, LifecycleError> {
-        self.migrate_with(actor_id, placement, self.invalidate_and_rotate())
+        self.migrate_with(actr_id, placement, self.invalidate_and_rotate())
             .await
     }
 
     async fn migrate_with<F>(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         placement: Placement,
         invalidate: F,
     ) -> Result<ServiceInstance, LifecycleError>
     where
         F: Future<Output = Result<String, LifecycleError>> + Send,
     {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         if instance.lifecycle_state != LifecycleState::Migrating {
             ensure_transition(&instance, LifecycleState::Migrating)?;
         }
@@ -1127,16 +1124,16 @@ impl LifecycleService {
         }
         instance.runtime_instance_id = invalidate.await?;
         self.persist_transition(&mut instance, LifecycleState::Stopped)?;
-        self.release_active_guard(actor_id);
+        self.release_active_guard(actr_id);
         Ok(instance)
     }
 
-    pub async fn purge(&self, actor_id: &str) -> Result<InstanceTombstone, LifecycleError> {
-        let operation_lock = self.operation_lock(format!("actor:{actor_id}"));
+    pub async fn purge(&self, actr_id: &str) -> Result<InstanceTombstone, LifecycleError> {
+        let operation_lock = self.operation_lock(format!("actr:{actr_id}"));
         let _guard = operation_lock.lock().await;
         let _lifecycle_guard = self.lock_operation()?;
-        let _active_guard = self.lock_active_instance(actor_id)?;
-        let mut instance = self.instance(actor_id)?;
+        let _active_guard = self.lock_active_instance(actr_id)?;
+        let mut instance = self.instance(actr_id)?;
         ensure_transition(&instance, LifecycleState::Deleting)?;
         self.mark_offline(&mut instance, DesiredState::Stopped);
         instance.credential_state = CredentialState::Revoked;
@@ -1145,19 +1142,19 @@ impl LifecycleService {
         self.persist(&mut instance)?;
         let result = self.finish_purge(instance).await;
         if result.is_ok() {
-            self.release_active_guard(actor_id);
+            self.release_active_guard(actr_id);
         }
         result
     }
 
-    /// Upgrades are migrations: the replacement gets a new ActorId while the
+    /// Upgrades are migrations: the replacement gets a new ActrId while the
     /// old instance is archived with its original identity and store intact.
     pub async fn upgrade(
         &self,
-        actor_id: &str,
+        actr_id: &str,
         mut request: CreateInstanceRequest,
     ) -> Result<UpgradeOutcome, LifecycleError> {
-        let old = self.instance(actor_id)?;
+        let old = self.instance(actr_id)?;
         if request.realm_name != old.realm_name {
             return Err(LifecycleError::InvalidRequest(
                 "a Program Release upgrade must retain the Realm".into(),
@@ -1187,18 +1184,18 @@ impl LifecycleService {
             old.lifecycle_state,
             LifecycleState::Running | LifecycleState::Suspended
         ) {
-            self.stop(actor_id).await?;
+            self.stop(actr_id).await?;
         }
         let upgraded = self.create(request).await?;
-        if upgraded.actor_id == actor_id {
+        if upgraded.actr_id == actr_id {
             return Err(LifecycleError::InvalidRequest(
-                "an upgrade must allocate a new ActorId".into(),
+                "an upgrade must allocate a new ActrId".into(),
             ));
         }
-        let previous = if self.instance(actor_id)?.lifecycle_state == LifecycleState::Archived {
-            self.instance(actor_id)?
+        let previous = if self.instance(actr_id)?.lifecycle_state == LifecycleState::Archived {
+            self.instance(actr_id)?
         } else {
-            self.archive(actor_id).await?
+            self.archive(actr_id).await?
         };
         Ok(UpgradeOutcome { previous, upgraded })
     }
@@ -1208,10 +1205,10 @@ impl LifecycleService {
         request: AttachRequest,
         channel: &VerifiedChannel,
     ) -> Result<AttachOutcome, LifecycleError> {
-        let instance = self.instance(&request.service_actor_id)?;
+        let instance = self.instance(&request.service_actr_id)?;
         if instance.lifecycle_state != LifecycleState::Running {
             return Err(LifecycleError::NotAttachable {
-                actor_id: instance.actor_id,
+                actr_id: instance.actr_id,
                 state: instance.lifecycle_state,
             });
         }
@@ -1223,8 +1220,8 @@ impl LifecycleService {
 
     /// Lifecycle eligibility only; session lease policy is enforced separately
     /// by InMemorySessionService. Suspended and Trashed therefore never Attach.
-    pub fn attach_allowed(&self, actor_id: &str) -> Result<bool, LifecycleError> {
-        Ok(self.instance(actor_id)?.lifecycle_state == LifecycleState::Running)
+    pub fn attach_allowed(&self, actr_id: &str) -> Result<bool, LifecycleError> {
+        Ok(self.instance(actr_id)?.lifecycle_state == LifecycleState::Running)
     }
 
     pub async fn session_status(&self, session_id: &str) -> Result<SessionStatus, LifecycleError> {
@@ -1265,7 +1262,7 @@ impl LifecycleService {
             let Some(mut instance) = read_optional_json::<ServiceInstance>(&path)? else {
                 continue;
             };
-            self.validate_instance(&instance.actor_id.clone(), instance.clone())?;
+            self.validate_instance(&instance.actr_id.clone(), instance.clone())?;
             match instance.lifecycle_state {
                 LifecycleState::Deleting => {
                     let mut instance = instance;
@@ -1323,7 +1320,7 @@ impl LifecycleService {
         if instance.lifecycle_state != LifecycleState::Deleting {
             return Err(invalid_transition(&instance, LifecycleState::Deleted));
         }
-        let dir = self.instance_dir(&instance.actor_id);
+        let dir = self.instance_dir(&instance.actr_id);
         for private_dir in PRIVATE_DIRECTORIES {
             remove_tree_if_exists(&dir.join(private_dir))?;
         }
@@ -1332,8 +1329,8 @@ impl LifecycleService {
         remove_if_exists(&dir.join(START_LOCK_FILE))?;
         let tombstone = InstanceTombstone {
             schema_version: SCHEMA_VERSION,
-            actor_id: instance.actor_id.clone(),
-            actor_id_hash: instance.actor_id_hash.clone(),
+            actr_id: instance.actr_id.clone(),
+            actr_id_hash: instance.actr_id_hash.clone(),
             realm_name: instance.realm_name.clone(),
             runtime_instance_id: instance.runtime_instance_id.clone(),
             lifecycle_state: LifecycleState::Deleted,
@@ -1360,7 +1357,7 @@ impl LifecycleService {
 
     fn persist(&self, instance: &mut ServiceInstance) -> Result<(), LifecycleError> {
         instance.updated_at_epoch_secs = now_epoch_secs();
-        atomic_write_json(&self.instance_path(&instance.actor_id), instance)
+        atomic_write_json(&self.instance_path(&instance.actr_id), instance)
     }
 }
 
@@ -1382,9 +1379,9 @@ fn invalid_transition(instance: &ServiceInstance, next: LifecycleState) -> Lifec
     }
 }
 
-fn required_actor_id(intent: &CreationIntent) -> Result<&str, LifecycleError> {
-    intent.result_actor_id.as_deref().ok_or_else(|| {
-        LifecycleError::InvalidRequest("creation intent has no allocated ActorId".into())
+fn required_actr_id(intent: &CreationIntent) -> Result<&str, LifecycleError> {
+    intent.result_actr_id.as_deref().ok_or_else(|| {
+        LifecycleError::InvalidRequest("creation intent has no allocated ActrId".into())
     })
 }
 
@@ -1437,9 +1434,9 @@ fn fresh_runtime_instance_id() -> String {
     format!("rtm_{}", Uuid::new_v4().simple())
 }
 
-/// Stable, path-safe SHA-256 representation of the complete ActorId.
-pub fn actor_id_hash(actor_id: &str) -> String {
-    Sha256::digest(actor_id.as_bytes())
+/// Stable, path-safe SHA-256 representation of the complete ActrId.
+pub fn actr_id_hash(actr_id: &str) -> String {
+    Sha256::digest(actr_id.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
@@ -1577,16 +1574,16 @@ mod tests {
             })
             .await
             .unwrap();
-        let actor_id = created.actor_id;
-        service.start(&actor_id).await.unwrap();
+        let actr_id = created.actr_id;
+        service.start(&actr_id).await.unwrap();
 
         let interrupted = tokio::spawn({
             let service = service.clone();
-            let actor_id = actor_id.clone();
+            let actr_id = actr_id.clone();
             async move {
                 service
                     .stop_with(
-                        &actor_id,
+                        &actr_id,
                         std::future::pending::<Result<String, LifecycleError>>(),
                     )
                     .await
@@ -1594,8 +1591,7 @@ mod tests {
         });
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
-                if service.instance(&actor_id).unwrap().lifecycle_state == LifecycleState::Stopping
-                {
+                if service.instance(&actr_id).unwrap().lifecycle_state == LifecycleState::Stopping {
                     break;
                 }
                 tokio::task::yield_now().await;
@@ -1607,10 +1603,10 @@ mod tests {
         let _ = interrupted.await;
 
         assert!(matches!(
-            other.stop(&actor_id).await.unwrap_err(),
+            other.stop(&actr_id).await.unwrap_err(),
             LifecycleError::ConcurrentLifecycleOperation
         ));
-        let stopped = service.stop(&actor_id).await.unwrap();
+        let stopped = service.stop(&actr_id).await.unwrap();
         assert_eq!(stopped.lifecycle_state, LifecycleState::Stopped);
         other.recover().await.unwrap();
     }
@@ -1639,16 +1635,16 @@ mod tests {
             })
             .await
             .unwrap();
-        let actor_id = created.actor_id;
-        service.start(&actor_id).await.unwrap();
+        let actr_id = created.actr_id;
+        service.start(&actr_id).await.unwrap();
 
         let interrupted = tokio::spawn({
             let service = service.clone();
-            let actor_id = actor_id.clone();
+            let actr_id = actr_id.clone();
             async move {
                 service
                     .migrate_with(
-                        &actor_id,
+                        &actr_id,
                         Placement::Remote,
                         std::future::pending::<Result<String, LifecycleError>>(),
                     )
@@ -1657,7 +1653,7 @@ mod tests {
         });
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
-                let instance = service.instance(&actor_id).unwrap();
+                let instance = service.instance(&actr_id).unwrap();
                 if instance.lifecycle_state == LifecycleState::Migrating {
                     assert_eq!(instance.placement, Placement::Remote);
                     assert_eq!(instance.runtime_location, "remote");
@@ -1673,12 +1669,12 @@ mod tests {
 
         assert!(matches!(
             other
-                .migrate(&actor_id, Placement::Remote)
+                .migrate(&actr_id, Placement::Remote)
                 .await
                 .unwrap_err(),
             LifecycleError::ConcurrentLifecycleOperation
         ));
-        let stopped = service.migrate(&actor_id, Placement::Remote).await.unwrap();
+        let stopped = service.migrate(&actr_id, Placement::Remote).await.unwrap();
         assert_eq!(stopped.lifecycle_state, LifecycleState::Stopped);
         assert_eq!(stopped.placement, Placement::Remote);
         other.recover().await.unwrap();
@@ -1688,10 +1684,10 @@ mod tests {
     fn operation_lock_stripes_stay_bounded_and_preserve_key_identity() {
         let temp = tempfile::TempDir::new().unwrap();
         let service = LifecycleService::open(temp.path()).unwrap();
-        let original = service.operation_lock("actor:stable".into());
+        let original = service.operation_lock("actr:stable".into());
 
         for index in 0..(OPERATION_LOCK_STRIPES * 4) {
-            let key = format!("actor:key-{index}");
+            let key = format!("actr:key-{index}");
             let lock = service.operation_lock(key.clone());
             assert!(Arc::ptr_eq(&lock, &service.operation_lock(key)));
         }
@@ -1699,7 +1695,7 @@ mod tests {
         assert_eq!(service.inner.locks.len(), OPERATION_LOCK_STRIPES);
         assert!(Arc::ptr_eq(
             &original,
-            &service.operation_lock("actor:stable".into())
+            &service.operation_lock("actr:stable".into())
         ));
     }
 }

@@ -4,7 +4,7 @@
 # `actr build`. This file is read directly as runtime configuration, so
 # package, binary, and build sections are intentionally omitted.
 #
-# The actor type is defined in Swift code:
+# The actr type is defined in Swift code:
 #     ActrType(publisher: "e2e.actrium.example", name: "EchoApp", version: "0.1.0")
 
 [signaling]

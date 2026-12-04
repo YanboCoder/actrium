@@ -66,7 +66,7 @@ pub trait WireHandle: Send + Sync + std::fmt::Debug {
     /// `New → Handshaking → Verified` here once the real handshake lands.
     async fn connect(&self) -> NetworkResult<()>;
 
-    /// The verified Actrium peer context once Actor mutual authentication
+    /// The verified Actrium peer context once Actr mutual authentication
     /// has completed on this wire. Legacy wires always return `None`.
     fn verified_peer_context(&self) -> Option<Arc<VerifiedPeerContext>> {
         None

@@ -1,15 +1,15 @@
 # actr-protocol
 
-Unified protocol, types, and URI parsing for Actor-RTC framework.
+Unified protocol, types, and URI parsing for Actr framework.
 
 ## Overview
 
-`actr-protocol` is the protocol foundation layer of the Actor-RTC framework. It defines the standardized underlying communication contracts required for the framework's operation and provides stateless utility functions closely related to these protocols.
+`actr-protocol` is the protocol foundation layer of the Actr framework. It defines the standardized underlying communication contracts required for the framework's operation and provides stateless utility functions closely related to these protocols.
 
 ## Features
 
 - **Protocol Definitions**: Provides `.proto` files and generated Rust types covering identity, signaling, service discovery, and other framework-level concepts.
-- **Core Utilities**: Provides necessary extensions for core types, such as string parsing/formatting for `ActrId` (ActorId `<serial_hex>.<realm_id>@<domain>`, see `actr/protocols/uri.zh.md` §5.2; the Actor type is carried by the Actor credential, not the ActorId), Realm name validation (`uri::parse_realm_name`), and `actr://` URI handling: `actr://<domain>/<realm_id>[/path]` links to a Realm and `actr://<domain>/<serial>.<realm_id>[/path]` to an Actor in it.
+- **Core Utilities**: Provides necessary extensions for core types, such as string parsing/formatting for `ActrId` (ActrId `<serial_hex>.<realm_id>@<domain>`, see `actr/protocols/uri.zh.md` §5.2; the Actr type is carried by the Actr credential, not the ActrId), Realm name validation (`uri::parse_realm_name`), and `actr://` URI handling: `actr://<domain>/<realm_id>[/path]` links to a Realm and `actr://<domain>/<serial>.<realm_id>[/path]` to an Actr in it.
 - **Authority Bootstrap Types**: Defines the public authority descriptor and ICE-configuration response shared by Hosts and Loran components.
 - **Pure Data Layer**: This module is a pure data definition and utility layer without any high-level business logic, runtime implementation, or application framework trait definitions.
 

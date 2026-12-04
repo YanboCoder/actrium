@@ -16,10 +16,10 @@ pub enum AttachmentPolicy {
 /// Compatibility is deliberately exact in v1: a request must select exactly
 /// one configured runtime and the exact Program/package/Guest/protocol tuple.
 pub struct ServiceConfig {
-    pub service_actor_id: String,
+    pub service_actr_id: String,
     pub runtime_instance_id: String,
     pub service_signing_key: SigningKey,
-    pub allowed_front_actor_types: BTreeSet<String>,
+    pub allowed_front_actr_types: BTreeSet<String>,
     pub program: ProgramRelease,
     pub package_digest: Vec<u8>,
     pub guest_digest: Vec<u8>,
@@ -57,14 +57,14 @@ impl ServiceConfig {
     }
 
     fn validate_with_empty_routes(&self, allow_empty_routes: bool) -> Result<(), ConfigError> {
-        if self.service_actor_id.is_empty() || self.runtime_instance_id.is_empty() {
+        if self.service_actr_id.is_empty() || self.runtime_instance_id.is_empty() {
             return Err(ConfigError(
                 "Service and runtime identities are required".into(),
             ));
         }
-        if self.allowed_front_actor_types.is_empty() {
+        if self.allowed_front_actr_types.is_empty() {
             return Err(ConfigError(
-                "at least one Front Actor type is required".into(),
+                "at least one Front Actr type is required".into(),
             ));
         }
         if self.program.publisher.is_empty()

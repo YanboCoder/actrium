@@ -21,13 +21,13 @@ pub(crate) use peer_gate::data_chunk_operation_id;
 pub(crate) use peer_gate::data_stream_operation_id;
 
 use actr_framework::{Bytes, MediaSample};
-use actr_protocol::{ActorResult, ActrError, ActrId, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, PayloadType, RpcEnvelope};
 use std::sync::{Arc, OnceLock};
 
 use crate::request_scope::RequestScope;
 use crate::transport::{PayloadTypeExt, RpcDeadline};
 
-fn ensure_stream_payload_type(payload_type: PayloadType) -> ActorResult<()> {
+fn ensure_stream_payload_type(payload_type: PayloadType) -> ActrResult<()> {
     if !payload_type.is_stream() {
         return Err(ActrError::InvalidArgument(format!(
             "send_data_chunk requires a stream payload type, got {payload_type:?}"
@@ -41,7 +41,7 @@ fn ensure_stream_payload_type(payload_type: PayloadType) -> ActorResult<()> {
 ///
 /// Only `RpcReliable` and `RpcSignal` may carry an `RpcEnvelope`; stream and
 /// media payload types must use `send_data_chunk` / `send_media_sample`.
-pub(crate) fn ensure_rpc_payload_type(payload_type: PayloadType) -> ActorResult<()> {
+pub(crate) fn ensure_rpc_payload_type(payload_type: PayloadType) -> ActrResult<()> {
     if !payload_type.is_rpc() {
         return Err(ActrError::InvalidArgument(format!(
             "call/tell requires an RPC payload type (RpcReliable or RpcSignal), got {payload_type:?}"
@@ -101,7 +101,7 @@ impl Gate {
         payload_type: PayloadType,
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match self {
             Gate::Host(gate) => {
                 gate.send_request_with_type_until(target_id, payload_type, None, envelope, deadline)
@@ -122,7 +122,7 @@ impl Gate {
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
         dispatch_id: Option<&OnceLock<String>>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(gate) => {
                 let request_id = dispatch_id.map(|_| envelope.request_id.clone());
@@ -154,7 +154,7 @@ impl Gate {
     ///
     /// # Parameters
     ///
-    /// - `target`: target actor ID
+    /// - `target`: target actr ID
     /// - `track_id`: media track identifier
     /// - `sample`: media sample data
     ///
@@ -168,12 +168,12 @@ impl Gate {
         target: &ActrId,
         track_id: &str,
         sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(_gate) => {
                 // Host does not support MediaTrack (WebRTC-specific feature)
                 Err(ActrError::NotImplemented(
-                    "MediaTrack is only supported for remote actors via WebRTC".to_string(),
+                    "MediaTrack is only supported for remote actrs via WebRTC".to_string(),
                 ))
             }
             Gate::Peer(gate) => gate.send_media_sample(target, track_id, sample).await,
@@ -187,10 +187,10 @@ impl Gate {
         track_id: &str,
         codec: &str,
         media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(_gate) => Err(ActrError::NotImplemented(
-                "MediaTrack is only supported for remote actors via WebRTC".to_string(),
+                "MediaTrack is only supported for remote actrs via WebRTC".to_string(),
             )),
             Gate::Peer(gate) => {
                 gate.add_media_track(target, track_id, codec, media_type)
@@ -204,10 +204,10 @@ impl Gate {
         &self,
         target: &ActrId,
         track_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(_gate) => Err(ActrError::NotImplemented(
-                "MediaTrack is only supported for remote actors via WebRTC".to_string(),
+                "MediaTrack is only supported for remote actrs via WebRTC".to_string(),
             )),
             Gate::Peer(gate) => gate.remove_media_track(target, track_id).await,
         }
@@ -217,7 +217,7 @@ impl Gate {
     ///
     /// # Parameters
     ///
-    /// - `target`: target actor ID
+    /// - `target`: target actr ID
     /// - `payload_type`: `PayloadType` such as `StreamReliable` or `StreamLatencyFirst`
     /// - `stream_id`: `DataChunk` identifier already known before serialization
     /// - `data`: serialized `DataChunk` bytes
@@ -236,7 +236,7 @@ impl Gate {
         deadline: RpcDeadline,
         operation_id: &str,
         scope: Option<&RequestScope>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(gate) => {
                 gate.send_data_chunk_until(

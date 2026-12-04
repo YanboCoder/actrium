@@ -33,7 +33,7 @@ use crate::wire::webrtc::rtc::status::RtcPeerSnapshot;
 
 const WAIT: Duration = Duration::from_secs(20);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -232,8 +232,8 @@ async fn await_sendable(manager: &RtcConnectionManager, peer: &ActrId) -> RtcPee
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn production_wiring_rpc_round_trip_through_rtc_transport() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_wired_node(&hub, test_actor_id(1));
-    let b = spawn_wired_node(&hub, test_actor_id(2));
+    let a = spawn_wired_node(&hub, test_actr_id(1));
+    let b = spawn_wired_node(&hub, test_actr_id(2));
 
     // Connect A→B through the production transport layer.
     a.manager.connect(b.local_id.clone()).await;
@@ -284,8 +284,8 @@ async fn production_wiring_rpc_round_trip_through_rtc_transport() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn production_wiring_lazy_connect_is_driven_by_wire_pool() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_wired_node(&hub, test_actor_id(11));
-    let b = spawn_wired_node(&hub, test_actor_id(12));
+    let a = spawn_wired_node(&hub, test_actr_id(11));
+    let b = spawn_wired_node(&hub, test_actr_id(12));
     let payload = bytes::Bytes::from_static(b"wire-pool-lazy-connect");
     let dest = crate::transport::Dest::peer(b.local_id.clone());
 
@@ -333,8 +333,8 @@ async fn sender_as_offerer_retries_failed_pc_builds_then_delivers_message() {
     let sender_factory = FailFirstBuildsFactory::new(2);
     let receiver_factory = FailFirstBuildsFactory::new(0);
     // The in-memory signaling rule assigns the lower serial as Offerer.
-    let sender = spawn_wired_node_with_factory(&hub, test_actor_id(21), sender_factory.clone());
-    let receiver = spawn_wired_node_with_factory(&hub, test_actor_id(22), receiver_factory.clone());
+    let sender = spawn_wired_node_with_factory(&hub, test_actr_id(21), sender_factory.clone());
+    let receiver = spawn_wired_node_with_factory(&hub, test_actr_id(22), receiver_factory.clone());
     let payload = bytes::Bytes::from_static(b"offerer-build-retry");
     let dest = crate::transport::Dest::peer(receiver.local_id.clone());
 
@@ -376,9 +376,9 @@ async fn sender_as_answerer_retries_failed_pc_builds_then_delivers_message() {
     // The higher-serial sender loses role arbitration and becomes Answerer;
     // every retry must force the lower-serial passive Offerer to replace its
     // never-sendable PC and emit a fresh Offer.
-    let sender = spawn_wired_node_with_factory(&hub, test_actor_id(32), sender_factory.clone());
+    let sender = spawn_wired_node_with_factory(&hub, test_actr_id(32), sender_factory.clone());
     let passive_offerer =
-        spawn_wired_node_with_factory(&hub, test_actor_id(31), passive_offerer_factory.clone());
+        spawn_wired_node_with_factory(&hub, test_actr_id(31), passive_offerer_factory.clone());
     let payload = bytes::Bytes::from_static(b"answerer-build-retry");
     let dest = crate::transport::Dest::peer(passive_offerer.local_id.clone());
 
@@ -415,8 +415,8 @@ async fn sender_as_answerer_retries_failed_pc_builds_then_delivers_message() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn production_wiring_data_chunk_through_rtc_transport() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_wired_node(&hub, test_actor_id(1));
-    let b = spawn_wired_node(&hub, test_actor_id(2));
+    let a = spawn_wired_node(&hub, test_actr_id(1));
+    let b = spawn_wired_node(&hub, test_actr_id(2));
 
     a.manager.connect(b.local_id.clone()).await;
     await_sendable(&a.manager, &b.local_id).await;
@@ -457,8 +457,8 @@ async fn production_wiring_data_chunk_through_rtc_transport() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn production_wiring_multi_fragment_round_trip() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_wired_node(&hub, test_actor_id(1));
-    let b = spawn_wired_node(&hub, test_actor_id(2));
+    let a = spawn_wired_node(&hub, test_actr_id(1));
+    let b = spawn_wired_node(&hub, test_actr_id(2));
 
     a.manager.connect(b.local_id.clone()).await;
     await_sendable(&a.manager, &b.local_id).await;

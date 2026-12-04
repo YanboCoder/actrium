@@ -1,9 +1,9 @@
 //! # actr-platform-native
 //!
-//! Native platform provider for Actor-RTC.
+//! Native platform provider for Actr.
 //!
 //! Implements `PlatformProvider` using:
-//! - **Storage**: SQLite via `ActorStore`
+//! - **Storage**: SQLite via `ActrStore`
 //! - **Crypto**: ed25519-dalek + sha2
 //! - **Filesystem**: tokio::fs
 //!

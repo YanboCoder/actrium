@@ -1,6 +1,6 @@
 # Echo Real Server
 
-Echo service server implementation using Actor-RTC framework.
+Echo service server implementation using Actr framework.
 
 ## Architecture
 
@@ -19,10 +19,10 @@ echo-real-server/
 ├── src/
 │   ├── generated/     # Auto-generated code (DO NOT EDIT)
 │   │   ├── echo.rs    # Protobuf message types
-│   │   └── echo_service_actor.rs  # Actor framework code
+│   │   └── echo_service_actr.rs  # Actr framework code
 │   ├── echo_service.rs  # Business logic implementation
 │   └── main.rs        # Server entry point
-└── Actr.example.toml  # Sample actor configuration (copy to actr.toml)
+└── Actr.example.toml  # Sample actr configuration (copy to actr.toml)
 
 ```
 
@@ -30,7 +30,7 @@ echo-real-server/
 
 The `src/generated/` directory contains:
 - `echo.rs` - Protobuf message types (EchoRequest, EchoResponse)
-- `echo_service_actor.rs` - Actor framework code:
+- `echo_service_actr.rs` - Actr framework code:
   - `EchoServiceHandler` trait (to be implemented)
   - `EchoServiceWorkload` wrapper
   - `EchoServiceDispatcher` (auto-routing)
@@ -43,7 +43,7 @@ The `src/generated/` directory contains:
 ```rust
 #[async_trait]
 impl EchoServiceHandler for EchoService {
-    async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActorResult<EchoResponse> {
+    async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActrResult<EchoResponse> {
         // Business logic here
         Ok(EchoResponse {
             reply: format!("Echo: {}", req.message),

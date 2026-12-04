@@ -1,6 +1,6 @@
 # framework-codegen-typescript
 
-TypeScript ACTR protoc plugin for Actor-RTC client stubs.
+TypeScript ACTR protoc plugin for Actr client stubs.
 
 This plugin generates outbound RPC client helpers only. Generate protobuf
 message code with `protoc-gen-es`, then run this plugin for remote service

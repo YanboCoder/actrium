@@ -1,8 +1,8 @@
 //! FileTransfer Service Implementation - Receiver
 
 use crate::generated::file_transfer::*;
-use crate::generated::file_transfer_actor::FileTransferServiceHandler;
-use actr_protocol::{ActorResult, DataChunk};
+use crate::generated::file_transfer_actr::FileTransferServiceHandler;
+use actr_protocol::{ActrResult, DataChunk};
 use actr_hyper::prelude::*;
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -40,7 +40,7 @@ impl FileTransferServiceHandler for FileTransferService {
         &self,
         req: StartTransferRequest,
         ctx: &C,
-    ) -> ActorResult<StartTransferResponse> {
+    ) -> ActrResult<StartTransferResponse> {
         tracing::info!("📥 StartTransfer RPC received:");
         tracing::info!("   stream_id: {}", req.stream_id);
         tracing::info!("   filename: {}", req.filename);
@@ -113,7 +113,7 @@ impl FileTransferServiceHandler for FileTransferService {
         &self,
         req: EndTransferRequest,
         ctx: &C,
-    ) -> ActorResult<EndTransferResponse> {
+    ) -> ActrResult<EndTransferResponse> {
         tracing::info!("🏁 EndTransfer RPC received:");
         tracing::info!("   stream_id: {}", req.stream_id);
         tracing::info!("   success: {}", req.success);

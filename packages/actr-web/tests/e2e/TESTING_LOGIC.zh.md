@@ -2,7 +2,7 @@
 
 ## 当前测试逻辑概览
 
-Actor-RTC Web 的 E2E 测试分为 **三层**：
+Actr Web 的 E2E 测试分为 **三层**：
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -35,10 +35,10 @@ Actor-RTC Web 的 E2E 测试分为 **三层**：
 │  ┌──────────────────────────────────────────────────────┐  │
 │  │  Level 3: 多浏览器验证 (Playwright)                  │  │
 │  │  ───────────────────────────────────                  │  │
-│  │  tests/e2e/browser/actor-client.spec.ts              │  │
+│  │  tests/e2e/browser/actr-client.spec.ts              │  │
 │  │  • Chrome/Firefox/Safari 跨浏览器测试                 │  │
 │  │  • UI 交互测试                                        │  │
-│  │  • ActorClient 功能测试                               │  │
+│  │  • ActrClient 功能测试                               │  │
 │  │  • CORS headers 验证                                  │  │
 │  │  • 错误检测和日志                                     │  │
 │  │  ⚠️ 已配置，需浏览器安装                              │  │
@@ -93,7 +93,7 @@ node test-wasm.js
 **测试逻辑**:
 
 ```typescript
-describe('Actor-RTC Web - Puppeteer Tests', () => {
+describe('Actr Web - Puppeteer Tests', () => {
   // 1. 初始化
   beforeAll(() => {
     启动 Headless Chrome
@@ -105,7 +105,7 @@ describe('Actor-RTC Web - Puppeteer Tests', () => {
   it('页面加载') {
     访问: http://localhost:5173
     等待: networkidle0 (网络空闲)
-    验证: 页面标题包含 "Actor-RTC"
+    验证: 页面标题包含 "Actr"
   }
 
   // 3. WASM 模块测试
@@ -124,7 +124,7 @@ describe('Actor-RTC Web - Puppeteer Tests', () => {
       ✓ ServiceWorker
   }
 
-  // 5. ActorClient 初始化
+  // 5. ActrClient 初始化
   it('客户端初始化') {
     等待: #status 元素出现
     读取: 连接状态文本
@@ -171,12 +171,12 @@ npm test
 
 **目标**: 跨浏览器兼容性测试和 UI 交互测试
 
-**测试文件**: `tests/e2e/browser/actor-client.spec.ts`
+**测试文件**: `tests/e2e/browser/actr-client.spec.ts`
 
 **测试逻辑**:
 
 ```typescript
-test.describe('ActorClient E2E Tests', () => {
+test.describe('ActrClient E2E Tests', () => {
   // 每个测试前
   beforeEach(() => {
     导航到测试页面 (/)
@@ -184,7 +184,7 @@ test.describe('ActorClient E2E Tests', () => {
 
   // 1. UI 元素测试
   test('页面标题') {
-    验证: 标题包含 "Actor-RTC Web"
+    验证: 标题包含 "Actr Web"
   }
 
   test('连接状态显示') {
@@ -320,7 +320,7 @@ npm run test:browser
 | WebSocket | - | ✅ | ✅ | 待测 |
 | ServiceWorker | - | ✅ | - | 待测 |
 | **功能测试** |
-| ActorClient 初始化 | - | ✅ | - | 待测 |
+| ActrClient 初始化 | - | ✅ | - | 待测 |
 | IndexedDB 操作 | - | ✅ | - | 待测 |
 | UI 交互 | - | - | ✅ | 待测 |
 | **性能测试** |
@@ -375,7 +375,7 @@ npm run test:browser
 - **性能基准**: 框架就绪，等待实际测试
 
 ### 🔄 测试缺口 (TODO):
-1. **ActorClient 集成测试**
+1. **ActrClient 集成测试**
    - 实际的 RPC 调用测试
    - 需要 Mock 服务器或真实后端
 
@@ -385,7 +385,7 @@ npm run test:browser
    - 需要 WebRTC 服务器
 
 3. **React Hooks 测试**
-   - useActorClient 测试
+   - useActrClient 测试
    - useServiceCall 测试
    - useSubscription 测试
    - 需要 React Testing Library
@@ -421,7 +421,7 @@ npm run test:browser
 
 ### Level 1 输出:
 ```
-🧪 Actor-RTC Web - WASM Testing
+🧪 Actr Web - WASM Testing
 ==================================================
 📦 File System Tests:
 ✅ WASM file exists (Path: ...)
@@ -444,7 +444,7 @@ npm run test:browser
  ✓ should load page successfully (1234ms)
  ✓ should have WASM module loaded (3456ms)
  ✓ should have required browser APIs (234ms)
- ✓ should initialize ActorClient (567ms)
+ ✓ should initialize ActrClient (567ms)
  ✓ should test IndexedDB operations (890ms)
  ✓ should measure page load time (456ms)
  ✓ should check WASM file size (123ms)

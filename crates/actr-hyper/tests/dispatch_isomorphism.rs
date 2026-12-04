@@ -6,7 +6,7 @@
 //! conflict-key concurrency contract when driven through the SAME production
 //! shape (a budgeted conflict-key scheduler in front of the interleaved runner).
 //!
-//! The proof uses ONE guest source (`tests/wasm_actor_fixture/src/lib.rs`),
+//! The proof uses ONE guest source (`tests/wasm_actr_fixture/src/lib.rs`),
 //! compiled two ways: natively as a `Linked` workload (the `entry!` macro
 //! expands to nothing off-wasm) and as a WASM Component (`build.rs`). Its
 //! `test/inflight-probe` route reports the peak concurrency the instance ever
@@ -56,12 +56,12 @@
 //! a `call_concurrent` guest task alive, and an arbitrary native future has no
 //! cancellation-safety contract. Both runners therefore fail co-resident work
 //! before releasing scheduler keys. WASM can recover by dropping and rebuilding
-//! its Store; a linked native actor has no generic re-instantiation mechanism,
+//! its Store; a linked native actr has no generic re-instantiation mechanism,
 //! so its runner terminates and later calls are unavailable.
 //!
 //! ### SA — strategy-A default-on keyless serialization (M6 §1)
 //!
-//! Default-on turns the dispatch gate on by default, but a keyless actor must
+//! Default-on turns the dispatch gate on by default, but a keyless actr must
 //! stay bit-for-bit serial with NO scheduler spawned. The routing decision is
 //! unit-tested (`lifecycle::node_tests::scheduler_engaged_*`); the *behaviour* is
 //! proven here on both bases via `prop_default_on_keyless_serial`, which drives a
@@ -91,11 +91,11 @@ use actr_hyper::wasm::WasmHost;
 use actr_hyper::workload::{HostAbiFn, HostOperationResult};
 
 // WASM basis: the compiled Component bytes (built by `build.rs`).
-#[path = "wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 fn fixture_bytes() -> &'static [u8] {
-    wasm_actor_fixture::WASM_ACTOR_FIXTURE
+    wasm_actr_fixture::WASM_ACTR_FIXTURE
 }
 
 fn fixture_host() -> &'static WasmHost {
@@ -105,12 +105,12 @@ fn fixture_host() -> &'static WasmHost {
 
 // Native basis: the SAME guest source, compiled into this test binary. Off
 // wasm32 the `entry!` macro expands to nothing, leaving only the plain
-// `DoubleActor` / `DoubleDispatcher` types. The `unexpected_cfgs` allow silences
+// `DoubleActr` / `DoubleDispatcher` types. The `unexpected_cfgs` allow silences
 // the guest crate's `cfg(feature = "cdylib")` gate, which is not a feature of
 // `actr-hyper` (the fixture crate silences it in its own manifest; the `#[path]`
 // include compiles here under this crate's lint config instead).
 #[allow(unexpected_cfgs)]
-#[path = "wasm_actor_fixture/src/lib.rs"]
+#[path = "wasm_actr_fixture/src/lib.rs"]
 mod fixture_native;
 
 /// A conflict-key spec that declares NO routes, so every dispatch — regardless
@@ -139,7 +139,7 @@ trait Basis {
     type SerialDispatcher: ConcurrentDispatch + 'static;
     /// Human-readable label used in assertion messages.
     const NAME: &'static str;
-    /// Whether hard cancellation can construct a fresh actor instance.
+    /// Whether hard cancellation can construct a fresh actr instance.
     const RECOVERS_AFTER_TIMEOUT: bool;
 
     /// Build a dispatcher (budgeted conflict-key scheduler → interleaved runner)
@@ -228,7 +228,7 @@ impl Basis for NativeBasis {
         dispatch_timeout: Option<Duration>,
     ) -> (Arc<Self::Dispatcher>, HostAbiFn, GateControls) {
         let dispatcher = Arc::new(TestNativeConcurrentDispatcher::spawn(
-            fixture_native::DoubleActor::default(),
+            fixture_native::DoubleActr::default(),
             spec,
             budget,
             queue_cap,
@@ -251,7 +251,7 @@ impl Basis for NativeBasis {
 
     async fn build_serial() -> (Arc<Self::SerialDispatcher>, HostAbiFn, GateControls) {
         let dispatcher = Arc::new(TestNativeSerialDispatcher::spawn(
-            fixture_native::DoubleActor::default(),
+            fixture_native::DoubleActr::default(),
         ));
         let ctl = spawn_native_gate(dispatcher.host_transport());
         let bridge: HostAbiFn = Arc::new(|_| Box::pin(async { HostOperationResult::Done }));
@@ -420,7 +420,7 @@ async fn prop_dispatch_timeout<B: Basis>() {
         B::build_with_timeout(probe_spec(), 8, 256, Some(Duration::from_millis(300))).await;
 
     // Two distinct-key dispatches park at the gate forever. The first deadline
-    // hard-cancels the actor basis and fails the co-resident sibling.
+    // hard-cancels the actr basis and fails the co-resident sibling.
     let a = spawn_dispatch(&d, PROBE, vec![], caller(1), &bridge);
     let b = spawn_dispatch(&d, PROBE, vec![], caller(2), &bridge);
     wait_entered(&mut ctl.gate_entered, 2).await;
@@ -477,7 +477,7 @@ async fn prop_dispatch_timeout<B: Basis>() {
     } else {
         assert!(
             matches!(follow_up, Err(actr_protocol::ActrError::Unavailable(_))),
-            "[{}] linked actor must stay unavailable after unsafe cancellation, got {follow_up:?}",
+            "[{}] linked actr must stay unavailable after unsafe cancellation, got {follow_up:?}",
             B::NAME
         );
     }
@@ -487,7 +487,7 @@ iso_test!(p5_dispatch_timeout, prop_dispatch_timeout);
 
 // ── SA — strategy-A default-on keyless: serial, no scheduler (MAX_SEEN == 1) ──
 //
-// Default-on turns the gate on, but a keyless actor must stay bit-for-bit the
+// Default-on turns the gate on, but a keyless actr must stay bit-for-bit the
 // M4 serial runner with NO scheduler. This drives that exact shape (a
 // scheduler-less `RunnerMode::Serial` runner) and proves distinct callers still
 // never interleave — the strategy-A promise, behaviourally, per basis.
@@ -574,7 +574,7 @@ async fn p4_native_panic_terminates_runner_and_fails_siblings() {
     );
 
     // Siblings stay parked at their host await until runner termination drops
-    // them; none may resume against potentially partial native actor state.
+    // them; none may resume against potentially partial native actr state.
     for (i, h) in siblings.into_iter().enumerate() {
         let result = await_dispatch(h, "p4-native sibling").await;
         assert!(
@@ -583,7 +583,7 @@ async fn p4_native_panic_terminates_runner_and_fails_siblings() {
         );
     }
 
-    // A generic linked actor cannot be reconstructed, so the scheduler may
+    // A generic linked actr cannot be reconstructed, so the scheduler may
     // accept a follow-up but the terminated runner must reject it.
     let after = d.dispatch(ECHO, vec![], caller(777), &bridge).await;
     assert!(

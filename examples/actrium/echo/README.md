@@ -77,23 +77,23 @@ it and select **Redeem**.
 
 Enter `hello` in Echo Chat and select **Send**. The conversation should show
 `echo: hello`. The browser fetches the Front from the signed Realm Profile and
-resolves the running Service Actor of the selected type over the Realm network.
+resolves the running Service Actr of the selected type over the Realm network.
 
 ## Run the loopback demo on macOS
 
 ```text
 Echo Keel Guest
-  -> Actrium `actor.call` Host capability
-  -> loopback-only client Actor Host
+  -> Actrium `actr.call` Host capability
+  -> loopback-only client Actr Host
   -> Loran discovery and signaling
   -> WebRTC
-  -> Wasmtime Echo Actor
+  -> Wasmtime Echo Actr
 ```
 
 The loopback gateway is a Host boundary, not an application-facing network
-API. It accepts generic Actor route keys and protobuf payload bytes, listens
+API. It accepts generic Actr route keys and protobuf payload bytes, listens
 only on `127.0.0.1`, and dispatches into the signed client workload. The Keel
-Guest cannot access signaling credentials, Actor IDs, or WebRTC directly.
+Guest cannot access signaling credentials, Actr IDs, or WebRTC directly.
 
 From this directory:
 
@@ -101,12 +101,12 @@ From this directory:
 ./run-macos.sh
 ```
 
-The runner builds all three signed `.actr` packages, starts Loran and the two Actor
+The runner builds all three signed `.actr` packages, starts Loran and the two Actr
 Hosts, verifies one real echo call, builds Actrium, and opens the Echo UI package.
 Use `--no-open` for a non-interactive build and end-to-end verification.
 
-The Guest package declares the `actor.call` Host capability in `app/manifest.toml`.
-Its only Actor-specific knowledge is the Echo protobuf wire format and the
+The Guest package declares the `actr.call` Host capability in `app/manifest.toml`.
+Its only Actr-specific knowledge is the Echo protobuf wire format and the
 route key `echo.EchoService.Echo`.
 
 ## Components
@@ -114,9 +114,9 @@ route key `echo.EchoService.Echo`.
 - `app/`: the Echo Keel Guest loaded by Actrium.
 - `../../actr/rust/package-echo/client-guest/`: the client workload that discovers
   and calls the remote Echo service.
-- `../../actr/rust/package-echo/client/`: the client Actor Host and Actrium's
+- `../../actr/rust/package-echo/client/`: the client Actr Host and Actrium's
   loopback capability gateway.
-- `../../actr/rust/echo-actr/`: the Wasmtime Echo Actor workload.
+- `../../actr/rust/echo-actr/`: the Wasmtime Echo Actr workload.
 - `../../../crates/loran-server/`: Loran infrastructure used for discovery, signaling,
   identity, STUN, and TURN in this example.
 

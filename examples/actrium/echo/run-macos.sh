@@ -31,7 +31,7 @@ usage() {
 #   --help          Show this help.
 #
 # The script verifies a real echo call before opening Actrium. It then keeps
-# Loran and both Actor Hosts alive until interrupted.
+# Loran and both Actr Hosts alive until interrupted.
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -120,7 +120,7 @@ ECHO_KEEP_RUNNING=1 \
     "$MESSAGE" > "$STACK_LOG" 2>&1 &
 STACK_PID=$!
 
-echo "Starting Loran and the Echo Actors. Log: $STACK_LOG"
+echo "Starting Loran and the Echo Actrs. Log: $STACK_LOG"
 STACK_TIMEOUT_SECONDS="${STACK_TIMEOUT_SECONDS:-1800}"
 COUNTER=0
 until grep -q "Echo stack is ready" "$STACK_LOG" 2>/dev/null; do
@@ -139,7 +139,7 @@ until grep -q "Echo stack is ready" "$STACK_LOG" 2>/dev/null; do
 done
 
 curl --silent --fail http://127.0.0.1:8391/health | jq .
-echo "The Actor path is verified. Building Actrium for macOS."
+echo "The Actr path is verified. Building Actrium for macOS."
 
 cd "$REPO_ROOT/macos"
 if [ "$SKIP_INSTALL" = "0" ] || [ ! -d Pods ] || [ ! -d build/generated/ios ]; then
@@ -179,6 +179,6 @@ if [ "$OPEN_APP" = "0" ]; then
     exit 0
 fi
 
-open -n "$APP_PATH" --args --url "actro://$APP_PACKAGE" --legacy-actor-bridge-package "$APP_PACKAGE"
+open -n "$APP_PATH" --args --url "actro://$APP_PACKAGE" --legacy-actr-bridge-package "$APP_PACKAGE"
 echo "Echo at Actrium is running. Press Ctrl-C to stop the demo stack."
 wait "$STACK_PID"

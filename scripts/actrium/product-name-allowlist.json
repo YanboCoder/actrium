@@ -38,9 +38,6 @@
     "android/android/app/src/main/java/io/actrium/app/data/sync/BrowserStorageSyncCredentialStore.kt": {
       "actro_browser_sync_credentials": 1
     },
-    "android/android/app/src/main/java/io/actrium/app/datastream/UnifiedWorkload.kt": {
-      "actro@example.com": 1
-    },
     "android/android/app/src/main/java/io/actrium/app/generated/ActriumAndroidPersistenceContract.kt": {
       "actro_database": 1
     },
@@ -227,7 +224,6 @@
     },
     "macos/Actrium/Database/BrowserDataRepository.swift": {
       "Actro": 1,
-      "actro": 1,
       "actro://": 2,
       "actro:": 1,
       "io.actrium.actro.browserSync.localFolderProvider": 1
@@ -325,13 +321,10 @@
       "com.actro.dismissAddressBarFocus": 1
     },
     "macos/Actrium/Views/MainContentView/BrowserViewModel.swift": {
-      "actro": 1,
-      "actro://": 7,
+      "actro://": 5,
       "actro://...": 1,
       "actro:///absolute/path": 1,
-      "actro:///path": 1,
-      "actro://bundleId": 1,
-      "actroSourcePath": 2
+      "actro://bundleId": 1
     },
     "macos/Actrium/Views/Sidebar/TabOutlineView.swift": {
       "com.actro.tabOutlineItem": 1

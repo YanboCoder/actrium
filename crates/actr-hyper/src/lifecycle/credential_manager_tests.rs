@@ -7,7 +7,7 @@ use actr_protocol::{
 use prost::bytes::Bytes;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering as AtomicOrdering};
 
-fn actor(serial: u64) -> ActrId {
+fn actr(serial: u64) -> ActrId {
     ActrId {
         realm: "test7@example.com".to_string(),
         serial_number: serial,
@@ -34,21 +34,21 @@ fn pending_control_attempts() -> Arc<Mutex<PendingControlAttempts>> {
     Arc::new(Mutex::new(PendingControlAttempts::default()))
 }
 
-fn credential_for_actor(actor_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
+fn credential_for_actr(actr_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
     let claims = IdentityClaims {
-        realm: actor_id.realm.clone(),
-        actor_id: actor_id.to_string_repr(),
+        realm: actr_id.realm.clone(),
+        actr_id: actr_id.to_string_repr(),
         expires_at,
         protocol_version: 1,
-        issuer: actor_id.realm.clone(),
+        issuer: actr_id.realm.clone(),
         provider: "provider.example".to_string(),
         audience: "actr.signaling".to_string(),
-        actor_type: test_actr_type(),
+        actr_type: test_actr_type(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: None,
+        actr_public_key: None,
     };
     AIdCredential {
         key_id,
@@ -59,14 +59,14 @@ fn credential_for_actor(actor_id: &ActrId, key_id: u32, expires_at: u64) -> AIdC
 
 fn register_ok(serial: u64, key_id: u32) -> register_response::RegisterOk {
     register_response::RegisterOk {
-        actr_id: actor(serial),
+        actr_id: actr(serial),
         credential: credential(key_id),
         turn_credential: TurnCredential {
             protocol_version: 1,
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: format!("1000:actor-{serial}"),
+            username: format!("1000:actr-{serial}"),
             password: "turn-password".to_string(),
             expires_at: 1000,
         },
@@ -124,7 +124,7 @@ async fn expired_renewal_token_re_registers_fresh_identity() {
         .await;
 
     let session = SessionState::new(super::super::session_state::SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -135,7 +135,7 @@ async fn expired_renewal_token_re_registers_fresh_identity() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -169,7 +169,7 @@ async fn expired_renewal_token_re_registers_fresh_identity() {
     reissue_mock.assert_async().await;
     let snapshot = session.snapshot().await;
     // Fresh register: the new serial issued by Issuer is adopted.
-    assert_eq!(snapshot.actor_id, actor(2));
+    assert_eq!(snapshot.actr_id, actr(2));
     assert_eq!(snapshot.credential.key_id, 9);
     assert_eq!(snapshot.generation, 2);
     assert_eq!(
@@ -182,19 +182,19 @@ async fn expired_renewal_token_re_registers_fresh_identity() {
 async fn soft_renewal_fires_credential_renewed_hook() {
     const OLD_EXPIRY: i64 = 4_000_000_000;
     const NEW_EXPIRY: i64 = 4_000_001_000;
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let response = RenewCredentialResponse {
         result: Some(renew_credential_response::Result::Success(
             register_response::RegisterOk {
-                actr_id: actor_id.clone(),
-                credential: credential_for_actor(&actor_id, 9, NEW_EXPIRY as u64),
+                actr_id: actr_id.clone(),
+                credential: credential_for_actr(&actr_id, 9, NEW_EXPIRY as u64),
                 turn_credential: TurnCredential {
                     protocol_version: 1,
                     realm: "test@example.com".to_string(),
                     provider: "provider.example".to_string(),
                     audience: "actr.turn".to_string(),
-                    username: "4000001000:actor-1".to_string(),
+                    username: "4000001000:actr-1".to_string(),
                     password: "turn-password".to_string(),
                     expires_at: NEW_EXPIRY as u64,
                 },
@@ -223,8 +223,8 @@ async fn soft_renewal_fires_credential_renewed_hook() {
         .await;
 
     let session = SessionState::new(super::super::session_state::SessionSnapshot {
-        actor_id: actor_id.clone(),
-        credential: credential_for_actor(&actor_id, 1, OLD_EXPIRY as u64),
+        actr_id: actr_id.clone(),
+        credential: credential_for_actr(&actr_id, 1, OLD_EXPIRY as u64),
         credential_expires_at: prost_types::Timestamp {
             seconds: OLD_EXPIRY,
             nanos: 0,
@@ -234,7 +234,7 @@ async fn soft_renewal_fires_credential_renewed_hook() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "4000000000:actor-1".to_string(),
+            username: "4000000000:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: OLD_EXPIRY as u64,
         },
@@ -267,7 +267,7 @@ async fn soft_renewal_fires_credential_renewed_hook() {
         None,
         RegistrationContext::linked_for_test(RegisterRequest {
             actr_type: test_actr_type(),
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             ..Default::default()
         }),
         None,
@@ -301,7 +301,7 @@ async fn credential_only_hard_reissue_fires_credential_renewed_hook() {
 
     // Expired renewal token -> run_reacquire_once takes the hard-rebind branch.
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -312,7 +312,7 @@ async fn credential_only_hard_reissue_fires_credential_renewed_hook() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -378,7 +378,7 @@ async fn reissue_possession_failure_defers_instead_of_denying() {
         result: Some(register_response::Result::Error(
             actr_protocol::ErrorResponse {
                 code: REISSUE_POSSESSION_NOT_PROVEN_CODE,
-                message: "actor identity possession not proven".to_string(),
+                message: "actr identity possession not proven".to_string(),
             },
         )),
     };
@@ -393,7 +393,7 @@ async fn reissue_possession_failure_defers_instead_of_denying() {
 
     // Expired renewal token -> run_reacquire_once takes the hard-rebind branch.
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -404,7 +404,7 @@ async fn reissue_possession_failure_defers_instead_of_denying() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -467,7 +467,7 @@ async fn reissue_realm_denied_is_terminal() {
         .await;
 
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -478,7 +478,7 @@ async fn reissue_realm_denied_is_terminal() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -539,7 +539,7 @@ async fn legacy_hard_rebind_fires_credential_renewed_hook() {
         .await;
 
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -550,7 +550,7 @@ async fn legacy_hard_rebind_fires_credential_renewed_hook() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -640,10 +640,10 @@ async fn package_hard_rebind_resends_package_registration() {
         result: Some(register_response::Result::Success(register_ok(1, 9))),
     };
     // Flag-OFF legacy hard rebind re-registers via fresh `/register`.
-    let expected_registration = crate::issuer_client::sign_actor_request(
+    let expected_registration = crate::issuer_client::sign_actr_request(
         request.clone(),
         &ed25519_dalek::SigningKey::from_bytes(&[41; 32]),
-        actr_protocol::actor_key_proof::ActorKeyProofOperation::Register,
+        actr_protocol::actr_key_proof::ActrKeyProofOperation::Register,
     )
     .unwrap();
     let mock = server
@@ -658,7 +658,7 @@ async fn package_hard_rebind_resends_package_registration() {
 
     // Expired renewal token -> run_renewal_once takes the hard rebind branch.
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
@@ -669,7 +669,7 @@ async fn package_hard_rebind_resends_package_registration() {
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
         },
@@ -852,14 +852,14 @@ async fn legacy_hard_rebind_commits_when_issuer_omits_renewal_token() {
         .await;
 
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
             nanos: 0,
         },
         turn_credential: TurnCredential {
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
             protocol_version: 1,
@@ -894,7 +894,7 @@ async fn legacy_hard_rebind_commits_when_issuer_omits_renewal_token() {
     mock.assert_async().await;
     let snapshot = session.snapshot().await;
     // The freshly-issued credential IS committed.
-    assert_eq!(snapshot.actor_id, actor(2));
+    assert_eq!(snapshot.actr_id, actr(2));
     assert_eq!(snapshot.credential.key_id, 9);
     assert_eq!(snapshot.generation, 2);
     assert_eq!(
@@ -931,14 +931,14 @@ async fn credential_only_hard_reissue_commits_when_issuer_omits_renewal_token() 
 
     // Expired renewal token -> run_reacquire_once takes the hard-rebind branch.
     let session = SessionState::new(SessionSnapshot {
-        actor_id: actor(1),
+        actr_id: actr(1),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp {
             seconds: 10,
             nanos: 0,
         },
         turn_credential: TurnCredential {
-            username: "10:actor-1".to_string(),
+            username: "10:actr-1".to_string(),
             password: "old".to_string(),
             expires_at: 10,
             protocol_version: 1,
@@ -1085,7 +1085,7 @@ fn record_failure_transient_resets_counter() {
 async fn renewal_attempt_body_survives_outer_recovery_rounds() {
     let pending = Arc::new(Mutex::new(PendingControlAttempts::default()));
     let mut snapshot = SessionSnapshot {
-        actor_id: actor(41),
+        actr_id: actr(41),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp::default(),
         turn_credential: TurnCredential::default(),
@@ -1111,7 +1111,7 @@ async fn renewal_attempt_body_survives_outer_recovery_rounds() {
 async fn reissue_attempt_body_survives_outer_recovery_rounds() {
     let pending = Arc::new(Mutex::new(PendingControlAttempts::default()));
     let snapshot = SessionSnapshot {
-        actor_id: actor(42),
+        actr_id: actr(42),
         credential: credential(1),
         credential_expires_at: prost_types::Timestamp::default(),
         turn_credential: TurnCredential::default(),
@@ -1120,7 +1120,7 @@ async fn reissue_attempt_body_survives_outer_recovery_rounds() {
         generation: 1,
     };
     let request = ReissueCredentialRequest {
-        actr_id: snapshot.actor_id.clone(),
+        actr_id: snapshot.actr_id.clone(),
         registration: RegisterRequest::default(),
         renewal_proof: Some(snapshot.renewal_token.clone()),
         attempt_id: new_control_attempt_id(),

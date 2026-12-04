@@ -5,7 +5,7 @@
 Generated Python workload that exercises the resident `Store::run_concurrent`
 path of the WASM V2 kernel through the **generated** Python codegen +
 componentization pipeline (#430). It mirrors the in-flight probe contract of
-the hand-built Rust fixture (`crates/actr-hyper/tests/wasm_actor_fixture`), so the
+the hand-built Rust fixture (`crates/actr-hyper/tests/wasm_actr_fixture`), so the
 M5 scheduler properties can be asserted against a real generated guest:
 
 * `concurrency.ProbeService.InflightProbe` — bumps a per-instance in-flight

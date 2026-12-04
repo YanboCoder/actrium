@@ -6,9 +6,9 @@
 
 use crate::generated::echo::EchoRequest;
 use crate::generated::echo::EchoResponse;
-use crate::generated::echo_actor::EchoServiceHandler;
+use crate::generated::echo_actr::EchoServiceHandler;
 use actr_framework::Context;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 
 pub struct EchoServiceImpl;
 
@@ -27,7 +27,7 @@ impl Default for EchoServiceImpl {
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 impl EchoServiceHandler for EchoServiceImpl {
-    async fn echo<C: Context>(&self, req: EchoRequest, _ctx: &C) -> ActorResult<EchoResponse> {
+    async fn echo<C: Context>(&self, req: EchoRequest, _ctx: &C) -> ActrResult<EchoResponse> {
         Ok(EchoResponse {
             reply: format!("Echo: {}", req.message),
             timestamp: current_timestamp(),

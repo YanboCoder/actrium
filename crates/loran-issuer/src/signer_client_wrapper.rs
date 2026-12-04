@@ -100,6 +100,13 @@ impl SignerClientWrapper {
         .await
     }
 
+    pub async fn get_verifying_key(&self, key_id: u32) -> Result<[u8; 32], signer::SignerError> {
+        self.call_with_rebuild("get_verifying_key", true, |client| {
+            Box::pin(client.get_verifying_key(key_id))
+        })
+        .await
+    }
+
     /// Return the key named `name`, generating it if missing;
     /// returns (key_id, verifying_key_bytes[32]). Idempotent, so it retries.
     pub async fn ensure_named_key(

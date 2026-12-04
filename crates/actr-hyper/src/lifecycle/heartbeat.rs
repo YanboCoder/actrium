@@ -128,17 +128,17 @@ async fn get_power_reserve_and_availability(
 ///
 /// # Arguments
 /// * `client` - Signaling client for sending heartbeats
-/// * `actor_id` - Actor ID for heartbeat messages
+/// * `actr_id` - Actr ID for heartbeat messages
 /// * `credential_state` - Shared credential state
 /// * `mailbox` - Mailbox instance for backlog statistics
 /// * `heartbeat_interval` - Interval between heartbeats (used for timeout calculation)
 /// * `credential_manager` - Single-flight renewal manager
 ///
-/// Returns `Some(new_actor_id)` only for legacy hard re-registration paths.
+/// Returns `Some(new_actr_id)` only for legacy hard re-registration paths.
 #[allow(clippy::too_many_arguments)]
 async fn send_heartbeat_and_handle_response(
     client: &Arc<dyn SignalingClient>,
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     credential_state: &CredentialState,
     mailbox: &Arc<dyn Mailbox>,
     heartbeat_interval: Duration,
@@ -177,7 +177,7 @@ async fn send_heartbeat_and_handle_response(
         crate::timer::ids::HEARTBEAT_PONG,
         ping_timeout,
         client.send_heartbeat(
-            actor_id.clone(),
+            actr_id.clone(),
             current_credential.clone(),
             availability,
             power_reserve,
@@ -302,8 +302,8 @@ async fn send_heartbeat_and_handle_response(
     }
 
     tracing::trace!(
-        "💓 Heartbeat sent and Pong received for Actor {} (power_reserve={:.2}, mailbox_backlog={:.2}, availability={:?})",
-        actor_id,
+        "💓 Heartbeat sent and Pong received for Actr {} (power_reserve={:.2}, mailbox_backlog={:.2}, availability={:?})",
+        actr_id,
         power_reserve,
         mailbox_backlog,
         availability
@@ -346,7 +346,7 @@ async fn send_heartbeat_and_handle_response(
 /// # Arguments
 /// * `shutdown` - Cancellation token for graceful shutdown
 /// * `client` - Signaling client for sending heartbeats
-/// * `actor_id` - Actor ID for heartbeat messages
+/// * `actr_id` - Actr ID for heartbeat messages
 /// * `credential_state` - Shared credential state
 /// * `mailbox` - Mailbox instance for backlog statistics
 /// * `heartbeat_interval` - Interval between heartbeats
@@ -356,7 +356,7 @@ async fn send_heartbeat_and_handle_response(
 pub async fn heartbeat_task(
     shutdown: CancellationToken,
     client: Arc<dyn SignalingClient>,
-    actor_id: ActrId,
+    actr_id: ActrId,
     credential_state: CredentialState,
     mailbox: Arc<dyn Mailbox>,
     heartbeat_interval: Duration,
@@ -369,7 +369,7 @@ pub async fn heartbeat_task(
 ) {
     let mut interval =
         crate::timer::interval(crate::timer::ids::HEARTBEAT_SCHEDULE, heartbeat_interval);
-    let mut actor_id = actor_id;
+    let mut actr_id = actr_id;
     let mut consecutive_failures = 0;
 
     loop {
@@ -380,7 +380,7 @@ pub async fn heartbeat_task(
             }
             _ = interval.tick() => {
                 if let Some(manager) = credential_manager.as_ref() {
-                    actor_id = manager.session_state().actor_id().await;
+                    actr_id = manager.session_state().actr_id().await;
                 }
 
                 if !client.is_connected() {
@@ -406,9 +406,9 @@ pub async fn heartbeat_task(
                     continue;
                 }
 
-                if let Some(new_actor_id) = send_heartbeat_and_handle_response(
+                if let Some(new_actr_id) = send_heartbeat_and_handle_response(
                     &client,
-                    &actor_id,
+                    &actr_id,
                     &credential_state,
                     &mailbox,
                     heartbeat_interval,
@@ -422,11 +422,11 @@ pub async fn heartbeat_task(
                 )
                 .await {
                     tracing::info!(
-                        "🔄 Heartbeat actor_id updated: {} -> {}",
-                        actor_id,
-                        new_actor_id,
+                        "🔄 Heartbeat actr_id updated: {} -> {}",
+                        actr_id,
+                        new_actr_id,
                     );
-                    actor_id = new_actor_id;
+                    actr_id = new_actr_id;
                 }
             }
         }
@@ -434,21 +434,21 @@ pub async fn heartbeat_task(
     tracing::info!("✅ Heartbeat task terminated gracefully");
 }
 
-/// Re-register actor after credential expiry
+/// Re-register actr after credential expiry
 ///
 /// When the credential has completely expired, re-register via Issuer HTTP,
 /// then disconnect/reconnect the signaling WebSocket with the new credential.
 ///
 /// # Arguments
 /// * `client` - Signaling client for reconnection
-/// * `actor_id` - Current actor ID (used for logging)
-/// * `register_request` - RegisterRequest containing actor type, realm, and service spec
+/// * `actr_id` - Current actr ID (used for logging)
+/// * `register_request` - RegisterRequest containing actr type, realm, and service spec
 /// * `credential_state` - Shared credential state to update
 /// * `issuer_endpoint` - Issuer HTTP endpoint for registration
 #[allow(dead_code)]
 async fn re_register_task(
     client: Arc<dyn SignalingClient>,
-    actor_id: ActrId,
+    actr_id: ActrId,
     register_request: RegisterRequest,
     credential_state: CredentialState,
     issuer_endpoint: String,
@@ -456,8 +456,8 @@ async fn re_register_task(
     hook_callback: Option<HookCallback>,
 ) -> ActrId {
     tracing::info!(
-        "🔄 Re-registering actor {} after credential expiry via Issuer HTTP (type: {}/{})",
-        actor_id,
+        "🔄 Re-registering actr {} after credential expiry via Issuer HTTP (type: {}/{})",
+        actr_id,
         register_request.actr_type.publisher,
         register_request.actr_type.name
     );
@@ -474,13 +474,13 @@ async fn re_register_task(
         Ok(resp) => resp,
         Err(e) => {
             tracing::error!("❌ Issuer re-registration HTTP request failed: {}", e);
-            return actor_id;
+            return actr_id;
         }
     };
 
     match resp.result {
         Some(actr_protocol::register_response::Result::Success(register_ok)) => {
-            let new_actor_id = register_ok.actr_id.clone();
+            let new_actr_id = register_ok.actr_id.clone();
             let new_credential = register_ok.credential;
             let new_expires_at = register_ok.credential_expires_at;
             let new_turn_credential = Some(register_ok.turn_credential);
@@ -500,7 +500,7 @@ async fn re_register_task(
             }
 
             // Step 4: Update signaling client identity with new credential
-            client.set_actor_id(new_actor_id.clone()).await;
+            client.set_actr_id(new_actr_id.clone()).await;
             client.set_credential_state(credential_state.clone()).await;
 
             // Step 5: publish recovery demand. The supervisor owns the one-shot
@@ -528,7 +528,7 @@ async fn re_register_task(
                 }
             }
 
-            new_actor_id
+            new_actr_id
         }
         Some(actr_protocol::register_response::Result::Error(err)) => {
             tracing::error!(
@@ -536,11 +536,11 @@ async fn re_register_task(
                 err.code,
                 err.message
             );
-            actor_id
+            actr_id
         }
         None => {
             tracing::error!("❌ Issuer re-registration response missing result");
-            actor_id
+            actr_id
         }
     }
 }

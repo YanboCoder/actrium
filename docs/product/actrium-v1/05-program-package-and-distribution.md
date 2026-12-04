@@ -7,10 +7,10 @@ The distribution design must keep three things separate:
 | Layer | Identifier | What it proves |
 |---|---|---|
 | Publisher | Normalized domain name | Who currently controls the publishing entry point |
-| Program Release | `publisher/program@version` and its pinned archive digest | Which version of an Actor package was published |
-| Service | ActorId + Actor credential | Which running instance is currently being talked to |
+| Program Release | `publisher/program@version` and its pinned archive digest | Which version of an Actr package was published |
+| Service | ActrId + Actr credential | Which running instance is currently being talked to |
 
-HTTPS cannot prove a program is not malicious; Marketplace review cannot prove an Actor's identity on the network; an Actor credential cannot prove that the Guest loaded locally is the correct version either.
+HTTPS cannot prove a program is not malicious; Marketplace review cannot prove an Actr's identity on the network; an Actr credential cannot prove that the Guest loaded locally is the correct version either.
 
 ## 2. Publisher identity
 
@@ -81,14 +81,14 @@ Publishers distribute independently signed archives. When creating a Realm, choo
 
 ### 4.1 Package boundaries
 
-Each `actr-package/2` archive declares one Actor type and one Workload. The Host checks each selected package's Workload Profile against its role and distribution policy. See [Actor Package](../../../actr/protocols/actor-package.zh.md).
+Each `actr-package/2` archive declares one Actr type and one Workload. The Host checks each selected package's Workload Profile against its role and distribution policy. See [Actr Package](../../../actr/protocols/actr-package.zh.md).
 
 - **Service package.** `[workload]` selects the Service executable. The Realm Profile's resolved primary `packages[primary_package]`
   points to this archive. A Marketplace Service uses `actr.component/1`.
 - **Front package.** `[workload]` selects the Keel Guest under `keel.guest/1`.
   `[workload.keel]` names its runtime, capability manifest, and Keel contract.
   Product v1 reserves the `service` dependency alias in the Front manifest. It must declare
-  `required = true`. Its `actor` and `version` constraint must match the Service selected by the Realm.
+  `required = true`. Its `actr` and `version` constraint must match the Service selected by the Realm.
 
 Each Product v1 manifest lists exactly one `workload` entry in `[[files]]`. The Guest capability manifest has role `profile`,
 the Keel and Proto contract files have role `contract`, and icons and static assets have role `resource`.
@@ -141,7 +141,7 @@ In v1, a third-party Service workload on the Marketplace must be:
 - targeting an ABI on Actrium's supported list;
 - passing the import/export allowlist;
 - subject to fuel, wall-clock timeout, memory, table, stream and I/O quotas;
-- brokered by the Service Host for all Workspace, network and Actor capability.
+- brokered by the Service Host for all Workspace, network and Actr capability.
 
 ### 5.2 Native Service
 
@@ -172,7 +172,7 @@ The v1 Marketplace still opens only WASM Services. Native Capsule is a desktop-f
 
 v1 does not introduce a special case for "a page app with no Service." The toolchain generates a platform-defined, minimal WASM Service Component for a UI-only program:
 
-- it still has the same ActrType and an independent ActorId as the Program Release;
+- it still has the same ActrType and an independent ActrId as the Program Release;
 - it has no Workspace or outbound network capability by default;
 - it implements only session, health and an optional minimal key-value contract;
 - it still goes through package signing, resource limits and the Service lifecycle the same way;
@@ -184,9 +184,9 @@ So every app Tab still uniformly Attaches to a Service; the only difference is w
 
 The Actr base manifest provides the following tables.
 
-- `[actor]` for Publisher, program name, and release version.
+- `[actr]` for Publisher, program name, and release version.
 - `[workload]` for each package's profile and entry, and `[host]` for its Host API and capability requirements.
-- `[dependencies.<alias>]` for required Actor types, version constraints, and contract paths.
+- `[dependencies.<alias>]` for required Actr types, version constraints, and contract paths.
 - `[signature]` for the signature algorithm and `key-id`.
 - `[[files]]` for payload roles, sizes, and SHA-256 hashes, including any lock file.
 - `[workspace]` in the Service manifest for static `requirement`, `access`, and `providers` declarations.
@@ -195,7 +195,7 @@ For a Product v1 pair, the Front reads the RPC Proto at `dependencies.service.co
 verified archive. The Service uses its own manifest to select its exported Proto.
 Both files must have role `contract` and the same SHA-256. Their paths and filenames may differ.
 The RPC Proto must define all referenced messages and enums in one file without imports.
-See [06 §2.2](06-runtime-and-protocol.md#22-front-actor-type) for the Attach fingerprint.
+See [06 §2.2](06-runtime-and-protocol.md#22-front-actr-type) for the Attach fingerprint.
 
 Service nodes use the existing Actr `actr.toml` schema for deployment settings such as Realm,
 signaling, and trust. The [node configuration definition](../../../crates/actr-config/src/actr_raw.rs)
@@ -254,7 +254,7 @@ and the verified RPC contract fingerprint.
 - Guest heap, single-execution time, render ops;
 - Service memory/fuel/storage/network;
 - Host API and Workload/Guest contract compatibility under the supported platform toolchain;
-- data classes, expected Actor egress, terminal egress, required/optional, and the minimum node conclusion.
+- data classes, expected Actr egress, terminal egress, required/optional, and the minimum node conclusion.
 
 Adding a new high-risk permission requires a new version, and reconfirmation at upgrade time.
 
@@ -270,7 +270,7 @@ reference and confirms the RPC contract with the authenticated Service during At
 the Service or importing local packages requires verification of the selected archives and their
 compatibility.
 
-Apply these checks to each archive obtained. If a reference is supplied, the exact Actor type and
+Apply these checks to each archive obtained. If a reference is supplied, the exact Actr type and
 whole-archive SHA-256 must match it.
 
 1. verify the Publisher's DNS/IDNA;
@@ -281,7 +281,7 @@ whole-archive SHA-256 must match it.
 6. The `actr-package/2` format and `signature.key-id`.
 7. The Publisher Profile of the Publisher declared in the manifest.
 8. The Ed25519 signature.
-9. The signed Actor identity and entry, and whether the Workload Profile matches the role selected by the Realm and distribution policy under §4.1.
+9. The signed Actr identity and entry, and whether the Workload Profile matches the role selected by the Realm and distribution policy under §4.1.
 10. The exact ZIP inventory, sizes, and SHA-256 hashes against `[[files]]`.
 11. For the Front package, the Guest's static dependencies and capability manifest.
 12. For a WASM Service package, its WASM imports.
@@ -337,7 +337,7 @@ A Marketplace may:
 - record Publisher verification;
 - do static/dynamic review;
 - give a risk rating;
-- record the digest seen for each exact Actor package type.
+- record the digest seen for each exact Actr package type.
 - publish revocations and malware intelligence;
 - provide a cache or mirror.
 
@@ -378,14 +378,14 @@ The Program Catalog may prompt about a new version, but a Service does not autom
 v1 upgrade:
 
 1. install the new Program Release;
-2. create a new Service in the same Realm, obtaining a new ActorId;
+2. create a new Service in the same Realm, obtaining a new ActrId;
 3. the old Service produces a migration snapshot;
 4. explicitly hand off the Workspace lease;
 5. the new Service imports and verifies;
 6. the user confirms the switch, after which a Realm Profile whose resolved primary selects the new Service archive is published via `publish_profile`;
 7. the old Service is archived after a rollback window; rolling back means publishing another Realm Profile, with a higher `sequence`, that points back at the old package.
 
-This avoids a mismatch between the version in an ActorId and the workload actually running, and keeps a failed rollback explainable.
+This avoids a mismatch between the version in an ActrId and the workload actually running, and keeps a failed rollback explainable.
 
 ## 14. Local development and self-hosting
 

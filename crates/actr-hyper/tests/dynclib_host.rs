@@ -2,7 +2,7 @@
 //!
 //! Covers loader failure modes that don't need a real .so image.  The
 //! happy-path (load → instantiate → dispatch) is exercised by
-//! `dynclib_actor_e2e.rs`, which serializes execution against the
+//! `dynclib_actr_e2e.rs`, which serializes execution against the
 //! process-global guest state through `DYNCLIB_SERIAL`.
 
 #![cfg(feature = "dynclib-engine")]

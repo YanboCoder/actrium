@@ -8,7 +8,7 @@
 //! added in a follow-up once the C ABI surface is wired to a Swift consumer.
 
 use actr_framework::{Context, MessageDispatcher, Workload};
-use actr_protocol::{ActorResult, RpcEnvelope};
+use actr_protocol::{ActrResult, RpcEnvelope};
 use async_trait::async_trait;
 use bytes::Bytes;
 
@@ -30,7 +30,7 @@ impl MessageDispatcher for TestEchoDispatcher {
         _: &Self::Workload,
         env: RpcEnvelope,
         _: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // Echo the request payload back unchanged.
         Ok(env.payload.unwrap_or_default())
     }

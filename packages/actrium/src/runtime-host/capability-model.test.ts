@@ -188,15 +188,15 @@ describe('computeFrontCapabilities', () => {
     ).toEqual([]);
   });
 
-  test('maps the legacy actor.call alias to service.call', () => {
+  test('maps the legacy actr.call alias to service.call', () => {
     expect(
-      computeFrontCapabilities({ ...base, declared: ['actor.call'] })
+      computeFrontCapabilities({ ...base, declared: ['actr.call'] })
     ).toEqual(['service.call']);
   });
 
   test('deduplicates a capability declared through aliases', () => {
     expect(
-      computeFrontCapabilities({ ...base, declared: ['service.call', 'actor.call'] })
+      computeFrontCapabilities({ ...base, declared: ['service.call', 'actr.call'] })
     ).toEqual(['service.call']);
   });
 
@@ -367,7 +367,7 @@ describe('capability model data', () => {
 describe('computeServiceCapabilities', () => {
   const declared = [
     'workspace:read-write',
-    'actor:call:notes.example:index-worker:1',
+    'actr:call:notes.example:index-worker:1',
     'shell:bookmarks',
   ];
 
@@ -386,7 +386,7 @@ describe('computeServiceCapabilities', () => {
     const malformed = [
       'workspace:write',
       'net:http://insecure.example',
-      'actor:call:notes.example:index-worker',
+      'actr:call:notes.example:index-worker',
       'shell:unknown',
     ];
     expect(

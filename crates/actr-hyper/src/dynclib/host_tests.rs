@@ -42,7 +42,7 @@ fn test_instance(shutdown_fn: ShutdownFn, library_guard: Arc<Library>) -> Dyncli
 #[test]
 fn load_missing_file_errors() {
     // A path that does not exist must surface LoadFailed, not panic.
-    let err = DynclibHost::load("/nonexistent/actor.dylib").unwrap_err();
+    let err = DynclibHost::load("/nonexistent/actr.dylib").unwrap_err();
     assert!(matches!(err, DynclibError::LoadFailed(_)));
 }
 

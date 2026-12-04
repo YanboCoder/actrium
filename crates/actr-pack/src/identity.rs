@@ -1,7 +1,7 @@
-//! Validated actor identity and storage namespace derivation.
+//! Validated actr identity and storage namespace derivation.
 //!
 //! A package signature authenticates *provenance*, not *path safety* (CWE-22 /
-//! CWE-73). [`ValidatedActorIdentity`] is the trust-boundary type: it wraps a
+//! CWE-73). [`ValidatedActrIdentity`] is the trust-boundary type: it wraps a
 //! manifest identity that has passed the protocol naming rules
 //! ([`actr_protocol::ActrType::validate`]), and derives the opaque
 //! [`StorageNamespaceId`] used as the on-disk storage location.
@@ -15,6 +15,7 @@
 use actr_protocol::ActrType;
 use sha2::{Digest, Sha256};
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use crate::manifest::PackageManifest;
 
 /// Domain separator for the storage-namespace hash. The trailing `v1` is the
@@ -22,14 +23,14 @@ use crate::manifest::PackageManifest;
 /// computed under different rules never collide.
 const NAMESPACE_DOMAIN: &[u8] = b"actr-storage-namespace\0v1";
 
-/// An actor identity that has passed the protocol naming rules.
+/// An actr identity that has passed the protocol naming rules.
 ///
-/// Construct via [`ValidatedActorIdentity::from_manifest`]. The inner strings
+/// Construct via [`ValidatedActrIdentity::from_manifest`]. The inner strings
 /// are guaranteed to satisfy [`actr_protocol::ActrType::validate`], so the same
 /// identity is valid as an `ActrType`, a registry locator, and a storage
 /// namespace source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ValidatedActorIdentity {
+pub struct ValidatedActrIdentity {
     publisher: String,
     name: String,
     version: String,
@@ -61,22 +62,23 @@ impl StorageNamespaceId {
     }
 }
 
-impl ValidatedActorIdentity {
+impl ValidatedActrIdentity {
     /// Validate the identity carried by a package manifest.
     ///
     /// This is the trust-boundary check: call it on `VerifiedPackage.manifest`
     /// (or before a registry key lookup) before the identity is ever used. It
     /// delegates to [`actr_protocol::ActrType::validate`] so there is exactly one
     /// identity-validity rule across parsing, verification, and storage.
+    #[cfg(any(test, feature = "legacy-test-fixtures"))]
     pub fn from_manifest(manifest: &PackageManifest) -> Result<Self, actr_protocol::ActrIdError> {
-        Self::from_actor_type(ActrType {
+        Self::from_actr_type(ActrType {
             publisher: manifest.publisher.clone(),
             name: manifest.name.clone(),
             version: manifest.version.clone(),
         })
     }
 
-    pub fn from_actor_type(actr_type: ActrType) -> Result<Self, actr_protocol::ActrIdError> {
+    pub fn from_actr_type(actr_type: ActrType) -> Result<Self, actr_protocol::ActrIdError> {
         actr_type.validate()?;
         Ok(Self {
             publisher: actr_type.publisher,
@@ -130,7 +132,7 @@ mod tests {
             name: name.to_string(),
             version: version.to_string(),
             binary: BinaryEntry {
-                path: "bin/actor.wasm".to_string(),
+                path: "bin/actr.wasm".to_string(),
                 target: "wasm32-wasip1".to_string(),
                 hash: String::new(),
                 size: None,
@@ -147,58 +149,56 @@ mod tests {
 
     #[test]
     fn from_manifest_accepts_valid_identity() {
-        assert!(ValidatedActorIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).is_ok());
-        assert!(ValidatedActorIdentity::from_manifest(&manifest("acme", "x..y", "1.0.0")).is_ok());
+        assert!(ValidatedActrIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).is_ok());
+        assert!(ValidatedActrIdentity::from_manifest(&manifest("acme", "x..y", "1.0.0")).is_ok());
     }
 
     #[test]
     fn from_manifest_rejects_invalid_identity() {
         // traversal attempt in version
         assert!(
-            ValidatedActorIdentity::from_manifest(&manifest("evilco", "Loader", "../../victim"))
+            ValidatedActrIdentity::from_manifest(&manifest("evilco", "Loader", "../../victim"))
                 .is_err()
         );
         // digit-start publisher (Name rule)
-        assert!(
-            ValidatedActorIdentity::from_manifest(&manifest("1acme", "echo", "1.0.0")).is_err()
-        );
+        assert!(ValidatedActrIdentity::from_manifest(&manifest("1acme", "echo", "1.0.0")).is_err());
         // separator in name
-        assert!(ValidatedActorIdentity::from_manifest(&manifest("acme", "a/b", "1.0.0")).is_err());
+        assert!(ValidatedActrIdentity::from_manifest(&manifest("acme", "a/b", "1.0.0")).is_err());
         // empty
-        assert!(ValidatedActorIdentity::from_manifest(&manifest("", "echo", "1.0.0")).is_err());
+        assert!(ValidatedActrIdentity::from_manifest(&manifest("", "echo", "1.0.0")).is_err());
     }
 
     #[test]
     fn namespace_id_is_deterministic() {
-        let a = ValidatedActorIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
-        let b = ValidatedActorIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
+        let a = ValidatedActrIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
+        let b = ValidatedActrIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
         assert_eq!(a.namespace_id(), b.namespace_id());
     }
 
     #[test]
     fn namespace_id_avoids_concat_ambiguity() {
         // ("ab","c") must differ from ("a","bc") — proves length-prefixing works.
-        let x = ValidatedActorIdentity::from_manifest(&manifest("ab", "c", "1")).unwrap();
-        let y = ValidatedActorIdentity::from_manifest(&manifest("a", "bc", "1")).unwrap();
+        let x = ValidatedActrIdentity::from_manifest(&manifest("ab", "c", "1")).unwrap();
+        let y = ValidatedActrIdentity::from_manifest(&manifest("a", "bc", "1")).unwrap();
         assert_ne!(x.namespace_id(), y.namespace_id());
     }
 
     #[test]
     fn namespace_id_distinguishes_case_and_field() {
         let upper =
-            ValidatedActorIdentity::from_manifest(&manifest("Evil", "echo", "1.0.0")).unwrap();
+            ValidatedActrIdentity::from_manifest(&manifest("Evil", "echo", "1.0.0")).unwrap();
         let lower =
-            ValidatedActorIdentity::from_manifest(&manifest("evil", "echo", "1.0.0")).unwrap();
+            ValidatedActrIdentity::from_manifest(&manifest("evil", "echo", "1.0.0")).unwrap();
         assert_ne!(upper.namespace_id(), lower.namespace_id());
 
         let diff_version =
-            ValidatedActorIdentity::from_manifest(&manifest("evil", "echo", "1.0.1")).unwrap();
+            ValidatedActrIdentity::from_manifest(&manifest("evil", "echo", "1.0.1")).unwrap();
         assert_ne!(lower.namespace_id(), diff_version.namespace_id());
     }
 
     #[test]
     fn namespace_hex_is_64_lowercase_ascii() {
-        let id = ValidatedActorIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
+        let id = ValidatedActrIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
         let hex = id.namespace_id().to_hex();
         assert_eq!(hex.len(), 64);
         assert!(
@@ -212,10 +212,10 @@ mod tests {
         // Pins the v1 namespace layout: if the domain separator, field tags, or
         // length-prefix encoding ever change, this known-answer vector changes
         // too — surfacing any accidental layout change that would orphan existing
-        // actor storage. Computed independently as:
+        // actr storage. Computed independently as:
         //   SHA-256(b"actr-storage-namespace\0v1"
         //           || 0x01||be32(4)||"acme" || 0x02||be32(4)||"echo" || 0x03||be32(5)||"1.0.0")
-        let id = ValidatedActorIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
+        let id = ValidatedActrIdentity::from_manifest(&manifest("acme", "echo", "1.0.0")).unwrap();
         assert_eq!(
             id.namespace_id().to_hex(),
             "dd44a25e560add15370d99de7ef0a62313316e86773d7f6e3e899b12f16efdfd"

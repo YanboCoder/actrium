@@ -58,9 +58,9 @@ The security control on the left of the address bar must show:
 - Service connection status: local, P2P, TURN relayed, offline;
 - Whether the current permissions include a high-risk grant.
 
-A single, ambiguous "lock" icon must not conflate TLS, package security, Actor identity and permissions.
+A single, ambiguous "lock" icon must not conflate TLS, package security, Actr identity and permissions.
 
-Green can only be shown when the current facet is `Ready` and the application conclusion is `CONTROLLED`. Yellow does not mean a known leak, but it likewise cannot show green. While suspended or when a facet has expired, show "re-validating / communication blocked". Clicking must reveal the current policy, Actor count, workload kinds, declared exports, the weakest item, the trusted verifier and the conclusion's validity period.
+Green can only be shown when the current facet is `Ready` and the application conclusion is `CONTROLLED`. Yellow does not mean a known leak, but it likewise cannot show green. While suspended or when a facet has expired, show "re-validating / communication blocked". Clicking must reveal the current policy, Actr count, workload kinds, declared exports, the weakest item, the trusted verifier and the conclusion's validity period.
 
 ### 2.2 Visible difference between creating and opening
 
@@ -113,12 +113,12 @@ For local import, select a Service and a Front `.actr` file. Verify both archive
 
 ```mermaid
 sequenceDiagram
-    actor U as User
+    actr U as User
     participant A as Actrium Shell
     participant P as Package verification
     participant M as Service Manager
     participant S as Service
-    participant F as Front Actor
+    participant F as Front Actr
 
     U->>A: Choose Service and Front packages
     A->>P: Verify both archives and check their RPC contract
@@ -131,10 +131,10 @@ sequenceDiagram
     M->>M: Sign and activate the Realm Profile that pins the verified Service package
     M->>M: Redeem the owner invite and become the Realm's owner (obtain Realm membership)
     M->>S: Persist identity within the new Realm and start the Service
-    S-->>M: stable ActorId
-    M-->>A: Service record + ActorId
+    S-->>M: stable ActrId
+    M-->>A: Service record + ActrId
     A->>A: Replace the address bar with the new instance's Realm link
-    A->>F: Create the Front Actor from its verified manifest
+    A->>F: Create the Front Actr from its verified manifest
     F->>S: Attach handshake
     S-->>F: session lease + contract
     F->>F: Load the verified Keel Guest
@@ -146,7 +146,7 @@ sequenceDiagram
 Every new instance creates a new Realm. The confirmation page shows:
 
 - Realm domain: creates a local Realm by default; any trusted Realm domain can be chosen. Without a domain, no Realm is allocated (except the local Realm); a user without their own domain uses a Realm that an Actr Facility Provider allocates under its own domain;
-- `realm_id`: by default Actrium generates a fully random short string (e.g. `k7m2q9xh`, lowercase base32) containing no program name or user input; a readable name goes into `display_name`, shown to the user, appearing only locally and in the Realm Profile, never in the ActorId; the user may also explicitly choose a readable `realm_id` (e.g. `notes`), and the confirmation page warns that a readable name will be exposed in shared links;
+- `realm_id`: by default Actrium generates a fully random short string (e.g. `k7m2q9xh`, lowercase base32) containing no program name or user input; a readable name goes into `display_name`, shown to the user, appearing only locally and in the Realm Profile, never in the ActrId; the user may also explicitly choose a readable `realm_id` (e.g. `notes`), and the confirmation page warns that a readable name will be exposed in shared links;
 - Creation must be authorized by the Realm signing key holder of that Realm domain: the holder's signing service authenticates the current user under its own policy and signs the Actr management envelope and the Realm Profile; after activation it hands the one-time owner invite back to Actrium, which redeems it at once, so the creator is the Realm's only owner; the confirmation page shows that Realm domain as the trust root (delegated custody is invisible to the user);
 - When the Realm domain equals or belongs to the Actr Facility Provider ID, v1 offers no self-service creation: the user contacts that Actr Facility Provider's operator, who creates the Realm and hands the owner invite to the user out of band; the user chooses "Join with an invitation" on the identity page, and after redeeming it Actrium creates the Service and Front in that Realm; the confirmation page states that the trust root is that Actr Facility Provider. Self-service creation with an Actr Facility Provider account is a later capability;
 - If authorization is refused or the holder is unreachable, a clear error is shown, with no fallback to another Realm domain.
@@ -201,7 +201,7 @@ Creation proceeds in the order "holder authorization → pending Realm → sign 
 1. Resolve the Realm link to get the Realm name;
 2. Fetch that domain's Realm signing key and Realm Profile and verify the signature;
 3. Fetch or reuse the selected Front archive and verify it. Check its required Service dependency against the signed Service reference.
-4. Via the Actr Facility Provider in the Realm Profile, find the Service in that Realm whose Actor type matches the signed reference.
+4. Via the Actr Facility Provider in the Realm Profile, find the Service in that Realm whose Actr type matches the signed reference.
 5. Complete mutual identity and challenge verification;
 6. Negotiate the Front–Service contract;
 7. Obtain the exclusive lease;
@@ -229,10 +229,10 @@ The page shows:
 
 There are two kinds of Tab in the Actrium UI:
 
-- **Shell Navigation Tab**: installation, creation confirmation, error detail, Program and Service management pages; it does not represent a running application, so it can have no Front Actor.
-- **Resident App Tab**: an application page that is loading, running or suspended; at any moment there must be exactly one live Front Actor, and once the Front has completed Attach, exactly one Service.
+- **Shell Navigation Tab**: installation, creation confirmation, error detail, Program and Service management pages; it does not represent a running application, so it can have no Front Actr.
+- **Resident App Tab**: an application page that is loading, running or suspended; at any moment there must be exactly one live Front Actr, and once the Front has completed Attach, exactly one Service.
 
-A page evicted under memory pressure enters the dormant state, in which it may temporarily have no Front; reactivating it must rebuild the Front and Attach to the original Service. The product copy "one Actor per Tab" refers specifically to resident app Tabs, not to every Shell page or dormant record on disk.
+A page evicted under memory pressure enters the dormant state, in which it may temporarily have no Front; reactivating it must rebuild the Front and Attach to the original Service. The product copy "one Actr per Tab" refers specifically to resident app Tabs, not to every Shell page or dormant record on disk.
 
 ### 7.1 Creating
 
@@ -258,7 +258,7 @@ Closing a Tab:
 1. Revokes the Front session capability;
 2. Sends `Detach`;
 3. Destroys the Keel Engine;
-4. Destroys the Front Actor;
+4. Destroys the Front Actr;
 5. Keeps the Service, Workspace and instance record.
 
 Closing is not stopping, still less deleting.
@@ -281,7 +281,7 @@ The Front crash page offers:
 - Open instance management;
 - Report the program.
 
-A Guest crash must not automatically restart the Service. A Service crash shows a separate state and allows restarting the same ActorId per policy.
+A Guest crash must not automatically restart the Service. A Service crash shows a separate state and allows restarting the same ActrId per policy.
 
 ## 8. History, favorites and sharing
 
@@ -351,10 +351,10 @@ Action semantics:
 |---|---|---|
 | Open | Attach | Unchanged |
 | Stop | Offline but identity kept | Unchanged |
-| Start | Restore with the same ActorId | Unchanged |
+| Start | Restore with the same ActrId | Unchanged |
 | Archive | Stop and hide from the default list | Unchanged |
 | Move to trash | Stop and hide, keep identity and instance state | Unchanged |
-| Restore | Return to stopped with the same ActorId | Unchanged |
+| Restore | Return to stopped with the same ActrId | Unchanged |
 | Purge instance | Revoke identity, delete key/store, keep a local instance tombstone | Kept by default |
 | Delete Workspace | Does not implicitly delete the Service | High-risk reconfirmation |
 | Upgrade | Create a new Service and migrate | Explicit handoff |
@@ -379,11 +379,11 @@ Error pages must distinguish:
 | Service offline | The exact instance is not online | Retry, view the instance; offer start only when locally known to be stopped |
 | Permission denied | Found, but not authorized to Attach | Request authorization |
 | Session occupied | The exclusive lease is occupied | Wait or request takeover |
-| Identity mismatch | Actor identity or type does not match | Hard block |
+| Identity mismatch | Actr identity or type does not match | Hard block |
 | Contract mismatch | Front/Service protocol is incompatible | Install the correct version or migrate |
 | Workspace unavailable | Workspace Provider/credential/lock error | Fix the Workspace, do not create a new Service |
 | Guest crashed | Front-end code failed | Reload the Front |
-| Service crashed | Background instance failed | Restart the same ActorId, view logs |
+| Service crashed | Background instance failed | Restart the same ActrId, view logs |
 | Assurance yellow | A necessary fact could not be confirmed | View workload type/declaration, restrict protected data |
 | Assurance red | Confirmed uncontrolled export or Retain | Block the data path, view the weakest item |
 | Graph incomplete | Cannot prove the rootless graph was fully discovered | Disable the protected capability, or migrate to a supported Actr Host |
@@ -408,7 +408,7 @@ Developer mode does not change the trust rules for production addresses and prod
 ## 13. Accessibility and internationalization
 
 - No security state may rely on color alone;
-- ActorId, digest and Realm domain support copying and a short screen-reader-readable description;
+- ActrId, digest and Realm domain support copying and a short screen-reader-readable description;
 - IDNA domain names provide both Unicode display and ASCII A-label inspection;
 - Permission copy describes user actions, not underlying API names;
 - Keyboard navigation, dynamic font size, high contrast and Reduce Motion are MUST;
@@ -422,11 +422,11 @@ A Realm corresponds to a single instance, so the identity page is organized in t
 - Joining a Realm: paste or scan a one-time Realm invitation to join an instance's Realm, completing client registration and obtaining Realm membership; Actrium performs each Realm's client registration automatically, without requiring the user to configure it per Realm; each Realm uses a separate Realm client key, never reused across Realms, so different instances cannot correlate the same client through it;
 - Re-authentication: when a credential expires or the admin requires it, pause new Attach attempts, keep local data and guide the user to recover;
 - Adding a client: on a joined client, issue an "add a client" invitation for yourself and redeem it on the new client;
-- Client revocation: list clients, last activity time and hosted Services; a member can revoke its own clients and the owner can revoke any member's clients; after revocation, that client's Realm client key registration becomes invalid, it can no longer obtain Actor credentials, and its Actors are disconnected from signaling and TURN at once; revoking the client that hosts the Service takes the instance offline, so warn first;
+- Client revocation: list clients, last activity time and hosted Services; a member can revoke its own clients and the owner can revoke any member's clients; after revocation, that client's Realm client key registration becomes invalid, it can no longer obtain Actr credentials, and its Actrs are disconnected from signaling and TURN at once; revoking the client that hosts the Service takes the instance offline, so warn first;
 - Member management (owner only): list members and roles, issue and revoke invitations, change roles, remove members (which also revokes all their clients), and transfer ownership to another member;
 - Leaving a Realm: means losing access to that instance, and all of this member's clients are revoked with it; first explain the affected Services, Workspaces and sharing relationships, and never silently migrate to the local Realm; the owner must transfer ownership first;
 - Realm signing key change: show the signed rotation chain; without a valid rotation chain, treat it as an identity change and reconfirm trust;
-- Recovery: after a device is lost, only encrypted backups or data on a remote host can be recovered; there is no promise to recover an Actor private key that was never backed up; a member revokes the lost client from another client, or requests an "add a client" invitation from the owner; when the owner has lost all its clients, it requests a new owner invite from the Realm signing key holder or the Actr Facility Provider's operator, and redeeming it revokes all previous clients.
+- Recovery: after a device is lost, only encrypted backups or data on a remote host can be recovered; there is no promise to recover an Actr private key that was never backed up; a member revokes the lost client from another client, or requests an "add a client" invitation from the owner; when the owner has lost all its clients, it requests a new owner invite from the Realm signing key holder or the Actr Facility Provider's operator, and redeeming it revokes all previous clients.
 
 Trusting a Realm domain does not join any Realm within it; joining a Realm only establishes a Realm client identity — actual Attach is still governed by application permissions. Realm-domain-level SSO/directory is a later capability; v1 does not include it.
 
@@ -440,7 +440,7 @@ The minimum application-permission roles for a Service are:
 | editor | Attach and modify business state per the contract |
 | viewer | Read-only Attach; availability depends on the program's contract |
 
-Each instance has exactly one owner, its creator; the owner can transfer ownership to another member (the previous owner becomes an editor by default), and v1 does not support several owners. The Actr Facility Provider keeps each member's role with the member record and writes it into the Actor credential; the Service reads it from the Front's credential and enforces it.
+Each instance has exactly one owner, its creator; the owner can transfer ownership to another member (the previous owner becomes an editor by default), and v1 does not support several owners. The Actr Facility Provider keeps each member's role with the member record and writes it into the Actr credential; the Service reads it from the Front's credential and enforces it.
 
 Sharing flow:
 
@@ -449,7 +449,7 @@ Sharing flow:
 3. The invitation travels over an independent secure channel, never written into the `actr://` URI;
 4. The recipient trusts the domain (if not yet trusted) and redeems the invitation to join the Realm as a member with that role;
 5. The invitation is immediately invalidated; the owner can revoke an unused invitation before it is redeemed;
-6. The owner can change a member's role or remove the member: removal immediately stops that member from obtaining Actor credentials and connecting to signaling and TURN, and the Service ends already established sessions at the latest when their credential expires; a role change takes effect in the member's next credential.
+6. The owner can change a member's role or remove the member: removal immediately stops that member from obtaining Actr credentials and connecting to signaling and TURN, and the Service ends already established sessions at the latest when their credential expires; a role change takes effect in the member's next credential.
 
 Merely copying the instance address does not change application permissions. Expired, already-used, revoked and Realm-mismatched invitations must produce distinct errors.
 

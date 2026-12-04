@@ -6,7 +6,7 @@ Overall this is **feasible, but it is not just a change to the Actrium UI**.
 
 The existing technology base already covers most of the "mechanisms":
 
-- Actr has precise `ActorId` addressing;
+- Actr has precise `ActrId` addressing;
 - Actr has discovery by `ActrType`;
 - Actr has Realm, connection ACL, signaling, WebRTC, and TURN;
 - Actr has Linked, NativeCdylib, and WASM workloads;
@@ -16,7 +16,7 @@ The existing technology base already covers most of the "mechanisms":
 
 What is really missing are product-level invariants and several key semantics:
 
-1. Service ActorId's durable identity;
+1. Service ActrId's durable identity;
 2. the formal trust chain between the Publisher domain and the package key;
 3. Realm domains and signing keys, per-instance Realm Profiles, and Actr Facility Provider delegation;
 4. separation of Program/Service/Workspace;
@@ -57,7 +57,7 @@ flowchart LR
     G --> H
 ```
 
-The durable ActorId is the longest critical path. Without it, opening an instance, history, favorites, restart recovery, and Service Inventory all fail to hold.
+The durable ActrId is the longest critical path. Without it, opening an instance, history, favorites, restart recovery, and Service Inventory all fail to hold.
 
 ## 3. P0: Spec freeze
 
@@ -71,9 +71,9 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - Publisher Profile schema;
 - Realm selection and package signature verification vectors.
 - the Realm signing key (the authority descriptor's `realm_signing_keys` member and the core `realms` relation, already defined in Actr Authority Discovery §4.3–4.4) and the Realm Profile schema;
-- persistent Actor identity lifecycle ADR;
+- persistent Actr identity lifecycle ADR;
 - Front–Service session proto;
-- ActorAssurance / ApplicationAssurance / EncGraph schema;
+- ActrAssurance / ApplicationAssurance / EncGraph schema;
 - privacy data-class, policy, and the weakest-item aggregation rule;
 - capability/permission taxonomy;
 - Service/Workspace state machine;
@@ -85,29 +85,29 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - Actrium, Actr, and Keel maintainers sign off on the core invariants;
 - schemas have a version field;
 - golden tests for create/attach/identity mismatch are frozen;
-- there is no open question of "implement first, decide whether the ActorId is stable later".
+- there is no open question of "implement first, decide whether the ActrId is stable later".
 
 ## 4. P1-A: Actr durable identity and Realm
 
 ### Actr must change
 
-1. the Actor long-term key model;
-2. the ActorId text and wire model change to `<serial>.<realm_id>@<domain>`: a verifiable Realm name replaces the numeric realm_id, and the Actor type moves into registration and the credential (done);
-3. two registration paths: create and reclaim ActorId;
-4. persistence of the ActorId and renewal/identity state;
-5. hard re-auth keeps the same ActorId;
-6. the Actor serial is never reused within a Realm;
-7. separating the current endpoint/presence from the logical ActorId;
+1. the Actr long-term key model;
+2. the ActrId text and wire model change to `<serial>.<realm_id>@<domain>`: a verifiable Realm name replaces the numeric realm_id, and the Actr type moves into registration and the credential (done);
+3. two registration paths: create and reclaim ActrId;
+4. persistence of the ActrId and renewal/identity state;
+5. hard re-auth keeps the same ActrId;
+6. the Actr serial is never reused within a Realm;
+7. separating the current endpoint/presence from the logical ActrId;
 8. the Realm signing key, the Realm Profile it signs, and Realm issuer key discovery;
-9. the Actor credential binds a public key, and holding the private key is proven with a transcript/SDP challenge;
+9. the Actr credential binds a public key, and holding the private key is proven with a transcript/SDP challenge;
 10. a one-time signaling ticket/header;
 11. Actr Facility Provider delegation and failover; one Actr Facility Provider hosts multiple Realms, and Realm creation is authorized by a Realm signing key signature;
 12. per-Realm/TURN-pool key id and rotation;
 13. Publisher DNS length and normalization;
-14. the Actor store namespace accepts instance identity;
-15. the verifier's identity and signed `ActorAssurance`;
-16. observation of Actor spawn/call/stream/egress edges;
-17. a system protocol for `ActorStateDigest` / `ApplicationStateDigest` subscription and revocation propagation.
+14. the Actr store namespace accepts instance identity;
+15. the verifier's identity and signed `ActrAssurance`;
+16. observation of Actr spawn/call/stream/egress edges;
+17. a system protocol for `ActrStateDigest` / `ApplicationStateDigest` subscription and revocation propagation.
 
 ### Must be kept
 
@@ -121,10 +121,10 @@ Turn this document's product semantics into a cross-repository, testable contrac
 ### Exit criteria
 
 - the same Service's ID stays unchanged across process restart, credential renewal, hard re-auth, and signaling failover;
-- a Realm can replace its signaling endpoint within the same Actr Facility Provider while the Realm name and ActorId stay unchanged;
-- ActorId reclaim has key proof and conflict protection;
+- a Realm can replace its signaling endpoint within the same Actr Facility Provider while the Realm name and ActrId stay unchanged;
+- ActrId reclaim has key proof and conflict protection;
 - the legacy ephemeral identity path is never used by an Actrium Service;
-- the Actr Host can generate verifiable evidence for actual workloads and Actor edges; a malicious Actor cannot hide a controlled call edge.
+- the Actr Host can generate verifiable evidence for actual workloads and Actr edges; a malicious Actr cannot hide a controlled call edge.
 
 ## 5. P1-B: Publisher and package
 
@@ -143,7 +143,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 
 ### Actr package changes
 
-- `actor.publisher` carries a normalized Publisher domain.
+- `actr.publisher` carries a normalized Publisher domain.
 - Service and Front each use an `actr-package/2` manifest for one Workload.
 - Readers and packagers support the Service manifest's `[workspace]`, and the Host enforces required bindings before Ready.
 - Verify each selected archive's manifest signature and the Front's Service dependency.
@@ -163,7 +163,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 
 ### Actrium
 
-- a per-Tab Front Actor manager;
+- a per-Tab Front Actr manager;
 - fixed linked/native workload;
 - verified Guest byte loader;
 - explicit Keel Engine create/pause/resume/destroy;
@@ -197,7 +197,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 
 ### Exit criteria
 
-- a malicious Guest cannot obtain fetch/fs/arbitrary actor;
+- a malicious Guest cannot obtain fetch/fs/arbitrary actr;
 - under real Native QuickJS, an infinite loop, heap overrun, or render bomb is isolated to a single Tab;
 - 10,000 close/rebuild cycles produce no callback/capability leak across Tabs;
 - security copy accurately labels this a same-process sandbox;
@@ -219,16 +219,16 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - the local pseudo-domain `<installation-id>.actr.alt` and one local Realm per instance;
 - platform runtime adapters;
 - Service subtree privacy aggregate;
-- Actor/terminal egress evidence.
+- Actr/terminal egress evidence.
 
 ### Exit criteria
 
 - multiple Services of the same type are fully isolated;
-- restart keeps the same ActorId;
-- Trash can restore with the same ActorId; purging never deletes the Workspace;
+- restart keeps the same ActrId;
+- Trash can restore with the same ActrId; purging never deletes the Workspace;
 - a crash at any stage of creation does not duplicate it;
 - the suspended state on mobile platforms is explainable;
-- revoking a required Actor within the Realm propagates to the Front aggregate and blocks the related data path.
+- revoking a required Actr within the Realm propagates to the Front aggregate and blocks the related data path.
 
 ## 8. P3-A: Shell, URI, and management surfaces
 
@@ -265,7 +265,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - signaling Actr Facility Provider failover;
 - P2P/TURN;
 - resolving the Realm name from the Realm link and obtaining the Realm Profile;
-- Actor/peer handshake;
+- Actr/peer handshake;
 - Attach challenge;
 - exclusive lease/takeover;
 - offline/suspended/denied states;
@@ -274,10 +274,10 @@ Turn this document's product semantics into a cross-repository, testable contrac
 ### Exit criteria
 
 - opening the same URI across devices lands precisely on the same Service;
-- knowing the ActorId alone, without permission, cannot establish a connection;
-- signaling cannot impersonate an Actor;
+- knowing the ActrId alone, without permission, cannot establish a connection;
+- signaling cannot impersonate an Actr;
 - TURN uses a short-lived credential;
-- Actr Facility Provider failover never changes the ActorId.
+- Actr Facility Provider failover never changes the ActrId.
 
 ## 10. P4: Hardening and public beta
 
@@ -341,7 +341,7 @@ The historical `.actr` URL, remote app API, and multi-Tab legacy runtime:
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| ActorId cannot be made stable | Blocking | Fix identity first in P1; do not ship cross-device open |
+| ActrId cannot be made stable | Blocking | Fix identity first in P1; do not ship cross-device open |
 | iOS local background is not sustainable | High | Commit explicitly to foreground; use a remote host; suspended state |
 | Keel same-process sandbox escape | High | Fixed QuickJS, minimal TCB, fuzzing; plan a helper process |
 | Publisher domain transfer | High | Key history, digest pin, identity-change prompt |
@@ -351,9 +351,9 @@ The historical `.actr` URL, remote app API, and multi-Tab legacy runtime:
 | Actr Facility Provider is over-centralized | Medium | Realm Profile delegation, multiple Actr Facility Providers, self-hosting |
 | Package format extension forks | Medium | Extend `.actr` directly; do not nest a second package layer |
 | Host behavior drifts across platforms | Medium | Shared schema/golden tests, fixed sandbox |
-| Version/Actor type upgrades are complex | Medium | v1 uses explicit new-Actor migration |
+| Version/Actr type upgrades are complex | Medium | v1 uses explicit new-Actr migration |
 | Marketplace is mistaken for a trust root | Medium | UI and protocol separate identity from review |
-| Actor self-reports leak or conceal downstream effects | High | The Actr Host closes the effective declaration and discovers inbound edges; a self-report is only a declaration; self-signed final conclusions are forbidden |
+| Actr self-reports leak or conceal downstream effects | High | The Actr Host closes the effective declaration and discovers inbound edges; a self-report is only a declaration; self-signed final conclusions are forbidden |
 | Dynamic changes to the privacy graph cause a brief false green | High | Suspend on change, never show green before Ready, generation gating blocks stale data |
 | Large graphs/cycles cause DoS | Medium | Dedupe undirected connected components, cap nodes/edges, incremental weakest-item aggregation; never green over the limit |
 | Native Capsule platform semantics drift | High | Fix a conformance profile; missing constraints fail closed or stay unknown |
@@ -362,7 +362,7 @@ The historical `.actr` URL, remote app API, and multi-Tab legacy runtime:
 
 The following can be decided in a P0/P1 ADR without changing this document's core semantics:
 
-- the final binary/text encoding of ActorId authority;
+- the final binary/text encoding of ActrId authority;
 - the Marketplace/enterprise enforcement tier of the Publisher offline root;
 - the specific WIT version used by the Service WASM Host API;
 - how the Front–Service business contract generates the Keel TS schema from Proto;
@@ -371,13 +371,13 @@ The following can be decided in a P0/P1 ADR without changing this document's cor
 - the specific encoding and version negotiation for the snapshot envelope;
 - the Marketplace transparency-log provider;
 - the policy format for an enterprise private CA;
-- the remote attestation format for `ActorAssurance` and the platform attestation provider;
+- the remote attestation format for `ActrAssurance` and the platform attestation provider;
 - the specific encoding and caching strategy for the privacy evidence root;
 - the minimum conformance profile for Native Capsule on Windows/Linux/macOS/Android.
 
 The following are no longer open questions:
 
-- whether to connect by exact ActorId: yes;
+- whether to connect by exact ActrId: yes;
 - whether to load-balance a stateful Service: no;
 - whether the Workspace is bound by the Service: yes;
 - whether Publisher uses a domain name: yes;
@@ -401,7 +401,7 @@ The first demonstrable vertical slice does only:
 5. managed Workspace;
 6. creating an instance from a local package;
 7. the address bar shows the Realm link;
-8. the same ActorId recovers after close/restart;
+8. the same ActrId recovers after close/restart;
 9. fixed QuickJS;
 10. only the Service RPC is exposed.
 

@@ -1,4 +1,4 @@
-//! Local WASM integration harness. The fixture policy and in-process Actor
+//! Local WASM integration harness. The fixture policy and in-process Actr
 //! transport are restricted to synthetic data and are never used by Hyper.
 
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use actr_config::WasiDataAccess;
-use actr_pack::egress::{ActorPermission, HttpsPermission};
+use actr_pack::egress::{ActrPermission, HttpsPermission};
 use actr_protocol::{Direction, RpcEnvelope};
 use prost::Message;
 use tokio::sync::Mutex;
@@ -40,16 +40,16 @@ struct LocalPolicy {
 }
 
 impl EgressPolicy for LocalPolicy {
-    fn authorize(&self, request: EgressRequest<'_>) -> ActorResult<EgressPermit> {
+    fn authorize(&self, request: EgressRequest<'_>) -> ActrResult<EgressPermit> {
         let (target, revocation) = match (
             request.invocation.self_id.serial_number,
             request.alias,
             request.operation,
         ) {
-            (NOTEBOOK, "index", EgressOperation::Actor { .. }) => {
+            (NOTEBOOK, "index", EgressOperation::Actr { .. }) => {
                 (Some(id(INDEX)), self.index.clone())
             }
-            (NOTEBOOK, "weather", EgressOperation::Actor { .. }) => {
+            (NOTEBOOK, "weather", EgressOperation::Actr { .. }) => {
                 (Some(id(WEATHER)), CancellationToken::new())
             }
             (
@@ -59,6 +59,7 @@ impl EgressPolicy for LocalPolicy {
                     method: "GET",
                     url,
                     required: false,
+                    streaming: false,
                 },
             ) if self.weather_allowed.load(Ordering::Relaxed) && url == self.weather_url => {
                 (None, CancellationToken::new())
@@ -78,7 +79,7 @@ impl EgressPolicy for LocalPolicy {
         _: &str,
         _: &str,
         _: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match (
             invocation.self_id.serial_number,
             invocation.caller_id.as_ref(),
@@ -236,6 +237,8 @@ async fn notebook_scoped_egress_wasm() {
     weather_contract.egress.https.insert(
         "tokyo-weather".into(),
         HttpsPermission {
+            streaming: false,
+            bearer: false,
             url: weather_url,
             method: "GET".into(),
             required: false,
@@ -287,7 +290,7 @@ async fn notebook_scoped_egress_wasm() {
             let (index_count, weather_count) = (index_count.clone(), weather_count.clone());
             let no_outbound = no_outbound.clone();
             Box::pin(async move {
-                let HostOperation::ScopedActorCall { request: call, .. } = operation else {
+                let HostOperation::ScopedActrCall { request: call, .. } = operation else {
                     return HostOperationResult::Error(deny("unexpected fixture operation"));
                 };
                 let (destination, counter) = if call.target == id(INDEX) {
@@ -332,9 +335,9 @@ async fn notebook_scoped_egress_wasm() {
         ),
         ("weather", "WeatherService", &["GetTokyoWeather"][..]),
     ] {
-        notebook_contract.egress.actor.insert(
+        notebook_contract.egress.actr.insert(
             alias.into(),
-            ActorPermission {
+            ActrPermission {
                 rpc_routes: methods
                     .iter()
                     .map(|method| format!("{PREFIX}.{service}.{method}"))
@@ -347,7 +350,7 @@ async fn notebook_scoped_egress_wasm() {
                     }
                     .into(),
                 ],
-                target_actor_type: format!("notes.example/{alias}@1.0.0"),
+                target_actr_type: format!("notes.example/{alias}@1.0.0"),
             },
         );
     }
@@ -472,12 +475,12 @@ async fn notebook_scoped_egress_wasm() {
     assert!(contains(&result, "synthetic-needle"));
 
     let mut timeout_contract = privacy_contract();
-    timeout_contract.egress.actor.insert(
+    timeout_contract.egress.actr.insert(
         "index".into(),
-        ActorPermission {
+        ActrPermission {
             rpc_routes: vec![format!("{PREFIX}.IndexWorkerService.SearchIndex")],
             data_classes: vec!["private".into()],
-            target_actor_type: "notes.example/index@1.0.0".into(),
+            target_actr_type: "notes.example/index@1.0.0".into(),
         },
     );
     let timeout_limits = crate::config::WasmRuntimeLimits {
@@ -503,7 +506,7 @@ async fn notebook_scoped_egress_wasm() {
         .unwrap();
     let delayed: HostAbiFn = Arc::new(|operation| {
         Box::pin(async move {
-            let HostOperation::ScopedActorCall { dispatch_id, .. } = operation else {
+            let HostOperation::ScopedActrCall { dispatch_id, .. } = operation else {
                 panic!("unexpected fixture operation");
             };
             dispatch_id.set("delayed-index-operation".into()).unwrap();

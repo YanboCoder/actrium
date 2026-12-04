@@ -11,7 +11,7 @@ URLs. Relay discovery from `wss://` signaling rejects a plaintext relay URL;
 normal TLS certificate-chain and endpoint-name verification remains enabled.
 The SDK authenticates peer identities and encrypts application payloads with
 Noise, in addition to transport TLS. Do not restore direct peer listeners or
-send reusable actor credentials in peer WebSocket upgrade headers.
+send reusable actr credentials in peer WebSocket upgrade headers.
 
 Upgrade AIS/Loran before the mutually communicating SDKs. See the
 [relay design](../wss-relay-design.zh.md),

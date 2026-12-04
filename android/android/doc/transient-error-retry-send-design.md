@@ -53,7 +53,7 @@ Frame `RuntimeError` It's defined. `ErrorClassification` and `is_retryable()` Me
 |------|---------------------|------|
 | **Transient(may be repeated)** | `Unavailable` | Connections are disconnected, cross-board overload, temporary resources are depleted |
 | | `DeadlineExceeded` | Network delay, slow response to end |
-| **Permanent(not retried)** | `NotFound` | Objective Actor Cannot initialise Evolution's mail component. |
+| **Permanent(not retried)** | `NotFound` | Objective Actr Cannot initialise Evolution's mail component. |
 | | `InvalidArgument` | Request parameter error |
 | | `FailedPrecondition` | System state is not satisfactory |
 | | `PermissionDenied` | Insufficient Permissions |
@@ -128,7 +128,7 @@ Frame only ensures that retrying is done `request_id` No change.**To re-engineer
 
 ```rust
 // Example: Utilization DB Only bound to heavy
-async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) -> ActorResult<Bytes> {
+async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) -> ActrResult<Bytes> {
     match self.db.insert_transfer(&req.transfer_id, &req).await {
         Ok(_) => { /* First request, normally processed */ }
         Err(DbError::DuplicateKey) => {
@@ -144,7 +144,7 @@ async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) ->
 
 Frame in handler The blogger says that the police are not responsible for the incident.**The business level is completely unconscious.**.
 
-- **Advantages**: zero changes in business layer, zero lock (use) Actor Serial processing, no parallel competition
+- **Advantages**: zero changes in business layer, zero lock (use) Actr Serial processing, no parallel competition
 - **Disadvantages**: Repeat message will still enter Mailbox(to be executed after release), additional memory expenses
 - **Fit**: Most conventional operations, developers don't want to care about the heavy
 - **Framework changes**: Add `DedupState` + Adaptation `handle_incoming`
@@ -177,7 +177,7 @@ flowchart TD
 Key design points:
 
 - `DedupState` Yes. ActrNode Normal Fields (`HashMap`) ) Not needed `Mutex`
-- Actor It's... [`handle_incoming`](#b2-actrnode-Integration) Yes. Mailbox Line call in line out of the cycle, no natural competition
+- Actr It's... [`handle_incoming`](#b2-actrnode-Integration) Yes. Mailbox Line call in line out of the cycle, no natural competition
 - Inspection + Mark completed in the same step, no. TOCTOU Window
 - Inert clean-up of expired entries (clean-up every check)
 
@@ -342,7 +342,7 @@ where
 // outbound/outproc_out_gate.rs
 
 impl OutprocOutprocOutGate {
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         let deadline = Instant::now() + Duration::from_millis(envelope.timeout_ms as u64);
         let request_id = envelope.request_id.clone();
 
@@ -401,7 +401,7 @@ impl OutprocOutprocOutGate {
         Err(last_error.unwrap_or(ProtocolError::Timeout).into())
     }
 
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         let deadline = Instant::now() + MESSAGE_DEFAULT_TIMEOUT;
         retry_with_backoff(
             deadline,
@@ -438,7 +438,7 @@ enum DedupResult {
     DuplicateMessage,           // Repeat one-way messages, ignore them
 }
 
-/// Per-Actor To take the weight (no need) Mutex, Actor Serial security)
+/// Per-Actr To take the weight (no need) Mutex, Actr Serial security)
 ///
 /// - Normal HashMap + TTLInert cleanup
 /// - check-and-mark One step complete, no competition.
@@ -495,7 +495,7 @@ impl<W: Workload> ActrNode<W> {
         &mut self,
         envelope: RpcEnvelope,
         caller_id: Option<&ActrId>,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // Reconstruct.
         match self.dedup_state.check(&envelope.request_id) {
             DedupResult::DuplicateRequest(cached) => return Ok(cached),

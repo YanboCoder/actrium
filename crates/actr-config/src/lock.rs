@@ -75,10 +75,10 @@ pub struct LockedDependency {
     #[serde(default)]
     pub alias: String,
 
-    /// Actor type (e.g., "acme/user-service@1.0.0")
+    /// Actr type (e.g., "acme/user-service@1.0.0")
     pub actr_type: String,
 
-    /// Whole target archive digest required by scoped Actor RPC permissions.
+    /// Whole target archive digest required by scoped Actr RPC permissions.
     #[serde(
         default,
         rename = "package-sha256",
@@ -260,7 +260,7 @@ impl LockFile {
 
     /// Add or update a dependency
     pub fn add_dependency(&mut self, dep: LockedDependency) {
-        // Alias is the only update key. Keep duplicate actor types visible so
+        // Alias is the only update key. Keep duplicate actr types visible so
         // validation can reject them instead of silently deleting another
         // manifest alias.
         self.dependencies
@@ -291,7 +291,7 @@ impl LockFile {
         self.dependencies.iter_mut().find(|d| d.alias == alias)
     }
 
-    /// Get a dependency by its canonical actor type.
+    /// Get a dependency by its canonical actr type.
     pub fn get_dependency_by_actr_type(&self, actr_type: &ActrType) -> Option<&LockedDependency> {
         self.dependencies.iter().find(|dependency| {
             ActrType::from_string_repr(&dependency.actr_type)
@@ -328,9 +328,9 @@ impl LockFile {
             .map_or(1, |metadata| metadata.version)
     }
 
-    /// Validate aliases and actor types, plus required proto file references.
+    /// Validate aliases and actr types, plus required proto file references.
     ///
-    /// Only v2 is accepted. Both aliases and canonical actor types must be
+    /// Only v2 is accepted. Both aliases and canonical actr types must be
     /// unique; `name` is never treated as an alias fallback.
     pub fn validate_aliases(&self) -> Result<()> {
         let version = self.format_version();
@@ -662,7 +662,7 @@ mod tests {
     }
 
     #[test]
-    fn validation_rejects_duplicate_aliases_and_actor_types() {
+    fn validation_rejects_duplicate_aliases_and_actr_types() {
         let mut lock = LockFile::new();
         lock.dependencies = vec![
             locked_dependency("echo-service", "shared", "acme/echo-service@1.0.0"),
@@ -680,7 +680,7 @@ mod tests {
     }
 
     #[test]
-    fn validation_rejects_unparseable_actor_type() {
+    fn validation_rejects_unparseable_actr_type() {
         let mut lock = LockFile::new();
         lock.dependencies.push(locked_dependency(
             "echo-service",
@@ -698,16 +698,16 @@ mod tests {
         lock.add_dependency(locked_dependency(
             "EchoService",
             "echo",
-            "acme/EchoActor@1.0.0",
+            "acme/EchoActr@1.0.0",
         ));
 
         assert!(lock.get_dependency_by_alias("echo").is_some());
         assert!(lock.get_dependency_by_alias("EchoService").is_none());
-        assert!(lock.get_dependency_by_alias("EchoActor").is_none());
-        assert!(lock.get_dependency_by_alias("acme:EchoActor").is_none());
+        assert!(lock.get_dependency_by_alias("EchoActr").is_none());
+        assert!(lock.get_dependency_by_alias("acme:EchoActr").is_none());
         assert!(
             lock.get_dependency_by_actr_type(
-                &ActrType::from_string_repr("acme/EchoActor@1.0.0").unwrap()
+                &ActrType::from_string_repr("acme/EchoActr@1.0.0").unwrap()
             )
             .is_some()
         );
@@ -720,12 +720,12 @@ mod tests {
         lock.add_dependency(locked_dependency(
             "EchoService",
             "echo",
-            "acme/EchoActor@1.0.0",
+            "acme/EchoActr@1.0.0",
         ));
         lock.add_dependency(locked_dependency(
             "DifferentServiceRef",
             "echo",
-            "acme/NewEchoActor@2.0.0",
+            "acme/NewEchoActr@2.0.0",
         ));
         assert_eq!(lock.dependencies.len(), 1);
         assert_eq!(lock.dependencies[0].name, "DifferentServiceRef");
@@ -733,10 +733,10 @@ mod tests {
         lock.add_dependency(locked_dependency(
             "AnotherServiceRef",
             "renamed-alias",
-            "acme/NewEchoActor@2.0.0",
+            "acme/NewEchoActr@2.0.0",
         ));
         assert_eq!(lock.dependencies.len(), 2);
         let error = lock.validate_aliases().unwrap_err().to_string();
-        assert!(error.contains("actr_type `acme/NewEchoActor@2.0.0`"));
+        assert!(error.contains("actr_type `acme/NewEchoActr@2.0.0`"));
     }
 }

@@ -142,7 +142,7 @@ async fn inactive_open_realms_require_an_invite_before_recording_a_nonce() -> an
 
 #[tokio::test]
 #[serial]
-async fn open_admission_is_per_realm_and_issues_actor_credentials() {
+async fn open_admission_is_per_realm_and_issues_actr_credentials() {
     use actr_protocol::realm_membership::{MembershipOp, MembershipRequest};
     use base64::Engine as _;
     use platform::config::{
@@ -437,9 +437,9 @@ async fn sdk_devices_join_retry_register_renew_reissue_and_revoke() {
     assert!(client_b.renew_credential(renew(&bb)).await.is_ok());
     assert!(client_b.register_linked(registration.clone()).await.is_ok());
     let mut reissue_registration = registration;
-    crate::sign_test_actor_key(
+    crate::sign_test_actr_key(
         &mut reissue_registration,
-        actr_protocol::actor_key_proof::ActorKeyProofOperation::Reissue,
+        actr_protocol::actr_key_proof::ActrKeyProofOperation::Reissue,
     );
     let reissue = ReissueCredentialRequest {
         actr_id: bb.actr_id.clone(),

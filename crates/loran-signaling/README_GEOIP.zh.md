@@ -7,17 +7,17 @@
 信令服务支持基于服务实例之间地理距离的负载均衡。
 
 **架构设计：**
-- **Actor 自行提供坐标** - 各 Actor 在注册时自己提供 `geo_location`（通过 GeoIP、配置文件、GPS 等方式）
+- **Actr 自行提供坐标** - 各 Actr 在注册时自己提供 `geo_location`（通过 GeoIP、配置文件、GPS 等方式）
 - **信令服务只做记录** - SignalingServer 存储和使用这些坐标，不需要查询 GeoIP 数据库
 - **Haversine 距离计算** - 信令服务计算候选服务之间的地球表面大圆距离
 
 **GeoIP 工具的位置：**
 - GeoIP 查询工具（IP → 坐标）已移到 `actr-framework` 的 util 模块
-- 各 Actor 可根据需要使用 GeoIP 或其他方式获取坐标
+- 各 Actr 可根据需要使用 GeoIP 或其他方式获取坐标
 
 ## 快速开始
 
-### 1. Actor 注册时提供地理位置
+### 1. Actr 注册时提供地理位置
 
 **方式 1：通过 GeoIP 查询**（需要 `actr-framework` 的 GeoIP util）
 
@@ -44,7 +44,7 @@ let request = RegisterRequest {
 **方式 2：通过配置文件**
 
 ```toml
-# actor_config.toml
+# actr_config.toml
 [geo_location]
 region = "cn-beijing"
 latitude = 39.9042
@@ -53,7 +53,7 @@ longitude = 116.4074
 
 ```rust
 // 从配置文件读取
-let config: ActorConfig = toml::from_str(&config_str)?;
+let config: ActrConfig = toml::from_str(&config_str)?;
 let request = RegisterRequest {
     actr_type: my_type,
     geo_location: Some(config.geo_location),
@@ -103,13 +103,13 @@ let request = RouteCandidatesRequest {
 ### 架构流程
 
 ```
-1. Actor 注册阶段
-   Actor → 自行获取坐标 → RegisterRequest.geo_location
+1. Actr 注册阶段
+   Actr → 自行获取坐标 → RegisterRequest.geo_location
                               ↓
                       SignalingServer 记录坐标
 
 2. 路由查询阶段
-   客户端请求 → ActorRegistry 过滤候选（50-200 个）
+   客户端请求 → ActrRegistry 过滤候选（50-200 个）
                               ↓
                    LoadBalancer 使用 Haversine 计算距离
                               ↓
@@ -120,7 +120,7 @@ let request = RouteCandidatesRequest {
 
 ### 两阶段查询策略
 
-1. **过滤阶段** - ActorRegistry 根据 ActrType 过滤候选（50-200 个）
+1. **过滤阶段** - ActrRegistry 根据 ActrType 过滤候选（50-200 个）
 2. **排序阶段** - LoadBalancer 使用 Haversine 计算距离并排序
 
 ### LoadBalancer API
@@ -142,9 +142,9 @@ let ranked = LoadBalancer::rank_candidates(
 ## 性能特性
 
 - **查询延迟** - 内存计算，< 1ms（50-200 个候选）
-- **精度** - 取决于 Actor 提供的坐标精度（GeoIP 城市级 50-100km，GPS 可达米级）
+- **精度** - 取决于 Actr 提供的坐标精度（GeoIP 城市级 50-100km，GPS 可达米级）
 - **扩展性** - 支持数万服务实例
-- **灵活性** - Actor 可选择最适合的坐标获取方式
+- **灵活性** - Actr 可选择最适合的坐标获取方式
 
 ## 降级行为
 
@@ -154,24 +154,24 @@ let ranked = LoadBalancer::rank_candidates(
 
 ## 故障排查
 
-### Actor 未提供坐标
+### Actr 未提供坐标
 
 **现象：** 服务注册成功但 geo_location 为 None
 
 **排查步骤：**
 1. 检查 RegisterRequest 是否包含 geo_location
-2. 检查 Actor 的坐标获取逻辑（GeoIP/配置文件/GPS）
+2. 检查 Actr 的坐标获取逻辑（GeoIP/配置文件/GPS）
 3. 查看信令服务日志
 
 ### 距离计算结果不符合预期
 
 **可能原因：**
-1. Actor 提供的坐标不准确
+1. Actr 提供的坐标不准确
 2. 使用 GeoIP 时精度限制（城市级，50-100km 误差）
 3. 客户端坐标未传递到 LoadBalancer
 
 **解决方法：**
-- 验证 Actor 提供的坐标正确性
+- 验证 Actr 提供的坐标正确性
 - 考虑使用更精确的坐标来源（GPS、配置文件）
 - 检查 LoadBalancer 调用时是否传递了 client_location
 
@@ -184,18 +184,18 @@ let ranked = LoadBalancer::rank_candidates(
 
 ## 示例
 
-### Actor 端完整示例
+### Actr 端完整示例
 
 ```rust
 use actr_protocol::{RegisterRequest, ServiceLocation, ActrType, Realm};
 
 // 从配置文件读取坐标
 #[derive(Deserialize)]
-struct ActorConfig {
+struct ActrConfig {
     geo_location: ServiceLocation,
 }
 
-let config: ActorConfig = toml::from_str(r#"
+let config: ActrConfig = toml::from_str(r#"
     [geo_location]
     region = "cn-beijing"
     latitude = 39.9042
@@ -262,7 +262,7 @@ fn test_geographic_routing() {
 2. **多因子组合** - 结合 `NEAREST` 和 `MAXIMUM_POWER_RESERVE` 等因子
 3. **服务分区** - 在同一区域部署多个服务实例以提高可用性
 4. **监控指标** - 记录地理距离分布，优化服务部署
-5. **坐标验证** - Actor 启动时验证坐标有效性（-90 ≤ lat ≤ 90，-180 ≤ lon ≤ 180）
+5. **坐标验证** - Actr 启动时验证坐标有效性（-90 ≤ lat ≤ 90，-180 ≤ lon ≤ 180）
 
 ## 参考
 

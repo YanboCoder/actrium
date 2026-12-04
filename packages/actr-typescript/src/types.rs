@@ -192,7 +192,7 @@ impl From<actr_protocol::RpcEnvelope> for RpcEnvelopeBridge {
 mod tests {
     use super::*;
 
-    fn actor_id(serial_number: u64) -> actr_protocol::ActrId {
+    fn actr_id(serial_number: u64) -> actr_protocol::ActrId {
         actr_protocol::ActrId {
             realm: "test@example.com".into(),
             serial_number,
@@ -200,9 +200,9 @@ mod tests {
     }
 
     #[test]
-    fn actor_ids_round_trip_without_number_precision_loss() {
+    fn actr_ids_round_trip_without_number_precision_loss() {
         for serial in [0, (1_u64 << 53) + 1, i64::MAX as u64 + 1, u64::MAX] {
-            let original = actor_id(serial);
+            let original = actr_id(serial);
             let binding: ActrId = original.clone().into();
             let restored = actr_protocol::ActrId::try_from(binding).unwrap();
             assert_eq!(restored, original);
@@ -210,9 +210,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_negative_and_overflowing_actor_ids() {
+    fn rejects_negative_and_overflowing_actr_ids() {
         for serial in [BigInt::from(-1_i64), BigInt::from(1_u128 << 64)] {
-            let mut binding: ActrId = actor_id(0).into();
+            let mut binding: ActrId = actr_id(0).into();
             binding.serial_number = serial;
             let error = actr_protocol::ActrId::try_from(binding).unwrap_err();
             assert_eq!(error.status, Status::InvalidArg);

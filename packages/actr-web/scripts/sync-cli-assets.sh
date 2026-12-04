@@ -10,7 +10,7 @@
 # Sources (canonical):
 #   packages/actr-web/dist/sw/actr_sw_host_bg.wasm   ← from sw-host/build.sh
 #   packages/actr-web/dist/sw/actr_sw_host.js        ← from sw-host/build.sh
-#   packages/actr-web/packages/web-sdk/src/actor.sw.js
+#   packages/actr-web/packages/web-sdk/src/actr.sw.js
 #
 # Destination:
 #   crates/actr-cli/assets/web-runtime/<same names>
@@ -39,7 +39,7 @@ CLI_ASSETS="$REPO_ROOT/crates/actr-cli/assets/web-runtime"
 PAIRS=(
   "$DIST_SW/actr_sw_host_bg.wasm:actr_sw_host_bg.wasm"
   "$DIST_SW/actr_sw_host.js:actr_sw_host.js"
-  "$WEB_SDK_SRC/actor.sw.js:actor.sw.js"
+  "$WEB_SDK_SRC/actr.sw.js:actr.sw.js"
 )
 
 mode="sync"

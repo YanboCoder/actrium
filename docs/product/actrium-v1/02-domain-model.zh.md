@@ -6,12 +6,12 @@
 flowchart LR
     P["Program Release<br/>publisher/program@version"] -->|提供| G["Keel Guest"]
     P -->|提供| W["Service Workload"]
-    T["Tab"] -->|拥有 1| F["Front Actor"]
+    T["Tab"] -->|拥有 1| F["Front Actr"]
     F -->|加载| G
     F -->|精确绑定 1| S["Service"]
     S -->|运行| W
     S -->|绑定 0..1| WS["Workspace"]
-    S -->|可编排| A["Realm 内的其他 Actor"]
+    S -->|可编排| A["Realm 内的其他 Actr"]
     S -->|属于| R["Realm"]
     F -->|属于| R
     R -->|命名于| NS["域名<br/>domain / installation-id.actr.alt"]
@@ -47,33 +47,33 @@ notes.example/team-notes
 ProgramReleaseId = publisher/program@version
 ```
 
-每个 Actor 包版本固定一个归档摘要。各包声明自己的 Workload、契约和 Host 要求。Service manifest 的 `[workspace]` 声明静态 Workspace 要求。
+每个 Actr 包版本固定一个归档摘要。各包声明自己的 Workload、契约和 Host 要求。Service manifest 的 `[workspace]` 声明静态 Workspace 要求。
 Actrium 通过部署与授权应用准备方式、实际授权、配额等实例策略。
 
 ### 2.3 Service
 
 实例的 Service：每个 Realm 恰好一个，随 Realm 创建：
 
-- 有持久 `ActorId`；
+- 有持久 `ActrId`；
 - 固定运行 Realm Profile 主包引用 `packages[primary_package]` 所指的包；
 - 持有 Workspace capability；
 - 持有实例配置和访问控制；
 - 生命周期独立于 Tab；
 - 可以本地运行，也可以远端运行；
-- 可以编排其他 Actor，但对 Front 暴露一个主 façade。
+- 可以编排其他 Actr，但对 Front 暴露一个主 façade。
 
 Service 不是「程序类型」，也不是可随意替换的负载均衡候选。
 
-### 2.4 Front Actor
+### 2.4 Front Actr
 
-一个 resident app Tab 对应的短生命周期交互 Actor：
+一个 resident app Tab 对应的短生命周期交互 Actr：
 
-- Actor 类型和 Keel Guest Workload 来自已验证的 Front 包；
+- Actr 类型和 Keel Guest Workload 来自已验证的 Front 包；
 - 内含 Keel Host、Actr client、capability broker 和生命周期管理；
 - 加载经过验证的 Keel Guest；
 - 只持有绑定 Service 的受限 capability；
 - Tab 关闭、崩溃或系统回收后可以重建；
-- ActorId 可以是会话级的，不承担持久业务身份。
+- ActrId 可以是会话级的，不承担持久业务身份。
 
 ### 2.5 Tab
 
@@ -88,7 +88,7 @@ Actrium Shell 中的用户交互容器。Tab 保存本地浏览状态，例如�
 
 Tab 不保存 Workspace 密钥，不拥有业务数据。
 
-Tab record 可以在内存回收后继续存在。此时它是 dormant Tab，没有 live Front Actor；再次激活时由同一 Realm 链接重建新的 Front Actor。
+Tab record 可以在内存回收后继续存在。此时它是 dormant Tab，没有 live Front Actr；再次激活时由同一 Realm 链接重建新的 Front Actr。
 
 ### 2.6 Workspace
 
@@ -110,7 +110,7 @@ WorkspaceBinding
 ### 2.7 Realm
 
 一个应用实例的信任与治理域。新建实例时，在所选 Realm 域名下新建一个 Realm；该实例的
-Service、它编排的其他 Actor，以及 Attach 到它的 Front 都属于这个 Realm。Realm 不跟 Program 走，也不是组织级成员域。
+Service、它编排的其他 Actr，以及 Attach 到它的 Front 都属于这个 Realm。Realm 不跟 Program 走，也不是组织级成员域。
 
 ```text
 Realm 名 = <realm_id>@<domain>                      # 联网，如 k7m2q9xh@acme.com
@@ -127,7 +127,7 @@ Realm 名 = <realm_id>@<domain>                      # 联网，如 k7m2q9xh@acm
 Publisher 域名命名程序（谁发布），Realm 域名命名部署（谁运营）；同一 Program
 Release 可以运行在 `notes@acme.com`，也可以运行在 `notes@foo.org`。
 
-Realm 用 `primary_package` 和 `front_package` 从 `packages` 中选择 Service 和 Front。获授权的部署配置决定运行哪些 Actor。见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。
+Realm 用 `primary_package` 和 `front_package` 从 `packages` 中选择 Service 和 Front。获授权的部署配置决定运行哪些 Actr。见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。
 
 ## 3. 「Tab–Service 1:1」的精确定义
 
@@ -135,30 +135,30 @@ Realm 用 `primary_package` 和 `front_package` 从 `packages` 中选择 Service
 
 在任意运行时刻：
 
-- 一个处于 loading/running/suspended 的 resident Tab 恰好拥有一个 Front Actor；
-- 一个被 Shell 丢弃但保留在 Tab strip 的 dormant Tab 没有 live Front Actor；
-- 一个 Front Actor 最多绑定一个 Service；
-- 完成启动后，一个 Front Actor 必须恰好绑定一个 Service；
+- 一个处于 loading/running/suspended 的 resident Tab 恰好拥有一个 Front Actr；
+- 一个被 Shell 丢弃但保留在 Tab strip 的 dormant Tab 没有 live Front Actr；
+- 一个 Front Actr 最多绑定一个 Service；
+- 完成启动后，一个 Front Actr 必须恰好绑定一个 Service；
 - 一个 Service 可以暂时没有 Front；
 - Service 与历史 Front 不是永久双射。
 
 形式化表示：
 
 ```text
-Tab 1 ── 0..1 Live Front Actor
-Live Front Actor 1 ── 1 Service
+Tab 1 ── 0..1 Live Front Actr
+Live Front Actr 1 ── 1 Service
 Service 1 ── 0..1 Active Front Lease（v1 exclusive）
 Service 1 ── 0..1 Workspace
 ```
 
-同一个 Service 在时间上可以先后被多个 Front Actor 重连；这不是同一时刻的运行时基数。v1 默认会话策略为 `exclusive`，同一时刻只授予一个交互 Front 主租约。
+同一个 Service 在时间上可以先后被多个 Front Actr 重连；这不是同一时刻的运行时基数。v1 默认会话策略为 `exclusive`，同一时刻只授予一个交互 Front 主租约。
 
 ### 3.2 为什么不定义全局严格双射
 
-如果 Service 永远只能属于某一个具体 Front Actor，就会立即产生矛盾：
+如果 Service 永远只能属于某一个具体 Front Actr，就会立即产生矛盾：
 
 - 关闭 Tab 后 Service 是否必须删除；
-- Actrium 重启后新 Front Actor 如何连接；
+- Actrium 重启后新 Front Actr 如何连接；
 - Front 崩溃是否导致 Workspace 失去所有者；
 - 从收藏重新打开为何不能继续原实例；
 - 同一实例迁移到新设备后为何必须改身份。
@@ -179,9 +179,9 @@ Actrium v1 的会话策略为 `exclusive`。
 
 ## 4. 身份、类型与实例
 
-### 4.1 Program Release 与 Actor 类型
+### 4.1 Program Release 与 Actr 类型
 
-Program Release 与 Service 的 Actor 类型（代码中的 `ActrType`）一一对应：
+Program Release 与 Service 的 Actr 类型（代码中的 `ActrType`）一一对应：
 
 ```text
 publisher/program@version
@@ -195,20 +195,20 @@ ActrType {
 
 Actr 当前把 publisher/name 共用较短的 `Name` 约束。目标设计必须把 Publisher 校验改为完整 DNS/IDNA 规则，并支持最长 253 字节的 A-label 域名。
 
-### 4.2 ActorId
+### 4.2 ActrId
 
-Service 的 ActorId 必须满足：
+Service 的 ActrId 必须满足：
 
 - `serial + Realm 名` 的整体全局可区分；
 - 自身携带可验证、可解析的 Realm 名；
 - 在 Realm 内永久唯一；
 - Realm 不得把已使用 ID 分配给另一个实例；
 - 凭据正常续期、hard re-auth、信令切换、进程重启和运行位置迁移时保持不变；
-- 与 Actor 长期密钥绑定；
+- 与 Actr 长期密钥绑定；
 - 可以解析为当前在线地址，也可以明确报告 offline；
-- Actor 类型不是 ID 的组成部分：它由注册与 Actor credential 携带，且必须与 Program Release 相同。
+- Actr 类型不是 ID 的组成部分：它由注册与 Actr credential 携带，且必须与 Program Release 相同。
 
-ActorId 只含 Actor serial 与 Realm 名，Realm 可从 ActorId 本身解析：
+ActrId 只含 Actr serial 与 Realm 名，Realm 可从 ActrId 本身解析：
 
 ```text
 <serial>.<realm_id>@<domain>
@@ -217,13 +217,13 @@ ActorId 只含 Actor serial 与 Realm 名，Realm 可从 ActorId 本身解析：
 
 本机 Realm 例如 `2af01.h3x8p2wq@<installation-id>.actr.alt`。
 
-同时，其生命周期语义必须从「本次注册地址」升级为「可续租的持久逻辑 Actor 身份」。
+同时，其生命周期语义必须从「本次注册地址」升级为「可续租的持久逻辑 Actr 身份」。
 
-### 4.3 ActorId 不是秘密
+### 4.3 ActrId 不是秘密
 
-ActorId 与 Realm 链接都不是秘密，不能单独授予访问权。连接还必须验证：
+ActrId 与 Realm 链接都不是秘密，不能单独授予访问权。连接还必须验证：
 
-- Realm 签发的 Actor credential；
+- Realm 签发的 Actr credential；
 - Service 所有者/成员的应用权限；
 - Front 的会话 challenge；
 - Service 包摘要与协议 fingerprint。
@@ -231,10 +231,10 @@ ActorId 与 Realm 链接都不是秘密，不能单独授予访问权。连接�
 
 ### 4.4 不增加公共 ServiceInstanceId
 
-目标模型不再向 URL 增加一层公共「逻辑服务键」。如果 ActorId 不能稳定，就应修复 ActorId，而不是让所有上层长期维护：
+目标模型不再向 URL 增加一层公共「逻辑服务键」。如果 ActrId 不能稳定，就应修复 ActrId，而不是让所有上层长期维护：
 
 ```text
-ServiceInstanceId → current ActorId
+ServiceInstanceId → current ActrId
 ```
 
 Actrium 本地数据库可以有纯存储用途的 `record_id`，但它不是网络身份，也不出现在共享 URL 中。
@@ -244,18 +244,18 @@ Actrium 本地数据库可以有纯存储用途的 `record_id`，但它不是网
 | 状态 | 权威所有者 | 说明 |
 |---|---|---|
 | Tab 排列、前进/后退 | Actrium Shell | 可同步，丢失不应破坏业务状态 |
-| Guest UI 临时状态 | Front Actor / Keel Guest | suspend 可快照，崩溃后允许重建 |
+| Guest UI 临时状态 | Front Actr / Keel Guest | suspend 可快照，崩溃后允许重建 |
 | 当前实例（Realm 名） | Tab Session | 来自规范化 Realm 链接 |
 | 业务状态 | Service | 不放在 Front |
 | Workspace 内容 | Workspace Provider | 由 Service capability 访问 |
 | Workspace 绑定 | Service | Front 不可重绑 |
-| Program Release metadata | Program Catalog | 各包已验证的 Actor 类型和摘要 |
-| Actor 长期私钥 | 安全存储 | 不进入普通 SQLite |
+| Program Release metadata | Program Catalog | 各包已验证的 Actr 类型和摘要 |
+| Actr 长期私钥 | 安全存储 | 不进入普通 SQLite |
 | Realm 域名信任（Realm 签名 key pin） | Actrium Realm Manager | 首次确认后固定，按签名轮换链更新 |
 | Realm 客户端 key | 安全存储 | 按 Realm（即按实例）独立；在 Actr Facility Provider 注册后即为 Realm membership，可撤销 |
-| 成员与角色 | Actr Facility Provider | 每个 Realm 恰好一个 owner；角色写入 Actor credential，由 Service 执行 |
+| 成员与角色 | Actr Facility Provider | 每个 Realm 恰好一个 owner；角色写入 Actr credential，由 Service 执行 |
 | 权限授予 | Actrium Permission Store | 绑定 publisher/program/major/digest/Workspace 范围 |
-| ActorAssurance | 验证者（issuer ≠ subject） | 针对准确 `ActorStateDigest` 的节点结论 |
+| ActrAssurance | 验证者（issuer ≠ subject） | 针对准确 `ActrStateDigest` 的节点结论 |
 | ApplicationAssurance | 应用评定者 | 无根图当前切面的汇聚结论；展示还须 Ready |
 
 ## 6. 创建、打开与发现
@@ -269,25 +269,25 @@ Actrium 本地数据库可以有纯存储用途的 `record_id`，但它不是网
 1. 从目录或本地文件选择 Service 和 Front，由 Actrium 验证两个包。
 2. 选择 Realm 域名（默认创建本机 Realm）、生成随机 RealmId（用户可显式改为可读名）并选择 Workspace；
 3. 在所选域名下创建 Realm。本机 Realm 在设备上保存选包结果。联网 Realm 由签名 key 持有方授权创建并签署包含两个包引用的 Profile。
-4. 在该 Realm 内创建 Service，获得持久 ActorId；
+4. 在该 Realm 内创建 Service，获得持久 ActrId；
 5. 用它创建 Front 会话，地址栏显示该实例的 Realm 链接。
 
-第 3–4 步是一个以 `idempotency_key` 为幂等键的事务，严格按序执行：取得持有方授权 → Actr Facility Provider 创建 pending Realm → 签名 Realm Profile 并以 `publish_profile` 提交 → Realm 变为 active → 兑换 owner 邀请，成为 owner → 创建 Service 并取得 ActorId。Actr Facility Provider 域名下的 Realm 在 v1 由其运营者代建，Actrium 从兑换 owner 邀请开始。任一步失败都不创建 Service；pending Realm 过期由 Actr Facility Provider 自动清理；随机 RealmId 只生成一次，用同一 `idempotency_key` 重试时沿用它；Actr Facility Provider 幂等键为 `(realm, 请求方)`，继续同一个 pending Realm，不重复创建；不同请求方同名或命中已有 active Realm 或 Actr Facility Provider tombstone 时返回冲突。本机 Realm 只有本地 record 与 Service 两步。
+第 3–4 步是一个以 `idempotency_key` 为幂等键的事务，严格按序执行：取得持有方授权 → Actr Facility Provider 创建 pending Realm → 签名 Realm Profile 并以 `publish_profile` 提交 → Realm 变为 active → 兑换 owner 邀请，成为 owner → 创建 Service 并取得 ActrId。Actr Facility Provider 域名下的 Realm 在 v1 由其运营者代建，Actrium 从兑换 owner 邀请开始。任一步失败都不创建 Service；pending Realm 过期由 Actr Facility Provider 自动清理；随机 RealmId 只生成一次，用同一 `idempotency_key` 重试时沿用它；Actr Facility Provider 幂等键为 `(realm, 请求方)`，继续同一个 pending Realm，不重复创建；不同请求方同名或命中已有 active Realm 或 Actr Facility Provider tombstone 时返回冲突。本机 Realm 只有本地 record 与 Service 两步。
 
 新实例总是新 Realm。Service 升级为新 Program Release 时，在同一 Realm 创建新 Service，成员与应用权限延续，
-ActorId 按迁移规则变化。确认切换后，Realm 在更高 `sequence` 的签名 Profile 中发布完整包选择，主包条目指向升级后的 Service 包。
+ActrId 按迁移规则变化。确认切换后，Realm 在更高 `sequence` 的签名 Profile 中发布完整包选择，主包条目指向升级后的 Service 包。
 
 ### 6.2 打开实例
 
-打开 Realm 链接时，验证 Profile，获取并验证选定的 Front 归档。按已签名的 Service 引用中的 Actor 类型在该 Realm 内找到实例，由 Front Attach。
+打开 Realm 链接时，验证 Profile，获取并验证选定的 Front 归档。按已签名的 Service 引用中的 Actr 类型在该 Realm 内找到实例，由 Front Attach。
 
 - 不做 LB，不换到其他 Realm；
 - 不因为 offline 而创建新实例；
-- 该 Realm 内与 Service 包同类型的 Actor 必须恰好一个，零个或多个都是错误，不做选择；
-- Actor 链接直接连接所指 Actor，其类型与 Service 包不一致时拒绝；
+- 该 Realm 内与 Service 包同类型的 Actr 必须恰好一个，零个或多个都是错误，不做选择；
+- Actr 链接直接连接所指 Actr，其类型与 Service 包不一致时拒绝；
 - Realm 域名尚未信任时，请求用户确认；尚未加入该 Realm 时，走 Realm 邀请/加入流程。
 
-按 Actor 类型发现只限本 Realm；v1 不做跨 Realm 发现。
+按 Actr 类型发现只限本 Realm；v1 不做跨 Realm 发现。
 
 ## 7. Service façade
 
@@ -302,13 +302,13 @@ service.on(eventName, handler)
 Guest 不直接获得：
 
 - `discover(ActrType)`；
-- `call(ActorId)`；
+- `call(ActrId)`；
 - 信令/TURN 配置；
 - Workspace handle；
 - Service credential；
 - 任意 socket。
 
-如果程序需要多个后台 Actor，Service 在自己的权限边界内完成发现、创建和编排；这些 Actor 与它同属一个 Realm。跨实例（跨 Realm）调用由 Service 后台按目标 Realm 的加入策略取得客户端身份完成。
+如果程序需要多个后台 Actr，Service 在自己的权限边界内完成发现、创建和编排；这些 Actr 与它同属一个 Realm。跨实例（跨 Realm）调用由 Service 后台按目标 Realm 的加入策略取得客户端身份完成。
 
 ## 8. 系统程序
 
@@ -326,15 +326,15 @@ Actrium Shell 的地址栏、Tab strip、权限弹窗和安全信息属于 Shell
 Front 只直接绑定 Service，但保障必须覆盖 Front 所属的**无根**有效依赖连通分量。Front 和 Service 都只是定位入口，不是图根。
 
 ```text
-Front ──定位──▶ CC(U(有效 Transfer(ActorId)))
+Front ──定位──▶ CC(U(有效 Transfer(ActrId)))
 ```
 
-图不是 Publisher 静态名单，而是有效声明中的 Actor 依赖。通道无效则阻断，不评分。展示颜色取各节点最弱项，且须 `Ready`。
+图不是 Publisher 静态名单，而是有效声明中的 Actr 依赖。通道无效则阻断，不评分。展示颜色取各节点最弱项，且须 `Ready`。
 
 关键约束：
 
-- Actor 健康状态不能代替 `ActorAssurance`；
-- Actor 自报不能代替验证者结论，也不能自签；
+- Actr 健康状态不能代替 `ActrAssurance`；
+- Actr 自报不能代替验证者结论，也不能自签；
 - 任一节点 `UNKNOWN`，应用最多黄；
 - 任一节点 `UNCONTROLLED`，应用为红；
 - 任一成员挂起，不得展示绿；

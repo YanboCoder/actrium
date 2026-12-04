@@ -24,7 +24,7 @@ from itertools import product
 
 @dataclass(frozen=True)
 class Hello:
-    actor: str
+    actr: str
     sid: str
     eph: str
 
@@ -38,10 +38,10 @@ class Auth:
 
 def transcript(initiator: Hello, responder: Hello) -> tuple[str, ...]:
     return (
-        initiator.actor,
+        initiator.actr,
         initiator.sid,
         initiator.eph,
-        responder.actor,
+        responder.actr,
         responder.sid,
         responder.eph,
     )
@@ -49,11 +49,11 @@ def transcript(initiator: Hello, responder: Hello) -> tuple[str, ...]:
 
 def honest_auth(current: Hello, seen_peer: Hello) -> Auth:
     """Honesty signature: binding your current Hello Joint with the opposite side of the picture. transcript."""
-    if current.actor == "A":
+    if current.actr == "A":
         joint = transcript(current, seen_peer)
     else:
         joint = transcript(seen_peer, current)
-    return Auth(speaker=current.actor, transcript=joint, mac_from=current.actor)
+    return Auth(speaker=current.actr, transcript=joint, mac_from=current.actr)
 
 
 def verify(auth: Auth, expected_speaker: str, expected_tr: tuple[str, ...]) -> bool:
@@ -108,9 +108,9 @@ def check_channel() -> dict[str, object]:
         tr_b = transcript(b_view, b_now)  # B The desired coalition transcript
         a_ok = verify(auth_to_a, "B", tr_a)
         b_ok = verify(auth_to_b, "A", tr_b)
-        if a_ok and (a_view.actor != "B" or a_view.sid != b_now.sid):
+        if a_ok and (a_view.actr != "B" or a_view.sid != b_now.sid):
             bad.append(("A-accepted-non-current-peer", a_view))
-        if b_ok and (b_view.actor != "A" or b_view.sid != a_now.sid):
+        if b_ok and (b_view.actr != "A" or b_view.sid != a_now.sid):
             bad.append(("B-accepted-non-current-peer", b_view))
         if a_ok and b_ok:
             accepted += 1

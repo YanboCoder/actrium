@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Actor-RTC browser ABI crate: core wasm + wasm-bindgen surface generated from actr-workload.wit"
+description = "Actr browser ABI crate: core wasm + wasm-bindgen surface generated from actr-workload.wit"
 
 [lints]
 workspace = true

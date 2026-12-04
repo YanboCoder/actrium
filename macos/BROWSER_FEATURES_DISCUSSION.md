@@ -4,12 +4,12 @@
 
 ### Achieving the programme
 - Web tabs Use Google Favicon Service Load Icon
-- Use actor-based `FaviconCache` Performing a thread safe memory cache
+- Use actr-based `FaviconCache` Performing a thread safe memory cache
 - Not Web tabs Show Default doc.text Icon
 
 ### Code Position
 - `TabOutlineView.swift:makeTabRowView()`
-- `FaviconCache` actor
+- `FaviconCache` actr
 
 ---
 

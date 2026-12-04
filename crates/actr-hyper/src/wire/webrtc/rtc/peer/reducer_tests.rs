@@ -21,7 +21,7 @@ use webrtc::peer_connection::{
     RTCPeerConnectionState, RTCSdpType, RTCSessionDescription,
 };
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -393,7 +393,7 @@ fn drive_to_sendable(state: &mut RtcPeerState, generation: u64) {
 
 #[test]
 fn offerer_flow_reaches_sendable_and_connected() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     assert_eq!(state.role, Role::Offerer);
 
@@ -409,7 +409,7 @@ fn offerer_flow_reaches_sendable_and_connected() {
 
 #[test]
 fn initial_readiness_lane_failure_terminates_before_offer_can_continue() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     let effects = reduce(
         &mut state,
@@ -455,7 +455,7 @@ fn initial_readiness_lane_failure_terminates_before_offer_can_continue() {
 
 #[test]
 fn target_unavailable_preserves_the_exact_recovery_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(583));
+    let mut state = RtcPeerState::new(test_actr_id(583));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
 
@@ -499,7 +499,7 @@ fn target_unavailable_preserves_the_exact_recovery_attempt() {
 
 #[test]
 fn target_unavailable_still_converges_at_existing_recovery_budget() {
-    let mut state = RtcPeerState::new(test_actor_id(584));
+    let mut state = RtcPeerState::new(test_actr_id(584));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     reduce(&mut state, failed_tick(generation));
@@ -534,7 +534,7 @@ fn target_unavailable_still_converges_at_existing_recovery_budget() {
 
 #[test]
 fn stale_target_unavailable_result_cannot_terminate_a_new_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(584));
+    let mut state = RtcPeerState::new(test_actr_id(584));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
 
@@ -560,7 +560,7 @@ fn target_unavailable_preserves_live_gen0_probe_and_fences_stale_result() {
     // under a fresh negotiation epoch. Both probes dispatch with the
     // identical (transport_epoch, pc_generation = 0) identity, so only the
     // exact probe's epoch may terminate the live arbitration.
-    let mut state = RtcPeerState::new(test_actor_id(585));
+    let mut state = RtcPeerState::new(test_actr_id(585));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     assert!(state.role_negotiation_inflight);
     let retired_epoch = state.negotiation_epoch;
@@ -641,7 +641,7 @@ fn target_unavailable_preserves_live_gen0_probe_and_fences_stale_result() {
 
 #[test]
 fn failed_initial_sdp_delivery_terminates_the_exact_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     let transport_epoch = state.transport_epoch;
 
@@ -669,7 +669,7 @@ fn failed_initial_sdp_delivery_terminates_the_exact_attempt() {
 
 #[test]
 fn stale_sdp_delivery_failure_cannot_terminate_a_new_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_offerer_to_negotiating(&mut state);
     let transport_epoch = state.transport_epoch;
 
@@ -701,7 +701,7 @@ fn stale_sdp_delivery_failure_cannot_terminate_a_new_attempt() {
 
 #[test]
 fn answerer_flow_reaches_sendable_and_connected() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     assert_eq!(state.role, Role::Answerer);
 
@@ -714,7 +714,7 @@ fn answerer_flow_reaches_sendable_and_connected() {
 #[test]
 fn connected_requires_both_transport_and_anchor() {
     // Anchor opens before transport is ready: must not become sendable early.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
 
     reduce(&mut state, rpc_reliable_opened(generation));
@@ -731,7 +731,7 @@ fn connected_requires_both_transport_and_anchor() {
 
 #[test]
 fn initial_build_failure_returns_to_idle() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     reduce(
@@ -752,7 +752,7 @@ fn initial_build_failure_returns_to_idle() {
 
 #[test]
 fn fresh_connect_after_terminal_idle_advances_transport_epoch() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     reduce(
@@ -773,7 +773,7 @@ fn fresh_connect_after_terminal_idle_advances_transport_epoch() {
 
 #[test]
 fn terminal_attempt_clears_attempt_scoped_negotiation_cache() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     state.pending_local_desc = Some(Box::new(offer()));
     state.local_ufrag = Some("stale-local".into());
@@ -801,7 +801,7 @@ fn terminal_attempt_clears_attempt_scoped_negotiation_cache() {
 
 #[test]
 fn connect_negotiates_role_before_building() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let effects = reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     // Connect requests the server to arbitrate; it must not build/offer yet.
     assert!(state.role_negotiation_inflight);
@@ -812,7 +812,7 @@ fn connect_negotiates_role_before_building() {
 
 #[test]
 fn exact_role_negotiation_deadline_fails_only_matching_epoch() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     let epoch = state.negotiation_epoch;
 
@@ -844,7 +844,7 @@ fn exact_role_negotiation_deadline_fails_only_matching_epoch() {
 
 #[test]
 fn initial_connection_deadline_covers_pc_connected_until_readiness_opens() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     let generation = state.building_generation.expect("initial generation");
@@ -883,7 +883,7 @@ fn initial_connection_deadline_covers_pc_connected_until_readiness_opens() {
 
 #[test]
 fn role_assignment_offerer_starts_offerer_build() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     let effects = reduce(&mut state, role_assignment(true));
     assert_eq!(state.role, super::state::Role::Offerer);
@@ -899,7 +899,7 @@ fn role_assignment_offerer_starts_offerer_build() {
 /// this arm; the smoke e2e hangs without it).
 #[test]
 fn unsolicited_offerer_assignment_drives_build() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     // No Connect first — the assignment arrives unsolicited (the other peer
     // initiated the role negotiation).
     let effects = reduce(&mut state, role_assignment(true));
@@ -915,7 +915,7 @@ fn unsolicited_offerer_assignment_drives_build() {
 
 #[test]
 fn repeated_offerer_assignment_restarts_never_sendable_initial_pc() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     let generation = state.building_generation.expect("initial generation");
@@ -954,7 +954,7 @@ fn repeated_offerer_assignment_restarts_never_sendable_initial_pc() {
 
 #[test]
 fn repeated_offerer_assignment_rebuilds_for_recreated_remote_answerer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let effects = reduce(&mut state, role_assignment(true));
@@ -970,7 +970,7 @@ fn repeated_offerer_assignment_rebuilds_for_recreated_remote_answerer() {
 /// offer (no build, no effects).
 #[test]
 fn unsolicited_answerer_assignment_awaits_offer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let effects = reduce(&mut state, role_assignment(false));
     assert_eq!(state.role, super::state::Role::Answerer);
     assert!(state.awaiting_offer);
@@ -979,7 +979,7 @@ fn unsolicited_answerer_assignment_awaits_offer() {
 
 #[test]
 fn role_assignment_answerer_waits_then_answers_offer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     let effects = reduce(&mut state, role_assignment(false));
     // Assigned answerer: no build, waits for the offer.
@@ -1000,7 +1000,7 @@ fn role_assignment_answerer_waits_then_answers_offer() {
 
 #[test]
 fn assigned_offerer_ignores_competing_offer_glare() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     let stale_before = state.stale_events;
 
@@ -1018,7 +1018,7 @@ fn assigned_offerer_ignores_competing_offer_glare() {
 
 #[test]
 fn incoming_offer_wins_over_inflight_role_negotiation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     assert!(state.role_negotiation_inflight);
 
@@ -1035,7 +1035,7 @@ fn incoming_offer_wins_over_inflight_role_negotiation() {
 
 #[test]
 fn ordinary_sdp_exchange_rejects_stale_answer_and_accepts_matching_answer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     let effects = reduce(&mut state, build_ok(1, 1));
@@ -1108,7 +1108,7 @@ fn ordinary_sdp_exchange_rejects_stale_answer_and_accepts_matching_answer() {
 
 #[test]
 fn answer_echoes_the_remote_offer_exchange_id() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let exchange_id = "remote-offer-exchange".to_string();
     reduce(
         &mut state,
@@ -1157,7 +1157,7 @@ fn answer_echoes_the_remote_offer_exchange_id() {
 
 #[test]
 fn local_candidate_waits_until_offer_is_queued_and_keeps_fifo_order() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     reduce(&mut state, build_ok(1, 1));
@@ -1209,7 +1209,7 @@ fn local_candidate_waits_until_offer_is_queued_and_keeps_fifo_order() {
 
 #[test]
 fn old_active_candidate_cannot_enter_replacement_signaling_exchange() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -1234,7 +1234,7 @@ fn old_active_candidate_cannot_enter_replacement_signaling_exchange() {
 
 #[test]
 fn hard_recovery_rejects_inflight_sdp_completion_from_old_active_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     let effects = reduce(
         &mut state,
@@ -1292,7 +1292,7 @@ fn hard_recovery_rejects_inflight_sdp_completion_from_old_active_generation() {
 
 #[test]
 fn network_loss_rejects_inflight_sdp_completion_from_the_previous_flight() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let effects = reduce(
         &mut state,
@@ -1337,7 +1337,7 @@ fn network_loss_rejects_inflight_sdp_completion_from_the_previous_flight() {
 
 #[test]
 fn established_renegotiation_failure_starts_soft_recovery_immediately() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let effects = reduce(
         &mut state,
@@ -1372,7 +1372,7 @@ fn established_renegotiation_failure_starts_soft_recovery_immediately() {
 
 #[test]
 fn pending_replacement_negotiation_failure_retries_hard_on_attempt_deadline() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -1439,7 +1439,7 @@ fn session_ice_ufrag_parsing() {
 #[test]
 fn classify_candidate_ufrag_apply_drop_buffer() {
     use super::state::CandidateUfragDisposition as Disp;
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     // No SDP yet: unknown ufrag buffers.
     assert_eq!(state.classify_candidate_ufrag(Some("AAA")), Disp::Buffer);
 
@@ -1459,7 +1459,7 @@ fn classify_candidate_ufrag_apply_drop_buffer() {
 
 #[test]
 fn candidate_with_current_ufrag_waits_for_remote_description_completion() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     // Answerer learns the offer's ufrag on the way to active.
     reduce(
         &mut state,
@@ -1500,7 +1500,7 @@ fn candidate_with_current_ufrag_waits_for_remote_description_completion() {
 
 #[test]
 fn candidate_before_sdp_is_buffered_until_remote_description_completes() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
 
     // A candidate with an unknown ufrag before any SDP is buffered, not applied.
     let effects = reduce(
@@ -1542,7 +1542,7 @@ fn candidate_before_sdp_is_buffered_until_remote_description_completes() {
 
 #[test]
 fn stale_remote_description_operation_cannot_unlock_candidates() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(
         &mut state,
         RtcPeerInput::Command(RtcPeerCommand::ApplyRemoteDescription(Box::new(
@@ -1582,7 +1582,7 @@ fn stale_remote_description_operation_cannot_unlock_candidates() {
 
 #[test]
 fn remote_descriptions_are_serialized_and_only_latest_creates_answer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(
         &mut state,
         RtcPeerInput::Command(RtcPeerCommand::ApplyRemoteDescription(Box::new(
@@ -1630,7 +1630,7 @@ fn remote_descriptions_are_serialized_and_only_latest_creates_answer() {
 
 #[test]
 fn connect_is_noop_when_not_idle_preserving_single_active_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -1646,7 +1646,7 @@ fn connect_is_noop_when_not_idle_preserving_single_active_generation() {
 
 #[test]
 fn stale_driver_event_from_old_generation_does_not_change_state() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     let stale_before = state.stale_events;
@@ -1660,7 +1660,7 @@ fn stale_driver_event_from_old_generation_does_not_change_state() {
 
 #[test]
 fn stale_completion_from_old_generation_is_dropped_and_counted() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     let stale_before = state.stale_completions;
 
@@ -1689,7 +1689,7 @@ fn stale_completion_from_old_generation_is_dropped_and_counted() {
 
 #[test]
 fn spurious_build_completion_for_never_allocated_generation_closes_nothing() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let stale_before = state.stale_completions;
 
     // A successful build completion for a generation that was never allocated
@@ -1707,7 +1707,7 @@ fn spurious_build_completion_for_never_allocated_generation_closes_nothing() {
 
 #[test]
 fn spurious_build_completion_for_active_generation_does_not_close_it() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     let stale_before = state.stale_completions;
@@ -1726,7 +1726,7 @@ fn spurious_build_completion_for_active_generation_does_not_close_it() {
 
 #[test]
 fn close_during_build_ignores_spurious_completion_for_other_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     assert_eq!(state.building_generation, Some(1));
@@ -1758,7 +1758,7 @@ fn close_during_build_ignores_spurious_completion_for_other_generation() {
 
 #[test]
 fn close_during_role_arbitration_finishes_without_waiting_for_a_completion() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     assert_eq!(state.phase, RtcPeerPhase::Building);
     assert!(state.role_negotiation_inflight);
@@ -1778,7 +1778,7 @@ fn close_during_role_arbitration_finishes_without_waiting_for_a_completion() {
 
 #[test]
 fn close_during_build_late_success_closes_orphan_and_never_becomes_sendable() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     assert_eq!(state.phase, RtcPeerPhase::Building);
@@ -1813,7 +1813,7 @@ fn close_during_build_late_success_closes_orphan_and_never_becomes_sendable() {
 
 #[test]
 fn close_during_build_late_failure_finishes_close_without_session() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, role_assignment(true));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Close));
@@ -1835,7 +1835,7 @@ fn close_during_build_late_failure_finishes_close_without_session() {
 
 #[test]
 fn explicit_close_from_sendable_waits_for_session_close() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -1862,7 +1862,7 @@ fn explicit_close_from_sendable_waits_for_session_close() {
 
 #[test]
 fn mailbox_overflow_on_active_generation_hard_recovers() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     assert!(state.sendable());
@@ -1888,7 +1888,7 @@ fn mailbox_overflow_on_active_generation_hard_recovers() {
 /// A second overflow on the new active generation increments the counter again.
 #[test]
 fn mailbox_overflow_counter_increments_on_repeat() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let _ = reduce(&mut state, RtcPeerInput::MailboxOverflow { generation });
@@ -1911,7 +1911,7 @@ fn mailbox_overflow_counter_increments_on_repeat() {
 
 #[test]
 fn mailbox_overflow_on_non_active_generation_is_ignored() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -1922,7 +1922,7 @@ fn mailbox_overflow_on_non_active_generation_is_ignored() {
 
 #[test]
 fn mailbox_overflow_on_pending_generation_replaces_only_pending() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -1954,7 +1954,7 @@ fn mailbox_overflow_on_pending_generation_replaces_only_pending() {
 
 #[test]
 fn mailbox_overflow_on_building_generation_abandons_and_rebuilds_it() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -1988,7 +1988,7 @@ fn pending_anchor_close_retires_pending_generation_and_clears_readiness() {
     // reducer must retire the pending generation and clear its readiness so
     // a later connected tick cannot atomic-switch the dead generation into
     // the active slot and tear down the working connection.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let active = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, active);
     let pending = active + 1;
@@ -2015,7 +2015,7 @@ fn pending_anchor_close_retires_pending_generation_and_clears_readiness() {
 
 #[test]
 fn anchor_close_drops_sendable_and_starts_hard_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -2041,7 +2041,7 @@ fn anchor_close_drops_sendable_and_starts_hard_recovery() {
 
 #[test]
 fn failed_transport_after_connect_recovers_not_idle() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -2053,7 +2053,7 @@ fn failed_transport_after_connect_recovers_not_idle() {
 
 #[test]
 fn coalesced_failed_pc_state_overrides_previous_connected_ice_state() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -2075,7 +2075,7 @@ fn coalesced_failed_pc_state_overrides_previous_connected_ice_state() {
 
 #[test]
 fn failed_transport_on_initial_connect_returns_idle() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     // Fail before ever connecting.
     let effects = reduce(&mut state, failed_tick(generation));
@@ -2090,7 +2090,7 @@ fn failed_transport_on_initial_connect_returns_idle() {
 
 #[test]
 fn closed_established_session_retires_generation_and_hard_recovers() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -2106,7 +2106,7 @@ fn closed_established_session_retires_generation_and_hard_recovers() {
 
 #[test]
 fn driver_exit_established_session_retires_generation_and_hard_recovers() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -2127,7 +2127,7 @@ fn driver_exit_established_session_retires_generation_and_hard_recovers() {
 
 #[test]
 fn snapshot_revision_is_monotonic_across_transitions() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     assert_eq!(state.to_snapshot().revision, 0);
 
     // Connect + negotiate advances the revision (Building, then Negotiating).
@@ -2267,7 +2267,7 @@ fn random_input(rng: &mut Rng) -> RtcPeerInput {
 fn property_random_inputs_preserve_invariants() {
     for seed in 1..=12u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let mut state = RtcPeerState::new(test_actor_id(seed));
+        let mut state = RtcPeerState::new(test_actr_id(seed));
         let mut last_generation = state.next_pc_generation;
         let mut last_revision = state.revision;
 
@@ -2327,7 +2327,7 @@ fn property_random_inputs_preserve_invariants() {
 fn network_event_increments_observable_counter_and_bumps_revision() {
     use crate::wire::webrtc::rtc::recovery::RtcNetworkEvent;
 
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let before_revision = state.to_snapshot().revision;
     assert_eq!(state.network_events_received, 0);
 
@@ -2364,7 +2364,7 @@ fn network_event_increments_observable_counter_and_bumps_revision() {
 fn network_recovery_waits_for_committed_signaling_generation() {
     use crate::wire::webrtc::rtc::recovery::RtcNetworkEvent;
 
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -2408,7 +2408,7 @@ fn network_recovery_waits_for_committed_signaling_generation() {
 
 #[test]
 fn recovery_origin_survives_gate_deferral_and_soft_retry() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // A peer failure while signaling is gated must remain a PeerFailure after
@@ -2454,7 +2454,7 @@ fn gate_opening_re_drives_deferred_role_negotiation_probe() {
     // reduction emits is dropped by the controller's generation gate, and
     // before the re-drive the 5s role deadline failed the attempt as
     // NegotiationFailed (issue: pair-contract suite never became sendable).
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     // Production controller construction overwrites the synthetic default
     // (`Some(0)`) with the supervisor's watch, which is None until the
     // lifecycle supervisor commits a generation.
@@ -2561,7 +2561,7 @@ fn drive_offerer_to_sendable(state: &mut RtcPeerState) -> u64 {
 
 #[test]
 fn transport_failure_starts_soft_recovery_with_restart_ice() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -2579,7 +2579,7 @@ fn transport_failure_starts_soft_recovery_with_restart_ice() {
 
 #[test]
 fn disconnected_starts_soft_recovery_when_sendable() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -2591,7 +2591,7 @@ fn disconnected_starts_soft_recovery_when_sendable() {
 
 #[test]
 fn soft_recovery_does_not_double_restart_on_repeated_failure() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -2612,7 +2612,7 @@ fn soft_recovery_does_not_double_restart_on_repeated_failure() {
 
 #[test]
 fn business_recovery_hint_wakes_answerer_once_per_recovery_cycle() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     // The normal answerer recovery is request-only. A demand arriving after
@@ -2660,7 +2660,7 @@ fn business_recovery_hint_wakes_answerer_once_per_recovery_cycle() {
 
 #[test]
 fn business_recovery_hint_does_not_race_answerer_sdp() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     reduce(
@@ -2720,14 +2720,14 @@ fn business_recovery_hint_does_not_race_answerer_sdp() {
 #[test]
 fn business_attempt2_preserves_offerer_inflight_operations() {
     for stage in 0..3 {
-        let mut answerer = RtcPeerState::new(test_actor_id(2));
+        let mut answerer = RtcPeerState::new(test_actr_id(2));
         drive_answerer_to_sendable_with_ufrag(&mut answerer, "remote-1");
         let answerer_generation = answerer.active_generation.unwrap();
         reduce(&mut answerer, disconnected_tick(answerer_generation));
         let request_id = answerer.local_restart_request_id.clone().unwrap();
         assert_eq!(answerer.local_restart_request_attempt, 1);
 
-        let mut offerer = RtcPeerState::new(test_actor_id(1));
+        let mut offerer = RtcPeerState::new(test_actr_id(1));
         let generation = drive_offerer_to_sendable(&mut offerer);
         let restart = reduce(
             &mut offerer,
@@ -2820,7 +2820,7 @@ fn business_attempt2_preserves_offerer_inflight_operations() {
 
 #[test]
 fn local_address_changed_triggers_soft_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -2851,7 +2851,7 @@ fn local_address_changed_triggers_soft_recovery() {
 
 #[test]
 fn local_address_changed_supersedes_build_holding_pre_change_snapshot() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
 
     // Initial connect: the role assignment starts a build, which resolves the
     // provider's address set at build time.
@@ -2885,7 +2885,7 @@ fn local_address_changed_supersedes_build_holding_pre_change_snapshot() {
 
 #[test]
 fn address_edge_coalesced_mid_soft_round_republishes_on_convergence() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // A temporary loss starts a soft round on the pre-edge address set.
@@ -2934,7 +2934,7 @@ fn address_edge_coalesced_mid_soft_round_republishes_on_convergence() {
 
 #[test]
 fn address_edge_after_negotiation_restarts_immediately_before_attempt_deadline() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -2974,7 +2974,7 @@ fn address_edge_after_negotiation_restarts_immediately_before_attempt_deadline()
 
 #[test]
 fn answerer_defers_address_edge_without_suppressing_request_retry() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     reduce(
@@ -3042,7 +3042,7 @@ fn answerer_defers_address_edge_without_suppressing_request_retry() {
 
 #[test]
 fn restart_ice_completion_offerer_creates_restart_offer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Start Soft Recovery.
@@ -3078,7 +3078,7 @@ fn answerer_asymmetric_failure_request_drives_offerer_replacement_offer() {
     // hard-recover: a replacement generation whose completed build creates
     // the fresh Offer the passive answerer accepts. Soft recovery alone
     // would leave the answerer parked on a dead generation until Idle.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let request = reduce(
@@ -3116,7 +3116,7 @@ fn answerer_asymmetric_failure_request_drives_offerer_replacement_offer() {
 
 #[test]
 fn offerer_deduplicates_restart_request_but_retries_newer_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -3190,7 +3190,7 @@ fn attempt1_restart_request_wakes_offerer_round_in_flight() {
     // same reset-then-restart path later retransmissions use — instead of
     // being de-duped and stalling the pair for a full attempt-deadline
     // cadence (iOS on-device echo was 5326ms before the fix).
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -3229,7 +3229,7 @@ fn attempt1_restart_request_is_deduped_while_local_restart_is_inflight() {
     // local RestartIce/CreateOffer chain is still pending, the request is a
     // duplicate of that active negotiation and must not create a second offer
     // (the p08 remote-first recovery contract).
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -3255,7 +3255,7 @@ fn attempt1_restart_request_is_deduped_while_local_restart_is_inflight() {
 
 #[test]
 fn response_recovery_hint_starts_missing_soft_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
 
@@ -3284,7 +3284,7 @@ fn response_recovery_hint_starts_missing_soft_recovery() {
 
 #[test]
 fn response_recovery_hint_is_noop_without_active_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let transport_epoch = state.transport_epoch;
     let stale_before = state.stale_events;
     let effects = reduce(
@@ -3303,7 +3303,7 @@ fn response_recovery_hint_is_noop_without_active_generation() {
 
 #[test]
 fn response_recovery_hint_starts_hard_recovery_after_address_change() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     state.phase = RtcPeerPhase::TransportReady;
@@ -3328,7 +3328,7 @@ fn response_recovery_hint_starts_hard_recovery_after_address_change() {
 
 #[test]
 fn response_recovery_hint_defers_until_recovery_gate_reopens() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     state.phase = RtcPeerPhase::TransportReady;
@@ -3362,7 +3362,7 @@ fn response_recovery_hint_defers_until_recovery_gate_reopens() {
 
 #[test]
 fn response_recovery_hint_is_rejected_after_close_requested() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     state.close_requested = true;
@@ -3384,7 +3384,7 @@ fn response_recovery_hint_is_rejected_after_close_requested() {
 
 #[test]
 fn response_recovery_hint_is_observational_when_sendable() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     let effects = reduce(
@@ -3404,7 +3404,7 @@ fn response_recovery_hint_is_observational_when_sendable() {
 
 #[test]
 fn response_recovery_hint_does_not_restart_an_owned_recovery_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let first = reduce(&mut state, failed_tick(generation));
     assert!(has_restart_ice(&first, generation));
@@ -3427,7 +3427,7 @@ fn response_recovery_hint_does_not_restart_an_owned_recovery_attempt() {
 
 #[test]
 fn stale_response_recovery_hint_is_ignored() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let transport_epoch = state.transport_epoch;
     // Keep the generation live but make the controller non-sendable. Without
@@ -3467,7 +3467,7 @@ fn stale_response_recovery_hint_is_ignored() {
 
 #[test]
 fn attempt1_restart_request_graces_local_network_announced_offer_then_retries() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Build the announced Offer through the production reducer path so this
@@ -3558,7 +3558,7 @@ fn attempt1_restart_request_graces_local_network_announced_offer_then_retries() 
 
 #[test]
 fn attempt1_restart_request_accepts_answer_during_grace_window() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let restart = reduce(&mut state, failed_tick(generation));
@@ -3680,7 +3680,7 @@ fn attempt1_restart_request_accepts_answer_during_grace_window() {
 
 #[test]
 fn legacy_answer_cannot_cross_a_restart_retry_boundary() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     // Model the already-established Answerer's previous ICE credentials. The
     // next legacy Answer must prove a changed remote ufrag after the retry.
@@ -3857,7 +3857,7 @@ fn legacy_answer_cannot_cross_a_restart_retry_boundary() {
 
 #[test]
 fn remote_request_recovery_coalesces_late_local_address_edge() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // A request-driven recovery is already negotiated, but its physical
@@ -3888,7 +3888,7 @@ fn attempt2_restart_request_wakes_offerer_into_fresh_round() {
     // It resets the started
     // flag and drives a fresh Soft Recovery offer immediately, instead of
     // waiting for the per-attempt deadline.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -3921,7 +3921,7 @@ fn attempt2_restart_request_wakes_offerer_into_fresh_round() {
 
 #[test]
 fn ineligible_restart_request_is_not_consumed_before_session_is_ready() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
 
     assert!(
         reduce(
@@ -3952,7 +3952,7 @@ fn ineligible_restart_request_is_not_consumed_before_session_is_ready() {
 
 #[test]
 fn offerer_does_not_double_restart_when_first_answerer_wake_races_network_available() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -3995,7 +3995,7 @@ fn offerer_does_not_double_restart_when_first_answerer_wake_races_network_availa
 
 #[test]
 fn restart_ice_failure_escalates_to_hard_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let restart = reduce(&mut state, failed_tick(generation));
@@ -4031,7 +4031,7 @@ fn restart_ice_failure_escalates_to_hard_recovery() {
 
 #[test]
 fn network_available_starts_soft_recovery_when_recovering() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let ice_before = state.ice_generation;
 
@@ -4058,7 +4058,7 @@ fn network_available_starts_soft_recovery_when_recovering() {
 
 #[test]
 fn exact_soft_recovery_deadline_retries_same_pc_without_duplicate_fact_extension() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -4114,7 +4114,7 @@ fn exact_soft_recovery_deadline_retries_same_pc_without_duplicate_fact_extension
 
 #[test]
 fn offerer_soft_retry_ladder_escalates_to_hard_after_threshold() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // A temporary loss starts Soft Recovery on the live generation.
@@ -4176,7 +4176,7 @@ fn offerer_soft_retry_ladder_escalates_to_hard_after_threshold() {
 
 #[test]
 fn transport_ready_soft_recovery_deadline_retries_same_pc() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -4214,7 +4214,7 @@ fn transport_ready_soft_recovery_deadline_retries_same_pc() {
 
 #[test]
 fn answerer_restart_request_retries_until_the_recovery_budget_without_rebuilding() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -4278,7 +4278,7 @@ fn answerer_restart_request_retries_until_the_recovery_budget_without_rebuilding
 
 #[test]
 fn transport_reconnect_after_soft_recovery_clears_address_changed() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Soft Recovery from a transport failure.
@@ -4340,7 +4340,7 @@ fn drive_hard_recovery_to_negotiating(state: &mut RtcPeerState, old_gen: u64) ->
 
 #[test]
 fn force_reconnect_triggers_hard_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let effects = reduce(
@@ -4361,7 +4361,7 @@ fn force_reconnect_triggers_hard_recovery() {
 
 #[test]
 fn old_session_closing_during_replacement_build_keeps_replacement() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -4386,7 +4386,7 @@ fn old_session_closing_during_replacement_build_keeps_replacement() {
 
 #[test]
 fn app_background_enters_recovering_from_sendable() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let _ = drive_offerer_to_sendable(&mut state);
     assert!(state.sendable());
 
@@ -4403,7 +4403,7 @@ fn app_background_enters_recovering_from_sendable() {
 
 #[test]
 fn app_background_is_noop_when_not_sendable() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     // Idle peer: AppBackground should not change phase.
     reduce(
         &mut state,
@@ -4417,7 +4417,7 @@ fn app_background_is_noop_when_not_sendable() {
 
 #[test]
 fn app_foreground_recovers_from_background_state() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // App goes background → Recovering.
@@ -4449,7 +4449,7 @@ fn app_foreground_recovers_from_background_state() {
 fn app_foreground_uses_the_same_long_background_boundary_as_lifecycle_policy() {
     let threshold = crate::lifecycle::LONG_BACKGROUND_RECONNECT_THRESHOLD_MS;
     for (duration, expect_hard) in [(threshold - 1, false), (threshold, true)] {
-        let mut state = RtcPeerState::new(test_actor_id(1));
+        let mut state = RtcPeerState::new(test_actr_id(1));
         let generation = drive_offerer_to_sendable(&mut state);
         reduce(
             &mut state,
@@ -4482,7 +4482,7 @@ fn app_foreground_uses_the_same_long_background_boundary_as_lifecycle_policy() {
 /// the active generation.
 #[test]
 fn refresh_configuration_emits_effect_for_active_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let config = Box::new(RTCConfiguration::default());
@@ -4508,7 +4508,7 @@ fn refresh_configuration_emits_effect_for_active_generation() {
 /// `RefreshConfiguration` on an idle peer (no active session) is a no-op.
 #[test]
 fn refresh_configuration_noop_without_active_session() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let config = Box::new(RTCConfiguration::default());
     let effects = reduce(
         &mut state,
@@ -4524,7 +4524,7 @@ fn refresh_configuration_noop_without_active_session() {
 /// Successful `RefreshConfiguration` completion does not change state.
 #[test]
 fn refresh_configuration_success_is_noop() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let issued = reduce(
@@ -4557,7 +4557,7 @@ fn refresh_configuration_success_is_noop() {
 /// Rejected `RefreshConfiguration` completion escalates to Hard Recovery.
 #[test]
 fn refresh_configuration_failure_escalates_to_hard_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let issued = reduce(
@@ -4593,7 +4593,7 @@ fn refresh_configuration_failure_escalates_to_hard_recovery() {
 /// A stale `RefreshConfiguration` completion (wrong generation) is dropped.
 #[test]
 fn refresh_configuration_stale_completion_dropped() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let issued = reduce(
@@ -4626,7 +4626,7 @@ fn refresh_configuration_stale_completion_dropped() {
 /// `RefreshConfiguration` is not emitted when close is requested.
 #[test]
 fn refresh_configuration_suppressed_during_close() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let _generation = drive_offerer_to_sendable(&mut state);
     state.close_requested = true;
 
@@ -4643,7 +4643,7 @@ fn refresh_configuration_suppressed_during_close() {
 
 #[test]
 fn total_recovery_budget_survives_same_pc_soft_retry() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let active = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -4701,7 +4701,7 @@ fn total_recovery_budget_survives_same_pc_soft_retry() {
 
 #[test]
 fn offerer_role_assignment_cancels_soft_recovery_and_starts_fresh_attempt() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Start a same-PC Soft Recovery and retain the exact RestartIce identity
@@ -4755,7 +4755,7 @@ fn offerer_role_assignment_cancels_soft_recovery_and_starts_fresh_attempt() {
 
 #[test]
 fn offerer_role_assignment_retires_pending_hard_recovery_replacement() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
 
     // Hard Recovery leaves the old generation active while the replacement is
@@ -4793,7 +4793,7 @@ fn offerer_role_assignment_retires_pending_hard_recovery_replacement() {
 
 #[test]
 fn answerer_role_assignment_does_not_cancel_inflight_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -4817,7 +4817,7 @@ fn answerer_role_assignment_does_not_cancel_inflight_recovery() {
 
 #[test]
 fn recovery_exhaustion_closes_late_successful_build_as_orphan() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let active = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -4844,7 +4844,7 @@ fn recovery_exhaustion_closes_late_successful_build_as_orphan() {
 
 #[test]
 fn explicit_close_after_terminal_waits_for_abandoned_build() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let active = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -4874,7 +4874,7 @@ fn explicit_close_after_terminal_waits_for_abandoned_build() {
 
 #[test]
 fn stale_total_recovery_budget_cannot_exhaust_newer_cycle() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -4896,7 +4896,7 @@ fn stale_total_recovery_budget_cannot_exhaust_newer_cycle() {
 
 #[test]
 fn address_change_while_offline_waits_for_network_before_soft_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     reduce(
@@ -4928,7 +4928,7 @@ fn address_change_while_offline_waits_for_network_before_soft_recovery() {
 
 #[test]
 fn address_change_during_soft_recovery_is_coalesced() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Soft Recovery starts first. A later address snapshot fact is coalesced
@@ -4954,7 +4954,7 @@ fn address_change_during_soft_recovery_is_coalesced() {
 
 #[test]
 fn network_available_with_address_change_waits_for_signaling() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // NetworkUnavailable → Recovering (active still Some, no restart yet).
@@ -5005,7 +5005,7 @@ fn network_available_with_address_change_waits_for_signaling() {
 
 #[test]
 fn hard_recovery_new_generation_negotiates_as_offerer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
     assert_eq!(state.role, Role::Offerer);
 
@@ -5036,7 +5036,7 @@ fn hard_recovery_new_generation_negotiates_as_offerer() {
 
 #[test]
 fn answerer_waits_for_offerer_offer_instead_of_hard_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let old_gen = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, old_gen);
 
@@ -5117,7 +5117,7 @@ fn answerer_waits_for_offerer_offer_instead_of_hard_recovery() {
 
 #[test]
 fn answerer_local_address_change_starts_soft_recovery() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     let ice_before = state.ice_generation;
@@ -5143,7 +5143,7 @@ fn answerer_local_address_change_starts_soft_recovery() {
 
 #[test]
 fn answerer_physical_failure_retires_before_parking() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -5234,7 +5234,7 @@ fn answerer_physical_failure_retires_before_parking() {
 
 #[test]
 fn answerer_failed_after_request_preserves_request_identity() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -5303,7 +5303,7 @@ fn answerer_failed_after_request_preserves_request_identity() {
 
 #[test]
 fn closed_answerer_retains_retired_generation_for_offer_wake() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -5334,7 +5334,7 @@ fn closed_answerer_retains_retired_generation_for_offer_wake() {
 
 #[test]
 fn driver_exit_answerer_retains_retired_generation_for_offer_wake() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -5354,12 +5354,12 @@ fn driver_exit_answerer_retains_retired_generation_for_offer_wake() {
 
 #[test]
 fn closed_answerer_wakes_stable_offerer_to_hard_recovery() {
-    let mut answerer = RtcPeerState::new(test_actor_id(2));
+    let mut answerer = RtcPeerState::new(test_actr_id(2));
     let answerer_generation = drive_answerer_to_negotiating(&mut answerer);
     drive_to_sendable(&mut answerer, answerer_generation);
     reduce(&mut answerer, closed_tick(answerer_generation));
 
-    let mut offerer = RtcPeerState::new(test_actor_id(1));
+    let mut offerer = RtcPeerState::new(test_actr_id(1));
     let offerer_generation = drive_offerer_to_sendable(&mut offerer);
     let mut request_id = None;
 
@@ -5450,7 +5450,7 @@ fn finish_restart_offer(state: &mut RtcPeerState, generation: u64) {
 
 #[test]
 fn late_answerer_retirement_starts_a_fresh_recovery_cycle() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -5482,7 +5482,7 @@ fn late_answerer_retirement_starts_a_fresh_recovery_cycle() {
 
 #[test]
 fn hard_recovery_old_generation_events_ignored_after_pending() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
 
     // Trigger Hard Recovery.
@@ -5517,7 +5517,7 @@ fn hard_recovery_old_generation_events_ignored_after_pending() {
 
 #[test]
 fn hard_recovery_closes_terminal_old_generation_without_replacing_pending() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_generation = drive_offerer_to_sendable(&mut state);
     reduce(
         &mut state,
@@ -5540,7 +5540,7 @@ fn hard_recovery_closes_terminal_old_generation_without_replacing_pending() {
 
 #[test]
 fn hard_recovery_clears_old_ufrags_and_candidates() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
 
     // Seed some ufrag/candidate state from the old session.
@@ -5582,7 +5582,7 @@ fn hard_recovery_clears_old_ufrags_and_candidates() {
 
 #[test]
 fn hard_recovery_consumes_address_changed_flag() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let _gen = drive_offerer_to_sendable(&mut state);
 
     // Trigger Hard Recovery via ForceReconnect.
@@ -5620,7 +5620,7 @@ fn hard_recovery_consumes_address_changed_flag() {
 
 #[test]
 fn hard_recovery_during_soft_recovery_escalates() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // Start Soft Recovery (transport failure).
@@ -5665,7 +5665,7 @@ fn hard_recovery_during_soft_recovery_escalates() {
 
 #[test]
 fn make_before_break_atomic_switch_on_pending_ready() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
     assert!(state.sendable());
 
@@ -5707,7 +5707,7 @@ fn make_before_break_atomic_switch_on_pending_ready() {
 
 #[test]
 fn make_before_break_old_session_ignored_during_switch() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
 
     // Trigger Hard Recovery.
@@ -5747,7 +5747,7 @@ fn make_before_break_old_session_ignored_during_switch() {
 
 #[test]
 fn make_before_break_build_failure_retires_old_and_recovers() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let old_gen = drive_offerer_to_sendable(&mut state);
 
     // Trigger Hard Recovery.
@@ -5781,7 +5781,7 @@ fn make_before_break_build_failure_retires_old_and_recovers() {
 
 #[test]
 fn entering_sendable_emits_get_stats() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_negotiating(&mut state);
     reduce(&mut state, connected_tick(generation));
 
@@ -5798,7 +5798,7 @@ fn entering_sendable_emits_get_stats() {
 
 #[test]
 fn staying_sendable_does_not_re_emit_get_stats() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     // A no-op input while already Sendable must not re-sample.
@@ -5813,7 +5813,7 @@ fn staying_sendable_does_not_re_emit_get_stats() {
 
 #[test]
 fn get_stats_completion_with_unresolvable_report_keeps_path_unknown() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let revision_before = state.revision;
 
@@ -5854,7 +5854,7 @@ fn get_stats_completion_with_unresolvable_report_keeps_path_unknown() {
 
 #[test]
 fn get_stats_completion_from_a_stale_generation_is_dropped() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let stale_before = state.stale_completions;
 
@@ -5925,7 +5925,7 @@ fn drive_answerer_to_sendable_with_ufrag(state: &mut RtcPeerState, ufrag: &str) 
 
 #[test]
 fn answerer_restart_offer_deadline_rearms_only_for_a_new_ice_generation() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     let first = reduce(
@@ -6007,7 +6007,7 @@ fn prepare_answerer_restart_offer_for_sdp_failure(state: &mut RtcPeerState) -> (
 
 #[test]
 fn answerer_set_remote_description_failure_wakes_offerer() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let (generation, operation_id) = prepare_answerer_restart_offer_for_sdp_failure(&mut state);
     let recovery_epoch = state.recovery_epoch;
 
@@ -6028,7 +6028,7 @@ fn answerer_set_remote_description_failure_wakes_offerer() {
 
 #[test]
 fn answerer_create_answer_failure_wakes_offerer() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let (generation, set_remote_operation) =
         prepare_answerer_restart_offer_for_sdp_failure(&mut state);
 
@@ -6060,7 +6060,7 @@ fn answerer_create_answer_failure_wakes_offerer() {
 
 #[test]
 fn answerer_set_local_description_failure_wakes_offerer() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let (generation, set_remote_operation) =
         prepare_answerer_restart_offer_for_sdp_failure(&mut state);
 
@@ -6109,7 +6109,7 @@ fn answerer_set_local_description_failure_wakes_offerer() {
 /// of dropping it as stale.
 #[test]
 fn answerer_applies_same_ufrag_offer_as_renegotiation() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     assert_eq!(state.phase, RtcPeerPhase::Sendable);
     let stale_before = state.stale_events;
@@ -6140,7 +6140,7 @@ fn answerer_applies_same_ufrag_offer_as_renegotiation() {
 /// PeerConnection. It must not be misclassified as a fresh initial offer.
 #[test]
 fn answerer_applies_new_ufrag_offer_as_soft_ice_restart() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     let ice_generation = state.ice_generation;
 
@@ -6165,7 +6165,7 @@ fn answerer_applies_new_ufrag_offer_as_soft_ice_restart() {
 
 #[test]
 fn answerer_parked_restart_reuses_open_lane_without_second_on_open() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     assert!(state.sendable());
 
@@ -6246,7 +6246,7 @@ fn answerer_parked_restart_reuses_open_lane_without_second_on_open() {
 
 #[test]
 fn answerer_parked_restart_does_not_restore_closed_lane() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     // Closing the readiness anchor revokes the physical fact before the
@@ -6315,7 +6315,7 @@ fn answerer_parked_restart_does_not_restore_closed_lane() {
 
 #[test]
 fn answerer_failed_session_retires_generation_before_parking() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     let effects = reduce(&mut state, failed_tick(generation));
@@ -6354,7 +6354,7 @@ fn answerer_failed_session_retires_generation_before_parking() {
 /// rebuild at the attempt deadline.
 #[test]
 fn answerer_soft_recovery_sends_request_without_local_restart_ice() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -6387,7 +6387,7 @@ fn answerer_soft_recovery_sends_request_without_local_restart_ice() {
 
 #[test]
 fn offerer_restart_request_ack_outcome_is_committed_with_the_request() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
     let (respond, mut outcome) = tokio::sync::oneshot::channel();
 
@@ -6409,7 +6409,7 @@ fn offerer_restart_request_ack_outcome_is_committed_with_the_request() {
 
 #[test]
 fn restart_request_committed_outcome_distinguishes_role_and_session() {
-    let mut answerer = RtcPeerState::new(test_actor_id(2));
+    let mut answerer = RtcPeerState::new(test_actr_id(2));
     let (respond, mut outcome) = tokio::sync::oneshot::channel();
     reduce(
         &mut answerer,
@@ -6424,7 +6424,7 @@ fn restart_request_committed_outcome_distinguishes_role_and_session() {
         actr_protocol::ice_restart_request_ack::Outcome::WrongRole as i32
     );
 
-    let mut offerer_without_session = RtcPeerState::new(test_actor_id(3));
+    let mut offerer_without_session = RtcPeerState::new(test_actr_id(3));
     offerer_without_session.role = Role::Offerer;
     let (respond, mut outcome) = tokio::sync::oneshot::channel();
     reduce(
@@ -6443,7 +6443,7 @@ fn restart_request_committed_outcome_distinguishes_role_and_session() {
 
 #[test]
 fn answerer_no_active_session_ack_starts_fresh_role_negotiation() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 
@@ -6479,7 +6479,7 @@ fn answerer_no_active_session_ack_starts_fresh_role_negotiation() {
 
 #[test]
 fn answerer_accepted_ack_keeps_the_current_request_flight() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     let request = reduce(
@@ -6527,7 +6527,7 @@ fn answerer_accepted_ack_keeps_the_current_request_flight() {
 
 #[test]
 fn answerer_restart_request_ack_rejects_stale_and_unknown_outcomes() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
     let request = reduce(
@@ -6586,7 +6586,7 @@ fn answerer_restart_request_ack_rejects_stale_and_unknown_outcomes() {
 /// answer and re-roll credentials out from under it).
 #[test]
 fn answerer_does_not_reemit_request_after_applying_restart_offer() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     // The answerer's own round starts (request-only).
@@ -6667,7 +6667,7 @@ fn answerer_does_not_reemit_request_after_applying_restart_offer() {
 /// `clear_negotiation_for_recovery`, which would reset the attempt to one.
 #[test]
 fn answerer_failed_restart_offer_retries_same_request_identity() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
 
     reduce(
@@ -6739,7 +6739,7 @@ fn answerer_failed_restart_offer_retries_same_request_identity() {
 /// the stale PC.
 #[test]
 fn answerer_rebuilds_for_fresh_offer_with_new_ufrag() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     let old_transport_epoch = state.transport_epoch;
 
@@ -6823,7 +6823,7 @@ fn answerer_rebuilds_for_fresh_offer_with_new_ufrag() {
 /// A renegotiation offer when there is no active session is still dropped.
 #[test]
 fn answerer_drops_same_ufrag_offer_without_session() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     let remote_ufrag = state.remote_ufrag.clone().expect("remote ufrag known");
     // Remove the active generation (simulating a retired session).
@@ -6843,7 +6843,7 @@ fn answerer_drops_same_ufrag_offer_without_session() {
 
 #[test]
 fn answerer_rejects_restart_offer_when_controller_has_no_active_session() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     reduce(&mut state, closed_tick(generation));
     assert_eq!(state.active_generation, None);
@@ -6886,7 +6886,7 @@ fn answerer_rejects_restart_offer_when_controller_has_no_active_session() {
 
 #[test]
 fn offerer_without_session_ignores_correlated_restart_offer_without_rejection() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     state.role = Role::Offerer;
 
     let effects = reduce(
@@ -6915,7 +6915,7 @@ fn offerer_without_session_ignores_correlated_restart_offer_without_rejection() 
 
 #[test]
 fn uncorrelated_restart_offer_without_session_falls_through_to_ordinary_offer() {
-    let mut state = RtcPeerState::new(test_actor_id(2));
+    let mut state = RtcPeerState::new(test_actr_id(2));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     reduce(&mut state, closed_tick(generation));
     assert_eq!(state.active_generation, None);
@@ -6949,7 +6949,7 @@ fn uncorrelated_restart_offer_without_session_falls_through_to_ordinary_offer() 
 
 #[test]
 fn undetermined_controller_rejects_restart_offer_without_session() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let exchange_id = "restart-after-budget-exhaustion".to_string();
     let effects = reduce(
         &mut state,
@@ -6988,7 +6988,7 @@ fn undetermined_controller_rejects_restart_offer_without_session() {
 
 #[test]
 fn undetermined_controller_drops_legacy_restart_offer_without_session() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let stale_before = state.stale_events;
     let effects = reduce(
         &mut state,
@@ -7007,7 +7007,7 @@ fn undetermined_controller_drops_legacy_restart_offer_without_session() {
 /// drives a serialized re-offer.
 #[test]
 fn offerer_negotiation_needed_creates_reoffer() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let effects = reduce(
@@ -7036,7 +7036,7 @@ fn offerer_negotiation_needed_creates_reoffer() {
 /// `answerer_applies_same_ufrag_offer_as_renegotiation`).
 #[test]
 fn answerer_negotiation_needed_is_dropped() {
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_sendable_with_ufrag(&mut state, "remote-1");
     assert_eq!(state.phase, RtcPeerPhase::Sendable);
 
@@ -7067,7 +7067,7 @@ fn graceful_close_convergence_stamps_closed_reason_for_retirement() {
     // attempt (Idle + reason + no generations): that shape is what the
     // controller's retirement edge checks to publish
     // `peer_transport_retired`, reclaiming the outbound DestTransport.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_offerer_to_sendable(&mut state);
 
     let effects = reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Close));
@@ -7099,7 +7099,7 @@ fn graceful_close_convergence_stamps_closed_reason_for_retirement() {
 fn graceful_close_of_idle_controller_stamps_closed_reason() {
     // The early-return convergence point (close of a freshly-created or
     // otherwise idle controller) is equally terminal for the transport.
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Connect));
     reduce(&mut state, RtcPeerInput::Command(RtcPeerCommand::Close));
     assert!(state.terminal_close_done);
@@ -7116,7 +7116,7 @@ fn answerer_deadline_after_background_defer_retransmits_same_request() {
     // attempt counter — no second exchange, no hard rebuild.
     use crate::wire::webrtc::rtc::recovery::RtcNetworkEvent as Ev;
 
-    let mut state = RtcPeerState::new(test_actor_id(1));
+    let mut state = RtcPeerState::new(test_actr_id(1));
     let generation = drive_answerer_to_negotiating(&mut state);
     drive_to_sendable(&mut state, generation);
 

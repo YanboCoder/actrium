@@ -155,7 +155,7 @@ impl WebSocketConnection {
         )
     }
 
-    /// Install an Actrium Actor channel without publishing application I/O.
+    /// Install an Actrium Actr channel without publishing application I/O.
     /// Only `publish_actrium_verified` can make this strict cell sendable.
     pub(crate) fn from_actrium_encrypted_parts(
         sink: crate::transport::lane::WsWrite,

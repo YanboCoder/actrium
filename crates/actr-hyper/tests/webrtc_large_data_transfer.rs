@@ -13,7 +13,7 @@
 //! - Sequential large messages (verify msg_id counter works)
 
 use actr_hyper::outbound::PeerGate;
-use actr_hyper::test_support::{TestHarness, make_actor_id};
+use actr_hyper::test_support::{TestHarness, make_actr_id};
 use actr_protocol::{ActrId, Direction, RpcEnvelope};
 use bytes::Bytes;
 use sha2::{Digest, Sha256};
@@ -67,7 +67,7 @@ async fn setup_connected_peers(from_serial: u64, to_serial: u64) -> (TestHarness
     harness.add_peer(to_serial).await;
 
     // Send initial small request to establish connection (triggers lazy WebRTC setup)
-    let target_id = make_actor_id(to_serial);
+    let target_id = make_actr_id(to_serial);
     let envelope = RpcEnvelope {
         request_id: format!("setup_connect_{}_{}", from_serial, to_serial),
         route_key: "test.ping".to_string(),
@@ -251,7 +251,7 @@ async fn test_large_data_100kb() {
     let (harness, _bg) = setup_connected_peers(100, 200).await;
 
     let (data, hash) = generate_test_data(100 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,
@@ -278,7 +278,7 @@ async fn test_large_data_200kb() {
     let (harness, _bg) = setup_connected_peers(100, 200).await;
 
     let (data, hash) = generate_test_data(200 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,
@@ -305,7 +305,7 @@ async fn test_large_data_512kb() {
     let (harness, _bg) = setup_connected_peers(100, 200).await;
 
     let (data, hash) = generate_test_data(512 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,
@@ -333,7 +333,7 @@ async fn test_large_data_1mb() {
     let (harness, _bg) = setup_connected_peers(100, 200).await;
 
     let (data, hash) = generate_test_data(1024 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,
@@ -362,7 +362,7 @@ async fn test_sequential_large_messages() {
 
     let (harness, _bg) = setup_connected_peers(100, 200).await;
 
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     let sizes = [80 * 1024, 150 * 1024, 100 * 1024, 200 * 1024];
 
     for (i, &size) in sizes.iter().enumerate() {
@@ -406,7 +406,7 @@ async fn test_bidirectional_large_data() {
     let (harness, forward_tasks) = setup_connected_peers(100, 200).await;
 
     let (data_a, hash_a) = generate_test_data(128 * 1024);
-    let target_200 = make_actor_id(200);
+    let target_200 = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_200,
@@ -422,7 +422,7 @@ async fn test_bidirectional_large_data() {
     tracing::info!("📤 Direction 2: peer 200 → peer 100 (96 KB, answerer sends)");
 
     // Verify the reverse request path before sending the large payload.
-    let target_100 = make_actor_id(100);
+    let target_100 = make_actr_id(100);
     let setup_env = RpcEnvelope {
         request_id: "bidir2_setup".to_string(),
         route_key: "test.ping".to_string(),
@@ -477,7 +477,7 @@ async fn test_boundary_max_single_fragment() {
     // so the on-wire size is larger than the raw payload.
     // Use 60KB to stay in single-fragment territory for the serialized envelope.
     let (data, hash) = generate_test_data(60 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,
@@ -508,7 +508,7 @@ async fn test_boundary_just_over_single_fragment() {
     // Use 65KB to ensure the protobuf-serialized envelope exceeds
     // the single-fragment limit and enters the multi-fragment path.
     let (data, hash) = generate_test_data(65 * 1024);
-    let target_id = make_actor_id(200);
+    let target_id = make_actr_id(200);
     send_and_verify(
         &harness.peer(100).gate,
         &target_id,

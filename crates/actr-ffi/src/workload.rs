@@ -22,7 +22,7 @@ use actr_framework::{
     BackpressureEvent, Bytes, Context, CredentialEvent, ErrorCategory, ErrorEvent,
     MessageDispatcher, PeerEvent, ReplyOutcome, WebRtcPeerState, WebRtcPeerStatus, Workload,
 };
-use actr_protocol::{ActorResult, ActrError, ReplyMode, RpcEnvelope};
+use actr_protocol::{ActrError, ActrResult as ProtocolResult, ReplyMode, RpcEnvelope};
 use async_trait::async_trait;
 use std::sync::Arc;
 
@@ -431,10 +431,10 @@ impl DynamicWorkload {
 
 /// Runtime-only observers for package-backed hosts.
 ///
-/// Unlike [`DynamicWorkload`], this object does not represent actor business
+/// Unlike [`DynamicWorkload`], this object does not represent actr business
 /// logic and does not need lifecycle or dispatch callbacks. Mobile shells use
 /// it to observe transport readiness for UI state and intent retry decisions
-/// while the package guest continues to own actor dispatch.
+/// while the package guest continues to own actr dispatch.
 #[derive(uniffi::Object)]
 pub struct RuntimeObservers {
     signaling: Option<Arc<dyn SignalingObserverBridge>>,
@@ -622,7 +622,7 @@ impl Workload for RuntimeObservers {
 impl Workload for DynamicWorkload {
     type Dispatcher = DynamicDispatcher;
 
-    async fn on_start<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_start<C: Context>(&self, ctx: &C) -> ProtocolResult<()> {
         let ctx_bridge =
             ContextBridge::try_from_context(ctx).map_err(actr_protocol::ActrError::from)?;
         self.lifecycle
@@ -631,7 +631,7 @@ impl Workload for DynamicWorkload {
             .map_err(actr_protocol::ActrError::from)
     }
 
-    async fn on_ready<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_ready<C: Context>(&self, ctx: &C) -> ProtocolResult<()> {
         let ctx_bridge =
             ContextBridge::try_from_context(ctx).map_err(actr_protocol::ActrError::from)?;
         self.lifecycle
@@ -640,7 +640,7 @@ impl Workload for DynamicWorkload {
             .map_err(actr_protocol::ActrError::from)
     }
 
-    async fn on_stop<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_stop<C: Context>(&self, ctx: &C) -> ProtocolResult<()> {
         let ctx_bridge =
             ContextBridge::try_from_context(ctx).map_err(actr_protocol::ActrError::from)?;
         self.lifecycle
@@ -649,7 +649,7 @@ impl Workload for DynamicWorkload {
             .map_err(actr_protocol::ActrError::from)
     }
 
-    async fn on_error<C: Context>(&self, ctx: &C, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error<C: Context>(&self, ctx: &C, event: &ErrorEvent) -> ProtocolResult<()> {
         let ctx_bridge =
             ContextBridge::try_from_context(ctx).map_err(actr_protocol::ActrError::from)?;
         let ev_bridge: ErrorEventBridge = event.into();
@@ -818,7 +818,7 @@ impl MessageDispatcher for DynamicDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ProtocolResult<Bytes> {
         let ctx_bridge =
             ContextBridge::try_from_context(ctx).map_err(actr_protocol::ActrError::from)?;
         let envelope_bridge: RpcEnvelopeBridge = envelope.into();
@@ -849,7 +849,7 @@ impl MessageDispatcher for DynamicDispatcher {
 
 /// Dispatcher placeholder for [`RuntimeObservers`].
 ///
-/// Runtime-only observers are never used for inbound actor dispatch; the
+/// Runtime-only observers are never used for inbound actr dispatch; the
 /// package guest remains the dispatcher. Returning `NotImplemented` keeps the
 /// type compliant with `actr_framework::Workload` if this path is accidentally
 /// invoked.
@@ -863,9 +863,9 @@ impl MessageDispatcher for RuntimeObserverDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ProtocolResult<Bytes> {
         Err(ActrError::NotImplemented(
-            "runtime observers do not dispatch actor messages".to_string(),
+            "runtime observers do not dispatch actr messages".to_string(),
         ))
     }
 }

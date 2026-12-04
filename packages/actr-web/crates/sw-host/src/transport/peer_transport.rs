@@ -47,7 +47,7 @@ impl PeerTransport {
     /// Create a new `PeerTransport`.
     ///
     /// # Parameters
-    /// - `local_id`: local actor ID or identifier
+    /// - `local_id`: local actr ID or identifier
     /// - `wire_builder`: asynchronously creates wire handles for a destination
     pub fn new(local_id: String, wire_builder: Arc<dyn WireBuilder>) -> Self {
         Self {

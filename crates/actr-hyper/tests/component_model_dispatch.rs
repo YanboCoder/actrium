@@ -4,7 +4,7 @@
 //! (`examples/actr/experimental/component-spike-async/host/src/main.rs`) into the real
 //! actr host surface. Each test drives `WasmHost::compile` →
 //! `instantiate` → `call_on_start` → `handle` against the rebuilt
-//! `wasm_actor_fixture` Component, mirroring the shape of
+//! `wasm_actr_fixture` Component, mirroring the shape of
 //! `crates/actr-hyper/src/wasm/host_v2.rs::WasmWorkloadV2::handle`.
 //!
 //! Skipped from the spike:
@@ -44,13 +44,13 @@ struct TypedDoubleResponse {
     value: i32,
 }
 
-#[path = "wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 fn fixture_component_bytes() -> &'static [u8] {
-    wasm_actor_fixture::WASM_ACTOR_FIXTURE
+    wasm_actr_fixture::WASM_ACTR_FIXTURE
 }
 
 fn fixture_host() -> &'static WasmHost {
@@ -725,7 +725,7 @@ async fn component_model_call_on_start_does_not_trap() {
     assert_eq!(reply, b"after-on-start");
 }
 
-// ─── M2-B1 — dispatch through the per-actor serial command runner ────────────
+// ─── M2-B1 — dispatch through the per-actr serial command runner ────────────
 //
 // These drive the *same* wasm fixture through `TestWorkloadRunner`, i.e. the
 // production `spawn_runner` command-channel path that replaced the node-global

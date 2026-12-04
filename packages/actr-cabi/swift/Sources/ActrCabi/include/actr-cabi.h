@@ -17,7 +17,7 @@ typedef void* actr_ref_handle;
 typedef void* actr_workload_handle;
 
 /* Completion callbacks. Every buffer pointer passed to a callback
- * (error_ptr, resp_ptr, actor_id_ptr) is valid ONLY for the duration of the
+ * (error_ptr, resp_ptr, actr_id_ptr) is valid ONLY for the duration of the
  * callback; the consumer must copy before returning. None of these buffers
  * are owned by the caller — do not call actr_free_bytes/actr_free_string on
  * them. A null error_ptr with error_len 0 means no error. */
@@ -33,7 +33,7 @@ typedef void (*actr_call_callback)(int32_t status,
                                    const char* error_ptr, size_t error_len,
                                    void* user_data);
 typedef void (*actr_discover_callback)(int32_t status,
-                                       const char* actor_id_ptr, size_t actor_id_len,
+                                       const char* actr_id_ptr, size_t actr_id_len,
                                        const char* error_ptr, size_t error_len,
                                        void* user_data);
 
@@ -65,7 +65,7 @@ typedef struct {
  * valid ONLY for the duration of the callback; copy before returning.
  * metadata_ptr is an array of metadata_len borrowed actr_stream_metadata_entry
  * values (or NULL when metadata_len is zero).
- * sender_id is the sending actor's string repr. Callbacks run synchronously
+ * sender_id is the sending actr's string repr. Callbacks run synchronously
  * on actr-cabi runtime worker threads, may re-enter actr-cabi except to
  * replace/clear a sink, and must not unwind across the C ABI boundary. */
 typedef void (*actr_stream_sink_callback)(const char* stream_id_ptr, size_t stream_id_len,
@@ -104,11 +104,11 @@ uint32_t actr_cabi_bundle_count(void);
 /* Node typestate chain */
 int32_t actr_node_from_config(const char* path_ptr, size_t path_len,
                               actr_handle_callback callback, void* user_data);
-/* Consume an init handle and return a replacement with the linked actor
- * identity set. actor_type must be <publisher>/<program>@<version>. */
-actr_node_init_handle actr_node_with_actor_type(actr_node_init_handle init_handle,
-                                                const char* actor_type_ptr,
-                                                size_t actor_type_len);
+/* Consume an init handle and return a replacement with the linked actr
+ * identity set. actr_type must be <publisher>/<program>@<version>. */
+actr_node_init_handle actr_node_with_actr_type(actr_node_init_handle init_handle,
+                                                const char* actr_type_ptr,
+                                                size_t actr_type_len);
 void* actr_workload_create(const char* name_ptr, size_t name_len);
 int32_t actr_node_link(void* init_handle, void* workload_handle,
                        actr_handle_callback callback, void* user_data);

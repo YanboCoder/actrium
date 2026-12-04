@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Mock loran server (WS signaling + HTTP Issuer + Publisher Registry) for Actor-RTC integration tests"
+description = "Mock loran server (WS signaling + HTTP Issuer + Publisher Registry) for Actr integration tests"
 
 [[bin]]
 name = "mock-loran"

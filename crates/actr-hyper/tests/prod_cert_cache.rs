@@ -35,34 +35,20 @@ fn make_signed_package(
     signing_key: &SigningKey,
 ) -> Vec<u8> {
     let wasm = minimal_wasm();
-    let key_id = actr_pack::compute_key_id(&signing_key.verifying_key().to_bytes());
-    let manifest = actr_pack::PackageManifest {
-        publisher: publisher.to_string(),
-        name: actr_name.to_string(),
-        version: version.to_string(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
-            target: "wasm32-wasip1".to_string(),
-            hash: String::new(),
-            size: None,
-            kind: None,
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: Some(key_id),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    };
-    let opts = actr_pack::PackOptions {
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = publisher.into();
+    manifest.actr.name = actr_name.into();
+    manifest.actr.version = version.into();
+    let path = manifest.workload.entry.clone();
+    actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
         manifest,
-        binary_bytes: wasm,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
+        payloads: [(path, wasm)].into(),
         signing_key: signing_key.clone(),
-    };
-    actr_pack::pack(&opts).unwrap()
+    })
+    .unwrap()
 }
 
 /// Build loran Publisher Registry verifying_key response body
@@ -105,9 +91,9 @@ async fn production_mode_fetches_publisher_key_and_verifies() {
         .unwrap();
 
     mock.assert_async().await;
-    assert_eq!(verified.manifest.actor_type().publisher, "acme");
-    assert_eq!(verified.manifest.actor_type().name, "Sensor");
-    assert_eq!(verified.manifest.actor_type().version, "1.0.0");
+    assert_eq!(verified.manifest.actr_type().publisher, "acme");
+    assert_eq!(verified.manifest.actr_type().name, "Sensor");
+    assert_eq!(verified.manifest.actr_type().version, "1.0.0");
 }
 
 /// Scenario 2: two consecutive verifications for the same publisher -> second uses cache, no HTTP
@@ -266,8 +252,8 @@ async fn production_mode_independent_caches_per_publisher() {
         .create_async()
         .await;
 
-    let pkg_a = make_signed_package("publisher-a", "ActorA", "1.0.0", &key_a);
-    let pkg_b = make_signed_package("publisher-b", "ActorB", "1.0.0", &key_b);
+    let pkg_a = make_signed_package("publisher-a", "ActrA", "1.0.0", &key_a);
+    let pkg_b = make_signed_package("publisher-b", "ActrB", "1.0.0", &key_b);
 
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(prod_config(&dir, &server.url())).await.unwrap();
@@ -281,8 +267,8 @@ async fn production_mode_independent_caches_per_publisher() {
         .await
         .unwrap();
 
-    assert_eq!(manifest_a.manifest.actor_type().publisher, "publisher-a");
-    assert_eq!(manifest_b.manifest.actor_type().publisher, "publisher-b");
+    assert_eq!(manifest_a.manifest.actr_type().publisher, "publisher-a");
+    assert_eq!(manifest_b.manifest.actr_type().publisher, "publisher-b");
 }
 
 /// Standalone PublisherCertCache test: get_from_cache is synchronously readable after prefetch

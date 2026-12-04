@@ -1,4 +1,4 @@
-//! `actr registry` — remote Actor Registry interactions (Issuer / signaling).
+//! `actr registry` — remote Actr Registry interactions (Issuer / signaling).
 //!
 //! Subcommands:
 //!   - `discover`    — find services available on the network
@@ -20,7 +20,7 @@ pub struct RegistryArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum RegistryCommand {
-    /// Discover available Actor services on the network
+    /// Discover available Actr services on the network
     Discover(DiscoveryCommand),
     /// Compute / verify / lock service semantic fingerprints
     Fingerprint(FingerprintCommand),
@@ -72,6 +72,6 @@ impl Command for RegistryArgs {
     }
 
     fn description(&self) -> &str {
-        "Interact with the remote Actor Registry (discover, fingerprint)"
+        "Interact with the remote Actr Registry (discover, fingerprint)"
     }
 }

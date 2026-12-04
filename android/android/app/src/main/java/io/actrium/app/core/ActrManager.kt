@@ -13,15 +13,15 @@ import actrium.Local.StartVoiceMessageResponse
 import actrium.Local.TextMessage
 import actrium.Local.VoiceChunkMessage
 import actrium.Local.VoiceChunkMessageResponse
-import io.actor_rtc.actr.ActrRefWrapper
-import io.actor_rtc.actr.ActrType
-import io.actor_rtc.actr.PayloadType
-import io.actor_rtc.actr.dsl.ActrSystem
-import io.actor_rtc.actr.dsl.NetworkMonitor
-import io.actor_rtc.actr.dsl.createActrSystem
+import io.actrium.actr.ActrType
+import io.actrium.actr.PayloadType
+import io.actrium.actr.dsl.ActrNode
+import io.actrium.actr.dsl.ActrRef
+import io.actrium.actr.dsl.NetworkMonitor
+import io.actrium.actr.dsl.dynamicWorkload
 import io.actrium.app.datastream.MyUnifiedHandler
 import io.actrium.app.datastream.UnifiedWorkload
-import io.actrium.app.rust.ActrActorTypeInfo
+import io.actrium.app.rust.ActrTypeInfo
 import io.actrium.app.rust.ActriumCore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,21 +41,26 @@ class ActrManager {
         }
     }
 
-    private val clients = mutableMapOf<String, ActrRefWrapper>()
+    private val clients = mutableMapOf<String, ActrRef>()
     private val handles = mutableMapOf<String, MyUnifiedHandler>()
-    private val clientSystems = mutableMapOf<String, ActrSystem>()
     private val networkMonitors = mutableMapOf<String, NetworkMonitor>()
     private val contract = ActriumCore.actrBridgeContract()
 
-    private val networkEventHandles = mutableMapOf<String, io.actor_rtc.actr.dsl.NetworkEventHandle>()
+    private val networkEventHandles = mutableMapOf<String, io.actrium.actr.dsl.NetworkEventHandle>()
 
-    suspend fun initialize(context: Context, tabId: String, actorType: ActrActorTypeInfo, path: String) {
+    suspend fun initialize(context: Context, tabId: String, actrType: ActrTypeInfo, path: String) {
         LogUtil.e("ActrManager", "RTC initialized__${path}")
-        val clientSystem = createActrSystem(path)
-        clientSystems[tabId] = clientSystem
+        val serverType = ActrType(
+            publisher = actrType.publisher,
+            name = actrType.name,
+            version = actrType.version
+        )
         val handler = MyUnifiedHandler()
-        val clientWorkload = UnifiedWorkload(handler)
-        val clientNode = clientSystem.attach(clientWorkload)
+        val clientNode = ActrNode.linked(
+            configPath = path,
+            actrType = serverType,
+            workload = dynamicWorkload(lifecycle = UnifiedWorkload(handler))
+        )
         val networkEventHandle = clientNode.createNetworkEventHandle()
         networkEventHandles[tabId] = networkEventHandle
         val scope = CoroutineScope(Job() + Dispatchers.Main)
@@ -63,14 +68,9 @@ class ActrManager {
             Log.e("ActrManager", "networkMonitor:${msg}")
         })
         val clientRef = clientNode.start()
-        Log.e("ActrManager", "publisher:${actorType.publisher} name:${actorType.name}")
-        val serverType = ActrType(
-            publisher = actorType.publisher,
-            name = actorType.name,
-            version = actorType.version
-        )
-        val serverActorIds = clientRef.discover(serverType, 1u)
-        handler.setServerActId(serverActorIds[0])
+        Log.e("ActrManager", "publisher:${actrType.publisher} name:${actrType.name}")
+        val serverActrIds = clientRef.discover(serverType, 1u)
+        handler.setServerActId(serverActrIds[0])
         clients[tabId] = clientRef
         handles[tabId] = handler
         networkMonitors[tabId] = networkMonitor
@@ -255,7 +255,6 @@ class ActrManager {
         networkMonitors[tabId]?.stopMonitoring()
         networkMonitors.remove(tabId)
         networkEventHandles.remove(tabId)
-        clientSystems.remove(tabId)
         clients[tabId]?.shutdown()
         clients.remove(tabId)
         handles.remove(tabId)

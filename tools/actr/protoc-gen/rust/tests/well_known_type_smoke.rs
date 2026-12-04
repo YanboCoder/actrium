@@ -80,7 +80,7 @@ service Client {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(
-        output_dir.join("client_actor.rs").is_file(),
+        output_dir.join("client_actr.rs").is_file(),
         "framework code was not generated"
     );
     assert!(

@@ -71,7 +71,7 @@ open class SimpleWorkload(
     /**
      * Create a SimpleWorkload from a type string.
      *
-     * @param typeString Actor type in "publisher/program@version" format
+     * @param typeString Actr type in "publisher/program@version" format
      */
     constructor(
         typeString: String,
@@ -212,19 +212,19 @@ class WorkloadBuilder {
     private var stopHandler: suspend (ActrContext) -> Unit = {}
     private var errorHandler: suspend (ActrContext, ErrorEvent) -> Unit = { _, _ -> }
 
-    /** Set the actor type from a string. */
+    /** Set the actr type from a string. */
     var type: String
         get() = _type?.toTypeString() ?: ""
         set(value) {
             _type = value.toActrType()
         }
 
-    /** Set the actor type directly. */
+    /** Set the actr type directly. */
     fun type(actrType: ActrType) {
         _type = actrType
     }
 
-    /** Set the actor type with publisher, name, and version. */
+    /** Set the actr type with publisher, name, and version. */
     fun type(
         publisher: String,
         name: String,

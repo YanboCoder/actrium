@@ -1,6 +1,6 @@
-//! Dynclib actor execution engine
+//! Dynclib actr execution engine
 //!
-//! Loads native shared libraries (.so/.dylib/.dll) compiled as cdylib actors.
+//! Loads native shared libraries (.so/.dylib/.dll) compiled as cdylib actrs.
 //! Provides [`DynclibHost`] for library loading; per-instance workloads stay
 //! internal to Hyper.
 

@@ -54,9 +54,9 @@ pub mod utils {
         let pool = crate::storage::db::get_database().get_pool();
         let mut transaction = pool.begin().await?;
         for statement in [
-            "DELETE FROM actoracl",
+            "DELETE FROM actr_acl",
             "DELETE FROM pending_registration",
-            "DELETE FROM issued_actor_identity",
+            "DELETE FROM issued_actr_identity",
             "DELETE FROM issuer_renewal_token",
             "DELETE FROM issuer_control_attempt",
             "DELETE FROM publisher_key_history",

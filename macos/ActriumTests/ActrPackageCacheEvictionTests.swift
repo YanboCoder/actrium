@@ -228,7 +228,37 @@ struct ActrPackageCacheEvictionTests {
         }
     }
 
-    // MARK: - Extraction repair
+    // MARK: - Archive and extraction repair
+
+    @Test func installDownload_replacesCorruptArchiveAtTheSameDigest() throws {
+        try withTemporaryCacheRoot { _ in
+            let download = try makeArchive()
+            defer { try? FileManager.default.removeItem(at: download) }
+            let digest = try ActrPackageDownloadService.sha256FileSync(at: download)
+            let cachedArchive = try ActrPackageCache.installArchive(at: download, digest: digest)
+            try Data("corrupt".utf8).write(to: cachedArchive, options: .atomic)
+
+            let repaired = try ActrPackageCache.installDownloadedArchive(at: download, digest: digest)
+
+            #expect(repaired == cachedArchive)
+            #expect(try ActrPackageDownloadService.sha256FileSync(at: repaired) == digest)
+        }
+    }
+
+    @Test func installDownload_reusesAnIntactArchiveAndExtraction() throws {
+        try withTemporaryCacheRoot { _ in
+            let download = try makeArchive()
+            defer { try? FileManager.default.removeItem(at: download) }
+            let digest = try ActrPackageDownloadService.sha256FileSync(at: download)
+            let cachedArchive = try ActrPackageCache.installArchive(at: download, digest: digest)
+            let extracted = try ActrPackageCache.extractArchiveIfNeeded(cachedArchive, digest: digest)
+
+            let reused = try ActrPackageCache.installDownloadedArchive(at: download, digest: digest)
+
+            #expect(reused == cachedArchive)
+            #expect(fileExists(extracted.appendingPathComponent("manifest.toml")))
+        }
+    }
 
     @Test func extract_corruptCachedDirectoryIsReplacedFromArchive() throws {
         try withTemporaryCacheRoot { _ in

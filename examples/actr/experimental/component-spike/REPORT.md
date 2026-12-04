@@ -206,15 +206,15 @@ standalone without dragging the rest of the runtime. Comparable numbers
 would require a parallel no-op-module fixture; low-value add given the
 absolute number is already comfortable.)
 
-### Q11 - same instance, many calls (actor persistence)
+### Q11 - same instance, many calls (actr persistence)
 
 Yes. The benchmark above is 1000 calls on the same `Store`/`Instance`.
 No resource leak signs, throughput stays flat, and the host's
 `call_count` (bumped by each guest `call_raw`) is 1 (from `on_start` only),
 confirming the host state is persistent across calls.
 
-Actor identity & per-instance state model in Phase 1: one `Store<HostState>`
-per actor instance, reused across all hook invocations. Maps onto
+Actr identity & per-instance state model in Phase 1: one `Store<HostState>`
+per actr instance, reused across all hook invocations. Maps onto
 wasmtime's `Store` concept 1-to-1.
 
 ### Q12 - panic propagation
@@ -232,7 +232,7 @@ error while executing at wasm backtrace:
 
 The `Store` is poisoned after a trap (can't reuse it), which matches
 wasmtime's documented semantics. Phase 1 implication: on trap, the host
-must tear down the offending actor instance and decide on restart policy
+must tear down the offending actr instance and decide on restart policy
 - same strategy as with `Module`-based workloads today.
 
 ## For Phase 1 planning

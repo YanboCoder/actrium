@@ -27,9 +27,9 @@ the script is used across multiple top-level areas.
   binary slices are intentionally ignored and should be regenerated locally or in
   CI.
 - `PrepareAndroidBinaryAssets.java` is the JDK-only downloader used by Android
-  Gradle `preBuild` tasks. It reads the pinned Android asset lock, verifies
+  Gradle `prepareAsrModels`. It reads the pinned Android asset lock, verifies
   archive SHA-256 values, safely extracts through a staging directory, and
-  atomically generates the offline Vosk assets and Actr JNI libraries. Verified
+  atomically generates the offline Vosk assets. Verified
   archives remain available to Gradle `--offline` builds through the Gradle user
   cache.
 - `check-large-files.sh` rejects new tracked files over 1,000,000 bytes unless

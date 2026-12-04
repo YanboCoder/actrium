@@ -277,7 +277,7 @@ pub(crate) type SentTransportSlot = Arc<Mutex<Option<DestTransportRef>>>;
 /// ```
 pub struct PeerTransport {
     handover: Arc<HandoverBook>,
-    /// Local Actor ID
+    /// Local Actr ID
     #[allow(dead_code)]
     local_id: ActrId,
 
@@ -343,7 +343,7 @@ impl PeerTransport {
     /// Create new PeerTransport
     ///
     /// # Arguments
-    /// - `local_id`: Local Actor ID
+    /// - `local_id`: Local Actr ID
     /// - `conn_factory`: Wire builder, asynchronously creates Wire handle list based on Dest
     pub fn new(local_id: ActrId, conn_factory: Arc<dyn WireBuilder>) -> Self {
         Self {
@@ -1208,7 +1208,7 @@ impl PeerTransport {
         self.transports.read().await.len()
     }
 
-    /// Get local Actor ID
+    /// Get local Actr ID
     #[inline]
     #[cfg(feature = "test-utils")]
     pub fn local_id(&self) -> &ActrId {

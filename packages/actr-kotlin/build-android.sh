@@ -9,10 +9,14 @@ CRATE_DIR="${WORKSPACE_ROOT}/crates/actr-ffi"
 MODULE_DIR="${ROOT_DIR}/actr-kotlin"
 KOTLIN_SRC_DIR="${MODULE_DIR}/src/main/kotlin"
 GENERATED_PACKAGE_DIR="${KOTLIN_SRC_DIR}/io/actrium/actr"
-OLD_GENERATED_DIR="${MODULE_DIR}/src/main/kotlin/io/actor""_rtc/actr"
-LIBRARY_JNILIBS_DIR="${MODULE_DIR}/src/main/jniLibs"
+OLD_GENERATED_DIR="${MODULE_DIR}/src/main/kotlin/io/actr""_rtc/actr"
+LIBRARY_JNILIBS_DIR="${ACTR_ANDROID_JNILIBS_DIR:-${MODULE_DIR}/src/main/jniLibs}"
 DEMO_JNILIBS_DIR="${ROOT_DIR}/demo/src/main/jniLibs"
-TARGET_DIR="${WORKSPACE_ROOT}/target"
+TARGET_DIR="${CARGO_TARGET_DIR:-${WORKSPACE_ROOT}/target}"
+if [[ "${TARGET_DIR}" != /* ]]; then
+    TARGET_DIR="${WORKSPACE_ROOT}/${TARGET_DIR}"
+fi
+export CARGO_TARGET_DIR="${TARGET_DIR}"
 NDK_VERSION="${NDK_VERSION:-25.2.9519653}"
 ANDROID_API_LEVEL="${ANDROID_API_LEVEL:-21}"
 PROTOC_PATH="${PROTOC:-$(command -v protoc || true)}"
@@ -212,7 +216,7 @@ echo ""
 HOST_LIBRARY_PATH="$(host_library_path)"
 if [[ "${ACTR_BUILD_HOST_LIBRARY}" == true || "${ACTR_GENERATE_KOTLIN_BINDINGS}" == true ]]; then
     echo "Building host library for Kotlin UniFFI bindings..."
-    (cd "${WORKSPACE_ROOT}" && cargo build -p libactr --target "${HOST_TARGET}")
+    (cd "${WORKSPACE_ROOT}" && cargo build --locked -p libactr --target "${HOST_TARGET}")
     require_file "${HOST_LIBRARY_PATH}"
 fi
 
@@ -226,7 +230,7 @@ if [[ "${ACTR_BUILD_ANDROID_NATIVE}" == true ]]; then
         target_abi_for "${target}" >/dev/null
         echo ""
         echo "==> Building for ${target}..."
-        (cd "${WORKSPACE_ROOT}" && cargo build -p libactr --release --target "${target}")
+        (cd "${WORKSPACE_ROOT}" && cargo build --locked -p libactr --release --target "${target}")
     done
 
     echo ""

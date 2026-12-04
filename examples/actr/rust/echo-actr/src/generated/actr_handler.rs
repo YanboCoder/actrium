@@ -7,7 +7,7 @@ use async_trait::async_trait;
 #[allow(unused_imports)]
 use actr_framework::Context;
 #[allow(unused_imports)]
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 
 use super::actr_dispatch::ActrDispatchHandler;
 
@@ -19,7 +19,7 @@ use super::actr_dispatch::ActrDispatchHandler;
 #[doc = r" method on the corresponding `{Service}Handler` implementation."]
 #[doc = r""]
 #[doc = r" Business code implements the per-service `{Service}Handler`"]
-#[doc = r" traits (see the `<service>_actor` modules) and wires them"]
+#[doc = r" traits (see the `<service>_actr` modules) and wires them"]
 #[doc = r" together in the workload entry:"]
 #[doc = r""]
 #[doc = r" ```rust,ignore"]
@@ -28,30 +28,30 @@ use super::actr_dispatch::ActrDispatchHandler;
 #[doc = r"     ActrWorkload::new(ActrHandler::new(foo_service))"]
 #[doc = r" );"]
 #[doc = r" ```"]
-pub struct ActrHandler<EchoServiceHandler: super::echo_actor::EchoServiceHandler> {
+pub struct ActrHandler<EchoServiceHandler: super::echo_actr::EchoServiceHandler> {
     #[doc = r" Business handler for one local proto Service."]
     pub echo_service: EchoServiceHandler,
 }
-impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler> ActrHandler<EchoServiceHandler> {
+impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler> ActrHandler<EchoServiceHandler> {
     #[doc = r" Compose the per-service business handlers into the workload adapter."]
     pub fn new(echo_service: EchoServiceHandler) -> Self {
         Self { echo_service }
     }
 }
-impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler>
+impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler>
     super::actr_dispatch::private::Sealed for ActrHandler<EchoServiceHandler>
 {
 }
 #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
-impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler> ActrDispatchHandler
+impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler> ActrDispatchHandler
     for ActrHandler<EchoServiceHandler>
 {
     async fn echo_service_echo<C: Context>(
         &self,
         req: super::echo::EchoRequest,
         ctx: &C,
-    ) -> ActorResult<super::echo::EchoResponse> {
+    ) -> ActrResult<super::echo::EchoResponse> {
         self.echo_service.echo(req, ctx).await
     }
 }

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use actr_protocol::oci as wire;
 use actr_protocol::prost::Message as _;
-use actr_protocol::{ActorResult, ActrError, ReplyMode};
+use actr_protocol::{ActrError, ActrResult, ReplyMode};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
@@ -25,7 +25,7 @@ const IO_TIMEOUT: Duration = Duration::from_secs(15);
 
 struct Reply {
     invocation: u64,
-    sender: Option<oneshot::Sender<ActorResult<Vec<u8>>>>,
+    sender: Option<oneshot::Sender<ActrResult<Vec<u8>>>>,
     permit: Option<OwnedSemaphorePermit>,
     stream_operation_id: Option<String>,
     unregister: Option<(String, u64)>,
@@ -43,7 +43,7 @@ impl Reply {
         self.complete(Err(error));
     }
 
-    fn complete(&mut self, result: ActorResult<Vec<u8>>) {
+    fn complete(&mut self, result: ActrResult<Vec<u8>>) {
         // Return capacity before waking a caller that may issue another request.
         drop(self.permit.take());
         if let Some(sender) = self.sender.take() {
@@ -69,7 +69,7 @@ impl Port {
         sequence: u64,
         body: wire::Body,
         reserved: Option<mpsc::Permit<'_, Outbound>>,
-    ) -> ActorResult<oneshot::Receiver<io::Result<()>>> {
+    ) -> ActrResult<oneshot::Receiver<io::Result<()>>> {
         let mut frame = wire::Frame {
             session: self.session.clone(),
             sequence,
@@ -81,7 +81,7 @@ impl Port {
                     "OCI Guest frame exceeds the IPC limit".into(),
                 ));
             }
-            let result: ActorResult<Vec<u8>> = Err(ActrError::Internal(
+            let result: ActrResult<Vec<u8>> = Err(ActrError::Internal(
                 "OCI Guest response exceeds the IPC limit".into(),
             ));
             frame.body = Some(wire::Body::InvokeResult(result.into()));
@@ -97,7 +97,7 @@ impl Port {
         Ok(receipt)
     }
 
-    async fn send(&self, sequence: u64, body: wire::Body) -> ActorResult<()> {
+    async fn send(&self, sequence: u64, body: wire::Body) -> ActrResult<()> {
         self.enqueue(sequence, body, None)?
             .await
             .map_err(|_| disconnected())?
@@ -106,7 +106,7 @@ impl Port {
 }
 
 /// Connect to the Hyper listener and serve the workload until the host shuts down.
-pub async fn run<W: Workload>(workload: W) -> ActorResult<()> {
+pub async fn run<W: Workload>(workload: W) -> ActrResult<()> {
     let socket = std::env::var_os(wire::SOCKET_ENV)
         .map(PathBuf::from)
         .ok_or_else(|| ActrError::InvalidArgument(format!("missing {}", wire::SOCKET_ENV)))?;
@@ -114,7 +114,7 @@ pub async fn run<W: Workload>(workload: W) -> ActorResult<()> {
     run_connected(workload, stream).await
 }
 
-async fn run_connected<W: Workload>(workload: W, mut stream: UnixStream) -> ActorResult<()> {
+async fn run_connected<W: Workload>(workload: W, mut stream: UnixStream) -> ActrResult<()> {
     let frame = tokio::time::timeout(IO_TIMEOUT, wire::read_frame(&mut stream))
         .await
         .map_err(|_| ActrError::TimedOut)?
@@ -125,7 +125,7 @@ async fn run_connected<W: Workload>(workload: W, mut stream: UnixStream) -> Acto
     if frame.sequence != 0 || hello.major != wire::MAJOR {
         return Err(protocol_error());
     }
-    let self_id = hello.actor.ok_or_else(protocol_error)?;
+    let self_id = hello.actr.ok_or_else(protocol_error)?;
     let ack = wire::Frame {
         session: frame.session.clone(),
         sequence: 0,
@@ -171,7 +171,7 @@ async fn receive(
     port: &Port,
     incoming: mpsc::Sender<wire::Frame>,
     streams: mpsc::Sender<(u64, wire::StreamDelivery)>,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     loop {
         let mut frame = wire::read_frame(&mut reader).await.map_err(io_error)?;
         if frame.session != port.session || frame.sequence == 0 {
@@ -181,7 +181,7 @@ async fn receive(
             Some(wire::Body::HostResult(result)) => {
                 let reply = port.pending.lock().unwrap().remove(&frame.sequence);
                 if let Some(mut reply) = reply {
-                    let result = result.into_actor_result();
+                    let result = result.into_actr_result();
                     if result.is_ok()
                         && let Some((stream_id, subscription)) = reply.unregister.take()
                     {
@@ -211,7 +211,7 @@ async fn receive(
 async fn write_frames(
     mut writer: OwnedWriteHalf,
     mut outbound: mpsc::Receiver<Outbound>,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     while let Some((frame, complete)) = outbound.recv().await {
         let sent = tokio::time::timeout(IO_TIMEOUT, wire::write_frame(&mut writer, &frame))
             .await
@@ -233,7 +233,7 @@ async fn serve<W: Workload>(
     port: Arc<Port>,
     self_id: actr_protocol::ActrId,
     mut incoming: mpsc::Receiver<wire::Frame>,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let mut previous = 0;
     while let Some(frame) = incoming.recv().await {
         if frame.sequence <= previous {
@@ -274,7 +274,7 @@ async fn invoke<W: Workload>(
     workload: &W,
     invocation: wire::Invocation,
     context: &GuestContext,
-) -> ActorResult<Vec<u8>> {
+) -> ActrResult<Vec<u8>> {
     match invocation.kind() {
         wire::InvocationKind::Start => workload.on_start(context).await?,
         wire::InvocationKind::Ready => workload.on_ready(context).await?,
@@ -330,7 +330,7 @@ mod tests {
     impl Workload for Probe {
         type Dispatcher = Probe;
 
-        async fn on_start<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, context: &C) -> ActrResult<()> {
             let response = context
                 .https_request("probe", Bytes::from_static(b"request"))
                 .await?;
@@ -347,7 +347,7 @@ mod tests {
             _: &Probe,
             envelope: RpcEnvelope,
             _: &C,
-        ) -> ActorResult<Bytes> {
+        ) -> ActrResult<Bytes> {
             Err(ActrError::UnknownRoute(envelope.route_key))
         }
     }
@@ -369,7 +369,7 @@ mod tests {
                 wire::Body::Hello(wire::Hello {
                     major: wire::MAJOR,
                     minor: wire::MINOR,
-                    actor: Some(ActrId::default()),
+                    actr: Some(ActrId::default()),
                     capabilities: vec!["net.https".into()],
                 }),
             ),
@@ -414,7 +414,7 @@ mod tests {
         let Some(wire::Body::InvokeResult(result)) = result.body else {
             panic!("expected startup result")
         };
-        assert!(result.into_actor_result().unwrap().is_empty());
+        assert!(result.into_actr_result().unwrap().is_empty());
         wire::write_frame(&mut host, &frame(2, wire::Body::Shutdown(wire::Empty {})))
             .await
             .unwrap();
@@ -425,13 +425,13 @@ mod tests {
         task.await.unwrap().unwrap();
     }
 
-    struct PendingStreamSendProbe(Mutex<Option<oneshot::Sender<ActorResult<()>>>>);
+    struct PendingStreamSendProbe(Mutex<Option<oneshot::Sender<ActrResult<()>>>>);
 
     #[async_trait]
     impl Workload for PendingStreamSendProbe {
         type Dispatcher = Self;
 
-        async fn on_start<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, context: &C) -> ActrResult<()> {
             let outcome = self.0.lock().unwrap().take().unwrap();
             let context = context.clone();
             tokio::spawn(async move {
@@ -456,11 +456,7 @@ mod tests {
     impl MessageDispatcher for PendingStreamSendProbe {
         type Workload = Self;
 
-        async fn dispatch<C: Context>(
-            _: &Self,
-            envelope: RpcEnvelope,
-            _: &C,
-        ) -> ActorResult<Bytes> {
+        async fn dispatch<C: Context>(_: &Self, envelope: RpcEnvelope, _: &C) -> ActrResult<Bytes> {
             Err(ActrError::UnknownRoute(envelope.route_key))
         }
     }
@@ -481,8 +477,8 @@ mod tests {
             let hello = wire::Hello {
                 major: wire::MAJOR,
                 minor: wire::MINOR,
-                actor: Some(ActrId::default()),
-                capabilities: vec!["actor.stream.send".into()],
+                actr: Some(ActrId::default()),
+                capabilities: vec!["actr.stream.send".into()],
             };
             wire::write_frame(&mut host, &frame(0, wire::Body::Hello(hello)))
                 .await
@@ -557,7 +553,7 @@ mod tests {
     impl Workload for StreamProbe {
         type Dispatcher = StreamProbe;
 
-        async fn on_start<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, context: &C) -> ActrResult<()> {
             context
                 .register_stream("reply".into(), |chunk, _| {
                     assert_eq!(chunk.payload, b"early output"[..]);
@@ -582,7 +578,7 @@ mod tests {
             Ok(())
         }
 
-        async fn on_ready<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_ready<C: Context>(&self, context: &C) -> ActrResult<()> {
             context
                 .register_stream("reply".into(), |_, _| {
                     Box::pin(async { panic!("a draining chunk reached the replacement callback") })
@@ -595,11 +591,7 @@ mod tests {
     impl MessageDispatcher for StreamProbe {
         type Workload = Self;
 
-        async fn dispatch<C: Context>(
-            _: &Self,
-            envelope: RpcEnvelope,
-            _: &C,
-        ) -> ActorResult<Bytes> {
+        async fn dispatch<C: Context>(_: &Self, envelope: RpcEnvelope, _: &C) -> ActrResult<Bytes> {
             Err(ActrError::UnknownRoute(envelope.route_key))
         }
     }
@@ -628,11 +620,8 @@ mod tests {
                     wire::Body::Hello(wire::Hello {
                         major: wire::MAJOR,
                         minor: wire::MINOR,
-                        actor: Some(ActrId::default()),
-                        capabilities: vec![
-                            "actor.stream.receive".into(),
-                            "actor.stream.send".into(),
-                        ],
+                        actr: Some(ActrId::default()),
+                        capabilities: vec!["actr.stream.receive".into(), "actr.stream.send".into()],
                     }),
                 ),
             )
@@ -681,7 +670,7 @@ mod tests {
             let Some(wire::Body::StreamResult(result)) = result.body else {
                 panic!("stream callback was blocked by the pending registration");
             };
-            assert!(result.into_actor_result().unwrap().is_empty());
+            assert!(result.into_actr_result().unwrap().is_empty());
 
             let ok = || wire::Body::HostResult(Ok::<_, ActrError>(Vec::new()).into());
             wire::write_frame(&mut host, &frame(register.sequence, ok()))
@@ -757,7 +746,7 @@ mod tests {
             let Some(wire::Body::StreamResult(result)) = result.body else {
                 panic!("missing draining-subscription result");
             };
-            assert!(result.into_actor_result().unwrap().is_empty());
+            assert!(result.into_actr_result().unwrap().is_empty());
             let closed = wire::StreamClosed {
                 stream_id: "reply".into(),
                 subscription,
@@ -773,7 +762,7 @@ mod tests {
                 panic!("missing closed-subscription result");
             };
             assert!(matches!(
-                result.into_actor_result(),
+                result.into_actr_result(),
                 Err(ActrError::NotFound(_))
             ));
 
@@ -799,7 +788,7 @@ mod tests {
     impl Workload for CancelledRegistrationProbe {
         type Dispatcher = Self;
 
-        async fn on_start<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, context: &C) -> ActrResult<()> {
             {
                 let registration = context.register_stream("cancelled".into(), |_, _| {
                     Box::pin(async { panic!("abandoned registration callback must not run") })
@@ -828,11 +817,7 @@ mod tests {
     impl MessageDispatcher for CancelledRegistrationProbe {
         type Workload = Self;
 
-        async fn dispatch<C: Context>(
-            _: &Self,
-            envelope: RpcEnvelope,
-            _: &C,
-        ) -> ActorResult<Bytes> {
+        async fn dispatch<C: Context>(_: &Self, envelope: RpcEnvelope, _: &C) -> ActrResult<Bytes> {
             Err(ActrError::UnknownRoute(envelope.route_key))
         }
     }
@@ -863,8 +848,8 @@ mod tests {
                         wire::Body::Hello(wire::Hello {
                             major: wire::MAJOR,
                             minor: wire::MINOR,
-                            actor: Some(ActrId::default()),
-                            capabilities: vec!["actor.stream.receive".into()],
+                            actr: Some(ActrId::default()),
+                            capabilities: vec!["actr.stream.receive".into()],
                         }),
                     ),
                 )
@@ -935,7 +920,7 @@ mod tests {
                     panic!("missing result for a chunk on an abandoned stream");
                 };
                 assert!(matches!(
-                    result.into_actor_result(),
+                    result.into_actr_result(),
                     Err(ActrError::NotFound(_))
                 ));
 
@@ -947,7 +932,7 @@ mod tests {
                 let Some(wire::Body::InvokeResult(result)) = result.body else {
                     panic!("missing invocation result after stream cleanup");
                 };
-                assert!(result.into_actor_result().unwrap().is_empty());
+                assert!(result.into_actr_result().unwrap().is_empty());
                 wire::write_frame(&mut host, &frame(2, wire::Body::Shutdown(wire::Empty {})))
                     .await
                     .unwrap();
@@ -963,14 +948,14 @@ mod tests {
     }
 
     struct SaturatedCleanupProbe {
-        outcomes: mpsc::UnboundedSender<ActorResult<()>>,
+        outcomes: mpsc::UnboundedSender<ActrResult<()>>,
     }
 
     #[async_trait]
     impl Workload for SaturatedCleanupProbe {
         type Dispatcher = Self;
 
-        async fn on_start<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, context: &C) -> ActrResult<()> {
             // Each registration has entered the wire queue when it is dropped.
             for stream_id in ["first", "second"] {
                 let registration =
@@ -1006,13 +991,13 @@ mod tests {
             Ok(())
         }
 
-        async fn on_ready<C: Context>(&self, context: &C) -> ActorResult<()> {
+        async fn on_ready<C: Context>(&self, context: &C) -> ActrResult<()> {
             Self::send(context, wire::MAX_HOST_REQUESTS as u64).await
         }
     }
 
     impl SaturatedCleanupProbe {
-        async fn send<C: Context>(context: &C, sequence: u64) -> ActorResult<()> {
+        async fn send<C: Context>(context: &C, sequence: u64) -> ActrResult<()> {
             context
                 .send_data_chunk(
                     &crate::Dest::Peer(ActrId::default()),
@@ -1031,11 +1016,7 @@ mod tests {
     impl MessageDispatcher for SaturatedCleanupProbe {
         type Workload = Self;
 
-        async fn dispatch<C: Context>(
-            _: &Self,
-            envelope: RpcEnvelope,
-            _: &C,
-        ) -> ActorResult<Bytes> {
+        async fn dispatch<C: Context>(_: &Self, envelope: RpcEnvelope, _: &C) -> ActrResult<Bytes> {
             Err(ActrError::UnknownRoute(envelope.route_key))
         }
     }
@@ -1065,8 +1046,8 @@ mod tests {
                     wire::Body::Hello(wire::Hello {
                         major: wire::MAJOR,
                         minor: wire::MINOR,
-                        actor: Some(ActrId::default()),
-                        capabilities: vec!["actor.stream.receive".into()],
+                        actr: Some(ActrId::default()),
+                        capabilities: vec!["actr.stream.receive".into()],
                     }),
                 ),
             )
@@ -1138,7 +1119,7 @@ mod tests {
             let Some(wire::Body::InvokeResult(result)) = result.body else {
                 panic!("missing invocation result");
             };
-            result.into_actor_result().unwrap();
+            result.into_actr_result().unwrap();
 
             // Match OciWorkload::invoke: abandon the old calls on InvokeResult.
             let next_token = vec![11; wire::SESSION_BYTES];
@@ -1172,7 +1153,7 @@ mod tests {
             let Some(wire::Body::InvokeResult(result)) = completed.body else {
                 panic!("missing second invocation result");
             };
-            result.into_actor_result().unwrap();
+            result.into_actr_result().unwrap();
 
             let mut uncertain = std::collections::HashSet::new();
             for _ in 0..wire::MAX_HOST_REQUESTS {

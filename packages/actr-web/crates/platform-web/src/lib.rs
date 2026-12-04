@@ -1,6 +1,6 @@
 //! # actr-platform-web
 //!
-//! Web platform implementation for Actor-RTC.
+//! Web platform implementation for Actr.
 //!
 //! Provides browser-native implementations of the platform abstraction traits
 //! defined in `actr-platform-traits`, enabling Hyper to run in Service Worker

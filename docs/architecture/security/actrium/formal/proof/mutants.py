@@ -97,7 +97,7 @@ def check_mutants() -> dict[str, object]:
                 sts,
                 "ready",
                 lambda state: state.app is not None
-                and all(a.gate is sts.Gate.ACTIVE for a in state.actors),
+                and all(a.gate is sts.Gate.ACTIVE for a in state.actrs),
                 lambda: sts.explore(2),
             ),
         ),
@@ -107,8 +107,8 @@ def check_mutants() -> dict[str, object]:
                 sts,
                 "exec_guard",
                 lambda state, i: bool(
-                    state.actors[i].gate is sts.Gate.ACTIVE
-                    and state.actors[i].keys_current
+                    state.actrs[i].gate is sts.Gate.ACTIVE
+                    and state.actrs[i].keys_current
                 ),
                 lambda: sts.explore(2),
             ),

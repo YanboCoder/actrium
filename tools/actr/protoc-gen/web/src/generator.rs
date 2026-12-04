@@ -38,15 +38,15 @@ pub(crate) fn parse_proto_files(config: &WebCodegenConfig) -> Result<Vec<ProtoSe
     Ok(services)
 }
 
-/// Generate Rust Actor code
-pub(crate) fn generate_rust_actors(
+/// Generate Rust Actr code
+pub(crate) fn generate_rust_actrs(
     config: &WebCodegenConfig,
     services: &[ProtoService],
 ) -> Result<Vec<GeneratedFile>> {
     let mut files = Vec::new();
 
     for service in services {
-        let file = generate_rust_actor_for_service(config, service)?;
+        let file = generate_rust_actr_for_service(config, service)?;
         files.push(file);
     }
 
@@ -57,8 +57,8 @@ pub(crate) fn generate_rust_actors(
     Ok(files)
 }
 
-/// Generate Rust Actor code for a single service
-fn generate_rust_actor_for_service(
+/// Generate Rust Actr code for a single service
+fn generate_rust_actr_for_service(
     config: &WebCodegenConfig,
     service: &ProtoService,
 ) -> Result<GeneratedFile> {
@@ -68,7 +68,7 @@ fn generate_rust_actor_for_service(
     let file_path = config.rust_output_dir.join(&file_name);
 
     let mut content = format!(
-        r#"//! Auto-generated Actor code
+        r#"//! Auto-generated Actr code
 //! Service: {}
 //! Package: {}
 //!
@@ -87,17 +87,17 @@ use serde::{{Serialize, Deserialize}};
         content.push('\n');
     }
 
-    // Generate Actor struct
+    // Generate Actr struct
     content.push_str(&format!(
-        r#"/// {} Actor
+        r#"/// {} Actr
 #[wasm_bindgen]
-pub struct {}Actor {{
-    // Actor state
+pub struct {}Actr {{
+    // Actr state
 }}
 
 #[wasm_bindgen]
-impl {}Actor {{
-    /// Create a new Actor instance
+impl {}Actr {{
+    /// Create a new Actr instance
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {{
         Self {{}}
@@ -222,10 +222,7 @@ fn generate_rust_mod_file(
 
     for service in services {
         let module_name = service.name.to_snake_case();
-        content.push_str(&format!(
-            "pub use {}::{}Actor;\n",
-            module_name, service.name
-        ));
+        content.push_str(&format!("pub use {}::{}Actr;\n", module_name, service.name));
     }
 
     Ok(GeneratedFile::new(file_path, content))

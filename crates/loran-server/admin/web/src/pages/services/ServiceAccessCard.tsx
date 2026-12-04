@@ -10,7 +10,7 @@ const callers = {
   signaling: "Actrium clients and services exchanging WebRTC signaling",
   relay: "Endpoints carrying encrypted application channels",
   publishers: "AFP administrators and package verifiers",
-  issuer: "App clients requesting membership and Actor credentials",
+  issuer: "App clients requesting membership and Actr credentials",
   signer: "Internal gRPC clients authorized to request signatures",
 };
 type Service = keyof typeof callers;
@@ -48,7 +48,7 @@ const ISSUER_TTL = "services.issuer.server.token_ttl_secs";
 const ISSUER_HEARTBEAT = "services.issuer.server.signaling_heartbeat_interval_secs";
 const inlineSettings: Record<string, { label: string; suffix: string }> = {
   [TURN_REALM]: { label: "TURN authentication realm", suffix: " (TURN authentication domain)" },
-  [ISSUER_TTL]: { label: "Actor and TURN credential lifetime", suffix: " s" },
+  [ISSUER_TTL]: { label: "Actr and TURN credential lifetime", suffix: " s" },
   [ISSUER_HEARTBEAT]: { label: "Signaling heartbeat interval", suffix: " s" },
 };
 const settingPrefixes: Partial<Record<Service, string>> = {

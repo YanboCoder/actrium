@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use actr_hyper::test_support::{TestHarness, install_test_crypto_provider, make_actor_id};
+use actr_hyper::test_support::{TestHarness, install_test_crypto_provider, make_actr_id};
 use actr_protocol::{ActrId, RpcEnvelope, TurnCredential};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use hmac::{Hmac, Mac};
@@ -71,9 +71,9 @@ fn turn_bindings() -> &'static turn::InactiveRealms {
 }
 
 fn turn_credential(id: &ActrId, expires_at: u64) -> TurnCredential {
-    turn_bindings().bind_actor(&id.to_string_repr(), "aaaaaaaaaaaaaaaa");
+    turn_bindings().bind_actr(&id.to_string_repr(), "aaaaaaaaaaaaaaaa");
     let username = format!(
-        "{expires_at}:realm={}:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor={id}",
+        "{expires_at}:realm={}:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr={id}",
         id.realm
     );
     let secret = platform::realm::realm_turn_secret(
@@ -168,8 +168,8 @@ async fn turn_credential_rotation_propagates_new_relay_credentials_to_loran_turn
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let offerer_id = make_actor_id(46_501);
-    let answerer_id = make_actor_id(46_502);
+    let offerer_id = make_actr_id(46_501);
+    let answerer_id = make_actr_id(46_502);
     let old_offerer = turn_credential(&offerer_id, now + 300);
     let answerer_credential = turn_credential(&answerer_id, now + 300);
 
@@ -243,8 +243,8 @@ async fn plain_ice_restart_rebinds_and_refreshes_relay_allocation() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    let offerer_id = make_actor_id(46_521);
-    let answerer_id = make_actor_id(46_522);
+    let offerer_id = make_actr_id(46_521);
+    let answerer_id = make_actr_id(46_522);
 
     let mut harness = TestHarness::new().await;
     harness

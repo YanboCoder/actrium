@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Actor Identity Service (Issuer) - ActrId registration and credential issuing"
+description = "Actr Identity Service (Issuer) - ActrId registration and credential issuing"
 
 [dependencies]
 # Workspace dependencies

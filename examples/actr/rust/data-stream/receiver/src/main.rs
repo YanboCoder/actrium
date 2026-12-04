@@ -8,7 +8,7 @@ mod file_transfer_service;
 mod generated;
 
 use file_transfer_service::FileTransferService;
-use generated::file_transfer_actor::FileTransferServiceWorkload;
+use generated::file_transfer_actr::FileTransferServiceWorkload;
 
 use actr_hyper::prelude::*;
 use std::path::PathBuf;
@@ -52,7 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    info!("✅ ActrNode started! Actor ID: {:?}", actr_ref.actor_id());
+    info!("✅ ActrNode started! Actr ID: {:?}", actr_ref.actr_id());
     info!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     info!("🎉 Receiver ready to accept file transfers");
     info!("📡 Listening for RPC requests...");

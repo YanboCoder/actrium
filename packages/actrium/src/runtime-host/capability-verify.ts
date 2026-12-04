@@ -43,6 +43,7 @@ export type CapabilityVerificationResult = {
   ok: boolean;
   code?: CapabilityVerificationCode;
   details: string[];
+  userDetail?: string;
 };
 
 export function verifyCapabilityManifest(
@@ -69,7 +70,7 @@ export function verifyCapabilityManifest(
     detail: string
   ): CapabilityVerificationResult => {
     details.push(detail);
-    return { ok: false, code, details };
+    return { ok: false, code, details, userDetail: detail };
   };
 
   if (manifest.schemaVersion !== 1) {

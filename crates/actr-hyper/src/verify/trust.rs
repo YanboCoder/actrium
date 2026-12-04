@@ -19,7 +19,7 @@
 
 use std::sync::Arc;
 
-use actr_pack::{InspectedActorPackage, ValidatedActorIdentity, VerifiedRuntimePackage};
+use actr_pack::{InspectedActrPackage, ValidatedActrIdentity, VerifiedRuntimePackage};
 use actr_protocol::ActrType;
 use async_trait::async_trait;
 use ed25519_dalek::VerifyingKey;
@@ -39,7 +39,7 @@ pub trait TrustProvider: Send + Sync + std::fmt::Debug {
     /// Authenticate bounded OCI metadata and return the publisher key for payload verification.
     async fn verify_oci_metadata(
         &self,
-        _metadata: &InspectedActorPackage,
+        _metadata: &InspectedActrPackage,
     ) -> HyperResult<VerifyingKey> {
         Err(HyperError::Config(
             "trust provider does not support OCI metadata".into(),
@@ -84,7 +84,7 @@ fn verify_ed25519_manifest_bounded(
         .map_err(pack_err_to_hyper)?;
 
     tracing::info!(
-        actr_type = %verified.manifest.actor_type().to_program_identity(),
+        actr_type = %verified.manifest.actr_type().to_program_identity(),
         max_entry_bytes,
         ".actr package verified with decompression limits"
     );
@@ -163,7 +163,7 @@ impl StaticTrust {
 impl TrustProvider for StaticTrust {
     async fn verify_oci_metadata(
         &self,
-        metadata: &InspectedActorPackage,
+        metadata: &InspectedActrPackage,
     ) -> HyperResult<VerifyingKey> {
         metadata
             .verify_signature(&self.pubkey)
@@ -241,9 +241,7 @@ impl RegistryTrust {
             )
         })?;
 
-        let pubkey = self
-            .key_for_actor(pack_manifest.actor_type(), key_id)
-            .await?;
+        let pubkey = self.key_for_actr(pack_manifest.actr_type(), key_id).await?;
 
         match max_entry_bytes {
             Some(max_entry_bytes) => {
@@ -253,10 +251,10 @@ impl RegistryTrust {
         }
     }
 
-    async fn key_for_actor(&self, actor: ActrType, key_id: &str) -> HyperResult<VerifyingKey> {
+    async fn key_for_actr(&self, actr: ActrType, key_id: &str) -> HyperResult<VerifyingKey> {
         // Unauthenticated fields are lookup locators only. Signature verification
         // with the registry's key establishes authenticity after the lookup.
-        let identity = ValidatedActorIdentity::from_actor_type(actor)
+        let identity = ValidatedActrIdentity::from_actr_type(actr)
             .map_err(|error| HyperError::InvalidManifest(error.to_string()))?;
         validate_key_id_for_lookup(key_id)?;
         self.cache
@@ -269,17 +267,15 @@ impl RegistryTrust {
 impl TrustProvider for RegistryTrust {
     async fn verify_oci_metadata(
         &self,
-        metadata: &InspectedActorPackage,
+        metadata: &InspectedActrPackage,
     ) -> HyperResult<VerifyingKey> {
         let manifest = &metadata.manifest;
-        let actor = ActrType {
-            publisher: manifest.actor.publisher.clone(),
-            name: manifest.actor.name.clone(),
-            version: manifest.actor.version.clone(),
+        let actr = ActrType {
+            publisher: manifest.actr.publisher.clone(),
+            name: manifest.actr.name.clone(),
+            version: manifest.actr.version.clone(),
         };
-        let key = self
-            .key_for_actor(actor, &manifest.signature.key_id)
-            .await?;
+        let key = self.key_for_actr(actr, &manifest.signature.key_id).await?;
         metadata.verify_signature(&key).map_err(pack_err_to_hyper)?;
         Ok(key)
     }
@@ -325,7 +321,7 @@ impl ChainTrust {
 impl TrustProvider for ChainTrust {
     async fn verify_oci_metadata(
         &self,
-        metadata: &InspectedActorPackage,
+        metadata: &InspectedActrPackage,
     ) -> HyperResult<VerifyingKey> {
         let mut last_error = HyperError::SignatureVerificationFailed("empty trust chain".into());
         for provider in &self.providers {

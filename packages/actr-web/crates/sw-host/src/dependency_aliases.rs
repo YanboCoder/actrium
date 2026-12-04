@@ -7,9 +7,11 @@
 //! the package (including its lock file) has passed signature verification.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use actr_protocol::{ActorResult, ActrError, ActrType};
+use actr_pack::ActrDependency;
+use actr_protocol::{ActrError, ActrResult, ActrType};
+use semver::{Version, VersionReq};
 use serde::Deserialize;
 
 // Keep this in sync with `actr_config::lock::LOCK_FILE_VERSION` without
@@ -52,11 +54,14 @@ struct LockedProtoFile {
     fingerprint: String,
 }
 
+#[derive(Default)]
+struct DependencyIndex {
+    aliases: HashMap<String, ActrType>,
+    fingerprints: HashMap<ActrType, String>,
+}
+
 thread_local! {
-    static DEPENDENCY_ALIASES: RefCell<HashMap<String, ActrType>> =
-        RefCell::new(HashMap::new());
-    static DEPENDENCY_FINGERPRINTS: RefCell<HashMap<ActrType, String>> =
-        RefCell::new(HashMap::new());
+    static DEPENDENCIES: RefCell<DependencyIndex> = RefCell::default();
 }
 
 /// Replace the currently installed dependency map.
@@ -64,13 +69,53 @@ thread_local! {
 /// The old map is cleared before parsing so a missing or malformed lock for a
 /// replacement workload can never inherit aliases from the previous package.
 pub(crate) fn install(lock_toml: Option<&str>) -> Result<(), String> {
-    DEPENDENCY_ALIASES.with(|aliases| aliases.borrow_mut().clear());
-    DEPENDENCY_FINGERPRINTS.with(|fingerprints| fingerprints.borrow_mut().clear());
+    DEPENDENCIES.with(|installed| {
+        let mut installed = installed.borrow_mut();
+        *installed = DependencyIndex::default();
+        if let Some(lock_toml) = lock_toml {
+            *installed = parse_lock(lock_toml)?;
+        }
+        Ok(())
+    })
+}
 
-    let Some(lock_toml) = lock_toml else {
-        return Ok(());
-    };
+/// Check the lock against the authenticated package's dependency declarations.
+pub(crate) fn validate_declarations(
+    lock_toml: Option<&str>,
+    declarations: &BTreeMap<String, ActrDependency>,
+) -> Result<(), String> {
+    let index = lock_toml.map(parse_lock).transpose()?.unwrap_or_default();
+    for (alias, actr) in &index.aliases {
+        let declared = declarations
+            .get(alias)
+            .ok_or_else(|| format!("undeclared dependency alias `{alias}` in the signed lock"))?;
+        let version = Version::parse(&actr.version)
+            .map_err(|error| format!("invalid locked version for dependency `{alias}`: {error}"))?;
+        let requirement = VersionReq::parse(&declared.version).map_err(|error| {
+            format!("invalid signed version range for dependency `{alias}`: {error}")
+        })?;
+        if declared.actr != format!("{}/{}", actr.publisher, actr.name)
+            || !requirement.matches(&version)
+        {
+            return Err(format!(
+                "locked actr `{}` does not satisfy dependency `{alias}` ({} {})",
+                actr.to_string_repr(),
+                declared.actr,
+                declared.version,
+            ));
+        }
+    }
+    for (alias, declared) in declarations {
+        if declared.required && !index.aliases.contains_key(alias) {
+            return Err(format!(
+                "required dependency `{alias}` is missing from the signed lock"
+            ));
+        }
+    }
+    Ok(())
+}
 
+fn parse_lock(lock_toml: &str) -> Result<DependencyIndex, String> {
     let lock: LockFile = toml::from_str(lock_toml)
         .map_err(|error| format!("invalid manifest.lock.toml: {error}"))?;
     let version = lock
@@ -131,19 +176,21 @@ pub(crate) fn install(lock_toml: Option<&str>) -> Result<(), String> {
         aliases.insert(alias.to_string(), actr_type);
     }
 
-    DEPENDENCY_ALIASES.with(|installed| *installed.borrow_mut() = aliases);
-    DEPENDENCY_FINGERPRINTS.with(|installed| *installed.borrow_mut() = fingerprints);
-    Ok(())
+    Ok(DependencyIndex {
+        aliases,
+        fingerprints,
+    })
 }
 
 pub(crate) fn fingerprint_for(actr_type: &ActrType) -> Option<String> {
-    DEPENDENCY_FINGERPRINTS.with(|fingerprints| fingerprints.borrow().get(actr_type).cloned())
+    DEPENDENCIES.with(|index| index.borrow().fingerprints.get(actr_type).cloned())
 }
 
-pub(crate) fn resolve(alias: &str) -> ActorResult<ActrType> {
-    DEPENDENCY_ALIASES.with(|aliases| {
-        aliases
+pub(crate) fn resolve(alias: &str) -> ActrResult<ActrType> {
+    DEPENDENCIES.with(|index| {
+        index
             .borrow()
+            .aliases
             .get(alias)
             .cloned()
             .ok_or_else(|| ActrError::DependencyNotFound {

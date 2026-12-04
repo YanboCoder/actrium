@@ -2,7 +2,7 @@
 
 ## 📋 概述
 
-当前 E2E 测试只覆盖了基础设施层（WASM 加载、浏览器 API 可用性等），**尚未测试 Actor-RTC 的核心功能**。本文档列出需要补齐的完整功能测试。
+当前 E2E 测试只覆盖了基础设施层（WASM 加载、浏览器 API 可用性等），**尚未测试 Actr 的核心功能**。本文档列出需要补齐的完整功能测试。
 
 ## 🎯 测试分类
 
@@ -10,7 +10,7 @@
 - 页面加载
 - WASM 模块加载  
 - 浏览器 API 支持
-- ActorClient 初始化尝试（仅验证 UI 更新，不验证连接成功）
+- ActrClient 初始化尝试（仅验证 UI 更新，不验证连接成功）
 - IndexedDB 基础操作
 - UI 元素渲染
 - 性能指标收集
@@ -61,18 +61,18 @@
 - Mock Echo 服务实现
 - 性能监控工具
 
-### 4. Actor 系统测试 (4 个)
+### 4. Actr 系统测试 (4 个)
 **文件**: `tests/e2e/puppeteer/basic.test.ts:283-317`
 
 | 测试用例 | 优先级 | 依赖 | 预计工作量 |
 |---------|--------|------|-----------|
-| `should create and destroy actor` | P0 | Actor 运行时 | 2h |
-| `should send messages between actors` | P0 | Actor 消息传递 | 2-3h |
-| `should handle actor mailbox overflow` | P1 | 背压机制 | 2h |
-| `should supervise child actors` | P2 | 监督策略 | 3h |
+| `should create and destroy actr` | P0 | Actr 运行时 | 2h |
+| `should send messages between actrs` | P0 | Actr 消息传递 | 2-3h |
+| `should handle actr mailbox overflow` | P1 | 背压机制 | 2h |
+| `should supervise child actrs` | P2 | 监督策略 | 3h |
 
 **依赖**:
-- Actor 运行时完整实现
+- Actr 运行时完整实现
 - Mailbox 和监督机制
 
 ### 5. 状态同步测试 (2 个)
@@ -80,7 +80,7 @@
 
 | 测试用例 | 优先级 | 依赖 | 预计工作量 |
 |---------|--------|------|-----------|
-| `should sync actor state across peers` | P1 | 状态同步协议 | 3-4h |
+| `should sync actr state across peers` | P1 | 状态同步协议 | 3-4h |
 | `should handle state conflict resolution` | P2 | CRDT 或冲突解决策略 | 4h |
 
 **依赖**:
@@ -104,7 +104,7 @@
 
 | 测试用例 | 优先级 | 依赖 | 预计工作量 |
 |---------|--------|------|-----------|
-| `should persist actor state to IndexedDB` | P1 | 持久化层 | 2h |
+| `should persist actr state to IndexedDB` | P1 | 持久化层 | 2h |
 | `should query IndexedDB with complex filters` | P2 | 查询 API | 1-2h |
 
 **依赖**:
@@ -124,7 +124,7 @@
 - 重连机制
 
 ### 9. 跨浏览器和 UI 测试 (12 个)
-**文件**: `tests/e2e/browser/actor-client.spec.ts:138-289`
+**文件**: `tests/e2e/browser/actr-client.spec.ts:138-289`
 
 | 分类 | 测试数量 | 优先级 | 预计工作量 |
 |-----|---------|--------|-----------|
@@ -232,15 +232,15 @@ export async function mockNetworkFailure(page: Page) {
 
 **交付物**: 能够测试完整的"连接 → 发送消息 → 接收响应"流程
 
-### Phase 2: WebRTC 和 Actor (2-3 周) - P0/P1
-**目标**: 测试核心 WebRTC 和 Actor 功能
+### Phase 2: WebRTC 和 Actr (2-3 周) - P0/P1
+**目标**: 测试核心 WebRTC 和 Actr 功能
 
 - [ ] 完成 WebRTC 连接测试 (3 个)
-- [ ] 完成 Actor 系统测试 (2 个)
+- [ ] 完成 Actr 系统测试 (2 个)
 - [ ] 完成错误恢复测试 (2 个)
 - [ ] 完成跨浏览器基础测试 (5 个)
 
-**交付物**: WebRTC 和 Actor 核心功能验证通过
+**交付物**: WebRTC 和 Actr 核心功能验证通过
 
 ### Phase 3: 完善和优化 (1-2 周) - P1/P2
 **目标**: 补充高级功能和边缘场景

@@ -6,7 +6,7 @@ use crate::types::{ActrId, ActrType, PayloadType};
 use actr_config::ConfigParser;
 use actr_framework::{Context as RtContext, Dest, MessageDispatcher, Workload as RtWorkload};
 use actr_hyper::{ActrRef as RuntimeActrRef, Node, Registered};
-use actr_protocol::{ActorResult, ActrError, RpcEnvelope};
+use actr_protocol::{ActrResult, ActrError, RpcEnvelope};
 use async_trait::async_trait;
 
 struct TypeScriptBindingWorkload;
@@ -26,7 +26,7 @@ impl MessageDispatcher for TypeScriptBindingDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         Err(ActrError::NotImplemented(
             "typescript bindings do not expose inbound local RPC dispatch".to_string(),
         ))
@@ -101,13 +101,13 @@ pub struct ActrRef {
 
 #[napi]
 impl ActrRef {
-    /// Get the actor ID.
+    /// Get the actr ID.
     #[napi]
-    pub fn actor_id(&self) -> ActrId {
-        self.inner.actor_id().clone().into()
+    pub fn actr_id(&self) -> ActrId {
+        self.inner.actr_id().clone().into()
     }
 
-    /// Discover actors of the given type.
+    /// Discover actrs of the given type.
     #[napi]
     pub async fn discover(&self, target_type: ActrType, count: u32) -> Result<Vec<ActrId>> {
         let proto_type: actr_protocol::ActrType = target_type.into();
@@ -120,7 +120,7 @@ impl ActrRef {
         Ok(ids.into_iter().map(|id| id.into()).collect())
     }
 
-    /// Resolve a declared dependency alias to its canonical actor type.
+    /// Resolve a declared dependency alias to its canonical actr type.
     #[napi]
     pub async fn resolve_dependency(&self, alias: String) -> Result<ActrType> {
         let ctx = self.inner.app_context().await;
@@ -131,7 +131,7 @@ impl ActrRef {
         Ok(actr_type.into())
     }
 
-    /// Call remote actor (RPC).
+    /// Call remote actr (RPC).
     #[napi]
     pub async fn call(
         &self,

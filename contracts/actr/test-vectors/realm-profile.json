@@ -2273,7 +2273,7 @@
       "valid": false
     },
     {
-      "name": "actor ID is not a Realm",
+      "name": "actr ID is not a Realm",
       "profile": "active",
       "set": {
         "/realm/name": "2af01.notes@acme.com"
@@ -2309,7 +2309,7 @@
       "valid": false
     },
     {
-      "name": "unstructured Actor type",
+      "name": "unstructured Actr type",
       "profile": "active",
       "set": {
         "/packages/notes/type": "notes@1.4.2"

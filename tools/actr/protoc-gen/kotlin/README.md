@@ -135,7 +135,7 @@ actr gen --input=proto/ --output=src/main/java/com/example/generated --language=
 framework-codegen-kotlin/
 ├── src/main/kotlin/io/actrium/codegen/
 │   ├── Main.kt                    # Protoc plugin entry point
-│   └── KotlinActorGenerator.kt    # Core code generator
+│   └── KotlinActrGenerator.kt    # Core code generator
 ├── build.gradle.kts               # Gradle build configuration
 ├── settings.gradle.kts            # Gradle settings
 ├── protoc-gen-actrframework-kotlin # Executable wrapper
@@ -151,7 +151,7 @@ framework-codegen-kotlin/
 
 ### Adding New Features
 
-1. Modify `KotlinActorGenerator.kt` to add new generation logic
+1. Modify `KotlinActrGenerator.kt` to add new generation logic
 2. Update tests in `src/test/kotlin/`
 3. Run `./gradlew test` to verify changes
 4. Update this README if needed

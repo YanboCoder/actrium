@@ -4,7 +4,7 @@
 **参与者**: 架构团队
 **类型**: 技术决策讨论
 
-> **历史讨论说明**：本文记录早期设计讨论。当前落地路径是 Option U / wasm-bindgen：WIT → `tools/actr/wit-compile-web` / `actr-web-abi` → wasm-pack no-modules → `*_bg.wasm` 作为签名 `.actr` binary、JS glue 作为 `resources/glue.js` → `actor.sw.js` 验证并从包内加载。旧 `.wbg` bundle/sibling 描述已过时。本文中的延迟数字和 “下一步实现” 描述不作为当前事实；当前事实请以 [架构总览](./overview.zh.md) 和源码为准。
+> **历史讨论说明**：本文记录早期设计讨论。当前落地路径是 Option U / wasm-bindgen：WIT → `tools/actr/wit-compile-web` / `actr-web-abi` → wasm-pack no-modules → `*_bg.wasm` 作为签名 `.actr` binary、JS glue 作为 `resources/glue.js` → `actr.sw.js` 验证并从包内加载。旧 `.wbg` bundle/sibling 描述已过时。本文中的延迟数字和 “下一步实现” 描述不作为当前事实；当前事实请以 [架构总览](./overview.zh.md) 和源码为准。
 
 ---
 
@@ -76,13 +76,13 @@
 
 - **启动流程**: UI 启动 → 初始化 WASM Runtime → UI 获得 runtime 引用
 - **调用方向**:
-  - UI → WASM: 通过 `actorRef.call()` (命令式)
+  - UI → WASM: 通过 `actrRef.call()` (命令式)
   - WASM → UI: 通过 `eventEmitter.publish()` (事件驱动)
 
 **心智模型**：
 > WASM 是"运行在浏览器里的后端服务"，UI 是"前端"
 
-### Q2: ActorRef API 设计？
+### Q2: ActrRef API 设计？
 
 **回答**：设计三个核心 API
 
@@ -95,15 +95,15 @@
 **使用示例**：
 ```typescript
 // 启动通话（call - RPC）
-await actorRef.call('video-service', 'startCall', { peerId });
+await actrRef.call('video-service', 'startCall', { peerId });
 
 // 订阅视频流（subscribe - Fast Path）
-const unsub = await actorRef.subscribe('video-stream', (frame) => {
+const unsub = await actrRef.subscribe('video-stream', (frame) => {
     renderToCanvas(frame);
 });
 
 // 监听连接状态（on - 系统事件）
-actorRef.on('connection-state-changed', (state) => {
+actrRef.on('connection-state-changed', (state) => {
     setStatus(state);
 });
 ```

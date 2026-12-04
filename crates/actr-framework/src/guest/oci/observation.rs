@@ -2,7 +2,7 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use actr_protocol::oci::{EventKind, Observation};
 
 use crate::{
@@ -16,7 +16,7 @@ pub(super) async fn deliver<W: Workload>(
     workload: &W,
     context: &GuestContext,
     event: Observation,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let kind = event.kind();
     match kind {
         EventKind::SignalingConnecting => workload.on_signaling_connecting(Some(context)).await,
@@ -96,7 +96,7 @@ pub(super) async fn deliver<W: Workload>(
     Ok(())
 }
 
-fn peer_status(value: u32) -> ActorResult<WebRtcPeerStatus> {
+fn peer_status(value: u32) -> ActrResult<WebRtcPeerStatus> {
     match value {
         0 => Ok(WebRtcPeerStatus::Idle),
         1 => Ok(WebRtcPeerStatus::Connecting),
@@ -106,7 +106,7 @@ fn peer_status(value: u32) -> ActorResult<WebRtcPeerStatus> {
     }
 }
 
-fn reason(value: u32) -> ActorResult<WebRtcUnavailableReason> {
+fn reason(value: u32) -> ActrResult<WebRtcUnavailableReason> {
     use WebRtcUnavailableReason as Reason;
     match value {
         1 => Ok(Reason::ConnectionNotReady),

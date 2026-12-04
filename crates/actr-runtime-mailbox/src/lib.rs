@@ -1,6 +1,6 @@
-//! # Actor-RTC Mailbox Layer
+//! # Actr Mailbox Layer
 //!
-//! Persistent mailbox layer for the Actor-RTC framework, backed by SQLite.
+//! Persistent mailbox layer for the Actr framework, backed by SQLite.
 //!
 //! ## Core Features
 //!

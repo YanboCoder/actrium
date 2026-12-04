@@ -52,8 +52,8 @@ pub enum ActrCliError {
     Command(String),
 
     // === Wrapper for underlying library errors ===
-    #[error("Actor framework error: {0}")]
-    Actor(#[from] actr_protocol::ActrError),
+    #[error("Actr framework error: {0}")]
+    Actr(#[from] actr_protocol::ActrError),
 
     #[error("URI parsing error: {0}")]
     UriParsing(#[from] actr_protocol::uri::ActrUriError),

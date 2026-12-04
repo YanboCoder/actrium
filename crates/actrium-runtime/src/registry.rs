@@ -125,7 +125,7 @@ impl SessionEntry {
                 self.record.state,
                 SessionState::Active | SessionState::Grace
             )
-            .then(|| self.record.front_actor_id.clone()),
+            .then(|| self.record.front_actr_id.clone()),
         }
     }
 }
@@ -170,7 +170,7 @@ struct Authorization {
     capabilities: BTreeSet<String>,
 }
 
-/// A linearizable, in-memory registry for one exact Service Actor.
+/// A linearizable, in-memory registry for one exact Service Actr.
 ///
 /// All lease mutations and all Guard checks use the same async mutex. Policy
 /// callbacks execute while that mutex is held, so check-and-commit cannot race.
@@ -413,19 +413,19 @@ impl InMemorySessionRegistry {
         }
         // Parsing is mandatory even before signature verification; arbitrary
         // credential bytes must not be treated as an authenticated public key.
-        verifying_key(&channel.peer_actor_public_key)?;
+        verifying_key(&channel.peer_actr_public_key)?;
         Ok(())
     }
 
     fn validate_front_type(&self, channel: &VerifiedChannel) -> Result<(), SessionError> {
         if !self
             .config
-            .allowed_front_actor_types
-            .contains(&channel.peer_actor_type)
+            .allowed_front_actr_types
+            .contains(&channel.peer_actr_type)
         {
             return Err(SessionError::new(
-                AttachErrorCode::ServiceActorTypeMismatch,
-                "the authenticated peer is not an allowed Front Actor type",
+                AttachErrorCode::ServiceActrTypeMismatch,
+                "the authenticated peer is not an allowed Front Actr type",
             ));
         }
         Ok(())
@@ -442,7 +442,7 @@ impl InMemorySessionRegistry {
             .policies
             .membership
             .principal(
-                &channel.peer_actor_id,
+                &channel.peer_actr_id,
                 &channel.peer_member,
                 &channel.peer_client_key,
             )
@@ -462,7 +462,7 @@ impl InMemorySessionRegistry {
             ));
         }
         let attach_context = AttachAuthorization {
-            front_actor_id: channel.peer_actor_id.clone(),
+            front_actr_id: channel.peer_actr_id.clone(),
             member: principal.member.clone(),
             client_key: principal.client_key.clone(),
             role: principal.role,
@@ -540,7 +540,7 @@ impl InMemorySessionRegistry {
             .policies
             .privacy
             .evaluate(PrivacyContext {
-                front_actor_id: channel.peer_actor_id.clone(),
+                front_actr_id: channel.peer_actr_id.clone(),
                 member: authorization.principal.member.clone(),
                 client_key: authorization.principal.client_key.clone(),
                 role: authorization.principal.role,
@@ -591,7 +591,7 @@ impl InMemorySessionRegistry {
             lease_epoch: epoch,
             lease,
             service: ServiceInfo {
-                actor_id: self.config.service_actor_id.clone(),
+                actr_id: self.config.service_actr_id.clone(),
                 program: self.config.program_string(),
                 package_digest: self.config.package_digest.clone(),
                 protocol_fingerprint: self.config.protocol_fingerprint.clone(),
@@ -638,14 +638,14 @@ impl InMemorySessionRegistry {
 
         // Steps 1-2: authenticated credential and exact caller identity.
         self.validate_channel(channel, &state, now)?;
-        if request.front_actor_id != channel.peer_actor_id {
+        if request.front_actr_id != channel.peer_actr_id {
             return Err(SessionError::new(
                 AttachErrorCode::ChannelIdentityMismatch,
-                "Attach frontActorId differs from the verified peer",
+                "Attach frontActrId differs from the verified peer",
             ));
         }
 
-        // Step 3: only explicitly allowed Front Actor types may attach.
+        // Step 3: only explicitly allowed Front Actr types may attach.
         self.validate_front_type(channel)?;
 
         let fingerprint = attach_request_fingerprint(&request);
@@ -660,7 +660,7 @@ impl InMemorySessionRegistry {
             None => false,
         };
 
-        // Step 4: channel binding, fresh nonce, and a real Actor signature over
+        // Step 4: channel binding, fresh nonce, and a real Actr signature over
         // the canonical request and transcript digest.
         if request.attach_id.is_empty() {
             return Err(SessionError::denied("attachId must not be empty"));
@@ -682,18 +682,18 @@ impl InMemorySessionRegistry {
         if request.tab_session_nonce.len() < 16 {
             return Err(SessionError::denied("tabSessionNonce is too short"));
         }
-        verify_attach_request(&request, &channel.peer_actor_public_key)?;
+        verify_attach_request(&request, &channel.peer_actr_public_key)?;
         if state.used_nonces.contains_key(&request.tab_session_nonce) && !idempotent {
             return Err(SessionError::denied(
                 "tabSessionNonce has already been used",
             ));
         }
 
-        // Step 5: exact Service Actor target; type-only discovery is insufficient.
-        if request.service_actor_id != self.config.service_actor_id {
+        // Step 5: exact Service Actr target; type-only discovery is insufficient.
+        if request.service_actr_id != self.config.service_actr_id {
             return Err(SessionError::new(
                 AttachErrorCode::ChannelTargetMismatch,
-                "Attach targets a different Service ActorId",
+                "Attach targets a different Service ActrId",
             ));
         }
 
@@ -786,14 +786,14 @@ impl InMemorySessionRegistry {
                 .ok_or_else(|| SessionError::occupied(old_entry.status()))?;
             if takeover.session_id != *old_session_id
                 || takeover.lease_epoch != old_entry.record.lease_epoch
-                || takeover.requesting_front_actor_id != request.front_actor_id
+                || takeover.requesting_front_actr_id != request.front_actr_id
             {
                 return Err(SessionError::new(
                     AttachErrorCode::TakeoverDenied,
                     "Takeover does not identify the current lease and requesting Front",
                 ));
             }
-            let key = verifying_key(&channel.peer_actor_public_key)?;
+            let key = verifying_key(&channel.peer_actr_public_key)?;
             verify_takeover(takeover, &request, &key)?;
             let allowed = self
                 .policies
@@ -829,7 +829,7 @@ impl InMemorySessionRegistry {
             .policies
             .quota
             .check_attach(AttachQuotaContext {
-                front_actor_id: request.front_actor_id.clone(),
+                front_actr_id: request.front_actr_id.clone(),
                 active_session_count: usize::from(active_unexpired.is_some()),
                 retained_session_count: state.sessions.len(),
                 requested_capabilities: ceiling.clone(),
@@ -871,8 +871,8 @@ impl InMemorySessionRegistry {
         let record = FrontServiceSession {
             session_id: session_id.clone(),
             lease_epoch: epoch,
-            front_actor_id: request.front_actor_id.clone(),
-            service_actor_id: request.service_actor_id.clone(),
+            front_actr_id: request.front_actr_id.clone(),
+            service_actr_id: request.service_actr_id.clone(),
             channel_id: request.channel_id.clone(),
             channel_transcript_digest: request.channel_transcript_digest.clone(),
             member: authorization.principal.member.clone(),
@@ -998,7 +998,7 @@ impl InMemorySessionRegistry {
         }
         if old.record.channel_id != channel.channel_id
             || old.record.channel_transcript_digest != channel.channel_transcript_digest
-            || old.record.front_actor_id != channel.peer_actor_id
+            || old.record.front_actr_id != channel.peer_actr_id
             || old.record.member != channel.peer_member
             || old.record.client_key != channel.peer_client_key
         {
@@ -1020,7 +1020,7 @@ impl InMemorySessionRegistry {
                 }
                 self.validate_channel(new_channel, &state, now)?;
                 self.validate_front_type(new_channel)?;
-                if new_channel.peer_actor_id != old.record.front_actor_id
+                if new_channel.peer_actr_id != old.record.front_actr_id
                     || new_channel.peer_member != old.record.member
                     || new_channel.peer_client_key != old.record.client_key
                 {
@@ -1151,7 +1151,7 @@ impl InMemorySessionRegistry {
         }
         if request.channel_id != new_channel.channel_id
             || request.channel_transcript_digest != new_channel.channel_transcript_digest
-            || new_channel.peer_actor_id != old.record.front_actor_id
+            || new_channel.peer_actr_id != old.record.front_actr_id
             || new_channel.peer_member != old.record.member
             || new_channel.peer_client_key != old.record.client_key
             || new_channel.local_runtime_instance_id != state.runtime_instance_id
@@ -1260,7 +1260,7 @@ impl InMemorySessionRegistry {
         }
         if entry.record.channel_id != channel.channel_id
             || entry.record.channel_transcript_digest != channel.channel_transcript_digest
-            || entry.record.front_actor_id != channel.peer_actor_id
+            || entry.record.front_actr_id != channel.peer_actr_id
             || entry.record.member != channel.peer_member
             || entry.record.client_key != channel.peer_client_key
         {
@@ -1446,7 +1446,7 @@ impl InMemorySessionRegistry {
         self.prune(&mut state, now);
 
         // Guard step 1: exact Service and explicitly allowed route.
-        if request.service_actor_id != self.config.service_actor_id {
+        if request.service_actr_id != self.config.service_actr_id {
             return Err(SessionError::new(
                 AttachErrorCode::ChannelTargetMismatch,
                 "business request targets a different Service",
@@ -1489,7 +1489,7 @@ impl InMemorySessionRegistry {
             .policies
             .membership
             .principal(
-                &entry.record.front_actor_id,
+                &entry.record.front_actr_id,
                 &entry.record.member,
                 &entry.record.client_key,
             )
@@ -1581,7 +1581,7 @@ impl InMemorySessionRegistry {
         let authorization = Authorization {
             principal: principal.clone(),
             attach_context: AttachAuthorization {
-                front_actor_id: entry.record.front_actor_id.clone(),
+                front_actr_id: entry.record.front_actr_id.clone(),
                 member: entry.record.member.clone(),
                 client_key: entry.record.client_key.clone(),
                 role: principal.role,

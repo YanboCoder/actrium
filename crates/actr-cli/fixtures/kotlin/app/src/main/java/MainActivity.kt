@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 val lifecycle = UnifiedLifecycleAdapter(clientWorkload)
                 val clientNode = clientSystem.attach(lifecycle.toDynamicWorkload())
                 clientRef = clientNode.start()
-                Log.i(TAG, "✅ Client started: ${clientRef?.actorId()?.serialNumber}")
+                Log.i(TAG, "✅ Client started: ${clientRef?.actrId()?.serialNumber}")
 
                 // Wait for client to discover the server
                 delay(2000)
@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
                     messageInput.isEnabled = true
                     sendButton.isEnabled = true
                     log("Connected to Echo server")
-                    log("Client ID: ${clientRef?.actorId()?.serialNumber}")
+                    log("Client ID: ${clientRef?.actrId()?.serialNumber}")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Connection failed", e)

@@ -12,7 +12,7 @@ flowchart TB
         SM["Service Manager"]
     end
 
-    subgraph Front["每个 resident app Tab 一个 Front Actor"]
+    subgraph Front["每个 resident app Tab 一个 Front Actr"]
         NW["Actrium 原生 Front Host"]
         RH["Keel Host"]
         CB["Capability Broker"]
@@ -40,24 +40,24 @@ flowchart TB
 
 ### 1.1 包选择与运行实例
 
-部署配置从 Profile 选择包引用，为各 Actor 提供独立身份、状态和启动参数；读取清单不自动执行全部包。
+部署配置从 Profile 选择包引用，为各 Actr 提供独立身份、状态和启动参数；读取清单不自动执行全部包。
 每包先验签并检查平台/Host/ABI；注册成功不等于业务 Ready。主 Service 仍限 owner 注册。
 包选择不替代部署授权或业务依赖，也不自动迁移身份、停止进程或删除数据。
 
-## 2. Front Actor
+## 2. Front Actr
 
 ### 2.1 原生 Front Host 与 Keel Guest Workload
 
-Actrium 构建、签名和发布原生 Front Host。Front Host 为每个 resident app Tab 创建一个 Front Actor，
+Actrium 构建、签名和发布原生 Front Host。Front Host 为每个 resident app Tab 创建一个 Front Actr，
 并负责注册、身份、连接、会话、Keel Engine 和 Host capability。Publisher 的已验证 Front 包提供
 `keel.guest/1` Workload。
 
-Actor credential 证明 Actor key、ActorId、Actor 类型与 issuer claims。验证对端实际运行的代码还需要其他证据。
+Actr credential 证明 Actr key、ActrId、Actr 类型与 issuer claims。验证对端实际运行的代码还需要其他证据。
 见[应用开发建议](app-development-guidance.zh.md)。
 
-### 2.2 Front Actor 类型
+### 2.2 Front Actr 类型
 
-Front 的 Actor 类型由已验证的 Front 包声明。Team Notes 的 Front 使用以下类型。
+Front 的 Actr 类型由已验证的 Front 包声明。Team Notes 的 Front 使用以下类型。
 
 ```text
 notes.example/team-notes-front@1.4.2
@@ -65,7 +65,7 @@ notes.example/team-notes-front@1.4.2
 
 Attach 时，Service 按已接受的 `packages[front_package].type` 校验对端 Front 类型。Actr Host 提供以下字段。
 
-- 已接受的 Realm 选择中的 Service Actor 类型和归档 digest；
+- 已接受的 Realm 选择中的 Service Actr 类型和归档 digest；
 - 已验证 Front 清单中 Guest 入口文件的 digest；
 - Front Host API；
 - Keel API；
@@ -91,7 +91,7 @@ Service 将它们作为客户端声明用于兼容性协商。
 
 ```text
 Allocated
-  → ActorStarting
+  → ActrStarting
   → ServiceAttaching
   → ContractNegotiating
   → GuestLoading
@@ -220,7 +220,7 @@ named event
 
 ### 5.2 Service capability
 
-Guest 获得的唯一 Actor 入口：
+Guest 获得的唯一 Actr 入口：
 
 ```typescript
 interface Service {
@@ -241,7 +241,7 @@ interface Service {
 }
 ```
 
-Actr Host 在内部固定 target 为当前 Service ActorId。Guest 不可传 target ActorId。
+Actr Host 在内部固定 target 为当前 Service ActrId。Guest 不可传 target ActrId。
 
 ### 5.3 其他 Front capability
 
@@ -280,24 +280,24 @@ Service：
 - 持有 Workspace；
 - 将 Guest 意图转成业务命令；
 - 负责幂等、授权、审计和并发；
-- 可以调用或管理 Realm 内的其他 Actor。
+- 可以调用或管理 Realm 内的其他 Actr。
 
 前台简化不限制后台拓扑：
 
 ```text
 Front
   → Service
-      ├── Index Actor
-      ├── Sync Actor
-      ├── Media Actor
-      └── Worker Actors
+      ├── Index Actr
+      ├── Sync Actr
+      ├── Media Actr
+      └── Worker Actrs
 ```
 
 ### 6.2 Service Host broker
 
 第三方 Service workload 不能直接获得宿主全部能力。Broker 提供：
 
-- Actor call/tell/discover 的声明子集；
+- Actr call/tell/discover 的声明子集；
 - Workspace capability；
 - outbound HTTPS allowlist；
 - clock/random/logging；
@@ -310,11 +310,11 @@ Service workload 的依赖和网络能力必须在 package manifest 中声明。
 
 ### 6.3 同 Realm 要求
 
-Realm 对应一个应用实例，因此 Front 与 Service 天然在同一 Realm；Service 编排的其他 Actor 也在该 Realm 内：
+Realm 对应一个应用实例，因此 Front 与 Service 天然在同一 Realm；Service 编排的其他 Actr 也在该 Realm 内：
 
 - Front 在 Attach 前取得该实例的 Realm membership（通常经 Realm 邀请加入）；
 - 连接 ACL 决定 Front type 能否连接 Service type；
-- 类型发现只在本 Realm（本实例的 Actor）内进行，Front 也按包的 Actor 类型找到 Service；
+- 类型发现只在本 Realm（本实例的 Actr）内进行，Front 也按包的 Actr 类型找到 Service；
 - 跨实例（跨 Realm）调用由 Service 后台处理：Service 的宿主按目标 Realm 的加入策略在该 Realm 取得客户端身份；Front 不直接联邦，v1 没有 federation。
 
 这显著缩小信任和错误面。
@@ -327,12 +327,12 @@ NativeCdylib / InProcess
   → 第三方节点不得为 CONTROLLED
 
 NativeCapsule / OutOfProcess
-  → 每 Actor 独立受限进程
+  → 每 Actr 独立受限进程
   → OS sandbox + brokered typed IPC
   → 出口闭合时可按 policy 度量
 ```
 
-Native Capsule 进程不得拥有原始 Actor transport、socket、Workspace path 或 credential；Actr Host 代表它完成 Actor call、HTTP 和 Workspace 操作。Sandbox 必须在第三方指令执行前生效，并禁止任意动态库、子进程、ptrace 和共享可写内存。详细平台条件见[隐私标记与汇聚协议](13-privacy-state-and-aggregation.md)。
+Native Capsule 进程不得拥有原始 Actr transport、socket、Workspace path 或 credential；Actr Host 代表它完成 Actr call、HTTP 和 Workspace 操作。Sandbox 必须在第三方指令执行前生效，并禁止任意动态库、子进程、ptrace 和共享可写内存。详细平台条件见[隐私标记与汇聚协议](13-privacy-state-and-aggregation.md)。
 
 ## 7. Front–Service 系统协议
 
@@ -347,14 +347,14 @@ actrium.session.v1.Takeover
 actrium.session.v1.GetStatus
 ```
 
-`ActorAssurance`、无根图和 `ApplicationAssurance` 使用 `actrium.privacy.v1.*` 系统协议，见 [13](13-privacy-state-and-aggregation.md)。语义以 [docs/security](../../architecture/security/actrium/README.zh.md) 为准。
+`ActrAssurance`、无根图和 `ApplicationAssurance` 使用 `actrium.privacy.v1.*` 系统协议，见 [13](13-privacy-state-and-aggregation.md)。语义以 [docs/security](../../architecture/security/actrium/README.zh.md) 为准。
 
 ### 7.1 AttachRequest
 
 ```json
 {
-  "frontActorId": "<ActorId>",
-  "serviceActorId": "<ActorId>",
+  "frontActrId": "<ActrId>",
+  "serviceActrId": "<ActrId>",
   "program": {
     "publisher": "notes.example",
     "name": "team-notes",
@@ -385,7 +385,7 @@ actrium.session.v1.GetStatus
     "heartbeatIntervalMs": 15000
   },
   "service": {
-    "actorId": "<ActorId>",
+    "actrId": "<ActrId>",
     "program": "notes.example/team-notes@1.4.2",
     "packageDigest": "sha256:...",
     "protocolFingerprint": "service_semantic:..."
@@ -396,7 +396,7 @@ actrium.session.v1.GetStatus
   },
   "effectiveCapabilities": ["service", "host:clipboard.write"],
   "privacy": {
-    "actorStateDigest": "…",
+    "actrStateDigest": "…",
     "applicationStateDigest": "…",
     "assuranceDigest": "sha256:...",
     "expiresAt": "2026-07-29T12:01:15Z"
@@ -405,24 +405,24 @@ actrium.session.v1.GetStatus
 }
 ```
 
-Guest 不接触 Actor credential、challenge key 或原始 session secret。
+Guest 不接触 Actr credential、challenge key 或原始 session secret。
 
 ## 8. Attach 校验
 
 Service 按顺序检查：
 
-1. 发送方 Actor credential；
-2. caller ActorId 与 credential claim；
-3. Front Actor type；若 policy 要求可信 runtime，再验证独立的 platform/runtime attestation；
+1. 发送方 Actr credential；
+2. caller ActrId 与 credential claim；
+3. Front Actr type；若 policy 要求可信 runtime，再验证独立的 platform/runtime attestation；
 4. challenge/nonce 防重放；
-5. target Service ActorId；
-6. 客户端声明的 Service Actor 类型是否与已接受的 Realm 选择一致；
+5. target Service ActrId；
+6. 客户端声明的 Service Actr 类型是否与已接受的 Realm 选择一致；
 7. 用于兼容性协商的 Service 包 digest。验证远端代码需要独立证据。
 8. protocol fingerprint；
 9. 应用权限：Front credential 中的成员 id、Realm 客户端 key id 与角色（owner/editor/viewer），以及 Workspace 范围；
 10. attachment policy；
 11. 当前 lease；
-12. 调用方要求的策略、当前 `ActorStateDigest` / AA 与 nonce；
+12. 调用方要求的策略、当前 `ActrStateDigest` / AA 与 nonce；
 13. 资源和速率限制。
 
 任何身份或 digest mismatch 都是 hard fail，不进入「兼容模式」。
@@ -434,7 +434,7 @@ Host API 或协议版本可以在双方声明的范围内协商；协商结果�
 v1 exclusive lease：
 
 - Attach 成功后创建短期可续约 lease；
-- Heartbeat 只续会话，不续 Actor 身份；
+- Heartbeat 只续会话，不续 Actr 身份；
 - 会话不超过 Front credential 的有效期：Front 续期 credential 后在 lease 续约时出示新 credential，Service 据此重读角色，否则在旧 credential 到期时结束会话；
 - 瞬时断线进入 grace period；
 - `Detach` 主动释放；
@@ -450,7 +450,7 @@ Guest call
   → Keel contract validation
   → Front capability broker
   → attach session validation
-  → fixed Dest::Peer(service_actor_id)
+  → fixed Dest::Peer(service_actr_id)
   → Actr RPC route
   → Service session guard
   → business handler
@@ -480,7 +480,7 @@ Actr Host 必须附加不可由 Guest覆盖的 metadata：
 
 ### 11.2 Front resume
 
-- 恢复 Actor transport；
+- 恢复 Actr transport；
 - 如 lease 仍有效，`Resume`；
 - 否则重新 `Attach`；
 - Keel `resume`；
@@ -489,7 +489,7 @@ Actr Host 必须附加不可由 Guest覆盖的 metadata：
 
 ### 11.3 Service restart
 
-- 使用同一 ActorId 和长期 key；
+- 使用同一 ActrId 和长期 key；
 - 恢复 Workspace binding 与实例 store；
 - 恢复前不接受业务 RPC；
 - 原 session 默认失效，Front 重新 Attach；
@@ -522,7 +522,7 @@ Actr Host 必须附加不可由 Guest覆盖的 metadata：
 - data stream 数量和带宽；
 - Workspace I/O；
 - outbound network；
-- actor discovery/call；
+- actr discovery/call；
 - snapshot 大小；
 - 日志。
 
@@ -534,7 +534,7 @@ Actr Host 必须附加不可由 Guest覆盖的 metadata：
 
 - Guest 语法/运行错误只终止该 Tab Guest；
 - Guest timeout/heap 超限销毁该 Keel Engine；
-- Front Actor 失败不改变 Service ActorId；
+- Front Actr 失败不改变 Service ActrId；
 - Service workload 失败不损坏其他实例 store；
 - 同类型多个 Service 使用不同 instance data directory；
 - 一个 Tab 的 callback、timer、RemoteRef 和 capability 不能泄漏到另一个 Tab；
@@ -548,7 +548,7 @@ v1 same-process 实现必须通过故障注入验证这些逻辑隔离目标，�
 
 - URI parse/resolve；
 - package verify；
-- Front Actor lifecycle；
+- Front Actr lifecycle；
 - Keel load/pause/resume/destroy；
 - capability allow/deny；
 - Attach/lease；
@@ -565,18 +565,18 @@ v1 same-process 实现必须通过故障注入验证这些逻辑隔离目标，�
 - Guest 用户输入；
 - 信令认证票据。
 
-ActorId 在本地诊断可显示标准形式；上传遥测前使用不可逆、按安装加盐的标识。
+ActrId 在本地诊断可显示标准形式；上传遥测前使用不可逆、按安装加盐的标识。
 
 ## 15. 取证与组图
 
-Front Host、Service Host、Workspace broker 和 Actor transport 必须把实际数据出口事件交给取证路径：
+Front Host、Service Host、Workspace broker 和 Actr transport 必须把实际数据出口事件交给取证路径：
 
 - workload kind、digest、imports 与 runtime instance；
-- Actor spawn/discover/call/stream/close；
+- Actr spawn/discover/call/stream/close；
 - capability grant/revoke；
 - Workspace 与外部网络 edge；
 - package、credential、Actr Host key 和 policy 撤销。
 
-Publisher workload 可以声明预期出口，但不能成为拓扑完整性的唯一来源。Actr Host 对 WASM 比较声明、imports、有效能力与实际边，按 `structureDigest` 与当前 `ActorStateDigest` 组图；新 Actor 在当前 AA 通过且 `ACTIVE` 前不得收到应用数据。Front 定位整张无根图，取各节点最弱项；展示还须 `Ready`。
+Publisher workload 可以声明预期出口，但不能成为拓扑完整性的唯一来源。Actr Host 对 WASM 比较声明、imports、有效能力与实际边，按 `structureDigest` 与当前 `ActrStateDigest` 组图；新 Actr 在当前 AA 通过且 `ACTIVE` 前不得收到应用数据。Front 定位整张无根图，取各节点最弱项；展示还须 `Ready`。
 
 结论变化必须传到 Shell 和 session guard。绿 / 黄 / 红与挂起必须联动 capability 和数据面，不能只是 UI 装饰。新配置只作用于新数据。

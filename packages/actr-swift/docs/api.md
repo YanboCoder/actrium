@@ -35,7 +35,7 @@ final class RemoteMobileLogger: MobileLifecycleObserver, @unchecked Sendable {
 let mobileLogger = RemoteMobileLogger() // Retain for the node/reference lifetime.
 let node = try await ActrNode.linked(
     config: configPath,
-    type: actorType,
+    type: actrType,
     workload: workload,
     mobileLifecycleObservers: [mobileLogger]
 )
@@ -76,22 +76,22 @@ Node-level wrapper for creating and starting package-backed ACTR nodes.
   - **Throws:** `ActrError` if the runtime node is unavailable
 
 - `func start() async throws -> ActrRefWrapper`
-  - Starts the package-backed actor and returns a running reference
+  - Starts the package-backed actr and returns a running reference
   - **Returns:** An `ActrRefWrapper` instance
   - **Throws:** `ActrError` if startup fails
 
 #### `ActrRefWrapper`
 
-Wrapper for a reference to a running actor. Provides methods for RPC calls, discovery, and lifecycle management.
+Wrapper for a reference to a running actr. Provides methods for RPC calls, discovery, and lifecycle management.
 
 **Methods:**
 
-- `func actorId() -> ActrId`
-  - Gets the actor's unique identifier
-  - **Returns:** The actor's `ActrId`
+- `func actrId() -> ActrId`
+  - Gets the actr's unique identifier
+  - **Returns:** The actr's `ActrId`
 
 - `func call(routeKey: String, payloadType: PayloadType, requestPayload: Data, timeoutMs: Int64) async throws -> Data`
-  - Performs an RPC call to a remote actor via the RPC proxy mechanism
+  - Performs an RPC call to a remote actr via the RPC proxy mechanism
   - **Parameters:**
     - `routeKey`: RPC route key (e.g., "echo.EchoService/Echo")
     - `payloadType`: Payload transmission type (e.g., `.rpcReliable`, `.rpcSignal`)
@@ -101,11 +101,11 @@ Wrapper for a reference to a running actor. Provides methods for RPC calls, disc
   - **Throws:** `ActrError.Internal` if the call fails
 
 - `func discover(targetType: ActrType, count: UInt32) async throws -> [ActrId]`
-  - Discovers actors of the specified type
+  - Discovers actrs of the specified type
   - **Parameters:**
-    - `targetType`: The type of actor to discover
-    - `count`: Maximum number of actors to discover
-  - **Returns:** Array of discovered actor IDs
+    - `targetType`: The type of actr to discover
+    - `count`: Maximum number of actrs to discover
+  - **Returns:** Array of discovered actr IDs
   - **Throws:** `ActrError` if discovery fails
 
 - `func tell(routeKey: String, payloadType: PayloadType, messagePayload: Data) async throws`
@@ -117,14 +117,14 @@ Wrapper for a reference to a running actor. Provides methods for RPC calls, disc
   - **Throws:** `ActrError` if sending fails
 
 - `func isShuttingDown() -> Bool`
-  - Checks if the actor is currently shutting down
+  - Checks if the actr is currently shutting down
   - **Returns:** `true` if shutting down, `false` otherwise
 
 - `func shutdown()`
-  - Triggers actor shutdown (non-blocking)
+  - Triggers actr shutdown (non-blocking)
 
 - `func waitForShutdown() async`
-  - Waits for the actor shutdown to complete
+  - Waits for the actr shutdown to complete
 
 #### `ActrContext`
 
@@ -140,9 +140,9 @@ Protocol for workload-facing context values. Generated handlers accept
 **Methods:**
 
 - `func callRaw(target: ActrId, routeKey: String, payloadType: PayloadType, payload: Data, timeoutMs: Int64) async throws(ActrError) -> Data`
-  - Calls a remote actor via RPC
+  - Calls a remote actr via RPC
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `routeKey`: RPC route key
     - `payloadType`: Payload transmission type (e.g., `.rpcReliable`, `.rpcSignal`)
     - `payload`: Request payload bytes
@@ -151,19 +151,19 @@ Protocol for workload-facing context values. Generated handlers accept
   - **Throws:** `ActrError` if the call fails
 
 - `func discover(targetType: ActrType) async throws(ActrError) -> ActrId`
-  - Discovers a single actor of the specified type
+  - Discovers a single actr of the specified type
   - **Parameters:**
-    - `targetType`: The type of actor to discover
-  - **Returns:** The discovered actor ID
+    - `targetType`: The type of actr to discover
+  - **Returns:** The discovered actr ID
   - **Throws:** `ActrError` if discovery fails
 
 - `func log(level: LogLevel, msg: String)`
   - Emits a workload-scoped log record
 
 - `func tellRaw(target: ActrId, routeKey: String, payloadType: PayloadType, payload: Data) async throws(ActrError)`
-  - Sends a message to a remote actor without expecting a response (fire-and-forget)
+  - Sends a message to a remote actr without expecting a response (fire-and-forget)
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `routeKey`: Route key for the message
     - `payloadType`: Payload transmission type (e.g., `.rpcReliable`, `.rpcSignal`)
     - `payload`: Message payload bytes
@@ -187,33 +187,33 @@ default protocol implementations, which throw `ActrError.NotImplemented`.
   - **Throws:** `ActrError` if unregistration fails
 
 - `func sendDataChunk(target: ActrId, chunk: DataChunk, payloadType: PayloadType) async throws(ActrError)`
-  - Sends a data chunk to a remote actor
+  - Sends a data chunk to a remote actr
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `chunk`: Data chunk to send
     - `payloadType`: Stream transmission type (e.g., `.streamReliable`, `.streamLatencyFirst`)
   - **Throws:** `ActrError` if sending fails
 
 - `func addMediaTrack(target: ActrId, trackId: String, codec: String, mediaType: String) async throws(ActrError)`
-  - Adds a media track to a remote actor
+  - Adds a media track to a remote actr
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `trackId`: Track identifier
     - `codec`: Media codec name
     - `mediaType`: Runtime media type name
   - **Throws:** `ActrError` if sending fails
 
 - `func removeMediaTrack(target: ActrId, trackId: String) async throws(ActrError)`
-  - Removes a media track from a remote actor
+  - Removes a media track from a remote actr
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `trackId`: Track identifier
   - **Throws:** `ActrError` if unregistration fails
 
 - `func sendMediaSample(target: ActrId, trackId: String, sample: MediaSample) async throws(ActrError)`
-  - Sends a media sample to a remote actor
+  - Sends a media sample to a remote actr
   - **Parameters:**
-    - `target`: Target actor ID
+    - `target`: Target actr ID
     - `trackId`: Track identifier
     - `sample`: Media sample payload and metadata
   - **Throws:** `ActrError` if sending fails
@@ -233,7 +233,7 @@ default protocol implementations, which throw `ActrError.NotImplemented`.
 
 #### Runtime Observers
 
-Package-backed hosts can install observer callbacks without implementing actor
+Package-backed hosts can install observer callbacks without implementing actr
 dispatch:
 
 ```swift
@@ -247,7 +247,7 @@ let observers = runtimeObservers(webrtc: RTCObserver())
 ```
 
 `SignalingObserver.onConnected` means the runtime is connected to the
-signaling service. It does **not** mean a target actor is send-ready.
+signaling service. It does **not** mean a target actr is send-ready.
 `WebRTCObserver.onConnected(ctx:event:)` is an observational status signal for
 the peer in `event.peer`; it is not a send permit and must not be used to replay
 saved user intent. Call, Tell, and StreamReliable operations wait for a usable
@@ -257,7 +257,7 @@ route inside the framework and consume one operation deadline.
 
 #### `ActrId`
 
-Actor identifier structure.
+Actr identifier structure.
 
 ```swift
 public struct ActrId: Equatable, Hashable {
@@ -268,7 +268,7 @@ public struct ActrId: Equatable, Hashable {
 
 #### `ActrType`
 
-Actor type identifier (publisher + name).
+Actr type identifier (publisher + name).
 
 ```swift
 public struct ActrType: Equatable, Hashable {
@@ -419,18 +419,18 @@ High-level entry point for creating and starting a package-backed ACTR node. Thi
   - **Throws:** `ActrError.Config` if the URL is not a file URL or configuration is invalid
 
 - `func start() async throws -> ActrRef`
-  - Starts the package-backed actor and returns a high-level actor reference
-  - **Returns:** An `ActrRef` actor instance
+  - Starts the package-backed actr and returns a high-level actr reference
+  - **Returns:** An `ActrRef` actr instance
   - **Throws:** `ActrError` if startup fails
 
 #### `ActrRef`
 
-A concurrency-safe reference to a running ACTR actor. This is an `actor` type, providing automatic concurrency safety through Swift's actor isolation.
+A concurrency-safe reference to a running Actr. This is an `actor` type, providing automatic concurrency safety through Swift's actor isolation.
 
 **Properties:**
 
 - `var id: ActrId { get }`
-  - Returns the actor ID of this running actor (read-only)
+  - Returns the actr ID of this running actr (read-only)
 
 **Methods:**
 
@@ -448,17 +448,17 @@ A concurrency-safe reference to a running ACTR actor. This is an `actor` type, p
   - **Note:** This method uses `Req.payloadType` and automatically handles Protobuf serialization/deserialization
 
 - `func discover(type: ActrType, limit: Int = 1) async throws -> [ActrId]`
-  - Discovers actors of the given type
+  - Discovers actrs of the given type
   - **Parameters:**
-    - `type`: The type of actor to discover
-    - `limit`: Maximum number of actors to discover (default: 1)
-  - **Returns:** Array of discovered actor IDs (empty if limit is 0)
+    - `type`: The type of actr to discover
+    - `limit`: Maximum number of actrs to discover (default: 1)
+  - **Returns:** Array of discovered actr IDs (empty if limit is 0)
   - **Throws:**
     - `ActrError.Internal` if limit is invalid
   - **Note:** Uses Swift `Int` instead of `UInt32` for better ergonomics
 
 - `func stop() async`
-  - Shuts down the actor and waits for it to terminate
+  - Shuts down the actr and waits for it to terminate
   - This is a non-throwing method that ensures clean shutdown
 
 ### Exposed Types
@@ -511,7 +511,7 @@ Swift-facing names below.
 
 - **Recommended for most use cases**: The High Level API provides better type safety, automatic Protobuf handling, and concurrency guarantees
 - **Protobuf-based RPC**: When you're using Protobuf messages, the type-safe `call()` method eliminates serialization boilerplate
-- **Swift concurrency**: The `ActrRef` actor type integrates seamlessly with Swift's structured concurrency
+- **Swift concurrency**: The `ActrRef` actr type integrates seamlessly with Swift's structured concurrency
 
 ### When to Use Low Level API
 
@@ -533,7 +533,7 @@ let node = try await ActrNode.from(
     packagePath: "/path/to/app.actr"
 )
 
-// Start the package-backed actor
+// Start the package-backed actr
 let actrRef = try await node.start()
 
 // Type-safe RPC call with Protobuf
@@ -541,8 +541,8 @@ let request = EchoRequest.with { $0.message = "Hello" }
 let response: EchoResponse = try await actrRef.call(request)
 print(response.reply)
 
-// Discover actors
-let actors = try await actrRef.discover(type: echoType, limit: 5)
+// Discover actrs
+let actrs = try await actrRef.discover(type: echoType, limit: 5)
 
 // Clean shutdown
 await actrRef.stop()
@@ -560,7 +560,7 @@ let node = try await ActrBindings.ActrNode.newFromPackageFile(
     packagePath: "/path/to/app.actr"
 )
 
-// Start actor
+// Start actr
 let refWrapper = try await node.start()
 
 // Raw RPC call with Data
@@ -573,8 +573,8 @@ let responseData = try await refWrapper.call(
 )
 let response = try EchoResponse(serializedBytes: responseData)
 
-// Discover actors
-let actors = try await refWrapper.discover(targetType: echoType, count: 5)
+// Discover actrs
+let actrs = try await refWrapper.discover(targetType: echoType, count: 5)
 
 // Shutdown
 refWrapper.shutdown()

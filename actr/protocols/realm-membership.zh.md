@@ -5,7 +5,7 @@
 状态：初始草案。
 
 本文定义一个 Realm 的成员如何凭一次性 Realm 邀请加入、如何为每个客户端登记 Realm 客户端 key、
-如何管理成员，以及 Actr Host 申请 Actor credential 时如何证明 membership。
+如何管理成员，以及 Actr Host 申请 Actr credential 时如何证明 membership。
 
 ## 1. 范围与模型
 
@@ -14,7 +14,7 @@ Realm；本机 Realm 没有成员与邀请。
 
 - **成员**：Actr Facility Provider 为某个 Realm 记录的一方，有 `member_id` 与一个角色。
 - **角色**：`owner`、`editor`、`viewer`。每个 Realm 恰好一个 owner：它同时持有该 Realm 的成员管理权与
-  应用内的 owner 角色。`editor`、`viewer` 的含义由应用决定；Actr Facility Provider 只记录并写入 Actor
+  应用内的 owner 角色。`editor`、`viewer` 的含义由应用决定；Actr Facility Provider 只记录并写入 Actr
   credential，不执行应用权限。
 - **Realm 客户端 key**：成员的某个客户端为该 Realm 生成的 Ed25519 key。一个成员可有多把（多台设备、
   多个安装），每把可单独撤销；**MUST NOT** 跨 Realm 复用。
@@ -142,9 +142,9 @@ owner 邀请是 `role = owner` 的邀请，有效期 7 天。签发新的 owner 
 - **Actr Facility Provider 域名下的 Realm。** v1 只由 Actr Facility Provider 运营者创建，创建时得到 owner 邀请，经带外渠道交给
   用户；恢复同样由运营者签发。签发接口不属于本协议。此后 owner 以 `update_realm` 更新或退役该 Realm。
 
-## 6. Actor credential 与 membership
+## 6. Actr credential 与 membership
 
-Actr Host 向 Issuer 申请、重签或续期 Actor credential 时，**MUST** 用该 Actor 所在 Realm 的 Realm 客户端 key
+Actr Host 向 Issuer 申请、重签或续期 Actr credential 时，**MUST** 用该 Actr 所在 Realm 的 Realm 客户端 key
 证明持有。证明放在 HTTP 请求头：
 
 ```text
@@ -158,8 +158,8 @@ JSON 是 Actr 管理信封，`op` 为 `register`、`reissue` 或 `renew`（对�
 Issuer 只在以下条件都满足时签发：
 
 1. 签名 key 已在该 Realm 登记、未撤销，所属成员为 `active`；
-2. 续期时，签名 key 是该 Actor 当前绑定的 key；重签时，签名 key 属于该 Actor 所属的成员，重签成功后 Actor
-   改绑到这把 key（成员可凭 Actor 私钥把自己的 Actor 移到自己的另一个客户端）；
+2. 续期时，签名 key 是该 Actr 当前绑定的 key；重签时，签名 key 属于该 Actr 所属的成员，重签成功后 Actr
+   改绑到这把 key（成员可凭 Actr 私钥把自己的 Actr 移到自己的另一个客户端）；
 3. 注册时，Issuer 从已验证的 Profile 解析 `packages[primary_package]`。主包引用无效时 **MUST** 拒绝注册。
    常规注册中，当前及曾被选为主 Service 的程序都只允许 owner 注册，所有版本均适用。
    这样切换后，旧客户端和回滚继续使用由 owner 管理的 ACL。续期与重签不再检查角色，owner 转让不影响运行中的 Service。
@@ -168,28 +168,28 @@ Issuer 只在以下条件都满足时签发：
    校验包声明的签名，在注册事务中复核当前 Realm 策略和包选择。续期和重签沿用注册模式，并复核当前包选择和加入策略。
    同一 Service 类型可以注册多个实例。
 
-包选择不改变成员权限和 Actor 准入规则。
+包选择不改变成员权限和 Actr 准入规则。
 
-普通注册携带的连接 ACL 作用于所注册 Actor 的类型。`OpenService` 注册可为该 Actor 实例设置连接 ACL，
-匹配的类型拒绝规则也会阻止访问该实例。没有实例 ACL 的 Actor 使用对应类型的连接 ACL。
+普通注册携带的连接 ACL 作用于所注册 Actr 的类型。`OpenService` 注册可为该 Actr 实例设置连接 ACL，
+匹配的类型拒绝规则也会阻止访问该实例。没有实例 ACL 的 Actr 使用对应类型的连接 ACL。
 一个程序切为主 Service 前，它各版本已有的 ACL 都须由当前 owner 的
-有效 key 写入。撤销 Actor 后，按类型保存的 ACL 仍在。旧 ACL 没有授权记录时，owner
+有效 key 写入。撤销 Actr 后，按类型保存的 ACL 仍在。旧 ACL 没有授权记录时，owner
 可以带 ACL 重新注册来确认规则。
 
-Actor credential 的 claims 包含成员 id、Realm 客户端 key id 与签发时的角色。Service **MAY** 据此判断 Front 的
+Actr credential 的 claims 包含成员 id、Realm 客户端 key id 与签发时的角色。Service **MAY** 据此判断 Front 的
 应用权限；它 **MUST** 以 Front credential 的到期时间为该判断的有效期，Front 续期后出示新 credential 时再读取
 角色。
 
 撤销 Realm 客户端 key（包括移除成员、`leave` 与 owner 恢复）时，Actr Facility Provider **MUST** 立即：
 
-- 拒绝该 key 的新请求，包括签发 Actor credential；撤销它签发的未用邀请；
-- 停用当前绑定到该 key 的全部 Actor：拒绝它们续期，关闭它们的 signaling 连接与 TURN allocation，拒绝它们
+- 拒绝该 key 的新请求，包括签发 Actr credential；撤销它签发的未用邀请；
+- 停用当前绑定到该 key 的全部 Actr：拒绝它们续期，关闭它们的 signaling 连接与 TURN allocation，拒绝它们
   重连、取得 TURN credential。
 
-ActorId 不因此作废：同一 `active` 成员可用自己另一把未撤销的 key 重签（上文第 2 条），Actor 随之恢复。被移除
-或离开的成员没有可用的 key，其 Actor 永久停用。已签发的 Actor credential 在 Actr Facility Provider 之外（例如对端
-Actor 的验证）到期失效。改角色不撤销任何 key，
-在该成员下一份 Actor credential 生效。
+ActrId 不因此作废：同一 `active` 成员可用自己另一把未撤销的 key 重签（上文第 2 条），Actr 随之恢复。被移除
+或离开的成员没有可用的 key，其 Actr 永久停用。已签发的 Actr credential 在 Actr Facility Provider 之外（例如对端
+Actr 的验证）到期失效。改角色不撤销任何 key，
+在该成员下一份 Actr credential 生效。
 
 Realm 客户端 key 是 Actr Host 的能力，**MUST NOT** 交给 Guest workload。
 
@@ -201,10 +201,10 @@ Publisher 签名；Realm 客户端 proof 签署精确的 Protobuf body。相同�
 
 | 清单 | 身份与签名 key | 请求的 `target` |
 | --- | --- | --- |
-| `format = "actr-package/2"` | `actor.publisher/name/version`、`signature.key-id`、Ed25519 | **MUST** 省略；空字符串也拒绝 |
+| `format = "actr-package/2"` | `actr.publisher/name/version`、`signature.key-id`、Ed25519 | **MUST** 省略；空字符串也拒绝 |
 | 现有无版本二进制清单 | 顶层 `publisher/name/version/signing_key_id` | 必需、非空且与已签 `binary.target` 相等 |
 
-出现 format 声明或版本化的 `actor/workload/host/signature` 表后，只走版本化 parser。不支持的版本、
+出现 format 声明或版本化的 `actr/workload/host/signature` 表后，只走版本化 parser。不支持的版本、
 `actr-package/1`、混合 schema 和损坏的 v2 **MUST NOT** 回退到无版本或 linked 路径。清单上限为
 1 MiB。请求类型必须与已签类型完全相同，key ID 必须对应验证原始字节的 Ed25519 key。格式或 target
 形态错误按非法请求拒绝（Protobuf 错误码 400），身份或签名错误按来源未验证拒绝（403）。
@@ -214,8 +214,8 @@ v2 的执行要求来自已签 Workload/Host Profile。Host 检查载荷 hash、
 携带公钥不自动取得受信 Publisher 身份。Host 使用自己的 Realm 客户端 key 和公开包材料注册，
 无需 Publisher 私钥或包发布登记。
 
-续期保留已有成员、设备、Realm 和 Publisher 状态检查。重签重新验证原始包模式请求与 Actor 的持有证明、
-成员及类型绑定，并保持 ActorId。v2 注册的旧 target 记录为空；v2 重签在提交响应的同一事务中清除此前的旧 target。
+续期保留已有成员、设备、Realm 和 Publisher 状态检查。重签重新验证原始包模式请求与 Actr 的持有证明、
+成员及类型绑定，并保持 ActrId。v2 注册的旧 target 记录为空；v2 重签在提交响应的同一事务中清除此前的旧 target。
 
 ## 7. 安全与隐私考虑
 
@@ -229,7 +229,7 @@ v2 的执行要求来自已签 Workload/Host Profile。Host 检查载荷 hash、
   停用 Realm（Actr Facility Provider 还持有 Realm issuer key）一致。
 - owner 恢复撤销 owner 原有的全部客户端 key 与它们签发的未用邀请，被盗的 owner key 因此无法与恢复者反复争夺。
   被盗期间对方可能已邀请成员或转让 owner；恢复后 owner **SHOULD** 在 `list_members` 中核对并移除。
-- Actor credential 有效期是撤销在 Actr Facility Provider 之外生效的上限；Actr Facility Provider **SHOULD** 保持较短的
+- Actr credential 有效期是撤销在 Actr Facility Provider 之外生效的上限；Actr Facility Provider **SHOULD** 保持较短的
   credential 有效期。
 
 ## 8. 测试向量与 Schema

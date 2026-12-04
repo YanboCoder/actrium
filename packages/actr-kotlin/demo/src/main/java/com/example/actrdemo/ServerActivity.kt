@@ -168,13 +168,13 @@ class ServerActivity : AppCompatActivity() {
                         true,
                     )
                 membership.members()
-                val actorType =
+                val actrType =
                     ActrType(publisher = "actrium", name = "EchoService", version = "1.0.0")
                 val workload = dynamicWorkload(EchoServerWorkload())
                 val system =
                     linkedWithMonitoring(
                         configPath = runtimeConfigPath,
-                        actorType = actorType,
+                        actrType = actrType,
                         workload = workload,
                         membership = membership,
                         context = this@ServerActivity,

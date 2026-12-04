@@ -10,7 +10,7 @@ use std::num::NonZeroUsize;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use tokio::runtime::{Handle, Runtime};
 use tokio::task::JoinHandle;
 
@@ -63,21 +63,21 @@ impl DynclibRuntime {
 // loader keeps this image mapped across `dlclose` / `dlopen` cycles.
 static RUNTIME: DynclibRuntime = DynclibRuntime::new();
 
-fn lock_entry() -> ActorResult<MutexGuard<'static, ()>> {
+fn lock_entry() -> ActrResult<MutexGuard<'static, ()>> {
     RUNTIME
         .entry_gate
         .lock()
         .map_err(|_| ActrError::Internal("dynclib runtime entry lock poisoned".into()))
 }
 
-fn lock_state() -> ActorResult<MutexGuard<'static, RuntimeState>> {
+fn lock_state() -> ActrResult<MutexGuard<'static, RuntimeState>> {
     RUNTIME
         .state
         .lock()
         .map_err(|_| ActrError::Internal("dynclib runtime state lock poisoned".into()))
 }
 
-fn resolve_worker_threads(value: Option<&str>) -> ActorResult<usize> {
+fn resolve_worker_threads(value: Option<&str>) -> ActrResult<usize> {
     let Some(value) = value else {
         return Ok(DEFAULT_WORKER_THREADS);
     };
@@ -92,7 +92,7 @@ fn resolve_worker_threads(value: Option<&str>) -> ActorResult<usize> {
         })
 }
 
-fn configured_worker_threads() -> ActorResult<usize> {
+fn configured_worker_threads() -> ActrResult<usize> {
     match std::env::var(WORKER_THREADS_ENV) {
         Ok(value) => resolve_worker_threads(Some(&value)),
         Err(std::env::VarError::NotPresent) => resolve_worker_threads(None),
@@ -103,7 +103,7 @@ fn configured_worker_threads() -> ActorResult<usize> {
 }
 
 /// Initialize the runtime for this shared-library image.
-pub fn initialize() -> ActorResult<()> {
+pub fn initialize() -> ActrResult<()> {
     let _entry_guard = lock_entry()?;
     {
         let state = lock_state()?;
@@ -156,7 +156,7 @@ pub fn initialize() -> ActorResult<()> {
 }
 
 /// Drive a guest future to completion with the invocation's bridge token.
-pub fn block_on<F>(bridge_token: u64, future: F) -> ActorResult<F::Output>
+pub fn block_on<F>(bridge_token: u64, future: F) -> ActrResult<F::Output>
 where
     F: Future,
 {
@@ -193,7 +193,7 @@ where
 /// fail, and a conforming host keeps the library mapped for process lifetime.
 /// Clone any [`crate::Context`] used by the task before passing it here; the
 /// cloned context retains its host bridge until the task exits.
-pub fn spawn<F>(future: F) -> ActorResult<()>
+pub fn spawn<F>(future: F) -> ActrResult<()>
 where
     F: Future<Output = ()> + Send + 'static,
 {
@@ -254,7 +254,7 @@ fn abort_and_wait(handles: Vec<JoinHandle<()>>, timeout: Duration) -> Result<(),
 /// A non-cooperative task is detached after [`SHUTDOWN_TIMEOUT`], reported as
 /// an error, and deliberately leaves the runtime unusable. The host must treat
 /// that error as "do not unload this library".
-pub fn shutdown() -> ActorResult<()> {
+pub fn shutdown() -> ActrResult<()> {
     let _entry_guard = lock_entry()?;
     let (runtime_owner, handles) = {
         let mut state = lock_state()?;

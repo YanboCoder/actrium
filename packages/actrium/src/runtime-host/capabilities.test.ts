@@ -42,8 +42,8 @@ describe('Front capability mapping', () => {
     ]);
   });
 
-  test('maps the legacy actor.call alias to service.call', () => {
-    expect(expandCapabilityName('actor.call')).toEqual(['service.call']);
+  test('maps the legacy actr.call alias to service.call', () => {
+    expect(expandCapabilityName('actr.call')).toEqual(['service.call']);
   });
 
   test('does not treat ui.render as a Front capability', () => {
@@ -52,7 +52,7 @@ describe('Front capability mapping', () => {
   });
 
   test('detects declared capabilities through method and module forms', () => {
-    expect(hasDeclaredCapability(['actor.call'], 'service')).toBe(true);
+    expect(hasDeclaredCapability(['actr.call'], 'service')).toBe(true);
     expect(hasDeclaredCapability(['service'], 'service.call')).toBe(true);
     expect(hasDeclaredCapability(['service.call'], 'service')).toBe(true);
     expect(hasDeclaredCapability(['host:clipboard'], 'host:clipboard.write')).toBe(

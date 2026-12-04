@@ -1,4 +1,4 @@
-//! Error types for Actor-RTC Web
+//! Error types for Actr Web
 
 use thiserror::Error;
 

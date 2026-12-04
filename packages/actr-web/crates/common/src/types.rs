@@ -1,4 +1,4 @@
-//! Common types for Actor-RTC Web
+//! Common types for Actr Web
 
 use crate::WebError;
 pub use actr_protocol::PayloadType;

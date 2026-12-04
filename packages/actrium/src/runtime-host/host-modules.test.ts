@@ -5,14 +5,14 @@ import { contract } from './contract';
 import type { FileImportPickInput, FileImportPickOutput } from './contract';
 import type { FrontCapability } from './capabilities';
 import { decodeBase64, encodeBase64 } from './base64';
-import { createHostModules, type ActorCall, type HostModules } from './host-modules';
+import { createHostModules, type ActrCall, type HostModules } from './host-modules';
 import { createTestServiceEventSource } from './service-events.test-utils';
 import { NativeServiceStreams } from './service-streams';
 
 const input = { route: 'echo.EchoService.Echo', payloadBase64: 'AAEC' };
 
 function createTestHostModules(options?: {
-  callActor?: ActorCall;
+  callActr?: ActrCall;
   hasServiceCapability?: boolean;
   hasServiceOnCapability?: boolean;
   serviceEventSource?: ReturnType<typeof createTestServiceEventSource>['source'];
@@ -29,7 +29,7 @@ function createTestHostModules(options?: {
   return createHostModules({
     hasServiceCapability: options?.hasServiceCapability ?? true,
     hasServiceOnCapability: options?.hasServiceOnCapability ?? true,
-    callActor: options?.callActor ?? (async () => ({ success: true, payloadBase64: 'AAEC' })),
+    callActr: options?.callActr ?? (async () => ({ success: true, payloadBase64: 'AAEC' })),
     serviceEventSource: options?.serviceEventSource,
     serviceStreams: options?.serviceStreams,
     authorizeCapability: options?.authorizeCapability ?? (async () => {}),
@@ -46,7 +46,7 @@ function createTestHostModules(options?: {
 test('lets the native renderer arbitrate an upload RPC at its timeout boundary', async () => {
   const uploadId = '12345678-1234-1234-1234-123456789abc';
   const modules = createTestHostModules({
-    callActor: async (request) => {
+    callActr: async (request) => {
       expect(request.timeoutMs).toBe(1);
       expect(request.upload).toEqual({ action: 'open' });
       await Bun.sleep(10);
@@ -59,7 +59,7 @@ test('lets the native renderer arbitrate an upload RPC at its timeout boundary',
 
 test('keeps the JS timeout for ordinary Service RPCs', async () => {
   const modules = createTestHostModules({
-    callActor: async () => {
+    callActr: async () => {
       await Bun.sleep(20);
       return { success: true, payloadBase64: 'AAEC' };
     },
@@ -197,7 +197,7 @@ describe('host:service implementation', () => {
     const hostModules = createHostModules({
       hasServiceCapability: false,
       hasServiceOnCapability: false,
-      callActor: async () => {
+      callActr: async () => {
         called = true;
         return { success: true, payloadBase64: 'AAEC' };
       },
@@ -220,7 +220,7 @@ describe('host:service implementation', () => {
     const hostModules = createHostModules({
       hasServiceCapability: true,
       hasServiceOnCapability: true,
-      callActor: async (request) => {
+      callActr: async (request) => {
         captured = request;
         return { success: true, payloadBase64: 'AAEC' };
       },
@@ -241,7 +241,7 @@ describe('host:service implementation', () => {
     const hostModules = createHostModules({
       hasServiceCapability: true,
       hasServiceOnCapability: true,
-      callActor: async () => ({ success: false, message: 'gateway down' }),
+      callActr: async () => ({ success: false, message: 'gateway down' }),
       authorizeCapability: async () => {},
       writeClipboardText: async () => {},
     });
@@ -255,7 +255,7 @@ describe('host:service implementation', () => {
     const hostModules = createHostModules({
       hasServiceCapability: true,
       hasServiceOnCapability: true,
-      callActor: () => new Promise(() => {}),
+      callActr: () => new Promise(() => {}),
       authorizeCapability: async () => {},
       writeClipboardText: async () => {},
     });
@@ -269,7 +269,7 @@ describe('host:service implementation', () => {
     const hostModules = createHostModules({
       hasServiceCapability: true,
       hasServiceOnCapability: true,
-      callActor: async () => ({ success: true }),
+      callActr: async () => ({ success: true }),
       authorizeCapability: async () => {},
       writeClipboardText: async () => {},
     });
@@ -524,7 +524,7 @@ describe('host:file-import + fixed route call (attachment upload, plan B)', () =
     const dispatch = createHostModuleDispatch(contract, createHostModules({
       hasServiceCapability: true,
       hasServiceOnCapability: false,
-      callActor: async ({ route, payloadBase64 }) => {
+      callActr: async ({ route, payloadBase64 }) => {
         const request = decodeBase64(payloadBase64);
         expect(request.byteLength).toBeLessThanOrEqual(MAX_REQUEST_BYTES);
         calls.push({ route, requestBytes: request.byteLength });

@@ -4,7 +4,7 @@
   "language": "rust",
   "dispatch_spec_hash": "19e4cfdfdc602a82d82b53ea27e885512677e6e1cbbebda2594527cb2cb25b45",
   "generated_files": [
-    "echo_actor.rs",
+    "echo_actr.rs",
     "actr_dispatch.rs",
     "actr_handler.rs",
     "actr-gen-meta.json"

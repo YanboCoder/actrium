@@ -17,9 +17,9 @@
 1. **逻辑自洽**（Thm 1）。存在满足全部语义约束的绿、黄、红实例。
 2. **相对可靠**（Thm 7）。若 A1–A13 成立，且快照当前、图就绪，绿色足以推出：当前不存在可执行的模型内泄漏。绿色只保证这次就绪切面，不保证曾经存在一个全图同时世界，也不否定历史上已经发生的泄漏。
 3. **弱项不可抵消**（Thm 3–6、A13）。未受控必红；无红而有未知必黄。增加节点、风险接受、数据输入授权都不能把弱项洗绿。同一评定上下文的多份结论取最弱项。
-4. **图外 Actor 出口不能靠纳图偷绿**（Thm 8）。跨 Principal 或无效依赖的 `Transfer(Actor(_))` 不入图，且不得判 `CONTROLLED`。
-5. **状态、世代与执行隔离**（Thm 10–14、18）。`ActorStateDigest` 变化后，旧通道、旧 Actor Grant、旧结论失效；单调修订号保证内容回滚也不复活旧权力；挂起期间不得产生新的应用 `Transfer`／`Retain`；旧数据不能走新出口；信箱按当前声明与取得世代声明的交集执行。
-6. **发布抗拼接**（Thm 9、15、19）。混合快照不能成为可接受的 `ApplicationAssurance`；叶子必须同时绑定 Actor、状态和节点结论；`EncGraph` 对带标签图单射。
+4. **图外 Actr 出口不能靠纳图偷绿**（Thm 8）。跨 Principal 或无效依赖的 `Transfer(Actr(_))` 不入图，且不得判 `CONTROLLED`。
+5. **状态、世代与执行隔离**（Thm 10–14、18）。`ActrStateDigest` 变化后，旧通道、旧 Actr Grant、旧结论失效；单调修订号保证内容回滚也不复活旧权力；挂起期间不得产生新的应用 `Transfer`／`Retain`；旧数据不能走新出口；信箱按当前声明与取得世代声明的交集执行。
+6. **发布抗拼接**（Thm 9、15、19）。混合快照不能成为可接受的 `ApplicationAssurance`；叶子必须同时绑定 Actr、状态和节点结论；`EncGraph` 对带标签图单射。
 7. **不需要全图分布式提交**（Thm 12 推论、Imp 1、Thm 20）。本地原子废除旧权力即可保证安全；未依赖变化节点的成员可以局部继续。
 8. **失联与撤销有可证上界**（Imp 2–3、Thm 16、21）。最高保障必须本地收口；期限相对本地不可回拨时钟。完全离线最迟到 `expiresAt`。授权不可自行扩大见 Thm 17。
 9. **可计算**（§19）。有限快照下组图、评定、Merkle 证明均可终止；主体线性，成员证明对数。
@@ -47,7 +47,7 @@ $$
 | 机械化 | 三值格、图划分、Merkle、判断、跨 Principal、颜色独立、绿色相对安全 | [proof/theory.py](proof/theory.py) 有限完全判定；[proof/z3_theory.py](proof/z3_theory.py) SMT 量词证明（守卫取自共享定义；部分条目为定义一致性锁定，非独立证明） |
 | 有界 STS | Change／Attest／Resume／Publish；n≤2 可达状态；另含数据世代、对抗性本地时钟、回滚复活专用穷举 | [proof/sts.py](proof/sts.py)，n=2 时 14,400 态；旧快照不被全局抹除，由 Ready 指针核对拒绝；触及状态上限即失败 |
 | 握手穷举 | 联合 transcript 认证下的身份／状态绑定、重放与两侧一致性（双侧独立视图） | [proof/channel.py](proof/channel.py)，7,056 条迹 |
-| 回归 | 对象绑定、证据、Actor Grant、挂起、回滚、编码字符集 | [check_formal_model.py](check_formal_model.py) |
+| 回归 | 对象绑定、证据、Actr Grant、挂起、回滚、编码字符集 | [check_formal_model.py](check_formal_model.py) |
 | 变异回归 | 把守卫换成已知坏定义，断言对应检查器必须报警（防「守卫即模型」空洞） | [proof/mutants.py](proof/mutants.py)，8 个变异体 |
 | 公理 | 完整中介、计算密码学、证据覆盖现实、可信时间、完整发现 | A1–A13，见缺陷表 |
 | 未做 | Lean／Tamarin 无界归纳与计算密码归约；实现符合性 | §22 |
@@ -58,24 +58,24 @@ $$
 
 ### 2.1 基本集合
 
-- \(\mathcal A\)：可识别 Actor 实例；
+- \(\mathcal A\)：可识别 Actr 实例；
 - \(\mathcal P\)：PrincipalId；
-- \(\mathcal X\)：非 Actor 目标，例如屏幕、文件、Workspace 资源、网络地址；
-- \(\mathcal S_a\)：Actor \(a\) 的可能状态；
+- \(\mathcal X\)：非 Actr 目标，例如屏幕、文件、Workspace 资源、网络地址；
+- \(\mathcal S_a\)：Actr \(a\) 的可能状态；
 - \(\mathcal E\)：证据对象；
 - \(\mathcal Q\)：用户信任策略；
 - \(\mathcal W\)：风险接受记录；
 - \(\mathcal I\)：数据输入授权。
 
 $$
-id:\mathcal A\to ActorId
+id:\mathcal A\to ActrId
 \qquad
 principal:\mathcal A\to\mathcal P
 $$
 
 Principal 绑定在实例生命周期内不变。
 
-### 2.2 Actor 当前状态
+### 2.2 Actr 当前状态
 
 $$
 s_a(t)\in\mathcal S_a
@@ -83,7 +83,7 @@ $$
 
 $$
 sid_a(t)=H(
-  \mathsf{actrium/actor\text{-}state/v1},
+  \mathsf{actrium/actr\text{-}state/v1},
   id(a),
   principal(a),
   rev_a(t),
@@ -91,13 +91,13 @@ sid_a(t)=H(
 )
 $$
 
-四个子指纹分别是软件包、实例配置、有效能力声明和宿主环境。\(rev_a\) 是状态权威维护的单调递增修订号：每次 Change 严格加一，永不回退。因此**内容回滚不复现旧 \(sid\)**——把配置改回旧值得到的是携带新修订号的新状态，绑定旧 \(sid\) 的 Actor Grant、通道与 `ActorAssurance` 不会复活（Thm 10）。证据、策略和评定结果不属于 \(s_a\)。
+四个子指纹分别是软件包、实例配置、有效能力声明和宿主环境。\(rev_a\) 是状态权威维护的单调递增修订号：每次 Change 严格加一，永不回退。因此**内容回滚不复现旧 \(sid\)**——把配置改回旧值得到的是携带新修订号的新状态，绑定旧 \(sid\) 的 Actr Grant、通道与 `ActrAssurance` 不会复活（Thm 10）。证据、策略和评定结果不属于 \(s_a\)。
 
 ### 2.3 隐私效果
 
 $$
 T(a,s)\subseteq
-\{\operatorname{Transfer}(Actor(b))\mid b\in\mathcal A\}
+\{\operatorname{Transfer}(Actr(b))\mid b\in\mathcal A\}
 \cup
 \{\operatorname{Transfer}(x)\mid x\in\mathcal X\}
 $$
@@ -122,7 +122,7 @@ $$
 
 ### 2.4 应用数据与世代
 
-已进入 Actor \(a\) 的应用数据对象 \(d\) 带有取得世代：
+已进入 Actr \(a\) 的应用数据对象 \(d\) 带有取得世代：
 
 $$
 \operatorname{gen}(d)\in\mathcal S_a
@@ -171,7 +171,7 @@ $$
 evi=(issuer,authentic,binding,notAfter,claim,payload)
 $$
 
-其中 \(binding=(actor,sid)\)。
+其中 \(binding=(actr,sid)\)。
 
 **E-Acc**  
 若 \(authentic(evi)\)、\(issuer\in TrustedIssuers(q)\)、\(issuer\neq id(a)\)、\(binding=(id(a),sid_a)\)、\(now_v<notAfter\)，则
@@ -180,14 +180,14 @@ $$
 evi\in Acc(\Gamma,q,a,s)
 $$
 
-\(now_v\) 是评定方（验证者或依赖方）的本地时钟，不是被评估 Actor 的 \(now_a\)。签名失败、过期、绑错状态、自签或签发者不被 \(q\) 信任，都不能进入 \(Acc\)。未进入 \(Acc\) 的材料不能推出 \(\mathbf C\) 或 \(\mathbf X\)。
+\(now_v\) 是评定方（验证者或依赖方）的本地时钟，不是被评估 Actr 的 \(now_a\)。签名失败、过期、绑错状态、自签或签发者不被 \(q\) 信任，都不能进入 \(Acc\)。未进入 \(Acc\) 的材料不能推出 \(\mathbf C\) 或 \(\mathbf X\)。
 
 ### 3.2 Transfer
 
 记 \(e=\operatorname{Transfer}(\tau)\)。
 
 **E-X-OutGraph**  
-若 \(\tau=Actor(b)\) 且 \(\neg ValidDependency(a,b)\)，则
+若 \(\tau=Actr(b)\) 且 \(\neg ValidDependency(a,b)\)，则
 
 $$
 \Gamma,q\nvdash Controlled(a,e)
@@ -201,8 +201,8 @@ $$
 
 目标无法解析时，停在 \(\mathbf U\)，不得判 \(\mathbf C\)。
 
-**E-C-Actor**  
-若 \(\tau=Actor(b)\)、\(ValidDependency(a,b)\)、通道满足 A5，且 Host 不能把该效果的明文送到 \(b\) 以外，则
+**E-C-Actr**\
+若 \(\tau=Actr(b)\)、\(ValidDependency(a,b)\)、通道满足 A5，且 Host 不能把该效果的明文送到 \(b\) 以外，则
 
 $$
 \Gamma,q\vdash Controlled(a,e)
@@ -219,7 +219,7 @@ $$
 
 精确地址不属于 \(TrustedSinks(q)\) 时，不得仅因「写得很准」判 \(\mathbf C\)。
 
-目标分类本身是被约束的事实，不是声明方的自由选择：凡是能出示 Actr 身份、可按 Actor 评定的端点，必须按 \(\operatorname{Transfer}(Actor(b))\) 处理，不得改写为 \(\mathcal X\) 中的域名或 API 目标来绕过跨 Principal 规则（E-X-OutGraph）。Host 或验证者无法判定目标类别时，停在 \(\mathbf U\)。
+目标分类本身是被约束的事实，不是声明方的自由选择：凡是能出示 Actr 身份、可按 Actr 评定的端点，必须按 \(\operatorname{Transfer}(Actr(b))\) 处理，不得改写为 \(\mathcal X\) 中的域名或 API 目标来绕过跨 Principal 规则（E-X-OutGraph）。Host 或验证者无法判定目标类别时，停在 \(\mathbf U\)。
 
 **E-X-Transfer**  
 若 \(Acc\) 中存在确认该出口已超出可信行为边界的证据，则
@@ -271,7 +271,7 @@ $$
 **Lem 0　无证不得强判**  
 若 \(Acc(\Gamma,q,a,s)=\emptyset\) 且 \(T(a,s)\neq\emptyset\)，则 \(R_A\neq\mathbf C\)。
 
-### 3.5 多份 ActorAssurance
+### 3.5 多份 ActrAssurance
 
 §3.4 给出**单份**评定的 \(R_A^{AA}\)。记评定上下文 \(ctx=(sid_a,qid,ruleset)\)。
 
@@ -304,7 +304,7 @@ $$
 $$
 ValidDependency(a,b)
 \iff
-\operatorname{Transfer}(Actor(b))\in T(a,s_a)
+\operatorname{Transfer}(Actr(b))\in T(a,s_a)
 \land resolvable(b)
 \land principal(a)=principal(b)
 \land current(s_a)
@@ -324,7 +324,7 @@ $$
 Applications(\vec s)=CC(U(D_{\vec s}))
 $$
 
-\(U\) 忽略边方向，\(CC\) 取连通分量。孤立 Actor 是单节点图。当前连接、通信和工作状态不出现在定义中。
+\(U\) 忽略边方向，\(CC\) 取连通分量。孤立 Actr 是单节点图。当前连接、通信和工作状态不出现在定义中。
 
 \(EncGraph(G)\) 是如下 UTF-8 JSON，无空白，数组顺序固定：
 
@@ -346,11 +346,11 @@ $$
 
 节点集、边集或 Principal 任一不同，则编码字节不同（Thm 19）。输入顺序、空白或对象键序不得改变摘要。依赖增删会改变 \(structureDigest\)，除非发生哈希碰撞（A4）。
 
-进入 \(EncGraph\) 的 `ActorId` 与 `PrincipalId` 必须落在受限 ASCII 字符集 `[a-z0-9._:-]`（推荐：指纹的小写十六进制），超出即拒绝编码。这消除 JSON 字符串转义与 Unicode 归一化在跨语言实现间的歧义空间。
+进入 \(EncGraph\) 的 `ActrId` 与 `PrincipalId` 必须落在受限 ASCII 字符集 `[a-z0-9._:-]`（推荐：指纹的小写十六进制），超出即拒绝编码。这消除 JSON 字符串转义与 Unicode 归一化在跨语言实现间的歧义空间。
 
 ## 5. 四对象与 Merkle 树
 
-### 5.1 ActorAssurance
+### 5.1 ActrAssurance
 
 $$
 AA_a=Sign_v(
@@ -366,7 +366,7 @@ $$
 leaf_a=H(\mathsf{actrium/application\text{-}leaf/v1},id(a),sid_a,H(AA_a))
 $$
 
-对按 ActorId 排序后的叶子序列 \(L=(leaf_1,\dots,leaf_N)\) 构造 RFC 6962 风格二叉树：
+对按 ActrId 排序后的叶子序列 \(L=(leaf_1,\dots,leaf_N)\) 构造 RFC 6962 风格二叉树：
 
 $$
 h^{leaf}(x)=H(\mathsf{actrium/merkle\text{-}leaf/v1},x)
@@ -424,7 +424,7 @@ $$
 
 ### A3　状态权威唯一且原子
 
-每个 Actor 在一个修订期内只有一个可认证状态权威。它可以原子切换当前 `ActorStateDigest`，并同步让旧状态的密钥、通道和受保护动作失效。
+每个 Actr 在一个修订期内只有一个可认证状态权威。它可以原子切换当前 `ActrStateDigest`，并同步让旧状态的密钥、通道和受保护动作失效。
 
 ### A4　内容寻址和签名安全
 
@@ -432,7 +432,7 @@ $$
 
 ### A5　有效 Actr 通道
 
-Actor-to-Actor 应用数据仅通过满足端到端机密性、完整性、双方 `ActorId + ActorStateDigest` 绑定和重放防护的通道传输。
+Actr-to-Actr 应用数据仅通过满足端到端机密性、完整性、双方 `ActrId + ActrStateDigest` 绑定和重放防护的通道传输。
 
 ### A6　证据可靠性
 
@@ -444,21 +444,21 @@ Actor-to-Actor 应用数据仅通过满足端到端机密性、完整性、双�
 
 ### A8　可信本地时间与收口
 
-需要失联后继续计算的 Actor 具有 Workload 不可延长、不可通过时钟回拨推迟的最晚使用期限；到期后明文能力和效果由本地可信机制关闭。
+需要失联后继续计算的 Actr 具有 Workload 不可延长、不可通过时钟回拨推迟的最晚使用期限；到期后明文能力和效果由本地可信机制关闭。
 
 不可回拨要求同样适用于**一切参与接受判定的时钟**：E-Acc 与 A10 里评定方核对 \(notAfter\) 所用的 \(now_v\) 若可被本地攻击者回拨，过期证据与过期结论会被重新接受。
 
 ### A9　完整图发现
 
-发现机制取得无向依赖的完整连通分量，包括只通过入边与种子相连的 Actor。
+发现机制取得无向依赖的完整连通分量，包括只通过入边与种子相连的 Actr。
 
 ### A10　依赖方复验
 
-持有 `ApplicationAssurance` 不等于可以跳过核验。使用方必须检查签名、验证者当前信任、每个相关 `ActorStateDigest` 是否仍为当前值，以及用**本方**本地时钟核对 `not_after`。
+持有 `ApplicationAssurance` 不等于可以跳过核验。使用方必须检查签名、验证者当前信任、每个相关 `ActrStateDigest` 是否仍为当前值，以及用**本方**本地时钟核对 `not_after`。
 
 ### A11　验证者不是被评估者
 
-\(issuer\neq id(a)\)。被评估 Actor 不能自签最终结论。
+\(issuer\neq id(a)\)。被评估 Actr 不能自签最终结论。
 
 ### A12　展示就绪
 
@@ -472,7 +472,7 @@ App\neq\bot
 \land \forall a\in V_G.\; gate_a=ACTIVE
 $$
 
-任一 Actor 仍挂起时，不得把旧或新的绿色当作当前展示。
+任一 Actr 仍挂起时，不得把旧或新的绿色当作当前展示。
 
 ### A13　同一评定上下文取最弱项
 
@@ -490,7 +490,7 @@ App
 \bigr)
 $$
 
-\(now_a\) 是 \(a\) 的本地时钟，只增不减。各 Actor 的 \(now_a\) 不必相等。
+\(now_a\) 是 \(a\) 的本地时钟，只增不减。各 Actr 的 \(now_a\) 不必相等。
 
 \(gate_a\in\{ACTIVE,SUSPENDED\}\)。  
 \(App=\bot\) 或 \((G,appid,APPA,snapshot)\)。
@@ -518,9 +518,9 @@ $$
 前置：
 
 1. 若 \(op\in Protected\)，则 \(gate_a=ACTIVE\)、\(now_a<T^{max}_a\)、当前密钥属于 \(sid_a\)；
-2. 若 \(op\in Protected\)，则 Actor Grant 通过 §18 的验证（时间窗口用 \(now_a\)）；
+2. 若 \(op\in Protected\)，则 Actr Grant 通过 §18 的验证（时间窗口用 \(now_a\)）；
 3. 若 \(op\) 作用于数据 \(d\)，则效果属于 \(\operatorname{Allowed}(a,d)\)；新产生或新接收的数据 \(\operatorname{gen}(d)=s_a\)，因而退化为当前声明；
-4. 若 \(op=Transfer(Actor(b))\)，则 \(gate_b=ACTIVE\) 且 \(ValidDependency(a,b)\)；
+4. 若 \(op=Transfer(Actr(b))\)，则 \(gate_b=ACTIVE\) 且 \(ValidDependency(a,b)\)；
 5. 若存在 \(c\) 使 \(gate_c=SUSPENDED\) 且 \(\operatorname{Depends}(a,c)\)，则禁止 \(Protected\)；
 6. 不得把数据 \(d\) 的世代改写成当前状态，除非 \(d\) 是此刻新产生或新接收的。
 
@@ -528,7 +528,7 @@ $$
 
 ### 7.3 Resume
 
-前置：\(gate_a=SUSPENDED\)，且存在绑定当前 \(sid_a\) 的有效 `ActorAssurance`，且验证者满足 A11。成功后 \(gate_a:=ACTIVE\)，并为当前状态恢复密钥。若新应用颜色相对旧结论变弱，相关工作仍保持阻断，直到风险接受。
+前置：\(gate_a=SUSPENDED\)，且存在绑定当前 \(sid_a\) 的有效 `ActrAssurance`，且验证者满足 A11。成功后 \(gate_a:=ACTIVE\)，并为当前状态恢复密钥。若新应用颜色相对旧结论变弱，相关工作仍保持阻断，直到风险接受。
 
 ### 7.4 Publish
 
@@ -540,11 +540,11 @@ $$
 4. 每个 \(a\in V_G\) 的 \(gate_a=ACTIVE\)；
 5. \(appid\) 按 §5.2 重算一致。
 6. 若某节点 \(AccAA=\emptyset\) 且 \(T\neq\emptyset\)，不得把它当作 \(\mathbf C\) 发布。
-7. 每个 `ActorId` 在叶子序列中恰好出现一次。
+7. 每个 `ActrId` 在叶子序列中恰好出现一次。
 
 任一混合或仍有挂起即失败，不得发布。成功后 \(App:=(G,appid,APPA,snapshot)\)。
 
-该快照是发布核对时刻对当前指针的读一致切面，不是全部 Actor 内部状态的同时物理切面。Thm 7 的绿色安全相对于 \(Ready(\sigma)\)，不是相对于一份脱离当前指针的历史 `APPA`，也不相对于「曾经存在那样一个同时世界」。
+该快照是发布核对时刻对当前指针的读一致切面，不是全部 Actr 内部状态的同时物理切面。Thm 7 的绿色安全相对于 \(Ready(\sigma)\)，不是相对于一份脱离当前指针的历史 `APPA`，也不相对于「曾经存在那样一个同时世界」。
 
 ### 7.5 Depends 与 LocalContinue
 
@@ -575,7 +575,7 @@ $$
 Tick_a:\quad now_a:=now_a+\delta\quad(\delta>0)
 $$
 
-禁止减小 \(now_a\)。没有全局 \(now\)。Actor Grant 与 \(T^{max}\) 只和执行方的 \(now_a\) 比较。
+禁止减小 \(now_a\)。没有全局 \(now\)。Actr Grant 与 \(T^{max}\) 只和执行方的 \(now_a\) 比较。
 
 ## 8. 自洽性
 
@@ -583,11 +583,11 @@ $$
 
 **构造：**
 
-1. \(M_G\)：单 Actor，受约束 Wasm/Keel，\(T=\emptyset\)，\(r=0\) 且 \(\widehat\rho=0\)。则 \(R_A=\mathbf C\)。
-2. \(M_Y\)：单 Native Actor，Host 无法排除一条网络旁路，也无证据确认旁路可用。该效果为 \(\mathbf U\)。
+1. \(M_G\)：单 Actr，受约束 Wasm/Keel，\(T=\emptyset\)，\(r=0\) 且 \(\widehat\rho=0\)。则 \(R_A=\mathbf C\)。
+2. \(M_Y\)：单 Native Actr，Host 无法排除一条网络旁路，也无证据确认旁路可用。该效果为 \(\mathbf U\)。
 3. \(M_R\)：已确认边界后仍可恢复日志，\(\widehat\rho=1\)，故 \(v_R=\mathbf X\)。
 
-三者都满足唯一 Actor 类型、单 Principal、无根图和三值汇聚。公理组不是矛盾系统，也不是只能产出一种颜色的退化系统。
+三者都满足唯一 Actr 类型、单 Principal、无根图和三值汇聚。公理组不是矛盾系统，也不是只能产出一种颜色的退化系统。
 
 ### Thm 2　应用图边界唯一
 
@@ -601,7 +601,7 @@ $$
 
 ### Lem 1　\(\sqcup\) 的交换、结合与幂等
 
-\(\sqcup=\max\) 在全序 \(\mathbb L\) 上直接成立。因此 Actor 和应用结果与遍历顺序、并发完成顺序和重复缓存无关。
+\(\sqcup=\max\) 在全序 \(\mathbb L\) 上直接成立。因此 Actr 和应用结果与遍历顺序、并发完成顺序和重复缓存无关。
 
 ### Thm 3　弱项不可抵消
 
@@ -609,7 +609,7 @@ $$
 
 **证明：** \(R_G\) 是最大值。证毕。
 
-### Thm 4　增加必要 Actor 不能让结果变强
+### Thm 4　增加必要 Actr 不能让结果变强
 
 $$
 R_{G'}=R_G\sqcup R_A(b)\succeq R_G
@@ -647,8 +647,8 @@ Thm 5、Thm 6 是定义约束，不是深定理；写成定理是为了禁止实
 
 发生模型内泄漏，当且仅当：
 
-1. 应用信息被当前 Actor 边界外、且不属于 \(TrustedSinks(q)\) 的明文目标取得；或
-2. 预定临时使用边界结束后，Actor 或 Host 仍能恢复应用信息。
+1. 应用信息被当前 Actr 边界外、且不属于 \(TrustedSinks(q)\) 的明文目标取得；或
+2. 预定临时使用边界结束后，Actr 或 Host 仍能恢复应用信息。
 
 通信元数据不是模型内泄漏。
 
@@ -662,16 +662,16 @@ Thm 5、Thm 6 是定义约束，不是深定理；写成定理是为了禁止实
 
 设 \(Ready(\sigma)\) 且展示颜色为绿。在 A1–A13 下，**当前就绪切面**上不存在可执行的模型内隐私泄漏。
 
-绿色不蕴含「历史上从未泄漏」，也不蕴含「所有 Actor 内部状态曾在某一物理瞬间同时等于该切面」。能力被收窄并重新评定后，旧泄漏仍是历史事实，新状态可以变绿。旧数据仍受 Thm 18 约束。
+绿色不蕴含「历史上从未泄漏」，也不蕴含「所有 Actr 内部状态曾在某一物理瞬间同时等于该切面」。能力被收窄并重新评定后，旧泄漏仍是历史事实，新状态可以变绿。旧数据仍受 Thm 18 约束。
 
 **证明：**
 
 1. \(Ready\) 给出当前快照、全部 \(gate=ACTIVE\)，且 \(color\neq\bot\)。
 2. 绿要求对所有 \(a\in V_G\)，\(R_A(a)=\mathbf C\)。
 3. 故每个 \(e\in T(a,s)\) 均为 \(\mathbf C\)，且 \(\widehat\rho(a)=0\)。
-4. 由 E-X-OutGraph，\(T(a,s)\) 中不存在无效依赖的 Actor 目标。
-5. 对 \(Transfer(Actor(b))\)，有 \(ValidDependency(a,b)\) 且 \(gate_b=ACTIVE\)。A5 保护该边。\(b\) 自身 \(R_A(b)=\mathbf C\)。
-6. 对非 Actor 目标，E-C-Sink 给出 Host 强制且 \(X\subseteq TrustedSinks(q)\)。
+4. 由 E-X-OutGraph，\(T(a,s)\) 中不存在无效依赖的 Actr 目标。
+5. 对 \(Transfer(Actr(b))\)，有 \(ValidDependency(a,b)\) 且 \(gate_b=ACTIVE\)。A5 保护该边。\(b\) 自身 \(R_A(b)=\mathbf C\)。
+6. 对非 Actr 目标，E-C-Sink 给出 Host 强制且 \(X\subseteq TrustedSinks(q)\)。
 7. A6 与 E-R0 给出 \(r=0\)。
 8. Exec 不得执行未声明效果（A2）。因此当前可执行效果中没有模型内泄漏。证毕。
 
@@ -681,11 +681,11 @@ A6 把「用户信错主体」保留为相对前提：\(Green=Green(\vec s,\Gamm
 
 任一未受控 Transfer 或 \(\widehat\rho=1\) 使应用为红；任一无法确认的必要事实使应用最多为黄。
 
-## 11. 图外 Actor Transfer
+## 11. 图外 Actr Transfer
 
-### Thm 8　无效 Actor 依赖不能判受控
+### Thm 8　无效 Actr 依赖不能判受控
 
-设 \(e=Transfer(Actor(b))\in T(a,s)\) 且 \(\neg ValidDependency(a,b)\)。则：
+设 \(e=Transfer(Actr(b))\in T(a,s)\) 且 \(\neg ValidDependency(a,b)\)。则：
 
 1. \((a,b)\notin D_{\vec s}\)，因此 \(b\notin V_G\)（除非经其他有效路径相连；跨 Principal 时通常不相连）；
 2. \(\Gamma,q\nvdash Controlled(a,e)\)；
@@ -694,17 +694,17 @@ A6 把「用户信错主体」保留为相对前提：\(Green=Green(\vec s,\Gamm
 
 **证明：** 由 E-X-OutGraph 与 Thm 3。证毕。
 
-这关掉「把数据送给另一 Principal 的 Actor，却因对方不入图而不评分」的漏洞。对方不入图，出口仍在本节点计分。
+这关掉「把数据送给另一 Principal 的 Actr，却因对方不入图而不评分」的漏洞。对方不入图，出口仍在本节点计分。
 
 ## 12. 抗拼接
 
-### Lem 3　Actor 状态敏感
+### Lem 3　Actr 状态敏感
 
 任一固定角色组成不同，且编码无歧义时，\(sid(s)=sid(s')\) 只可能来自状态相同或哈希碰撞。A4 下后者计算上不可行。
 
 ### Lem 4　成员绑定
 
-给定 `ApplicationAssurance + ActorId + ActorStateDigest + ActorAssurance + MerkleProof`，验证者能确认该叶子被 `appid` 承诺。替换任一项要求伪造签名或找到碰撞。
+给定 `ApplicationAssurance + ActrId + ActrStateDigest + ActrAssurance + MerkleProof`，验证者能确认该叶子被 `appid` 承诺。替换任一项要求伪造签名或找到碰撞。
 
 **证明：** 叶子绑定三项；路径绑定叶子到 `MerkleRoot`；`appid` 再绑定结构、Principal 和该根；`APPA` 签在 `appid` 上。证毕。
 
@@ -716,25 +716,25 @@ A6 把「用户信错主体」保留为相对前提：\(Green=Green(\vec s,\Gamm
 
 ## 13. 状态变化、挂起与信箱
 
-### Thm 10　旧 Actor Grant 自动不匹配
+### Thm 10　旧 Actr Grant 自动不匹配
 
-Actor Grant 绑定 \((ActorId,sid(s))\)。变化后 \(sid(s')\neq sid(s)\)，相等检查失败。
+Actr Grant 绑定 \((ActrId,sid(s))\)。变化后 \(sid(s')\neq sid(s)\)，相等检查失败。
 
-因为修订号 \(rev_a\) 参与 \(sid\) 且单调递增，本定理**不依赖「状态不回访」**：把配置内容改回旧值得到的仍是新 \(sid\)，历史上签发的 Actor Grant 不因内容回滚而复活（回滚穷举见 [proof/sts.py](proof/sts.py) 的 rollback 模型，回归见 `verify_rollback_revision`）。撤销语义因此是持久的：一旦 Change，绑定旧 \(sid\) 的权力在该实例的余下生命周期内永久不匹配，除非签发者对新状态另行签发。
+因为修订号 \(rev_a\) 参与 \(sid\) 且单调递增，本定理**不依赖「状态不回访」**：把配置内容改回旧值得到的仍是新 \(sid\)，历史上签发的 Actr Grant 不因内容回滚而复活（回滚穷举见 [proof/sts.py](proof/sts.py) 的 rollback 模型，回归见 `verify_rollback_revision`）。撤销语义因此是持久的：一旦 Change，绑定旧 \(sid\) 的权力在该实例的余下生命周期内永久不匹配，除非签发者对新状态另行签发。
 
 ### Thm 11　旧通道不能承载新状态应用数据
 
-**Prop**（A3 ∧ A5）。握手绑定双方当前 `ActorStateDigest`。状态权威废除旧会话密钥后，旧通道不能被当前状态合法使用。
+**Prop**（A3 ∧ A5）。握手绑定双方当前 `ActrStateDigest`。状态权威废除旧会话密钥后，旧通道不能被当前状态合法使用。
 
 只把状态 ID 写进握手、却允许 Workload 继续使用旧私钥，不足以证明本定理。
 
 ### Thm 12　旧应用结论失去适用性
 
-\(a\) 的状态改变会改变 \(leaf_a\) 和 \(appid\)。旧 `APPA` 签在旧 `appid` 上。证据或策略变化而 `ActorState` 不变时，\(H(AA_a)\) 仍会改变叶子。
+\(a\) 的状态改变会改变 \(leaf_a\) 和 \(appid\)。旧 `APPA` 签在旧 `appid` 上。证据或策略变化而 `ActrState` 不变时，\(H(AA_a)\) 仍会改变叶子。
 
-### 推论　不需要跨 Actor 分布式原子提交
+### 推论　不需要跨 Actr 分布式原子提交
 
-变化 Actor 在本地提交时立即拒绝旧权力，其他 Actor 即使没收到事件，也不能通过它执行旧受保护效果。事件和重算恢复可用性，不是本地安全的前提。
+变化 Actr 在本地提交时立即拒绝旧权力，其他 Actr 即使没收到事件，也不能通过它执行旧受保护效果。事件和重算恢复可用性，不是本地安全的前提。
 
 ### Thm 13　挂起隔离
 
@@ -746,7 +746,7 @@ $$
 \neg Exec(a,Retain)
 $$
 
-即使攻击者持有绑定新 \(sid_a\) 的 Actor Grant，也不得在挂起期间对应用数据产生这两类效果。`attest`／`exit` 可以发生。
+即使攻击者持有绑定新 \(sid_a\) 的 Actr Grant，也不得在挂起期间对应用数据产生这两类效果。`attest`／`exit` 可以发生。
 
 **证明：** 由 Exec 前置 1。证毕。
 
@@ -760,7 +760,7 @@ $$
 \operatorname{Allowed}(a,d)=T(a,s_{\mathrm{now}})\cap T(a,\operatorname{gen}(d))
 $$
 
-新产生或新接收的数据 \(\operatorname{gen}(d)=s_{\mathrm{now}}\)，交集退化为当前声明。\(Exec\) 还检查当前 \(sid_a\)、当前 Actor Grant、当前 \(gate_a\)、本地 \(now_a<T^{max}_a\)，以及依赖方是否挂起。
+新产生或新接收的数据 \(\operatorname{gen}(d)=s_{\mathrm{now}}\)，交集退化为当前声明。\(Exec\) 还检查当前 \(sid_a\)、当前 Actr Grant、当前 \(gate_a\)、本地 \(now_a<T^{max}_a\)，以及依赖方是否挂起。
 
 因此：旧消息不能用已删除的旧出口（当前声明已去掉）；旧数据也不能用状态变化后新出现的出口（Thm 18）；挂起期间仍失败（Thm 13）；重试必须重新走 Exec。
 
@@ -782,7 +782,7 @@ $$
 
 ### 讨论　读一致切面不是全局同时切面
 
-Publish 成功只说明：在核对那一次读取中，所有指针与叶子一致。Actor 内部可以在核对前后继续变化。安全性不依赖「这份 \(\vec s\) 曾在某一物理瞬间同时成立」，而依赖：
+Publish 成功只说明：在核对那一次读取中，所有指针与叶子一致。Actr 内部可以在核对前后继续变化。安全性不依赖「这份 \(\vec s\) 曾在某一物理瞬间同时成立」，而依赖：
 
 - 旧权力已按 Thm 10–14 在各自本地失效；
 - 依赖方按 A10 在使用时再次核对此刻的当前指针。
@@ -797,7 +797,7 @@ $$
 \neg Exec\bigl(a,\operatorname{Transfer}_e(d)\bigr)
 $$
 
-即使 Resume 之后 \(gate_a=ACTIVE\) 且存在绑定新 \(sid_a\) 的 Actor Grant。
+即使 Resume 之后 \(gate_a=ACTIVE\) 且存在绑定新 \(sid_a\) 的 Actr Grant。
 
 **证明：** Exec 前置 3 要求 \(e\in T\cap T'\)。\(e\notin T\)。证毕。
 
@@ -805,7 +805,7 @@ $$
 
 ### Thm 19　\(EncGraph\) 对带标签图单射
 
-设 \(G,G'\) 的 Principal、节点 `ActorId` 集合或有向有效依赖边集合任一不同。则 \(EncGraph(G)\neq EncGraph(G')\)。因而在 A4 下 \(structureDigest(G)=structureDigest(G')\) 只可能来自哈希碰撞。
+设 \(G,G'\) 的 Principal、节点 `ActrId` 集合或有向有效依赖边集合任一不同。则 \(EncGraph(G)\neq EncGraph(G')\)。因而在 A4 下 \(structureDigest(G)=structureDigest(G')\) 只可能来自哈希碰撞。
 
 **证明：** 编码是排序后的节点表与边表的规范 JSON。集合不同则序列不同，UTF-8 字节不同。证毕。
 
@@ -841,7 +841,7 @@ $$
 
 ### Imp 2　无本地可信约束时，远端无法保证失联后清理
 
-Actor 已取得明文后分区。若本地没有不可绕过的期限、密钥门控和效果控制，远端无法区分删除、保留和写入未观察出口。断线后的删除命令可能永远不到。
+Actr 已取得明文后分区。若本地没有不可绕过的期限、密钥门控和效果控制，远端无法区分删除、保留和写入未观察出口。断线后的删除命令可能永远不到。
 
 A8 是失联安全可证成立的必要前提，不是优化。
 
@@ -899,7 +899,7 @@ $$
 (id_A,sid_A,ephk_A,id_B,sid_B,ephk_B,session)
 $$
 
-而不是只认证单方 Hello。只签本方字段时，旧 `sid` 问候可被信令重放（缺陷 F-CHAN-01）。双方都接受后，各自看到的对端必须是对方当前 `ActorId + ActorStateDigest`，且两侧的联合 transcript 必须一致。有界 Dolev-Yao 穷举见 [proof/channel.py](proof/channel.py)：A、B 两侧视图独立枚举，攻击者语料含旧会话真实 MAC 与伪造 MAC，「接受即当前、两侧一致」是被检验的结论而非建模前提；单方 MAC 的坏定义由变异回归证明可被检出。该穷举仍是单会话对、符号模型，不替代 Tamarin／ProVerif。
+而不是只认证单方 Hello。只签本方字段时，旧 `sid` 问候可被信令重放（缺陷 F-CHAN-01）。双方都接受后，各自看到的对端必须是对方当前 `ActrId + ActrStateDigest`，且两侧的联合 transcript 必须一致。有界 Dolev-Yao 穷举见 [proof/channel.py](proof/channel.py)：A、B 两侧视图独立枚举，攻击者语料含旧会话真实 MAC 与伪造 MAC，「接受即当前、两侧一致」是被检验的结论而非建模前提；单方 MAC 的坏定义由变异回归证明可被检出。该穷举仍是单会话对、符号模型，不替代 Tamarin／ProVerif。
 
 ### Prop 3　重放
 
@@ -907,14 +907,14 @@ $$
 
 ### 非性质
 
-信令与 TURN 仍可拒绝服务、观察地址、时序和流量大小。「全过程加密」只表示 Actor 明文端点之间的应用消息内容端到端加密。
+信令与 TURN 仍可拒绝服务、观察地址、时序和流量大小。「全过程加密」只表示 Actr 明文端点之间的应用消息内容端到端加密。
 
 上述三条是密码学假设下的协议性质，不是本文内的归约证明。具体套件应交 Tamarin／ProVerif。
 
 ## 18. 授权
 
 $$
-C=Sign_I(ActorId,ActorStateDigest,Scope,notBefore,expiresAt,credId)
+C=Sign_I(ActrId,ActrStateDigest,Scope,notBefore,expiresAt,credId)
 $$
 
 接受当且仅当：
@@ -923,7 +923,7 @@ $$
 \begin{aligned}
 &Verify_I(C)
 \land I\in TrustedIssuers(q)\\
-&\land CurrentActor=id(C)
+&\land CurrentActr=id(C)
 \land CurrentState=sid(C)\\
 &\land op\subseteq Scope(C)
 \land now_a\in[notBefore,expiresAt)\\
@@ -931,22 +931,22 @@ $$
 \end{aligned}
 $$
 
-### Thm 17　Actor 不能自行扩大权力
+### Thm 17　Actr 不能自行扩大权力
 
-V1 禁止转授权。不持有签发者密钥的 Actor 不能制造更大 Scope、不同 ActorId、不同 ActorStateDigest 或更晚有效期的可接受 Actor Grant。复制原凭证不产生新权力，因为使用者身份和当前状态必须精确匹配。
+V1 禁止转授权。不持有签发者密钥的 Actr 不能制造更大 Scope、不同 ActrId、不同 ActrStateDigest 或更晚有效期的可接受 Actr Grant。复制原凭证不产生新权力，因为使用者身份和当前状态必须精确匹配。
 
 **证明：** 由 A4 与接受谓词。扩大任一绑定字段都会使签名验证失败，或使相等检查失败。证毕。
 
 ## 19. 可计算性
 
-记 \(N=|V_G|\)，\(M=|D_G|\)，\(K=\sum_a|T(a,s_a)|\)，\(C_i\) 为第 \(i\) 个 Actor 的证据验证成本。
+记 \(N=|V_G|\)，\(M=|D_G|\)，\(K=\sum_a|T(a,s_a)|\)，\(C_i\) 为第 \(i\) 个 Actr 的证据验证成本。
 
 | 操作 | 时间 | 空间 |
 | --- | ---: | ---: |
 | 连通分量 | \(O(N+M)\) | \(O(N+M)\) |
 | 依赖与 Principal 检查 | \(O(N+M)\) | \(O(N)\) |
 | 效果汇聚 | \(O(K)\) | 原因存储量 |
-| ActorAssurance 验证 | \(O(\sum C_i)\) | 可并行 |
+| ActrAssurance 验证 | \(O(\sum C_i)\) | 可并行 |
 | Merkle 根 | \(O(N)\) | \(O(N)\) |
 | 成员证明 / 单叶更新 | \(O(\log N)\) | \(O(\log N)\) |
 | 发布前当前性复核 | 最坏 \(O(N+M)\) | \(O(N)\) |
@@ -962,11 +962,11 @@ A1 且结构最终稳定时，算法终止。持续变化不保证产生新 `APP
 | CE-03 | 只从 Front 沿出边遍历 | 定义是无向连通分量；出边闭包可以是真子集 |
 | CE-04 | 把状态事件当唯一失效机制 | Change 本地废钥；事件可丢 |
 | CE-05 | 用户接受后改绿 | Thm 5：\(w\) 不进 \(R_G\) |
-| CE-06 | 应用根只承诺 ActorId | 叶子绑三项；换 AA 或 sid 则根变 |
+| CE-06 | 应用根只承诺 ActrId | 叶子绑三项；换 AA 或 sid 则根变 |
 | CE-07 | 无本地期限的远端 LLM | 不满足 A8，不得绿 |
 | CE-08 | 图持续变化 | 不保证活性；旧权力不恢复 |
-| CE-09 | 跨 Principal Actor 出口不入图、也不评分 | Thm 8：不得 \(\mathbf C\)，确认存在则为 \(\mathbf X\) |
-| CE-10 | 挂起后用新 Actor Grant 继续外发旧数据 | Thm 13：挂起禁止 Protected |
+| CE-09 | 跨 Principal Actr 出口不入图、也不评分 | Thm 8：不得 \(\mathbf C\)，确认存在则为 \(\mathbf X\) |
+| CE-10 | 挂起后用新 Actr Grant 继续外发旧数据 | Thm 13：挂起禁止 Protected |
 | CE-11 | 信箱保存发送时权限 | Thm 14：Exec 看当前 ∩ 世代 |
 | CE-12 | 用 A 的当前 sid 配 B 的旧 AA 发布 | Thm 15：混合快照失败 |
 | CE-13 | 过期或绑错状态的证据把出口判绿 | E-Acc 拒绝；Lem 0 |
@@ -981,10 +981,10 @@ CE-01…CE-17 的可执行核心已进入回归脚本或证明套件。CE-07 的
 
 | 方法 | 适合的对象 | 本文状态 |
 | --- | --- | --- |
-| 有限模型回归 | 格、图、Merkle、判断、挂起、快照、Actor Grant | 已做 |
+| 有限模型回归 | 格、图、Merkle、判断、挂起、快照、Actr Grant | 已做 |
 | TLA+／PlusCal | 并发 Change／Publish、事件丢失、候选反复作废 | 未做 |
 | Alloy | 更大图上的成员完整性与 Principal 不变量 | 未做 |
-| Tamarin／ProVerif | 握手、重放、TURN、Actor Grant 不可伪造 | 未做 |
+| Tamarin／ProVerif | 握手、重放、TURN、Actr Grant 不可伪造 | 未做 |
 | Lean／Coq | 格、图划分、Merkle、Thm 7 的抽象证明 | 未做 |
 
 先运行 [proof/check_proofs.py](proof/check_proofs.py)，再运行 [check_formal_model.py](check_formal_model.py)。
@@ -1004,12 +1004,12 @@ CE-01…CE-17 的可执行核心已进入回归脚本或证明套件。CE-07 的
 - 颜色对风险接受和输入授权的独立，以及无效通道／图不可用 \(w\) 绕过；
 - `Retain` 映射；
 - 最多四节点全部有向图的连通分量，以及「只沿出边」相对完整分量的包含关系；
-- 跨 Principal 边不入图，且图外 Actor 出口不得为 \(\mathbf C\)；
+- 跨 Principal 边不入图，且图外 Actr 出口不得为 \(\mathbf C\)；
 - 证据过期、错绑、不受信、真伪冲突时的判断；
 - Merkle 成员证明与换叶攻击；
-- Actor Grant 字段扩大／错绑／撤销／过期；修订号回滚不复活旧凭证；
+- Actr Grant 字段扩大／错绑／撤销／过期；修订号回滚不复活旧凭证；
 - 挂起隔离与期限后拒绝；
-- 混合快照与重复 `ActorId` 叶子拒绝发布；
+- 混合快照与重复 `ActrId` 叶子拒绝发布；
 - `EncGraph` 单射、排列无关与标识符字符集约束；
 - 数据世代交集；验证者最弱项；本地时钟；Depends／LocalContinue。
 
@@ -1034,17 +1034,17 @@ PO-01…PO-12 仍是实现要逐项交付的义务。最难的三处不变：Nat
 
 以下组合可以同时成立，不是互相冲突的要求：
 
-- 图无根，但 Tab 可以用 Front Actor 定位；
+- 图无根，但 Tab 可以用 Front Actr 定位；
 - 状态本地原子变化，应用结论异步重建；
 - Assurance 可复制，但不产生权限；
-- Actor Grant 可离线验证，撤销感知受有限期约束；
+- Actr Grant 可离线验证，撤销感知受有限期约束；
 - 断网后可以继续有限计算，期限后不依赖远端；
 - \(q\) 影响颜色，\(w\) 不影响颜色；
-- Actor 通道失败直接使 \(color=\bot\)，不参加评分。
+- Actr 通道失败直接使 \(color=\bot\)，不参加评分。
 
 ### 严谨性
 
-主要概念有明确作用域：Actor 是唯一节点；应用是无根依赖连通组；能力只有 `Transfer`／`Retain`；事实、信任、授权和风险接受分离；四对象闭合绑定；颜色是当前就绪切面上的全量弱项汇聚。判断关系、迁移系统和发布前置已经给出，不再只靠散文约定 \(\vdash\)。
+主要概念有明确作用域：Actr 是唯一节点；应用是无根依赖连通组；能力只有 `Transfer`／`Retain`；事实、信任、授权和风险接受分离；四对象闭合绑定；颜色是当前就绪切面上的全量弱项汇聚。判断关系、迁移系统和发布前置已经给出，不再只靠散文约定 \(\vdash\)。
 
 在这些定义内，没有发现需要平均分、循环自证或「不入图就不计分」的内部漏洞。
 

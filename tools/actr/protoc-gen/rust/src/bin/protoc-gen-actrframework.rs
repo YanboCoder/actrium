@@ -477,7 +477,7 @@ fn generate_service_code(
 
     // Generate different file suffixes based on role
     let file_suffix = match role {
-        GeneratorRole::ServerSide => "_actor",
+        GeneratorRole::ServerSide => "_actr",
         GeneratorRole::ClientSide => "_client",
     };
 

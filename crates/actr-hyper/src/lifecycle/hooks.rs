@@ -28,7 +28,7 @@ use std::sync::Arc;
 use actr_framework::{
     BackpressureEvent, CredentialEvent, ErrorCategory, ErrorEvent, PeerEvent, WebRtcPeerStatus,
 };
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use async_trait::async_trait;
 use futures_util::FutureExt as _;
 
@@ -52,16 +52,16 @@ use crate::wire::webrtc::{HookCallback, HookEvent};
 pub(crate) trait WorkloadHookObserver: Send + Sync + 'static {
     // Lifecycle (fallible). Startup code awaits these hooks directly when
     // their result participates in node lifecycle semantics.
-    async fn on_start(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_error(&self, _ctx: &RuntimeContext, _event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, _ctx: &RuntimeContext, _event: &ErrorEvent) -> ActrResult<()> {
         Ok(())
     }
 
@@ -120,28 +120,28 @@ struct ChainedHookObserver {
 
 #[async_trait]
 impl WorkloadHookObserver for ChainedHookObserver {
-    async fn on_start(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         call_both_lifecycle(
             self.first.on_start(ctx).await,
             self.second.on_start(ctx).await,
         )
     }
 
-    async fn on_ready(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         call_both_lifecycle(
             self.first.on_ready(ctx).await,
             self.second.on_ready(ctx).await,
         )
     }
 
-    async fn on_stop(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         call_both_lifecycle(
             self.first.on_stop(ctx).await,
             self.second.on_stop(ctx).await,
         )
     }
 
-    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActrResult<()> {
         call_both_lifecycle(
             self.first.on_error(ctx, event).await,
             self.second.on_error(ctx, event).await,
@@ -322,7 +322,7 @@ impl WorkloadHookObserver for ChainedHookObserver {
     }
 }
 
-fn call_both_lifecycle(first: ActorResult<()>, second: ActorResult<()>) -> ActorResult<()> {
+fn call_both_lifecycle(first: ActrResult<()>, second: ActrResult<()>) -> ActrResult<()> {
     match (first, second) {
         (Ok(()), Ok(())) => Ok(()),
         (Err(err), Ok(())) | (Ok(()), Err(err)) => Err(err),
@@ -366,9 +366,9 @@ where
 /// Startup/shutdown code uses this helper so it can decide whether a lifecycle
 /// hook failure should abort or only be logged.
 #[allow(dead_code)]
-pub(crate) async fn call_lifecycle_hook<F>(label: &'static str, fut: F) -> ActorResult<()>
+pub(crate) async fn call_lifecycle_hook<F>(label: &'static str, fut: F) -> ActrResult<()>
 where
-    F: Future<Output = ActorResult<()>>,
+    F: Future<Output = ActrResult<()>>,
 {
     match AssertUnwindSafe(fut).catch_unwind().await {
         Ok(result) => result,

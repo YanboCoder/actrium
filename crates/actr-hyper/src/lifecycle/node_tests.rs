@@ -121,14 +121,14 @@ async fn mailbox_without_observer_uses_compatibility_poll_delay() {
 // `scheduler_engaged` is the single predicate the node uses to decide whether
 // to spawn the interleaved runner + conflict-key scheduler. Strategy A's whole
 // promise lives here: default-on (gate on) with NO declared key must NOT engage
-// the scheduler, so a keyless actor stays bit-for-bit the serial M4 path.
+// the scheduler, so a keyless actr stays bit-for-bit the serial M4 path.
 
 #[test]
 fn scheduler_engaged_only_with_gate_on_and_declared_keys() {
     // Default-on + keyless ⇒ NOT engaged (the strategy A zero-overhead promise).
     assert!(
         !scheduler_engaged(true, false),
-        "keyless actor must stay serial (no scheduler) even with the gate on"
+        "keyless actr must stay serial (no scheduler) even with the gate on"
     );
     // Gate on + at least one key ⇒ engaged.
     assert!(
@@ -175,7 +175,7 @@ async fn next_shutdown_event(
         .expect("shutdown-order event channel open")
 }
 
-/// Linked actor used to prove that graceful teardown drains a durable mailbox
+/// Linked actr used to prove that graceful teardown drains a durable mailbox
 /// batch's same-key tail before the lifecycle barrier is allowed to run.
 struct ShutdownOrderHandle {
     events: tokio::sync::mpsc::UnboundedSender<ShutdownOrderEvent>,
@@ -188,7 +188,7 @@ impl LinkedWorkloadHandle for ShutdownOrderHandle {
         &self,
         envelope: RpcEnvelope,
         _ctx: Arc<crate::context::RuntimeContext>,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         match envelope.request_id.as_str() {
             "first" => {
                 let _ = self.events.send(ShutdownOrderEvent::FirstStarted);
@@ -207,14 +207,14 @@ impl LinkedWorkloadHandle for ShutdownOrderHandle {
         Ok(bytes::Bytes::new())
     }
 
-    async fn on_stop(&self, _ctx: &crate::context::RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, _ctx: &crate::context::RuntimeContext) -> ActrResult<()> {
         let _ = self.events.send(ShutdownOrderEvent::OnStop);
         Ok(())
     }
 }
 
 fn shutdown_order_dispatch(
-    runner: Arc<crate::executor::ActorHandle>,
+    runner: Arc<crate::executor::ActrHandle>,
     ctx: crate::context::RuntimeContext,
     request_id: &'static str,
 ) -> crate::dispatch::scheduler::DispatchFn {
@@ -298,7 +298,7 @@ async fn graceful_shutdown_admits_active_mailbox_batch_before_on_stop() {
     let (prelude_started_tx, prelude_started_rx) = tokio::sync::oneshot::channel();
     let (admission_closed_tx, admission_closed_rx) = tokio::sync::oneshot::channel();
     let shutdown = tokio::spawn(async move {
-        shutdown_actor_runner(
+        shutdown_actr_runner(
             Some(shutdown_scheduler),
             shutdown_runner,
             Box::pin(async move {
@@ -368,7 +368,7 @@ async fn cancelling_shutdown_prelude_aborts_runner() {
 
     let shutdown_runner = runner.clone();
     let shutdown = tokio::spawn(async move {
-        shutdown_actor_runner(
+        shutdown_actr_runner(
             None,
             shutdown_runner,
             Box::pin(pre_shutdown),
@@ -385,7 +385,7 @@ async fn cancelling_shutdown_prelude_aborts_runner() {
     let _ = shutdown.await;
     tokio::time::timeout(std::time::Duration::from_secs(2), runner.join())
         .await
-        .expect("cancelled shutdown coordinator detached the actor runner");
+        .expect("cancelled shutdown coordinator detached the actr runner");
 }
 
 #[test]
@@ -451,7 +451,7 @@ impl LinkedWorkloadHandle for DummyLinkedHandle {}
 
 async fn harness() -> (
     crate::context::RuntimeContext,
-    Arc<crate::executor::ActorHandle>,
+    Arc<crate::executor::ActrHandle>,
 ) {
     let ctx =
         runtime_context_with_host_transport(ActrId::default(), Arc::new(HostTransport::new()));
@@ -459,9 +459,9 @@ async fn harness() -> (
     (ctx, Arc::new(crate::executor::spawn_runner(wl)))
 }
 
-async fn actorless_harness() -> (
+async fn actrless_harness() -> (
     crate::context::RuntimeContext,
-    Arc<crate::executor::ActorHandle>,
+    Arc<crate::executor::ActrHandle>,
 ) {
     use crate::inbound::{DataChunkRegistry, MediaFrameRegistry};
     use crate::outbound::{Gate, HostGate};
@@ -512,14 +512,14 @@ fn expect_runtime_error(res: HostOperationResult) -> ActrError {
 }
 
 fn weak_runner(
-    runner: &Arc<crate::executor::ActorHandle>,
-) -> std::sync::Weak<crate::executor::ActorHandle> {
+    runner: &Arc<crate::executor::ActrHandle>,
+) -> std::sync::Weak<crate::executor::ActrHandle> {
     Arc::downgrade(runner)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn callraw_without_peer_returns_internal() {
-    let (ctx, wl) = actorless_harness().await;
+    let (ctx, wl) = actrless_harness().await;
     let res = host_operation_handler(
         ctx,
         weak_runner(&wl),
@@ -531,7 +531,7 @@ async fn callraw_without_peer_returns_internal() {
         }),
     )
     .await;
-    // No remote actor gate is installed, so routing fails immediately.
+    // No remote actr gate is installed, so routing fails immediately.
     assert!(matches!(expect_runtime_error(res), ActrError::Internal(_)));
 }
 
@@ -674,7 +674,7 @@ async fn node_teardown_releases_registered_stream_callback_cycle() {
 
     // Execute the exact callback installed by the host bridge. A linked
     // workload intentionally reports NotImplemented for package stream
-    // callbacks, which proves the callback reached the live actor runner.
+    // callbacks, which proves the callback reached the live actr runner.
     let callback_result = registry
         .invoke_for_test(
             actr_protocol::DataChunk {
@@ -689,7 +689,7 @@ async fn node_teardown_releases_registered_stream_callback_cycle() {
     assert!(matches!(callback_result, Err(ActrError::NotImplemented(_))));
 
     drop(ctx);
-    // `ActorHandle::drop` only schedules cancellation. Join the runner before
+    // `ActrHandle::drop` only schedules cancellation. Join the runner before
     // inspecting registry ownership so its completed DataChunk command cannot
     // retain a transient HostAbiFn -> RuntimeContext -> registry reference.
     wl.abort_and_join().await;
@@ -792,7 +792,7 @@ async fn ctx_only() -> crate::context::RuntimeContext {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stream_callback_callraw_without_peer_errors() {
-    let ctx = actorless_harness().await.0;
+    let ctx = actrless_harness().await.0;
     let res = stream_callback_host_operation_handler(
         ctx,
         // A positive timeout is required to pass sender-side validation so the
@@ -1237,7 +1237,7 @@ fn response_proof_input(
     actrium_runtime::BusinessRequest {
         session_id: "session-1".into(),
         lease_epoch: 2,
-        service_actor_id: "service:documents".into(),
+        service_actr_id: "service:documents".into(),
         channel_id: "channel-2".into(),
         route: "documents/read".into(),
         capability: "documents:read".into(),
@@ -1303,7 +1303,7 @@ impl crate::lifecycle::IncomingGuard for RealResponseProofGuard {
 async fn send_response_with_real_proof(
     request_id: &str,
     inherited_proof: &str,
-    result: ActorResult<Bytes>,
+    result: ActrResult<Bytes>,
 ) -> RpcEnvelope {
     let transport = Arc::new(HostTransport::new());
     inproc_send_reply(
@@ -1770,7 +1770,7 @@ struct GatedLinkedHandle {
     entered_tx: tokio::sync::mpsc::UnboundedSender<()>,
     release: tokio::sync::watch::Receiver<bool>,
     runs: Arc<AtomicUsize>,
-    result: fn() -> ActorResult<FrameworkBytes>,
+    result: fn() -> ActrResult<FrameworkBytes>,
 }
 
 #[async_trait::async_trait]
@@ -1779,7 +1779,7 @@ impl LinkedWorkloadHandle for GatedLinkedHandle {
         &self,
         _envelope: RpcEnvelope,
         _ctx: Arc<crate::context::RuntimeContext>,
-    ) -> ActorResult<FrameworkBytes> {
+    ) -> ActrResult<FrameworkBytes> {
         self.runs.fetch_add(1, Ordering::SeqCst);
         let _ = self.entered_tx.send(());
         let mut release = self.release.clone();
@@ -1795,10 +1795,10 @@ impl LinkedWorkloadHandle for GatedLinkedHandle {
 fn dedup_test_config(dir: &tempfile::TempDir) -> actr_config::RuntimeConfig {
     actr_config::RuntimeConfig {
         package: actr_config::PackageInfo {
-            name: "DedupTellActor".to_string(),
+            name: "DedupTellActr".to_string(),
             actr_type: actr_protocol::ActrType {
                 publisher: "test-publisher".to_string(),
-                name: "DedupTellActor".to_string(),
+                name: "DedupTellActr".to_string(),
                 version: "0.1.0".to_string(),
             },
             description: None,
@@ -1861,12 +1861,12 @@ async fn inner_shares_prebuilt_alias_map_with_all_runtime_contexts() {
     .await
     .expect("Inner::build must succeed with in-memory mailbox");
 
-    let actor_id = ActrId::default();
+    let actr_id = ActrId::default();
     let credential = AIdCredential::default();
-    let request_ctx = inner.make_runtime_context(&actor_id, None, "request-id", &credential);
+    let request_ctx = inner.make_runtime_context(&actr_id, None, "request-id", &credential);
     let bootstrap_ctx = inner
         .bootstrap_ctx_builder()
-        .build_bootstrap(&actor_id, &credential);
+        .build_bootstrap(&actr_id, &credential);
 
     assert!(Arc::ptr_eq(
         &inner.alias_map,
@@ -1901,7 +1901,7 @@ struct TellDedupHarness {
     _dir: tempfile::TempDir,
 }
 
-async fn tell_dedup_harness(result: fn() -> ActorResult<FrameworkBytes>) -> TellDedupHarness {
+async fn tell_dedup_harness(result: fn() -> ActrResult<FrameworkBytes>) -> TellDedupHarness {
     let dir = tempfile::TempDir::new().unwrap();
     let (entered_tx, entered_rx) = tokio::sync::mpsc::unbounded_channel();
     let (release_tx, release_rx) = tokio::sync::watch::channel(false);
@@ -1915,7 +1915,7 @@ async fn tell_dedup_harness(result: fn() -> ActorResult<FrameworkBytes>) -> Tell
     };
     let workload = Workload::Linked(Arc::new(handle) as Arc<dyn LinkedWorkloadHandle>);
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -1936,7 +1936,7 @@ async fn tell_dedup_harness(result: fn() -> ActorResult<FrameworkBytes>) -> Tell
     .expect("Inner::build must succeed with in-memory mailbox");
     // handle_incoming requires post-start identity/credential state; set it
     // directly instead of driving the full registration path.
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
 
     TellDedupHarness {
@@ -2145,7 +2145,7 @@ impl LinkedWorkloadHandle for ExplicitCaptureHandle {
         &self,
         _envelope: RpcEnvelope,
         ctx: Arc<crate::context::RuntimeContext>,
-    ) -> ActorResult<FrameworkBytes> {
+    ) -> ActrResult<FrameworkBytes> {
         if let Some(d) = ctx.reply_deliver() {
             *self.captured.lock().unwrap() = Some(d);
         }
@@ -2168,7 +2168,7 @@ async fn explicit_capture_harness() -> (
     };
     let workload = Workload::Linked(Arc::new(handle) as Arc<dyn LinkedWorkloadHandle>);
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -2186,7 +2186,7 @@ async fn explicit_capture_harness() -> (
     )
     .await
     .expect("Inner::build must succeed");
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     (Arc::new(inner), captured, dir)
 }
@@ -2205,25 +2205,11 @@ fn explicit_envelope(request_id: &str) -> RpcEnvelope {
     }
 }
 
-fn component_package_manifest_for_test() -> actr_pack::PackageManifest {
-    actr_pack::PackageManifest {
-        publisher: "test".to_string(),
-        name: "ComponentEcho".to_string(),
-        version: "0.1.0".to_string(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
-            target: "wasm32-wasip2".to_string(),
-            hash: String::new(),
-            size: None,
-            kind: Some(actr_pack::BinaryKind::Component),
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: None,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    }
+fn component_package_manifest_for_test() -> actr_pack::ActrPackageManifest {
+    actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2235,14 +2221,14 @@ async fn component_explicit_boundary_non_empty_return_falls_back_to_return() {
             &self,
             _envelope: RpcEnvelope,
             _ctx: Arc<crate::context::RuntimeContext>,
-        ) -> ActorResult<FrameworkBytes> {
+        ) -> ActrResult<FrameworkBytes> {
             Ok(FrameworkBytes::from_static(b"raw-component-return"))
         }
     }
 
     let dir = tempfile::TempDir::new().unwrap();
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -2251,7 +2237,7 @@ async fn component_explicit_boundary_non_empty_return_falls_back_to_return() {
     let mut inner = Inner::build(
         config,
         workload,
-        Some(actr_pack::RuntimePackageManifest::Legacy(Box::new(
+        Some(actr_pack::RuntimePackageManifest::V2(Box::new(
             component_package_manifest_for_test(),
         ))),
         None,
@@ -2264,7 +2250,7 @@ async fn component_explicit_boundary_non_empty_return_falls_back_to_return() {
     )
     .await
     .expect("Inner::build must succeed");
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     // Simulate the packaged Component path: the host cannot query a Rust
     // dispatcher and therefore selects the Component explicit reply boundary.
@@ -2415,7 +2401,7 @@ async fn explicit_handler_err_routes_through_deliver_and_defers() {
             &self,
             _envelope: RpcEnvelope,
             _ctx: Arc<crate::context::RuntimeContext>,
-        ) -> ActorResult<FrameworkBytes> {
+        ) -> ActrResult<FrameworkBytes> {
             Err(actr_protocol::ActrError::Internal(
                 "early failure".to_string(),
             ))
@@ -2424,7 +2410,7 @@ async fn explicit_handler_err_routes_through_deliver_and_defers() {
 
     let dir = tempfile::TempDir::new().unwrap();
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -2443,7 +2429,7 @@ async fn explicit_handler_err_routes_through_deliver_and_defers() {
     )
     .await
     .expect("Inner::build must succeed");
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     let inner = Arc::new(inner);
 
@@ -2499,7 +2485,7 @@ async fn explicit_handler_err_wins_against_late_send_first_write_wins() {
             &self,
             _envelope: RpcEnvelope,
             ctx: Arc<crate::context::RuntimeContext>,
-        ) -> ActorResult<FrameworkBytes> {
+        ) -> ActrResult<FrameworkBytes> {
             if let Some(d) = ctx.reply_deliver() {
                 *self.captured.lock().unwrap() = Some(d);
             }
@@ -2516,7 +2502,7 @@ async fn explicit_handler_err_wins_against_late_send_first_write_wins() {
         captured: captured.clone(),
     };
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -2535,7 +2521,7 @@ async fn explicit_handler_err_wins_against_late_send_first_write_wins() {
     )
     .await
     .expect("Inner::build must succeed");
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     let inner = Arc::new(inner);
 
@@ -2904,13 +2890,13 @@ async fn call_with_stream_lane_is_rejected_as_invalid_argument() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn call_with_signal_lane_passes_lane_validation() {
-    let (ctx, wl) = actorless_harness().await;
+    let (ctx, wl) = actrless_harness().await;
     let res = host_operation_handler(
         ctx,
         weak_runner(&wl),
         // RpcSignal is a valid RPC lane: lane validation passes and the call
         // proceeds to gate selection, which fails here only because no remote
-        // actor gate is installed (same outcome as the reliable-lane case).
+        // actr gate is installed (same outcome as the reliable-lane case).
         HostOperation::CallRaw(HostCallRawV1 {
             timeout_ms: 30_000,
             payload_type: PayloadType::RpcSignal as i32,
@@ -2935,7 +2921,7 @@ impl LinkedWorkloadHandle for ScopeCaptureHandle {
         &self,
         _envelope: RpcEnvelope,
         ctx: Arc<crate::context::RuntimeContext>,
-    ) -> ActorResult<FrameworkBytes> {
+    ) -> ActrResult<FrameworkBytes> {
         if let Some(scope) = ctx.scope.clone() {
             self.captured.lock().unwrap().push(scope);
         }
@@ -2948,7 +2934,7 @@ async fn scope_test_inner(
 ) -> std::sync::Arc<crate::lifecycle::node::Inner> {
     let dir = tempfile::TempDir::new().unwrap();
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -2968,7 +2954,7 @@ async fn scope_test_inner(
     .expect("Inner::build must succeed with in-memory mailbox");
     // handle_incoming requires post-start identity/credential state; set it
     // directly instead of driving the full registration path.
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     std::sync::Arc::new(inner)
 }
@@ -3168,7 +3154,7 @@ async fn acl_inner(dir: &tempfile::TempDir) -> Arc<Inner> {
             source_realm: None,
         }],
     });
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -3186,7 +3172,7 @@ async fn acl_inner(dir: &tempfile::TempDir) -> Arc<Inner> {
     )
     .await
     .expect("Inner::build must succeed with in-memory mailbox");
-    inner.actor_id = Some(actor_id);
+    inner.actr_id = Some(actr_id);
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
     Arc::new(inner)
 }
@@ -3229,7 +3215,7 @@ async fn deliver_tell_with_context(
 async fn admit_dequeued(
     inner: &Inner,
     record: &actr_runtime_mailbox::MessageRecord,
-) -> ActorResult<FrameworkBytes> {
+) -> ActrResult<FrameworkBytes> {
     use actr_protocol::prost::Message as _;
     let envelope = RpcEnvelope::decode(&record.payload[..]).expect("stored envelope");
     let caller = ActrId::decode(&record.from[..]).expect("stored caller");
@@ -3498,7 +3484,7 @@ fn install_incoming_guard(
         .set_incoming_guard(Some(guard));
 }
 
-async fn admit_test_envelope(inner: &Inner, envelope: RpcEnvelope) -> ActorResult<FrameworkBytes> {
+async fn admit_test_envelope(inner: &Inner, envelope: RpcEnvelope) -> ActrResult<FrameworkBytes> {
     match inner.handle_incoming(envelope, None, None, None).await {
         IncomingOutcome::Replied(result) => result,
         IncomingOutcome::Deferred => unreachable!("no EXPLICIT in incoming guard tests"),
@@ -3575,13 +3561,13 @@ fn verified_peer(
     use sha2::Digest as _;
     let binding = |label: &str| sha2::Sha256::digest(label.as_bytes()).to_vec();
     Arc::new(crate::transport::VerifiedPeerContext {
-        local_actor_id: acl_peer(1),
-        peer_actor_id: peer.clone(),
-        peer_actor_type: acl_client_type(),
+        local_actr_id: acl_peer(1),
+        peer_actr_id: peer.clone(),
+        peer_actr_type: acl_client_type(),
         peer_member: "member".to_string(),
         peer_client_key: "client-key".to_string(),
         peer_role: "owner".to_string(),
-        peer_actor_public_key: binding("actor-public-key"),
+        peer_actr_public_key: binding("actr-public-key"),
         channel_id: format!("channel-{channel_generation}"),
         channel_generation,
         transcript_digest: binding(&format!("transcript-{channel_generation}")),
@@ -3735,7 +3721,7 @@ impl crate::lifecycle::SessionRegistry for RecordingSessionRegistry {
         &self,
         method: crate::lifecycle::SessionMethod,
         _request: crate::lifecycle::IncomingDispatchRequest<'_>,
-    ) -> ActorResult<FrameworkBytes> {
+    ) -> ActrResult<FrameworkBytes> {
         self.methods.lock().unwrap().push(method);
         Ok(FrameworkBytes::from_static(b"session-registry"))
     }
@@ -3833,12 +3819,12 @@ fn session_route_matcher_is_exact() {
 }
 
 /// Build the real generated-dispatch fixture, load it from a signed native
-/// package, and exercise admission, the actor runner and the response lane.
+/// package, and exercise admission, the actr runner and the response lane.
 #[cfg(all(feature = "dynclib-engine", feature = "test-utils"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     use crate::lifecycle::reply_deliver::ReplySink;
-    use actr_pack::{ActorPackOptions, ActorPackageManifest};
+    use actr_pack::{ActrPackOptions, ActrPackageManifest};
     use actr_protocol::DataChunk;
     use futures_util::FutureExt;
     use std::collections::BTreeMap;
@@ -3859,11 +3845,11 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     }
 
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let fixture = crate_dir.join("tests/dynclib_actor_fixture");
-    let target_dir = crate_dir.join("../../target/core-hyper-tests-dynclib-actor-fixture");
+    let fixture = crate_dir.join("tests/dynclib_actr_fixture");
+    let target_dir = crate_dir.join("../../target/core-hyper-tests-dynclib-actr-fixture");
     let suffix = std::env::consts::DLL_SUFFIX;
     let library = format!(
-        "{}dynclib_actor_fixture{suffix}",
+        "{}dynclib_actr_fixture{suffix}",
         std::env::consts::DLL_PREFIX,
     );
     let status = std::process::Command::new(env!("CARGO"))
@@ -3882,7 +3868,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     let hyper = crate::Hyper::new(crate::HyperConfig::new(dir.path(), Arc::new(trust)))
         .await
         .unwrap();
-    let mut manifest = ActorPackageManifest::from_toml(include_str!(
+    let mut manifest = ActrPackageManifest::from_toml(include_str!(
         "../../../actr-pack/tests/fixtures/registration-v2.toml"
     ))
     .unwrap();
@@ -3891,7 +3877,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     manifest.files[0].path = manifest.workload.entry.clone();
     manifest.files[0].media_type = "application/octet-stream".into();
     let package = crate::WorkloadPackage::new(
-        actr_pack::pack_actor_package(&ActorPackOptions {
+        actr_pack::pack_actr_package(&ActrPackOptions {
             payloads: BTreeMap::from([(manifest.workload.entry.clone(), binary)]),
             manifest,
             signing_key,
@@ -3900,7 +3886,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     );
     let loaded = hyper.load_workload_package(&package).await.unwrap();
     let config = dedup_test_config(&dir);
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: config.realm.clone(),
         serial_number: 1,
     };
@@ -3918,7 +3904,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
     )
     .await
     .unwrap();
-    inner.actor_id = Some(actor_id.clone());
+    inner.actr_id = Some(actr_id.clone());
     inner.credential_state = Some(CredentialState::new(AIdCredential::default(), None, None));
 
     let responses = Arc::new(HostTransport::new());
@@ -4143,7 +4129,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
                     metadata: vec![],
                     timestamp_ms: None,
                 },
-                actor_id.clone(),
+                actr_id.clone(),
                 PayloadType::StreamReliable,
             )
             .await;
@@ -4252,7 +4238,7 @@ async fn native_package_explicit_reply_releases_dispatch_for_final_chunk() {
                     metadata: vec![],
                     timestamp_ms: None,
                 },
-                actor_id.clone(),
+                actr_id.clone(),
             )
             .await
             .unwrap()

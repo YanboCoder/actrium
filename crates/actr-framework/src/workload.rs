@@ -1,13 +1,13 @@
-//! Workload trait - Executable actor workload
+//! Workload trait - Executable actr workload
 //!
-//! Defines the user-facing programming interface: each logical Actor
+//! Defines the user-facing programming interface: each logical Actr
 //! implements (or has generated for it) a [`Workload`] that associates a
 //! [`MessageDispatcher`] and exposes a fixed set of observation hooks the
-//! framework fires over the lifetime of the actor node.
+//! framework fires over the lifetime of the actr node.
 
 use std::time::SystemTime;
 
-use actr_protocol::{ActorResult, ActrError, ActrId};
+use actr_protocol::{ActrError, ActrId, ActrResult};
 use async_trait::async_trait;
 
 use crate::{Context, MessageDispatcher};
@@ -198,9 +198,9 @@ pub struct BackpressureEvent {
 // Workload trait
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-/// Workload — Executable Actor workload
+/// Workload — Executable Actr workload
 ///
-/// Represents a complete Actor instance, composed of:
+/// Represents a complete Actr instance, composed of:
 /// - an associated [`MessageDispatcher`] ([`Workload::Dispatcher`]) that
 ///   knows how to decode and route incoming RPC envelopes;
 /// - sixteen observation hooks grouped by category (see below), each with a
@@ -230,7 +230,7 @@ pub struct BackpressureEvent {
 /// - [`Workload::on_stop`] — shutdown signal received
 /// - [`Workload::on_error`] — framework caught a runtime error
 ///
-/// Lifecycle hooks return [`ActorResult`]; errors propagate and abort startup
+/// Lifecycle hooks return [`ActrResult`]; errors propagate and abort startup
 /// (for `on_start`) or are logged by the framework (for the others).
 ///
 /// ## Signaling (3) — infallible
@@ -267,7 +267,7 @@ pub struct BackpressureEvent {
 ///         &self,
 ///         req: EchoRequest,
 ///         ctx: &C,
-///     ) -> ActorResult<EchoResponse> {
+///     ) -> ActrResult<EchoResponse> {
 ///         Ok(EchoResponse { reply: format!("Echo: {}", req.message) })
 ///     }
 /// }
@@ -300,14 +300,14 @@ pub trait Workload: crate::MaybeSendSync + 'static {
     ///
     /// Use this to initialise business resources, start timers, etc. Returning
     /// `Err` aborts node startup.
-    async fn on_start<C: Context>(&self, _ctx: &C) -> ActorResult<()> {
+    async fn on_start<C: Context>(&self, _ctx: &C) -> ActrResult<()> {
         tracing::info!("workload on_start");
         Ok(())
     }
 
     /// Called when signaling is connected and registration is complete: the
     /// node is now discoverable and may serve requests.
-    async fn on_ready<C: Context>(&self, _ctx: &C) -> ActorResult<()> {
+    async fn on_ready<C: Context>(&self, _ctx: &C) -> ActrResult<()> {
         tracing::info!("workload on_ready (node ready to accept requests)");
         Ok(())
     }
@@ -315,7 +315,7 @@ pub trait Workload: crate::MaybeSendSync + 'static {
     /// Called when the node receives a shutdown signal.
     ///
     /// Use this to release business resources and persist state.
-    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActorResult<()> {
+    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActrResult<()> {
         tracing::info!("workload on_stop");
         Ok(())
     }
@@ -324,7 +324,7 @@ pub trait Workload: crate::MaybeSendSync + 'static {
     ///
     /// See [`ErrorEvent`] and [`ErrorCategory`] for the structure of the
     /// argument. Use this for alerting, logging, or graceful degradation.
-    async fn on_error<C: Context>(&self, _ctx: &C, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error<C: Context>(&self, _ctx: &C, event: &ErrorEvent) -> ActrResult<()> {
         tracing::error!(
             category = ?event.category,
             context = %event.context,
@@ -346,7 +346,7 @@ pub trait Workload: crate::MaybeSendSync + 'static {
         tracing::debug!("signaling connecting");
     }
 
-    /// Called when signaling connection is established. Actor is online.
+    /// Called when signaling connection is established. Actr is online.
     ///
     /// `ctx` is `None` during the initial connection and `Some` for every
     /// subsequent reconnect.
@@ -354,7 +354,7 @@ pub trait Workload: crate::MaybeSendSync + 'static {
         tracing::info!("signaling connected");
     }
 
-    /// Called when signaling connection is lost. Actor is offline.
+    /// Called when signaling connection is lost. Actr is offline.
     async fn on_signaling_disconnected<C: Context>(&self, _ctx: &C) {
         tracing::warn!("signaling disconnected");
     }

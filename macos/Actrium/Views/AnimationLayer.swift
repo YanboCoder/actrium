@@ -140,7 +140,7 @@ final class AnimationLayerNSView: NSView {
 
         // ━━━━ Background Layer (Consistent with the content area background colour) ━━━━
         // Use and WorkspaceMainView Same dark gray background, blinking when you avoid fade
-        backgroundLayer.backgroundColor = AppColors.workspaceBackground.cgColor
+        backgroundLayer.backgroundColor = Self.backgroundPlateColor(for: animationDirection).cgColor
         backgroundLayer.opacity = 0  // Initial hide, with isVisible=false Consistency
         layer?.addSublayer(backgroundLayer)
 
@@ -160,7 +160,7 @@ final class AnimationLayerNSView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        backgroundLayer.backgroundColor = AppColors.workspaceBackground.cgColor
+        backgroundLayer.backgroundColor = Self.backgroundPlateColor(for: animationDirection).cgColor
         cachedCloseIcon = CardStyle.renderCloseIconImage()
         for slot in cardSlots.values {
             slot.titleLabel.foregroundColor = CardStyle.titleColor
@@ -384,12 +384,27 @@ final class AnimationLayerNSView: NSView {
     func setAnimationDirection(_ direction: AnimationDirection) {
         animationDirection = direction
 
+        // The background plate must match the destination surface from the
+        // very first frame of the scaling animation, otherwise the target
+        // background (e.g. the gray overview canvas) only shows up after the
+        // layer fades out at the end.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backgroundLayer.backgroundColor = Self.backgroundPlateColor(for: direction).cgColor
+        CATransaction.commit()
+
         // Reset crossfade To Start State
         crossfadeProgress = 0.0
         updateAllCrossfade()
 
         NSLog("🎬 VirtualGrid: Animation direction set to %@",
               direction == .focusToOverview ? "Focus→Overview" : "Overview→Focus")
+    }
+
+    /// Background plate color for a transition direction: the destination
+    /// surface color, so the plate never disagrees with the view underneath.
+    private static func backgroundPlateColor(for direction: AnimationDirection) -> NSColor {
+        direction == .focusToOverview ? AppColors.overviewPageBackground : AppColors.workspaceBackground
     }
 
     // MARK: - Public API: Change Control

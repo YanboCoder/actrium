@@ -2,7 +2,7 @@
 
 This matrix integrates PR #426 (Issuer) and PR #427 (native Host/CLI). It
 complements each PR's unit tests with a real Component load, real Issuer
-registration, signaling, and a cross-Actor Echo RPC.
+registration, signaling, and a cross-Actr Echo RPC.
 
 ## Reproduction prerequisites
 
@@ -31,13 +31,13 @@ binaries.
 | Host recovery context | The real Host request builder sends original manifest/signature/public key in PACKAGE mode and retains exactly that request for credential recovery | `v2_registration_preserves_original_material_for_credential_recovery` |
 | Package integrity | Bounded payload verification, identity/key binding, role/path/file-table checks, and original-byte signatures | actr-pack unit tests |
 | RPC contracts and locks | Self-contained Proto fingerprints, signed lock binding, required aliases, and explicit export of a contract shared with an imported dependency | actr-service-compat and package_runtime unit tests |
-| Real v2 runtime | Build the current Workload ABI, sign/verify its v2 archive, load it with production `actr run`, register with real Issuer, and exchange an Echo RPC with another Actor | `joint-v2-issuer.sh` |
+| Real v2 runtime | Build the current Workload ABI, sign/verify its v2 archive, load it with production `actr run`, register with real Issuer, and exchange an Echo RPC with another Actr | `joint-v2-issuer.sh` |
 | Realm lifecycle | Create/join a signed Provider Realm, reject malformed trust/invitation inputs, restart the service, repeat RPC, and reject a removed member | Provider/HTTPS mode of the runtime runner |
-| Real Component identity lifecycle | Reuse the exact Component bytes that passed runtime/RPC acceptance in the real SDK HTTP → Issuer → SQLite/Signer tests; verify renew/reissue, stable ActorId, retry idempotency, and same-member device recovery | `ACTR_V2_COMPONENT_FIXTURE` plus `v2_package::` tests, invoked by the joint runner |
+| Real Component identity lifecycle | Reuse the exact Component bytes that passed runtime/RPC acceptance in the real SDK HTTP → Issuer → SQLite/Signer tests; verify renew/reissue, stable ActrId, retry idempotency, and same-member device recovery | `ACTR_V2_COMPONENT_FIXTURE` plus `v2_package::` tests, invoked by the joint runner |
 | Identity refusals | Wrong format/target/type/key/signature, revoked/unknown devices, non-Owner main-Service registration, foreign-member/invalid possession proofs, and Publisher impersonation | Issuer v2 integration matrix |
 | Legacy behavior | Existing unversioned cdylib registration/RPC and Publisher key retirement/revocation | Existing runtime and rotation runner modes |
 
-The Component-backed Issuer lifecycle cases use independent fixture Actor
+The Component-backed Issuer lifecycle cases use independent fixture Actr
 identities. They verify the real HTTP identity protocol for the executed
 Component's package bytes; they do not claim to force a running CLI process's
 background credential scheduler through every recovery state.
@@ -132,7 +132,7 @@ prerequisites; browser runtime execution is outside this matrix.
 | Shared-contract export regression from the author update | Passed within that Nextest run |
 | Shared Host/Issuer fixture and original recovery-context tests | Passed within that Nextest run |
 | Real v2 Component, Provider/HTTPS Realm, registration and Echo RPC | Passed; Echo succeeded before and after service restart |
-| Component-backed real Issuer lifecycle matrix | 5 passed; no skips; includes stable ActorId, retry replay, device recovery, refusals and legacy-target clearing |
+| Component-backed real Issuer lifecycle matrix | 5 passed; no skips; includes stable ActrId, retry replay, device recovery, refusals and legacy-target clearing |
 | Legacy cdylib, Provider/HTTPS Realm and restart/RPC | Passed; removed-member and retired-Realm refusals also passed |
 | Legacy Publisher key retirement/revocation | Passed; retired key registered successfully, revoked key was refused |
 | Runtime isolation Python tests | 2 passed |

@@ -26,7 +26,7 @@ use crate::wire::webrtc::rtc::status::{NetworkPath, RtcPeerSnapshot};
 
 const WAIT: Duration = Duration::from_secs(20);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -168,8 +168,8 @@ async fn await_sendable(manager: &RtcConnectionManager, peer: &ActrId) -> RtcPee
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn offerer_answerer_interop_reaches_sendable() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node(&hub, test_actor_id(2));
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node(&hub, test_actr_id(2));
 
     // A (serial 1) initiates to B (serial 2); the hub assigns A as offerer.
     a.manager.connect(b.local_id.clone()).await;
@@ -188,8 +188,8 @@ async fn offerer_answerer_interop_reaches_sendable() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn simultaneous_connect_glare_converges_to_single_connection() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node(&hub, test_actor_id(2));
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node(&hub, test_actr_id(2));
 
     // Glare: both ends initiate at the same time.
     let ((), ()) = tokio::join!(
@@ -211,10 +211,10 @@ async fn simultaneous_connect_glare_converges_to_single_connection() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
 async fn multi_peer_connect_isolated_and_close_one_keeps_others() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node(&hub, test_actor_id(2));
-    let c = spawn_node(&hub, test_actor_id(3));
-    let d = spawn_node(&hub, test_actor_id(4));
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node(&hub, test_actr_id(2));
+    let c = spawn_node(&hub, test_actr_id(3));
+    let d = spawn_node(&hub, test_actr_id(4));
 
     // A connects to B, C, D concurrently (A is offerer to all, serial 1 < 2,3,4).
     a.manager.connect(b.local_id.clone()).await;
@@ -246,8 +246,8 @@ async fn multi_peer_connect_isolated_and_close_one_keeps_others() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn close_peer_tears_down_controller_and_allows_reconnect() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node(&hub, test_actor_id(2));
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node(&hub, test_actr_id(2));
 
     a.manager.connect(b.local_id.clone()).await;
     let snap_a = await_sendable(&a.manager, &b.local_id).await;
@@ -312,8 +312,8 @@ async fn all_four_lanes_send_business_data_over_real_pcs() {
     let hub = InMemorySignalingHub::new();
     let (inbound_a, log_a) = recording_inbound();
     let (inbound_b, log_b) = recording_inbound();
-    let a = spawn_node_with_inbound(&hub, test_actor_id(1), inbound_a);
-    let b = spawn_node_with_inbound(&hub, test_actor_id(2), inbound_b);
+    let a = spawn_node_with_inbound(&hub, test_actr_id(1), inbound_a);
+    let b = spawn_node_with_inbound(&hub, test_actr_id(2), inbound_b);
 
     // A initiates; the hub assigns A (lower serial) as offerer.
     a.manager.connect(b.local_id.clone()).await;
@@ -447,8 +447,8 @@ async fn all_four_lanes_send_business_data_over_real_pcs() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sendable_snapshot_resolves_network_path_via_stats() {
     let hub = InMemorySignalingHub::new();
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node(&hub, test_actor_id(2));
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node(&hub, test_actr_id(2));
 
     a.manager.connect(b.local_id.clone()).await;
     await_sendable(&a.manager, &b.local_id).await;
@@ -501,8 +501,8 @@ async fn outbound_media_sample_reaches_remote_registry() {
         );
     }
 
-    let a = spawn_node(&hub, test_actor_id(1));
-    let b = spawn_node_with_media(&hub, test_actor_id(2), registry);
+    let a = spawn_node(&hub, test_actr_id(1));
+    let b = spawn_node_with_media(&hub, test_actr_id(2), registry);
 
     a.manager.connect(b.local_id.clone()).await;
     await_sendable(&a.manager, &b.local_id).await;

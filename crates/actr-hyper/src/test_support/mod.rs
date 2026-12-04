@@ -112,23 +112,23 @@ pub fn create_credential_state_for_test(
 pub mod utils {
     pub use super::{
         create_credential_state_for_test, dummy_credential, install_test_crypto_provider,
-        make_actor_id, make_actor_type,
+        make_actr_id, make_actr_type,
     };
 }
 
-/// Realm name used by [`make_actor_id`].
+/// Realm name used by [`make_actr_id`].
 pub const TEST_REALM: &str = "test@example.com";
 
 /// Create a test ActrId with the given serial number.
-pub fn make_actor_id(serial_number: u64) -> ActrId {
+pub fn make_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: TEST_REALM.to_string(),
         serial_number,
     }
 }
 
-/// Actor type of every [`make_actor_id`] Actor.
-pub fn make_actor_type() -> actr_protocol::ActrType {
+/// Actr type of every [`make_actr_id`] Actr.
+pub fn make_actr_type() -> actr_protocol::ActrType {
     actr_protocol::ActrType {
         publisher: "acme".to_string(),
         name: "node".to_string(),
@@ -136,19 +136,19 @@ pub fn make_actor_type() -> actr_protocol::ActrType {
     }
 }
 
-/// Derive the same Actor signing key a node uses for a scoped identity.
+/// Derive the same Actr signing key a node uses for a scoped identity.
 /// Integration tests use it to build Actrium Service configs and Front
 /// attach params that match the node's relay identity. Test-only export;
 /// production code keeps the key inside the signer.
-pub fn actor_signing_key_for_scoped(
+pub fn actr_signing_key_for_scoped(
     storage_root: &std::path::Path,
     realm: &str,
-    actor_type: &actr_protocol::ActrType,
+    actr_type: &actr_protocol::ActrType,
     namespace: Option<&str>,
 ) -> ed25519_dalek::SigningKey {
     let signer =
-        crate::issuer_client::actor_signer_for_scoped(storage_root, realm, actor_type, namespace)
-            .expect("Actor signer derivation");
+        crate::issuer_client::actr_signer_for_scoped(storage_root, realm, actr_type, namespace)
+            .expect("Actr signer derivation");
     ed25519_dalek::SigningKey::from_bytes(&signer.signing_key_bytes())
 }
 
@@ -674,7 +674,7 @@ impl std::fmt::Debug for TestDedupWaiter {
 }
 
 impl TestDedupWaiter {
-    pub async fn wait(mut self) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    pub async fn wait(mut self) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         loop {
             if let Some(result) = self.inner.borrow().clone() {
                 return result;
@@ -694,7 +694,7 @@ impl TestDedupWaiter {
     pub async fn wait_timeout(
         self,
         timeout: std::time::Duration,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         match tokio::time::timeout(timeout, self.wait()).await {
             Ok(result) => result,
             Err(_) => Err(actr_protocol::ActrError::Unavailable(format!(
@@ -709,7 +709,7 @@ impl TestDedupWaiter {
 pub enum TestDedupOutcome {
     Fresh,
     InFlight(TestDedupWaiter),
-    Duplicate(actr_protocol::ActorResult<actr_framework::Bytes>),
+    Duplicate(actr_protocol::ActrResult<actr_framework::Bytes>),
 }
 
 #[derive(Debug)]
@@ -742,7 +742,7 @@ impl TestDedupState {
     pub fn complete(
         &mut self,
         request_id: &str,
-        result: actr_protocol::ActorResult<actr_framework::Bytes>,
+        result: actr_protocol::ActrResult<actr_framework::Bytes>,
     ) {
         self.inner.complete(
             &crate::lifecycle::dedup::DedupKey::test_request(request_id),
@@ -1009,14 +1009,14 @@ pub fn instantiate_dynclib_workload(
     })
 }
 
-/// Test-only driver that exercises a workload **through the per-actor serial
+/// Test-only driver that exercises a workload **through the per-actr serial
 /// command runner** (the production dispatch path), rather than calling the
 /// engine workload's `&mut self` methods directly. Lets integration tests
 /// assert that dispatch / lifecycle / trap-recovery behave identically once
 /// funneled through the command channel.
 #[cfg(any(feature = "wasm-engine", feature = "dynclib-engine"))]
 pub struct TestWorkloadRunner {
-    handle: crate::executor::ActorHandle,
+    handle: crate::executor::ActrHandle,
 }
 
 #[cfg(any(feature = "wasm-engine", feature = "dynclib-engine"))]
@@ -1046,7 +1046,7 @@ impl TestWorkloadRunner {
         envelope_bytes: &[u8],
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         use actr_protocol::prost::Message as _;
         let envelope = actr_protocol::RpcEnvelope::decode(envelope_bytes)
             .map_err(|e| actr_protocol::ActrError::DecodeFailure(e.to_string()))?;
@@ -1060,20 +1060,20 @@ impl TestWorkloadRunner {
         &self,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<()> {
+    ) -> actr_protocol::ActrResult<()> {
         self.handle
             .on_start(Self::scratch_ctx(), invocation, host_abi)
             .await
     }
 
-    /// Deliver a DataChunk barrier through the production actor runner.
+    /// Deliver a DataChunk barrier through the production actr runner.
     pub async fn data_chunk(
         &self,
         chunk: actr_protocol::DataChunk,
         sender: ActrId,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<()> {
+    ) -> actr_protocol::ActrResult<()> {
         self.handle
             .dispatch_data_chunk(chunk, sender, invocation, host_abi)
             .await
@@ -1146,7 +1146,7 @@ impl TestWasmWorkload {
 /// end-to-end without standing up a whole node.
 #[cfg(feature = "wasm-engine")]
 pub struct TestConcurrentDispatcher {
-    handle: Arc<crate::executor::ActorHandle>,
+    handle: Arc<crate::executor::ActrHandle>,
     scheduler: Arc<crate::dispatch::scheduler::SchedulerHandle>,
     spec: Arc<crate::dispatch::ConflictKeySpec>,
     next_request_id: std::sync::atomic::AtomicU64,
@@ -1171,7 +1171,7 @@ impl TestConcurrentDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         use std::sync::atomic::Ordering;
         let rid = self.next_request_id.fetch_add(1, Ordering::SeqCst);
         let request_id = format!("concurrent-req-{rid}");
@@ -1240,7 +1240,7 @@ pub trait ConcurrentDispatch: Send + Sync {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes>;
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes>;
 
     /// Deterministically tear down the scheduler then the runner.
     async fn shutdown(&self);
@@ -1255,7 +1255,7 @@ impl ConcurrentDispatch for TestConcurrentDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         TestConcurrentDispatcher::dispatch(self, route_key, payload, caller_id, host_abi).await
     }
 
@@ -1282,7 +1282,7 @@ impl ConcurrentDispatch for TestConcurrentDispatcher {
 /// collides).
 #[cfg(any(feature = "wasm-engine", feature = "dynclib-engine"))]
 pub struct TestNativeConcurrentDispatcher {
-    handle: Arc<crate::executor::ActorHandle>,
+    handle: Arc<crate::executor::ActrHandle>,
     scheduler: Arc<crate::dispatch::scheduler::SchedulerHandle>,
     spec: Arc<crate::dispatch::ConflictKeySpec>,
     transport: Arc<crate::transport::HostTransport>,
@@ -1295,7 +1295,7 @@ impl TestNativeConcurrentDispatcher {
     /// conflict-key scheduler (budget `C` / queue cap `M`) in front of an
     /// interleaved runner. `dispatch_timeout` uses the same fail-closed policy as
     /// the WASM path: the triggering call resolves `TimedOut`, siblings fail,
-    /// and the native runner terminates because arbitrary linked actor state
+    /// and the native runner terminates because arbitrary linked actr state
     /// cannot be reconstructed safely after cancellation. An unexpected guest
     /// panic is contained the same way after returning `Internal` to its caller.
     pub fn spawn<W: actr_framework::Workload>(
@@ -1343,7 +1343,7 @@ impl TestNativeConcurrentDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         use std::sync::atomic::Ordering;
         let rid = self.next_request_id.fetch_add(1, Ordering::SeqCst);
         let request_id = format!("native-concurrent-req-{rid}");
@@ -1397,7 +1397,7 @@ impl ConcurrentDispatch for TestNativeConcurrentDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         TestNativeConcurrentDispatcher::dispatch(self, route_key, payload, caller_id, host_abi)
             .await
     }
@@ -1409,14 +1409,14 @@ impl ConcurrentDispatch for TestNativeConcurrentDispatcher {
 
 /// Strategy-A **keyless serial** driver (WASM V2): a `RunnerMode::Serial` runner
 /// with NO conflict-key scheduler in front — the exact shape the node builds for
-/// a keyless actor under default-on. It exposes the same [`ConcurrentDispatch`]
+/// a keyless actr under default-on. It exposes the same [`ConcurrentDispatch`]
 /// interface as the gate-on dispatchers so one generic property body can assert
 /// that, keyless, even distinct callers never interleave (MAX_SEEN == 1). There
-/// is deliberately no conflict-key projection here: a keyless actor never
+/// is deliberately no conflict-key projection here: a keyless actr never
 /// projects keys at all.
 #[cfg(feature = "wasm-engine")]
 pub struct TestSerialDispatcher {
-    handle: Arc<crate::executor::ActorHandle>,
+    handle: Arc<crate::executor::ActrHandle>,
     next_request_id: std::sync::atomic::AtomicU64,
 }
 
@@ -1455,7 +1455,7 @@ impl TestSerialDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         use std::sync::atomic::Ordering;
         let rid = self.next_request_id.fetch_add(1, Ordering::SeqCst);
         let request_id = format!("serial-req-{rid}");
@@ -1492,7 +1492,7 @@ impl ConcurrentDispatch for TestSerialDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         TestSerialDispatcher::dispatch(self, route_key, payload, caller_id, host_abi).await
     }
 
@@ -1508,7 +1508,7 @@ impl ConcurrentDispatch for TestSerialDispatcher {
 /// [`TestNativeConcurrentDispatcher`], so the same native gate harness drives it.
 #[cfg(any(feature = "wasm-engine", feature = "dynclib-engine"))]
 pub struct TestNativeSerialDispatcher {
-    handle: Arc<crate::executor::ActorHandle>,
+    handle: Arc<crate::executor::ActrHandle>,
     transport: Arc<crate::transport::HostTransport>,
     next_request_id: std::sync::atomic::AtomicU64,
 }
@@ -1549,7 +1549,7 @@ impl TestNativeSerialDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         use std::sync::atomic::Ordering;
         let rid = self.next_request_id.fetch_add(1, Ordering::SeqCst);
         let request_id = format!("native-serial-req-{rid}");
@@ -1586,7 +1586,7 @@ impl ConcurrentDispatch for TestNativeSerialDispatcher {
         payload: Vec<u8>,
         caller_id: Option<ActrId>,
         host_abi: &HostAbiFn,
-    ) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+    ) -> actr_protocol::ActrResult<actr_framework::Bytes> {
         TestNativeSerialDispatcher::dispatch(self, route_key, payload, caller_id, host_abi).await
     }
 

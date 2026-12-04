@@ -3,7 +3,7 @@
 **评审分支**：`review/main-pending-2026-04` (HEAD = `67736e2d`，相对 `origin/main` 领先 169 commits)
 **生成日期**：2026-04-26
 
-> **历史快照校准（当前事实）**：本文记录 2026-04 review batch；其中 `.wbg` sibling/companion 是当时的过渡布局，现已废弃。当前 wasm-bindgen `*_bg.wasm` 是签名 `.actr` 的 binary，JS glue 是签名资源 `resources/glue.js`，`actor.sw.js` 验证 package 后直接提取二者，不再获取或执行 sibling。
+> **历史快照校准（当前事实）**：本文记录 2026-04 review batch；其中 `.wbg` sibling/companion 是当时的过渡布局，现已废弃。当前 wasm-bindgen `*_bg.wasm` 是签名 `.actr` 的 binary，JS glue 是签名资源 `resources/glue.js`，`actr.sw.js` 验证 package 后直接提取二者，不再获取或执行 sibling。
 **关联文档**：
 - [Option U 总体设计](./option-u-wit-compile-web.zh.md)
 - [Option U Phase 6 γ-unified 详细设计](./option-u-phase6-gamma-unified.zh.md)
@@ -197,7 +197,7 @@ T18 诊断 (4 轮 spike)
             │   wraps Workload → web_host::Workload (WIT)
             ▼                               ▼
    ┌──────────────────────────────────────────────────────┐
-   │ Service Worker JS (actor.sw.js)                      │
+   │ Service Worker JS (actr.sw.js)                      │
    │  ├── installActrHostGlobals()  ←── 8 host import shim │
    │  ├── loadWithGuestBridge()                            │
    │  └── wasm_bindgen.register_guest_workload(dispatchFn)│
@@ -277,11 +277,11 @@ T18 诊断 (4 轮 spike)
    Routes:
    ┌──────────────────────────────────────────────┐
    │ GET  /actr-runtime-config.json               │ ─► 注入 trust / package_url / signaling_url
-   │ GET  /actor.sw.js                            │ ─► 嵌入式 SW (Phase 8 后单一 entry)
+   │ GET  /actr.sw.js                            │ ─► 嵌入式 SW (Phase 8 后单一 entry)
    │ GET  /packages/actr_sw_host_bg.wasm          │ ─► sw-host wasm-pack 产物
    │ GET  /packages/actr_sw_host.js               │ ─► sw-host JS glue
    │ GET  /packages/<name>.actr                   │ ─► 签名后的 .actr 包
-   │ package 内 binary + resources/glue.js        │ ─► 验证后由 actor.sw.js 直接提取
+   │ package 内 binary + resources/glue.js        │ ─► 验证后由 actr.sw.js 直接提取
    │ GET  /                                       │ ─► actr-host.html (内嵌 actr-dom)
    └──────────────────────────────────────────────┘
 
@@ -438,7 +438,7 @@ T18 诊断 (4 轮 spike)
 捕获两类漂移：
 
 1. WIT 改了但忘记重新 generate `actr-web-abi/src/{types,guest,host}.rs`
-2. sw-host wasm 或 actor.sw.js 改了但忘记 sync 到 `crates/actr-cli/assets/web-runtime/`（这是 TD-002 的核心痛点）
+2. sw-host wasm 或 actr.sw.js 改了但忘记 sync 到 `crates/actr-cli/assets/web-runtime/`（这是 TD-002 的核心痛点）
 
 ---
 
@@ -463,15 +463,15 @@ T18 诊断 (4 轮 spike)
 
 | 删除项 | 类型 | 说明 |
 |--------|------|------|
-| `packages/actr-web/packages/web-sdk/src/actor.sw.js` (CM 旧版) | 文件 | `loadWithComponentBridge` + jco import 表 |
+| `packages/actr-web/packages/web-sdk/src/actr.sw.js` (CM 旧版) | 文件 | `loadWithComponentBridge` + jco import 表 |
 | `packages/actr-web/scripts/transpile-component.sh` | 文件 | 调 `jco transpile` 的 wrapper |
 | `packages/actr-web/examples/echo/start.sh` | 文件 | CM-only launcher (`jco transpile` + `ACTR_WEB_GUEST_MODE=cm`) |
 | `packages/actr-web/examples/echo/server/wasm/` | 目录 | pre-Phase-6 的 `echo-server-web` 独立 crate |
 | `packages/actr-web/examples/echo/{server,client}-guest-wbg/` | 目录 | Phase 6c 删 source 但 disk 留下 target/pkg |
 | `packages/actr-web/examples/echo/release/*.jco` | 目录 | jco 转译产物 |
-| `crates/actr-cli/src/commands/run.rs::serve_actor_sw_js` 的 env 选择器 | 代码 | `ACTR_WEB_GUEST_MODE` 不再有意义 |
+| `crates/actr-cli/src/commands/run.rs::serve_actr_sw_js` 的 env 选择器 | 代码 | `ACTR_WEB_GUEST_MODE` 不再有意义 |
 | `crates/actr-cli/src/commands/run.rs` 的 `jco_dir` mount 路由 | 代码 | `<package_url>.jco/*` SW 不再请求 |
-| `crates/actr-cli/src/web_assets.rs::ACTOR_WBG_SW_JS` const | 代码 | 与 `ACTOR_SW_JS` 合并 |
+| `crates/actr-cli/src/web_assets.rs::ACTR_WBG_SW_JS` const | 代码 | 与 `ACTR_SW_JS` 合并 |
 | `packages/actr-web/package.json` 的 `@bytecodealliance/jco@1.18.1` | 依赖 | npm devDep |
 | `packages/actr-web/package.json` 的 `transpile-component` script | 配置 | 引用已删脚本 |
 
@@ -488,8 +488,8 @@ T18 诊断 (4 轮 spike)
 
 | 旧名 | 新名 | 范围 | commit |
 |------|------|------|--------|
-| `actor.sw.js` (CM) | 已删 | web-sdk + crates/actr-cli/assets | `855bb658` |
-| `actor-wbg.sw.js` | `actor.sw.js` | web-sdk + crates/actr-cli/assets | `855bb658` |
+| `actr.sw.js` (CM) | 已删 | web-sdk + crates/actr-cli/assets | `855bb658` |
+| `actr-wbg.sw.js` | `actr.sw.js` | web-sdk + crates/actr-cli/assets | `855bb658` |
 | `start-mock-wbg.sh` | `start-mock.sh` | echo example | `855bb658` |
 | `register_component_workload` | `register_guest_workload` | sw-host 公开面 + JS 调用 | `855bb658` |
 
@@ -535,7 +535,7 @@ WIT 本身**结构稳定**（17 个方法 + 10 record + 3 variant）。**重要*
 
 ### 7.3 JS / TS 公开面
 
-- `web-sdk/src/actor.sw.js` ── 现在指向 wbg-style SW（原 actor-wbg.sw.js 内容），调用方式不变（仍然 `navigator.serviceWorker.register('/actor.sw.js')`）
+- `web-sdk/src/actr.sw.js` ── 现在指向 wbg-style SW（原 actr-wbg.sw.js 内容），调用方式不变（仍然 `navigator.serviceWorker.register('/actr.sw.js')`）
 - `actrHost*` JS globals ── 8 个 wasm 导入的 JS 实现，由 SW JS 在 `installActrHostGlobals()` 中安装，签名加 `requestId` 首参
 - `register_component_workload` → `register_guest_workload` ── 这是 wasm-bindgen 导出，JS 调用要改名
 
@@ -547,7 +547,7 @@ WIT 本身**结构稳定**（17 个方法 + 10 record + 3 variant）。**重要*
 
 | 改动 | 你需要做什么 |
 |------|------------|
-| `actor.sw.js` 行为变 | 无需改 ── URL 不变，HTML script tag 不动 |
+| `actr.sw.js` 行为变 | 无需改 ── URL 不变，HTML script tag 不动 |
 | `actr run --web` 不再读 `ACTR_WEB_GUEST_MODE` | 删掉环境变量设置 |
 | 自定义 SW 调 `register_component_workload` | 改成 `register_guest_workload` |
 | 用 `<package>.jco/` 或旧 `<package>.wbg/` 作 SW 旁车 | 用 `wasm-pack --target no-modules` 生成产物，再把 `*_bg.wasm` 与 JS glue 分别作为签名 package binary 和 `resources/glue.js` 打入 `.actr` |
@@ -596,7 +596,7 @@ SUITES='BasicFunction MultiTab' ./start-mock.sh   # 全套 12/12
 ### 9.2 后续工作（非本批次）
 
 - **WebContext 8 个 NotImplemented**（`register_stream` / `unregister_stream` / `send_data_chunk` / `register_media_track` / `unregister_media_track` / `send_media_sample` / `add_media_track` / `remove_media_track`）：浏览器侧 stream / media fast path 是设计上的 permanent NotImplemented；如果未来要支持，需要扩 WIT 契约 + actr-web-abi 重生成
-- **sw-host 几个保留 TODO**：lifecycle PONG / error_handler 自动恢复 / system local actor (Phase 2) ── 都已改为说明性注释，描述真实的未来架构工作
+- **sw-host 几个保留 TODO**：lifecycle PONG / error_handler 自动恢复 / system local actr (Phase 2) ── 都已改为说明性注释，描述真实的未来架构工作
 - **dom-bridge crate**：浏览器实际用 TS @actrium/actr-dom，dom-bridge 是 Rust 影子 crate 没有运行时消费者。删除是更彻底的清理（本批次未做）
 - **Mobile 静态链接路径**（Linked variant）：当前完全靠 hand-written C ABI；`wit-lint` 是漂移守护，但仍是手工维护
 
@@ -633,7 +633,7 @@ aef0ba9e  feat(framework): switch wasm guest runtime to wit-bindgen
 
 [Option U Phase 0-4]
 9a6ba209  feat(web/examples): echo guests on wasm-bindgen ABI
-8f0a138e  feat(web/sw): actor-wbg.sw.js bridges wasm-bindgen guests
+8f0a138e  feat(web/sw): actr-wbg.sw.js bridges wasm-bindgen guests
 fa2d13e0  feat(cli/run): ACTR_WEB_GUEST_MODE=wbg env var
 c7fd6f81  feat(web/examples/echo): start-mock-wbg.sh runs WBG e2e
 
@@ -648,7 +648,7 @@ b46dee70  docs(web): spec Option U Phase 6 γ-unified detailed design
 [TD-003/004 修复]
 fd3bc05c  feat(web/examples/echo): adapt wbg guests to request_id imports
 eb034d94  fix(sw-host): namespace stored credentials by client_id
-b658d4f0  chore(mock-loran): warn on WS actor rebind
+b658d4f0  chore(mock-loran): warn on WS actr rebind
 1ac5afd4  chore(crates/actr-cli/assets): sync sw-host wasm
 
 [Phase 6c echo unification]

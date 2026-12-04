@@ -33,7 +33,7 @@ Ensure `protoc-gen-actrframework-swift` is on your `PATH`, then run:
 protoc --actrframework-swift_out=. path/to/your.proto
 ```
 
-The plugin generates `*.actor.swift` (local) or `*.client.swift` (remote) files.
+The plugin generates `*.actr.swift` (local) or `*.client.swift` (remote) files.
 
 ## Command Line Parameters
 
@@ -59,7 +59,7 @@ The node implements `echo.proto` and proxies `chat.proto`:
 ```bash
 protoc --actrframework-swift_out=LocalFile=echo.proto:. echo.proto chat.proto
 ```
-Generates `echo.actor.swift` (with forwarding logic) and `chat.client.swift`.
+Generates `echo.actr.swift` (with forwarding logic) and `chat.client.swift`.
 
 ### 2. Pure Remote Forwarder
 A node that doesn't implement any local service but provides a package namespace:
@@ -73,7 +73,7 @@ entry point and the remote client definitions for `chat.proto`.
 ```bash
 protoc --actrframework-swift_out=. echo.proto
 ```
-Generates `echo.actor.swift` with standard handler protocol.
+Generates `echo.actr.swift` with standard handler protocol.
 
 ## Release
 

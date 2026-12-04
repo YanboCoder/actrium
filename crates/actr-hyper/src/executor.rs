@@ -1,4 +1,4 @@
-//! Per-actor serial command runner.
+//! Per-actr serial command runner.
 //!
 //! Replaces the node-global `Arc<tokio::sync::Mutex<Workload>>` serialization
 //! point with a bounded command channel feeding a single owning runner task.
@@ -39,7 +39,7 @@
 //! fail closed instead. Its `&self` futures may mutate shared state through
 //! interior mutability before unwinding, so the triggering call receives
 //! `Internal` and the runner then terminates, failing sibling and queued work
-//! rather than reusing a potentially inconsistent actor instance.
+//! rather than reusing a potentially inconsistent actr instance.
 //!
 //! ## M5 evolution path (delivered — do not break this contract)
 //!
@@ -51,19 +51,19 @@
 //! commands off `cmd_rx` and pushes dispatches into a `FuturesUnordered` (the
 //! M0 spike's proven shape). The stable contract that made that swap
 //! transparent — and which MUST hold for the serial `run_loop` degradation to
-//! stay bit-for-bit B1 — is: [`ActorCmd`] variants carry fully-owned arguments,
+//! stay bit-for-bit B1 — is: [`ActrCmd`] variants carry fully-owned arguments,
 //! `cmd_rx` is owned solely by the runner task (moved whole into the region
 //! runner), and each reply is sent at the command's completion point. That
 //! completion point is also where the ack / dedup callbacks hang. Do **not**
-//! change [`ActorCmd`] / [`ActorHandle`] / `run_loop` shapes without preserving
+//! change [`ActrCmd`] / [`ActrHandle`] / `run_loop` shapes without preserving
 //! these — the interleaved wasm runner reuses the *same* `cmd_rx` channel and
-//! the *same* frozen `ActorCmd` variants.
+//! the *same* frozen `ActrCmd` variants.
 
 use crate::context::RuntimeContext;
 use crate::workload::{
     HostAbiFn, InvocationContext, LinkedWorkloadHandle, PackageHookEvent, Workload,
 };
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk, RpcEnvelope};
 use bytes::Bytes;
 use futures_util::FutureExt as _;
 use futures_util::stream::{FuturesUnordered, StreamExt as _};
@@ -79,12 +79,12 @@ use tracing::Instrument as _;
 const RUNNER_QUEUE_CAPACITY: usize = 64;
 
 /// Uniform error surfaced when the runner task is gone (only reachable after
-/// shutdown / drop of the actor). The old lock model had no equivalent state.
+/// shutdown / drop of the actr). The old lock model had no equivalent state.
 fn runner_terminated() -> ActrError {
-    ActrError::Unavailable("actor runner terminated".to_string())
+    ActrError::Unavailable("actr runner terminated".to_string())
 }
 
-/// Which lifecycle hook a [`ActorCmd::Lifecycle`] drives.
+/// Which lifecycle hook a [`ActrCmd::Lifecycle`] drives.
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::enum_variant_names)]
 pub(crate) enum LifecyclePhase {
@@ -107,14 +107,14 @@ impl LifecyclePhase {
 /// fully-owned arguments plus the caller's `tracing::Span` (so the guest call
 /// stays a child of the caller's span across the task boundary) and a reply
 /// channel the runner completes when the work finishes.
-pub(crate) enum ActorCmd {
+pub(crate) enum ActrCmd {
     Dispatch {
         envelope: RpcEnvelope,
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: HostAbiFn,
         span: tracing::Span,
-        reply: oneshot::Sender<ActorResult<Bytes>>,
+        reply: oneshot::Sender<ActrResult<Bytes>>,
     },
     DataChunk {
         chunk: DataChunk,
@@ -122,7 +122,7 @@ pub(crate) enum ActorCmd {
         invocation: InvocationContext,
         host_abi: HostAbiFn,
         span: tracing::Span,
-        reply: oneshot::Sender<ActorResult<()>>,
+        reply: oneshot::Sender<ActrResult<()>>,
     },
     Hook {
         event: PackageHookEvent,
@@ -130,7 +130,7 @@ pub(crate) enum ActorCmd {
         invocation: InvocationContext,
         host_abi: HostAbiFn,
         span: tracing::Span,
-        reply: oneshot::Sender<ActorResult<()>>,
+        reply: oneshot::Sender<ActrResult<()>>,
     },
     Lifecycle {
         phase: LifecyclePhase,
@@ -138,7 +138,7 @@ pub(crate) enum ActorCmd {
         invocation: InvocationContext,
         host_abi: HostAbiFn,
         span: tracing::Span,
-        reply: oneshot::Sender<ActorResult<()>>,
+        reply: oneshot::Sender<ActrResult<()>>,
     },
     /// Deterministic teardown. The runner breaks its loop immediately; any
     /// commands still queued behind this one have their reply oneshots dropped,
@@ -148,28 +148,28 @@ pub(crate) enum ActorCmd {
     Shutdown { done: Option<oneshot::Sender<()>> },
 }
 
-impl ActorCmd {
+impl ActrCmd {
     /// A command whose caller disappeared before execution must not enter guest
     /// code. `Shutdown` is intentionally never skipped: it controls runner
     /// ownership rather than merely replying to a caller.
     fn reply_is_closed(&self) -> bool {
         match self {
-            ActorCmd::Dispatch { reply, .. } => reply.is_closed(),
-            ActorCmd::DataChunk { reply, .. } => reply.is_closed(),
-            ActorCmd::Hook { reply, .. } => reply.is_closed(),
-            ActorCmd::Lifecycle { reply, .. } => reply.is_closed(),
-            ActorCmd::Shutdown { .. } => false,
+            ActrCmd::Dispatch { reply, .. } => reply.is_closed(),
+            ActrCmd::DataChunk { reply, .. } => reply.is_closed(),
+            ActrCmd::Hook { reply, .. } => reply.is_closed(),
+            ActrCmd::Lifecycle { reply, .. } => reply.is_closed(),
+            ActrCmd::Shutdown { .. } => false,
         }
     }
 
     /// Queued dispatch work whose request scope ended (root cancellation or
     /// deadline) must not enter guest code (#390). Unlike
-    /// [`ActorCmd::reply_is_closed`], the reply stays open — the runner
+    /// [`ActrCmd::reply_is_closed`], the reply stays open — the runner
     /// answers `TimedOut` so the caller's continuation finishes explicitly.
     /// Scoped cancellation never poisons the runner.
     fn dispatch_scope_cancelled(&self) -> bool {
         match self {
-            ActorCmd::Dispatch { ctx, .. } => {
+            ActrCmd::Dispatch { ctx, .. } => {
                 ctx.scope.as_ref().is_some_and(|scope| !scope.is_active())
             }
             _ => false,
@@ -181,7 +181,7 @@ impl ActorCmd {
 /// Deferred host callbacks retain only `Weak` references so they cannot form an
 /// ownership cycle; dropping the final strong handle aborts the owning task and
 /// drops the `Workload` (and its `Store`).
-pub(crate) struct ActorHandle {
+pub(crate) struct ActrHandle {
     #[cfg(feature = "wasm-engine")]
     egress_broker: Option<Arc<crate::egress::EgressBroker>>,
     #[cfg(all(
@@ -195,24 +195,24 @@ pub(crate) struct ActorHandle {
         target_os = "linux",
         any(target_arch = "x86_64", target_arch = "aarch64")
     ))]
-    oci_observations: Option<mpsc::Sender<ActorCmd>>,
-    tx: mpsc::Sender<ActorCmd>,
+    oci_observations: Option<mpsc::Sender<ActrCmd>>,
+    tx: mpsc::Sender<ActrCmd>,
     join: std::sync::Mutex<Option<JoinHandle<()>>>,
     abort: tokio::task::AbortHandle,
-    /// Admission gate for ordinary actor commands. Shutdown takes the write
+    /// Admission gate for ordinary actr commands. Shutdown takes the write
     /// side, which waits for every earlier send to finish and rejects every
     /// later dispatch / stream / hook command; the privileged `on_stop` barrier
     /// can then be enqueued behind the complete admitted prefix.
     intake_open: RwLock<bool>,
 }
 
-impl std::fmt::Debug for ActorHandle {
+impl std::fmt::Debug for ActrHandle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ActorHandle").finish_non_exhaustive()
+        f.debug_struct("ActrHandle").finish_non_exhaustive()
     }
 }
 
-impl ActorHandle {
+impl ActrHandle {
     #[cfg(all(
         feature = "oci-engine",
         target_os = "linux",
@@ -239,7 +239,7 @@ impl ActorHandle {
         };
         let (reply, receiver) = oneshot::channel();
         if queue
-            .try_send(ActorCmd::Hook {
+            .try_send(ActrCmd::Hook {
                 event,
                 context: Some(context),
                 invocation,
@@ -264,7 +264,7 @@ impl ActorHandle {
         self.egress_broker.as_ref()
     }
 
-    async fn await_reply<T>(rx: oneshot::Receiver<ActorResult<T>>) -> ActorResult<T> {
+    async fn await_reply<T>(rx: oneshot::Receiver<ActrResult<T>>) -> ActrResult<T> {
         match rx.await {
             Ok(result) => result,
             Err(_) => Err(runner_terminated()),
@@ -275,8 +275,8 @@ impl ActorHandle {
     /// gate. This is reserved for the ordered `on_stop` barrier and `Shutdown`.
     async fn call_raw<T>(
         &self,
-        make: impl FnOnce(oneshot::Sender<ActorResult<T>>) -> ActorCmd,
-    ) -> ActorResult<T> {
+        make: impl FnOnce(oneshot::Sender<ActrResult<T>>) -> ActrCmd,
+    ) -> ActrResult<T> {
         let (reply, rx) = oneshot::channel();
         if self.tx.send(make(reply)).await.is_err() {
             return Err(runner_terminated());
@@ -289,8 +289,8 @@ impl ActorHandle {
     /// every pre-close sender has enqueued and every post-close sender rejects.
     async fn call_admitted<T>(
         &self,
-        make: impl FnOnce(oneshot::Sender<ActorResult<T>>) -> ActorCmd,
-    ) -> ActorResult<T> {
+        make: impl FnOnce(oneshot::Sender<ActrResult<T>>) -> ActrCmd,
+    ) -> ActrResult<T> {
         let (reply, rx) = oneshot::channel();
         let intake = self.intake_open.read().await;
         if !*intake {
@@ -306,7 +306,7 @@ impl ActorHandle {
         Self::await_reply(rx).await
     }
 
-    /// Stop accepting ordinary actor work and wait until every command that won
+    /// Stop accepting ordinary actr work and wait until every command that won
     /// admission has been enqueued. Lifecycle shutdown can then safely append
     /// privileged `on_stop` behind that complete prefix.
     pub(crate) async fn stop_intake(&self) {
@@ -322,10 +322,10 @@ impl ActorHandle {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let host_abi = host_abi.clone();
         let span = tracing::Span::current();
-        self.call_admitted(move |reply| ActorCmd::Dispatch {
+        self.call_admitted(move |reply| ActrCmd::Dispatch {
             envelope,
             ctx,
             invocation,
@@ -344,10 +344,10 @@ impl ActorHandle {
         sender: ActrId,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let host_abi = host_abi.clone();
         let span = tracing::Span::current();
-        self.call_admitted(move |reply| ActorCmd::DataChunk {
+        self.call_admitted(move |reply| ActrCmd::DataChunk {
             chunk,
             sender,
             invocation,
@@ -365,10 +365,10 @@ impl ActorHandle {
         event: PackageHookEvent,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let host_abi = host_abi.clone();
         let span = tracing::Span::current();
-        self.call_admitted(move |reply| ActorCmd::Hook {
+        self.call_admitted(move |reply| ActrCmd::Hook {
             event,
             context: None,
             invocation,
@@ -385,10 +385,10 @@ impl ActorHandle {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let host_abi = host_abi.clone();
         let span = tracing::Span::current();
-        let make = move |reply| ActorCmd::Lifecycle {
+        let make = move |reply| ActrCmd::Lifecycle {
             phase,
             ctx,
             invocation,
@@ -408,7 +408,7 @@ impl ActorHandle {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.lifecycle(LifecyclePhase::OnStart, ctx, invocation, host_abi)
             .await
     }
@@ -419,7 +419,7 @@ impl ActorHandle {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.lifecycle(LifecyclePhase::OnReady, ctx, invocation, host_abi)
             .await
     }
@@ -430,7 +430,7 @@ impl ActorHandle {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &HostAbiFn,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.lifecycle(LifecyclePhase::OnStop, ctx, invocation, host_abi)
             .await
     }
@@ -443,7 +443,7 @@ impl ActorHandle {
         let (done, wait) = oneshot::channel();
         if self
             .tx
-            .send(ActorCmd::Shutdown { done: Some(done) })
+            .send(ActrCmd::Shutdown { done: Some(done) })
             .await
             .is_ok()
         {
@@ -459,7 +459,7 @@ impl ActorHandle {
     }
 
     /// Abort the owning runner task and wait until its workload has been
-    /// dropped. This is the deterministic fallback for non-cooperative actor
+    /// dropped. This is the deterministic fallback for non-cooperative actr
     /// code; normal node shutdown first runs `on_stop` and sends `Shutdown`.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn abort_and_join(&self) {
@@ -477,7 +477,7 @@ impl ActorHandle {
     }
 }
 
-impl Drop for ActorHandle {
+impl Drop for ActrHandle {
     fn drop(&mut self) {
         // Tokio detaches a task when its JoinHandle is dropped. Always abort so
         // abrupt node teardown cannot orphan a runner that owns a workload.
@@ -510,7 +510,7 @@ pub(crate) enum RunnerMode {
         any(feature = "wasm-engine", feature = "dynclib-engine")
     )
 ))]
-pub(crate) fn spawn_runner(workload: Workload) -> ActorHandle {
+pub(crate) fn spawn_runner(workload: Workload) -> ActrHandle {
     spawn_runner_with_mode(workload, RunnerMode::Serial, None)
 }
 
@@ -525,7 +525,7 @@ pub(crate) fn spawn_runner(workload: Workload) -> ActorHandle {
 ///   future. Because an arbitrary native future is not cancellation-safe, a
 ///   timeout poisons and terminates the whole runner after replying `TimedOut`;
 ///   sibling and queued commands fail rather than touching partially-mutated
-///   actor state. A caught guest panic follows the same fail-closed path after
+///   actr state. A caught guest panic follows the same fail-closed path after
 ///   replying `Internal`.
 /// * `Workload::Wasm` — the sole supported 0.6.0 async world drives a **resident**
 ///   `Store::run_concurrent` region ([`crate::wasm::WasmWorkloadV2::run_interleaved`]),
@@ -537,13 +537,13 @@ pub(crate) fn spawn_runner(workload: Workload) -> ActorHandle {
 /// requested, so its single-threaded guest-ABI contract is never violated —
 /// the conflict key is a no-op routing hint there. Combined with the node's
 /// strategy-A gate (`Interleaved` is only ever requested for a *keyed*
-/// actor), this keeps every keyless or serial-only workload a bit-for-bit
+/// actr), this keeps every keyless or serial-only workload a bit-for-bit
 /// B1 degradation even though the dispatch gate now defaults on.
 pub(crate) fn spawn_runner_with_mode(
     workload: Workload,
     mode: RunnerMode,
     dispatch_timeout: Option<std::time::Duration>,
-) -> ActorHandle {
+) -> ActrHandle {
     let (tx, rx) = mpsc::channel(RUNNER_QUEUE_CAPACITY);
     #[cfg(all(
         feature = "oci-engine",
@@ -596,7 +596,7 @@ pub(crate) fn spawn_runner_with_mode(
         (_, workload) => tokio::spawn(run_loop(workload, rx)),
     };
     let abort = join.abort_handle();
-    ActorHandle {
+    ActrHandle {
         #[cfg(feature = "wasm-engine")]
         egress_broker,
         #[cfg(all(
@@ -621,7 +621,7 @@ pub(crate) fn spawn_runner_with_mode(
 /// Strictly serial command loop: receive one command, run it to completion,
 /// send its reply, then receive the next. Exits when the channel closes (all
 /// handles dropped) or on an explicit `Shutdown`.
-async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
+async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActrCmd>) {
     let mut deferred_reply_sweep = serial_deferred_reply_sweep_interval(&workload);
     loop {
         let cmd = tokio::select! {
@@ -646,13 +646,13 @@ async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
             continue;
         }
         if cmd.dispatch_scope_cancelled() {
-            if let ActorCmd::Dispatch { reply, .. } = cmd {
+            if let ActrCmd::Dispatch { reply, .. } = cmd {
                 let _ = reply.send(Err(ActrError::TimedOut));
             }
             continue;
         }
         match cmd {
-            ActorCmd::Dispatch {
+            ActrCmd::Dispatch {
                 envelope,
                 ctx,
                 invocation,
@@ -689,7 +689,7 @@ async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
                 };
                 let _ = reply.send(result);
             }
-            ActorCmd::DataChunk {
+            ActrCmd::DataChunk {
                 chunk,
                 sender,
                 invocation,
@@ -711,7 +711,7 @@ async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
                 };
                 let _ = reply.send(result);
             }
-            ActorCmd::Hook {
+            ActrCmd::Hook {
                 event,
                 context,
                 invocation,
@@ -733,7 +733,7 @@ async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
                 };
                 let _ = reply.send(result);
             }
-            ActorCmd::Lifecycle {
+            ActrCmd::Lifecycle {
                 phase,
                 ctx,
                 invocation,
@@ -756,7 +756,7 @@ async fn run_loop(mut workload: Workload, mut rx: mpsc::Receiver<ActorCmd>) {
                 };
                 let _ = reply.send(result);
             }
-            ActorCmd::Shutdown { done } => {
+            ActrCmd::Shutdown { done } => {
                 if let Err(error) = workload.shutdown().await {
                     tracing::error!(%error, "workload backend shutdown failed");
                 }
@@ -825,8 +825,8 @@ fn serial_sweep_expired_deferred_replies(
 /// expiry the caller's reply resolves [`ActrError::TimedOut`] and the runner is
 /// terminated immediately. A caught guest panic likewise returns `Internal`
 /// before terminating. Dropping an arbitrary Rust future or unwinding through
-/// actor code can leave shared state partially mutated (or detached work still
-/// running), so the actor instance is not reused: all sibling/queued commands
+/// actr code can leave shared state partially mutated (or detached work still
+/// running), so the actr instance is not reused: all sibling/queued commands
 /// lose their reply channel and subsequent sends fail `Unavailable`.
 ///
 /// The shape (`select!` over `cmd_rx` + a `FuturesUnordered`) deliberately
@@ -848,7 +848,7 @@ impl InterleavedDispatchCompletion {
 
 async fn run_loop_interleaved(
     handle: Arc<dyn LinkedWorkloadHandle>,
-    mut rx: mpsc::Receiver<ActorCmd>,
+    mut rx: mpsc::Receiver<ActrCmd>,
     dispatch_timeout: Option<std::time::Duration>,
 ) {
     let mut inflight: FuturesUnordered<
@@ -867,7 +867,7 @@ async fn run_loop_interleaved(
             }
             maybe_cmd = rx.recv() => {
                 match maybe_cmd {
-                    Some(ActorCmd::Dispatch { envelope, ctx, invocation, host_abi, span, mut reply }) => {
+                    Some(ActrCmd::Dispatch { envelope, ctx, invocation, host_abi, span, mut reply }) => {
                         if reply.is_closed() {
                             continue;
                         }
@@ -984,9 +984,9 @@ enum BarrierOutcome {
 /// during a lifecycle hook poisons the runner just like cancellation of an
 /// in-flight dispatch; queued commands with an already-closed reply are skipped
 /// before reaching this function.
-async fn run_barrier(handle: &Arc<dyn LinkedWorkloadHandle>, cmd: ActorCmd) -> BarrierOutcome {
+async fn run_barrier(handle: &Arc<dyn LinkedWorkloadHandle>, cmd: ActrCmd) -> BarrierOutcome {
     match cmd {
-        ActorCmd::Lifecycle {
+        ActrCmd::Lifecycle {
             phase,
             ctx,
             invocation,
@@ -1019,26 +1019,26 @@ async fn run_barrier(handle: &Arc<dyn LinkedWorkloadHandle>, cmd: ActorCmd) -> B
         }
         // Linked workloads receive hooks via the observer path; the ABI hook
         // command is a no-op for them (mirrors `Workload::dispatch_hook_event`).
-        ActorCmd::Hook { reply, .. } => {
+        ActrCmd::Hook { reply, .. } => {
             let _ = reply.send(Ok(()));
             BarrierOutcome::Continue
         }
         // Linked stream callbacks register directly on RuntimeContext; the ABI
         // stream command is not applicable (mirrors `dispatch_data_chunk`).
-        ActorCmd::DataChunk { reply, .. } => {
+        ActrCmd::DataChunk { reply, .. } => {
             let _ = reply.send(Err(ActrError::NotImplemented(
                 "linked workload stream callbacks are registered directly on RuntimeContext"
                     .to_string(),
             )));
             BarrierOutcome::Continue
         }
-        ActorCmd::Shutdown { done } => {
+        ActrCmd::Shutdown { done } => {
             if let Some(done) = done {
                 let _ = done.send(());
             }
             BarrierOutcome::Shutdown
         }
-        ActorCmd::Dispatch { .. } => unreachable!("dispatch is handled before the barrier path"),
+        ActrCmd::Dispatch { .. } => unreachable!("dispatch is handled before the barrier path"),
     }
 }
 
@@ -1048,7 +1048,7 @@ async fn run_barrier(handle: &Arc<dyn LinkedWorkloadHandle>, cmd: ActorCmd) -> B
 /// continuing from potentially partial state.
 async fn run_until_reply_closed<T, R>(
     fut: impl std::future::Future<Output = T>,
-    reply: &mut oneshot::Sender<ActorResult<R>>,
+    reply: &mut oneshot::Sender<ActrResult<R>>,
 ) -> Option<T> {
     tokio::select! {
         biased;
@@ -1063,8 +1063,8 @@ async fn run_until_reply_closed<T, R>(
 /// existing survive-and-continue behaviour.
 async fn guarded<T>(
     label: &'static str,
-    fut: impl std::future::Future<Output = ActorResult<T>>,
-) -> ActorResult<T> {
+    fut: impl std::future::Future<Output = ActrResult<T>>,
+) -> ActrResult<T> {
     guarded_with_panic_status(label, fut).await.0
 }
 
@@ -1073,8 +1073,8 @@ async fn guarded<T>(
 /// before terminating the runner and dropping every co-resident future.
 async fn guarded_with_panic_status<T>(
     label: &'static str,
-    fut: impl std::future::Future<Output = ActorResult<T>>,
-) -> (ActorResult<T>, bool) {
+    fut: impl std::future::Future<Output = ActrResult<T>>,
+) -> (ActrResult<T>, bool) {
     match AssertUnwindSafe(fut).catch_unwind().await {
         Ok(result) => (result, false),
         Err(panic_payload) => {

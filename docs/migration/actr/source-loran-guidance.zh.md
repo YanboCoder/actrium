@@ -6,7 +6,7 @@
 
 ## 项目概览
 
-**Loran** 是 Actor-RTC 生态系统的 WebRTC 辅助服务集合，提供 STUN、TURN、身份认证等核心服务。
+**Loran** 是 Actr 生态系统的 WebRTC 辅助服务集合，提供 STUN、TURN、身份认证等核心服务。
 
 - **代码库**: https://github.com/Actrium/actrium
 - **许可证**: Apache 2.0
@@ -788,4 +788,4 @@ let _guard = init_observability(&config)?;
 
 **版本**: 1.0.0
 **最后更新**: 2025-10-28
-**维护者**: Actor-RTC Team
+**维护者**: Actr Team

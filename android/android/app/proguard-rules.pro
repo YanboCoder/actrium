@@ -73,5 +73,5 @@
 -keep class * implements com.sun.jna.** { *; }
 
 # Actr / Uniffi (Kotlin bindings using JNA)
--keep class io.actor_rtc.actr.** { *; }
--dontwarn io.actor_rtc.actr.**
+-keep class io.actrium.actr.** { *; }
+-dontwarn io.actrium.actr.**

@@ -31,7 +31,7 @@ use actr_protocol::transport_control;
 use actr_protocol::{
     AIdCredential, ActrId, ActrType, DataChunk, Direction, IdentityClaims, PayloadType, RpcEnvelope,
 };
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use actr_runtime_mailbox::{Mailbox, MessagePriority};
 use ed25519_dalek::{Signature, Verifier as Ed25519Verifier};
 use futures_util::SinkExt;
@@ -51,13 +51,13 @@ pub(crate) struct WsAuthContext {
     /// Issuer signing public key cache (local hit verifies directly, miss fetches via signaling)
     pub(crate) issuer_key_cache: Arc<IssuerKeyCache>,
     /// Local ActrId (needed when requesting public key from signaling on cache miss)
-    pub(crate) actor_id: ActrId,
+    pub(crate) actr_id: ActrId,
     /// Local credential state (needed for signaling authentication on cache miss)
     pub(crate) credential_state: CredentialState,
     /// Signaling client (used to fetch public key on cache miss)
     pub(crate) signaling_client: Arc<dyn SignalingClient>,
-    /// Verified peer Actor types; a verified connection records the
-    /// `actor_type` from its credential claims here while it is open.
+    /// Verified peer Actr types; a verified connection records the
+    /// `actr_type` from its credential claims here while it is open.
     pub(crate) peer_types: PeerTypes,
 }
 
@@ -155,8 +155,8 @@ impl WebSocketGate {
         &self,
         conn: WebSocketConnection,
         peer: ActrId,
-        actor_type: ActrType,
-    ) -> ActorResult<()> {
+        actr_type: ActrType,
+    ) -> ActrResult<()> {
         if !self.relay_mode {
             return Err(ActrError::Internal("Relay ingress not configured".into()));
         }
@@ -172,7 +172,7 @@ impl WebSocketGate {
         Self::spawn_connection_tasks(
             conn,
             peer.encode_to_vec(),
-            actor_type,
+            actr_type,
             self.pending_requests.clone(),
             self.data_chunk_registry.clone(),
             mailbox,
@@ -223,7 +223,7 @@ impl WebSocketGate {
         &self,
         peer: &ActrId,
         mut envelope: RpcEnvelope,
-    ) -> ActorResult<bool> {
+    ) -> ActrResult<bool> {
         let entry_opt = {
             let map = self.inbound_sinks.read().await;
             map.get(peer).cloned()
@@ -351,7 +351,7 @@ impl WebSocketGate {
         let request_id = envelope.request_id.clone();
         let from_type = if let Some(context) = peer_context.as_ref() {
             match ActrId::decode(&from_bytes[..]) {
-                Ok(peer) if peer == context.peer_actor_id => Some(context.peer_actor_type.clone()),
+                Ok(peer) if peer == context.peer_actr_id => Some(context.peer_actr_type.clone()),
                 _ => {
                     tracing::warn!(
                         request_id = %request_id,
@@ -437,7 +437,7 @@ impl WebSocketGate {
             _ => MessagePriority::Normal,
         };
 
-        let from_type = from_type.map(|actor_type| actor_type.encode_to_vec());
+        let from_type = from_type.map(|actr_type| actr_type.encode_to_vec());
         let peer_context = match peer_context.as_deref().map(serde_json::to_vec).transpose() {
             Ok(context) => context,
             Err(error) => {
@@ -494,7 +494,7 @@ impl WebSocketGate {
 
     /// Verify AIdCredential Ed25519 signature of an inbound connection
     ///
-    /// Returns the verified Actor type of the peer, `None` on failure (already logged).
+    /// Returns the verified Actr type of the peer, `None` on failure (already logged).
     /// `source_id_bytes` is the ActrId protobuf bytes from `X-Actr-Source-ID`.
     async fn verify_credential(
         credential: &AIdCredential,
@@ -507,7 +507,7 @@ impl WebSocketGate {
         // Construct SignalingKeyFetcher adapter, wrapping signaling client as KeyFetcher
         let fetcher = SignalingKeyFetcher {
             client: auth_ctx.signaling_client.clone(),
-            actor_id: auth_ctx.actor_id.clone(),
+            actr_id: auth_ctx.actr_id.clone(),
             credential: local_credential,
         };
 
@@ -571,20 +571,20 @@ impl WebSocketGate {
             return None;
         }
 
-        // Verify claims.actor_id matches X-Actr-Source-ID (prevent identity claim mismatch)
+        // Verify claims.actr_id matches X-Actr-Source-ID (prevent identity claim mismatch)
         match ActrId::decode(source_id_bytes) {
-            Ok(source_actor_id) => {
-                let source_repr = source_actor_id.to_string_repr();
-                if claims.actor_id != source_repr {
+            Ok(source_actr_id) => {
+                let source_repr = source_actr_id.to_string_repr();
+                if claims.actr_id != source_repr {
                     tracing::warn!(
-                        claimed = %claims.actor_id,
+                        claimed = %claims.actr_id,
                         source_id = %source_repr,
-                        "WS credential actor_id does not match X-Actr-Source-ID, rejecting connection"
+                        "WS credential actr_id does not match X-Actr-Source-ID, rejecting connection"
                     );
                     return None;
                 }
                 // The credential's Realm and issuer are both the source's Realm name.
-                if claims.realm != source_actor_id.realm || claims.issuer != source_actor_id.realm {
+                if claims.realm != source_actr_id.realm || claims.issuer != source_actr_id.realm {
                     tracing::warn!(
                         realm = %claims.realm,
                         issuer = %claims.issuer,
@@ -594,10 +594,10 @@ impl WebSocketGate {
                     return None;
                 }
                 tracing::info!(
-                    actor_id = %claims.actor_id,
+                    actr_id = %claims.actr_id,
                     "WS inbound connection identity verification passed"
                 );
-                Some(claims.actor_type)
+                Some(claims.actr_type)
             }
             Err(e) => {
                 tracing::warn!(error = ?e, "WS X-Actr-Source-ID decode failed, rejecting connection");
@@ -622,7 +622,7 @@ impl WebSocketGate {
     async fn spawn_connection_tasks(
         conn: WebSocketConnection,
         source_id: Vec<u8>,
-        actor_type: ActrType,
+        actr_type: ActrType,
         pending_requests: PendingRequestsMap,
         data_chunk_registry: Arc<DataChunkRegistry>,
         mailbox: Arc<dyn Mailbox>,
@@ -660,7 +660,7 @@ impl WebSocketGate {
                 .await
                 .insert(peer.clone(), (sink, secure));
             // Counted until the last lane exits (`finish_lane_task`).
-            peer_types.record(peer.clone(), actor_type.clone());
+            peer_types.record(peer.clone(), actr_type.clone());
             peer_types.connection_opened(peer);
         }
 
@@ -688,7 +688,7 @@ impl WebSocketGate {
             // Register every route before acknowledging the relay channel.
             let lane_result = conn_clone.get_lane(pt).await;
             let peer_types_for_lane = peer_types.clone();
-            let actor_type = actor_type.clone();
+            let actr_type = actr_type.clone();
             let secure = conn_clone.secure_cell();
 
             tokio::spawn(async move {
@@ -738,7 +738,7 @@ impl WebSocketGate {
                                                 Self::handle_envelope_with_context(
                                                     envelope,
                                                     src.clone(),
-                                                    Some(actor_type.clone()),
+                                                    Some(actr_type.clone()),
                                                     peer_context.clone(),
                                                     data_bytes,
                                                     pt,
@@ -768,7 +768,7 @@ impl WebSocketGate {
                                                     Ok(sender_id) => {
                                                         if peer_context.as_ref().is_some_and(
                                                             |context| {
-                                                                context.peer_actor_id != sender_id
+                                                                context.peer_actr_id != sender_id
                                                             },
                                                         ) {
                                                             tracing::warn!(
@@ -856,7 +856,7 @@ impl WebSocketGate {
     /// Internally takes `conn_rx` and moves it into a background task for lock-free new connection reception.
     /// If `auth_ctx` is configured, performs credential verification for each inbound connection;
     /// drops connections on verification failure, calls `spawn_connection_tasks` on success.
-    pub async fn start_receive_loop(&self, mailbox: Arc<dyn Mailbox>) -> ActorResult<()> {
+    pub async fn start_receive_loop(&self, mailbox: Arc<dyn Mailbox>) -> ActrResult<()> {
         if self.relay_mode {
             self.relay_mailbox
                 .set(mailbox)
@@ -902,10 +902,10 @@ impl WebSocketGate {
 
                 // Credential verification (if auth_ctx is configured)
                 if let Some(ref ctx) = auth_ctx {
-                    let actor_type = match credential_opt {
+                    let actr_type = match credential_opt {
                         Some(ref credential) => {
                             match Self::verify_credential(credential, &source_id, ctx).await {
-                                Some(actor_type) => actor_type,
+                                Some(actr_type) => actr_type,
                                 None => {
                                     tracing::warn!(
                                         "WS inbound connection credential verification failed, dropping connection"
@@ -929,7 +929,7 @@ impl WebSocketGate {
                     Self::spawn_connection_tasks(
                         conn,
                         source_id,
-                        actor_type,
+                        actr_type,
                         pending_requests.clone(),
                         data_chunk_registry.clone(),
                         mailbox.clone(),

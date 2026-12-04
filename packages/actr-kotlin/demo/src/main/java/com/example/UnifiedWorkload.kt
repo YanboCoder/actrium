@@ -59,7 +59,7 @@ class UnifiedWorkload(
      * Dispatch RPC requests
      *
      * Uses the generated `actrDispatch` function to route requests with
-     * exact route-key matching to local handlers or remote actors.
+     * exact route-key matching to local handlers or remote actrs.
      */
     suspend fun dispatch(
         ctx: ActrContext,

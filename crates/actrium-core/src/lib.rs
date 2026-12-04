@@ -24,11 +24,20 @@ pub mod session;
 pub mod speech;
 
 pub use ffi::*;
-pub use guest_local_storage::{GuestLocalStorage, GuestLocalStorageError, GuestLocalStorageItem};
+pub use guest_local_storage::{
+    GuestLocalStorage, GuestLocalStorageDeadline, GuestLocalStorageError, GuestLocalStorageItem,
+    GuestLocalStorageMutation,
+};
 
 uniffi::include_scaffolding!("actrium_core");
 
 pub const PRODUCT_NAME: &str = "Actrium";
+
+#[cfg(test)]
+extern crate self as actrium_core;
+#[cfg(test)]
+#[path = "../tests/support/publisher_storage.rs"]
+mod publisher_test_support;
 
 #[cfg(test)]
 mod tests {

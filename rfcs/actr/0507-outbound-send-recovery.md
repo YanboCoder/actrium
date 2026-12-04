@@ -288,7 +288,7 @@ async fn wait_until_route_ready(
     target: &ActrId,
     payload_type: PayloadType,
     deadline: &RpcDeadline,
-) -> ActorResult<()>;
+) -> ActrResult<()>;
 ```
 
 Execution rules:
@@ -593,15 +593,15 @@ released.
 #### Conclusion
 
 Any long-running operation directly awaited inside a handler occupies the
-current actor's serial dispatch slot, including:
+current actr's serial dispatch slot, including:
 
 - `call`;
 - `tell`;
 - HTTP/RPC requests;
 - database, file, and other external I/O.
 
-This is actor-scheduler blocking, not blocking a Tokio worker thread: the async
-future yields the thread, but subsequent messages for the same actor cannot
+This is actr-scheduler blocking, not blocking a Tokio worker thread: the async
+future yields the thread, but subsequent messages for the same actr cannot
 obtain the serial dispatch slot until the future completes, times out, is
 cancelled, or is explicitly transferred. Outbound readiness waiting does not
 release that slot and is not a handler concurrency mechanism.
@@ -627,7 +627,7 @@ new dispatch scheduler:
   not silently converted to Wait.
 
 This is a deliberate compatibility rule: RFC-0507 owns outbound readiness and
-safe retry, while handler lifetime and actor scheduling remain unchanged. A
+safe retry, while handler lifetime and actr scheduling remain unchanged. A
 separate deferred-operation RFC is required for an operation that outlives its
 handler without occupying that handler's dispatch slot.
 

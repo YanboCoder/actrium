@@ -1,4 +1,4 @@
-//! DynclibHost / DynClibWorkload — native shared-library actor execution engine
+//! DynclibHost / DynClibWorkload — native shared-library actr execution engine
 //!
 //! Loads a cdylib SO/dylib/DLL and resolves the standard ABI symbols:
 //!
@@ -11,8 +11,8 @@
 //! init time. VTable trampolines bridge the synchronous C ABI with the async
 //! Rust host ABI bridge through retained per-invocation tokens.
 //!
-//! Each loaded shared-library image currently supports exactly one logical actor
-//! instance. If the host wants to run two actors from the same dynclib package,
+//! Each loaded shared-library image currently supports exactly one logical actr
+//! instance. If the host wants to run two actrs from the same dynclib package,
 //! it must load two independent library images and keep dispatch serialized per
 //! workload.
 //!
@@ -74,7 +74,7 @@ type ShutdownFn = unsafe extern "C" fn() -> i32;
 type ReplyModeFn = unsafe extern "C" fn(route: *const u8, len: usize) -> i32;
 
 /// The optional stateless lookup can run during admission, independently of
-/// the guest's serialized actor entry points.
+/// the guest's serialized actr entry points.
 pub(crate) struct DynclibReplyModes {
     library: Weak<Library>,
     lookup: ReplyModeFn,
@@ -529,7 +529,7 @@ static HOST_VTABLE: HostVTable = HostVTable {
 /// symbols once at load time.
 ///
 /// Under the current guest ABI, a loaded dynclib image supports only one active
-/// actor because guest state is module-global and no instance handle is exposed
+/// actr because guest state is module-global and no instance handle is exposed
 /// back to the host. A successful shutdown permits a new sequential
 /// initialization of the same image. Concurrent independent `DynClibWorkload`s
 /// still require separate library images.
@@ -565,7 +565,7 @@ impl DynclibHost {
     /// is missing.
     pub fn load(path: impl AsRef<Path>) -> DynclibResult<Self> {
         let path = path.as_ref();
-        tracing::info!(path = %path.display(), "loading dynclib actor");
+        tracing::info!(path = %path.display(), "loading dynclib actr");
 
         // Safety: loading a shared library executes its static initialisers,
         // which is inherently unsafe. The caller must ensure the library is
@@ -637,7 +637,7 @@ impl DynclibHost {
         })
     }
 
-    /// Initialise an actor instance inside the loaded library.
+    /// Initialise an actr instance inside the loaded library.
     ///
     /// Calls the guest's `actr_init(vtable, init_ptr, init_len)`.
     pub(crate) fn instantiate(
@@ -675,7 +675,7 @@ impl DynclibHost {
             return Err(DynclibError::InitFailed(result));
         }
 
-        tracing::info!("dynclib actor initialised successfully");
+        tracing::info!("dynclib actr initialised successfully");
 
         Ok(DynclibInstance {
             handle_fn: self.handle_fn,
@@ -699,10 +699,10 @@ enum ShutdownState {
     Failed,
 }
 
-/// Per-actor instance backed by a native shared library.
+/// Per-actr instance backed by a native shared library.
 ///
 /// Holds cached function pointers for `actr_handle` and `actr_free_response`.
-/// `actr_init` initializes exactly one logical actor state inside this instance.
+/// `actr_init` initializes exactly one logical actr state inside this instance.
 /// **Not `Sync`**: callers must serialise access (e.g. via `Mutex<DynClibWorkload>`)
 /// and must not enter `actr_handle` concurrently for the same instance.
 pub(crate) struct DynclibInstance {
@@ -724,7 +724,7 @@ impl std::fmt::Debug for DynclibInstance {
 // Safety: function pointers reference process-global SO code.
 unsafe impl Send for DynclibInstance {}
 
-/// Workload wrapper that keeps the loaded library alive for the lifetime of the actor instance.
+/// Workload wrapper that keeps the loaded library alive for the lifetime of the actr instance.
 ///
 /// Normal lifecycle teardown must call [`Self::call_on_stop`] (or the explicit
 /// shutdown helper) and await it. `Drop` only schedules a best-effort fallback;
@@ -745,7 +745,7 @@ impl DynClibWorkload {
 }
 
 impl DynclibInstance {
-    /// Dispatch a request through the guest actor.
+    /// Dispatch a request through the guest actr.
     ///
     /// This method:
     /// 1. Calls the guest's `actr_handle` on a short-lived OS thread

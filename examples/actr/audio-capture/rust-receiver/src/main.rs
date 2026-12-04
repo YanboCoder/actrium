@@ -4,7 +4,7 @@
 //! Pair with the Swift AudioCaptureApp sender.
 
 use actr_framework::{Context, MediaSample, Workload};
-use actr_protocol::{ActorResult, ActrError, ActrId, RpcEnvelope};
+use actr_protocol::{ActrResult, ActrError, ActrId, RpcEnvelope};
 use async_trait::async_trait;
 use opus::{Channels as OpusChannels, Decoder as OpusDecoder};
 use std::io::Write;
@@ -87,7 +87,7 @@ impl actr_framework::MessageDispatcher for AudioRecorderDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         Err(ActrError::NotImplemented(
             "AudioRecorder has no RPC handlers".to_string(),
         ))
@@ -110,7 +110,7 @@ impl AudioRecorderWorkload {
 impl Workload for AudioRecorderWorkload {
     type Dispatcher = AudioRecorderDispatcher;
 
-    async fn on_start<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_start<C: Context>(&self, ctx: &C) -> ActrResult<()> {
         tracing::info!("🎙️ AudioRecorder started, registering media track callback...");
 
         let buffer = Arc::clone(&self.inner.pcm_buffer);
@@ -148,7 +148,7 @@ impl Workload for AudioRecorderWorkload {
         Ok(())
     }
 
-    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActorResult<()> {
+    async fn on_stop<C: Context>(&self, _ctx: &C) -> ActrResult<()> {
         let pcm_data = self.inner.pcm_buffer.lock().await;
         if pcm_data.is_empty() {
             tracing::info!("🛑 No audio data received, skipping WAV write");
@@ -193,7 +193,7 @@ use tracing::info;
 async fn decode_opus_frame(
     decoder: &Arc<Mutex<OpusDecoder>>,
     packet: &[u8],
-) -> ActorResult<Vec<u8>> {
+) -> ActrResult<Vec<u8>> {
     let mut pcm_output = vec![0_i16; OPUS_FRAME_SIZE * CHANNELS as usize];
     let decoded_samples = decoder
         .lock()

@@ -1,6 +1,6 @@
 # Actrium macOS architecture
 
-Actrium is an Actor Host built with Swift, React Native, Rust, and Keel. The
+Actrium is an Actr Host built with Swift, React Native, Rust, and Keel. The
 native shell owns windows, tabs, package storage, process isolation, and the
 Rust bridge. The React Native runtime owns system applications and the Keel
 Host UI. A third-party UI workload runs only as a `keel.guest/1` workload from
@@ -8,7 +8,7 @@ a signed `.actr` package.
 
 ```text
 Actrium native shell
-├── Rust core and Actor runtime bridge
+├── Rust core and Actr runtime bridge
 └── React Native system bundle (system apps + Keel Host UI)
     └── signed .actr package
         ├── manifest.toml
@@ -37,8 +37,8 @@ Important paths:
 - `crates/actrium-core/`: shared Rust/native policy and bindings;
 - `macos/Actrium/Models/ActrPackageManifestReader.swift`: macOS package reader;
 - [CounterApp](https://github.com/Actrium/actr-hub/tree/main/counterapp): reusable Guest and Service example in ACTR Hub;
-- `examples/actrium/echo/`: complete Loran + Actor + Actrium Echo demo.
+- `examples/actrium/echo/`: complete Loran + Actr + Actrium Echo demo.
 
-See [Actor Package manifest](docs/manifest-specification.md),
+See [Actr Package manifest](docs/manifest-specification.md),
 [Keel Guest development](docs/keel-askit-guest-guide.md), and the normative
-[Actor Package specification](../actr/protocols/actor-package.zh.md).
+[Actr Package specification](../actr/protocols/actr-package.zh.md).

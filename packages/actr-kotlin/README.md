@@ -137,7 +137,7 @@ val node = ActrNode.fromPackageFile("config.toml", "dist/app.actr")
 // Or with URL overloads
 val node = ActrNode.fromPackageFile(configFileUrl, packageFileUrl)
 
-// Start and get a running actor reference
+// Start and get a running actr reference
 val ref = node.start()
 
 // RPC call with convenience defaults
@@ -161,7 +161,7 @@ ref.stop()
 
 ### Package-backed Runtime Observers
 
-A package-backed node (`.actr` guest owns actor dispatch) can still observe
+A package-backed node (`.actr` guest owns actr dispatch) can still observe
 transport readiness for UI state and retry decisions. Build a `RuntimeObservers`
 and pass it to any package-backed factory:
 
@@ -267,8 +267,8 @@ val result = withRetry(shouldRetry = { it is java.io.IOException }) {
     fetchFromAnExternalService()
 }
 
-// Scoped actor lifecycle (auto-shutdown)
-node.withStartedActor { ref ->
+// Scoped actr lifecycle (auto-shutdown)
+node.withStartedActr { ref ->
     val target = ref.discoverOne("acme/EchoService@1.0.0")
     val response = ref.call("echo.EchoService.Echo", payload)
 }
@@ -309,8 +309,8 @@ val echoType = manifest.resolveDependency("EchoService")
 | Type | Description |
 |------|-------------|
 | `Manifest` | Parsed manifest.toml — typed access to package identity and dependency resolution |
-| `ActrNode` | High-level node wrapper — creates and starts actors |
-| `ActrRef` | Running actor reference — RPC, discovery, lifecycle |
+| `ActrNode` | High-level node wrapper — creates and starts actrs |
+| `ActrRef` | Running actr reference — RPC, discovery, lifecycle |
 | `ActrContext` | Workload context — call/discover/send from within a workload |
 | `Workload` | Lifecycle and dispatch callbacks for a Kotlin-owned workload |
 | `RpcEnvelope` | Incoming RPC route, payload, and request identifier |

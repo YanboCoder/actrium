@@ -4,7 +4,7 @@
 //! Implement your domain-specific logic here.
 
 // Import only the types you need to avoid pulling in unnecessary dependencies.
-// use crate::generated::{FileHandler, FileActor};
+// use crate::generated::{FileHandler, FileActr};
 // use actr_framework::prelude::*;
 
 /// Concrete implementation of the File service.
@@ -47,7 +47,7 @@ impl MyFileService {
 // Example:
 // #[async_trait]
 // impl FileHandler for MyFileService {
-//     async fn method_name(&self, req: RequestType) -> ActorResult<ResponseType> {
+//     async fn method_name(&self, req: RequestType) -> ActrResult<ResponseType> {
 //         // 1. Validate input
 //         // 2. Execute business logic
 //         // 3. Return result
@@ -85,7 +85,7 @@ mod tests {
 4. **Start the service**:
    ```rust
    #[tokio::main]
-   async fn main() -> ActorResult<()> {
+   async fn main() -> ActrResult<()> {
        let service = MyFileService::new(/* dependencies */);
        let workload = LocalFileServiceWorkload::new(service);
        let node = unimplemented!(
@@ -105,7 +105,7 @@ mod tests {
 
 ## 📖 More Resources
 
-- Actor-RTC docs: [link]
+- Actr docs: [link]
 - API reference: [link]
 - Example projects: [link]
 */

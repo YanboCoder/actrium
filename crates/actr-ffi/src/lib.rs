@@ -1,4 +1,4 @@
-//! libactr - UniFFI bindings for the Actor-RTC framework
+//! libactr - UniFFI bindings for the Actr framework
 //!
 //! This crate provides FFI bindings for the actr framework using Mozilla UniFFI.
 //!
@@ -9,7 +9,7 @@
 //!
 //! 1. Exposes runtime wrappers and network lifecycle handles to UniFFI consumers
 //! 2. Keeps callback interfaces for guest authoring APIs
-//! 3. Exposes simplified APIs for creating and managing actors
+//! 3. Exposes simplified APIs for creating and managing actrs
 
 mod context;
 mod error;

@@ -205,7 +205,7 @@ async fn node_from_config_file_accepts_top_level_registry_anchor() {
 }
 
 #[tokio::test]
-async fn node_from_config_file_allows_linked_actor_type_override() {
+async fn node_from_config_file_allows_linked_actr_type_override() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("actr.toml");
     let data_dir = dir.path().display().to_string().replace('\\', "/");
@@ -218,7 +218,7 @@ async fn node_from_config_file_allows_linked_actor_type_override() {
     )
     .unwrap();
 
-    let actor_type = actr_protocol::ActrType {
+    let actr_type = actr_protocol::ActrType {
         publisher: "acme".to_string(),
         name: "EchoApp".to_string(),
         version: "0.1.0".to_string(),
@@ -227,9 +227,9 @@ async fn node_from_config_file_allows_linked_actor_type_override() {
     let node = node_from_config_file(&path)
         .await
         .expect("dev_only trust should be accepted")
-        .with_actor_type(actor_type.clone());
+        .with_actr_type(actr_type.clone());
 
-    assert_eq!(node.runtime_config().actr_type(), &actor_type);
+    assert_eq!(node.runtime_config().actr_type(), &actr_type);
 }
 
 // ── resolve_path ────────────────────────────────────────────────────────
@@ -371,7 +371,7 @@ fn hyper_config_debug_formats_without_panic() {
 
 #[test]
 fn dispatch_concurrency_default_is_on() {
-    // Strategy A: the gate defaults *on*. This is safe for keyless actors
+    // Strategy A: the gate defaults *on*. This is safe for keyless actrs
     // because the node never spawns a scheduler for them (proven in
     // `lifecycle::node_tests::scheduler_engaged_*`); default-on only unlocks
     // concurrency once a method declares a conflict key.

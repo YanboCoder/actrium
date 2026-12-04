@@ -1,8 +1,8 @@
 /**
- * Echo Server - Actor-RTC Web browser-hosted server sample
+ * Echo Server - Actr Web browser-hosted server sample
  *
  * Demonstrates how to host a browser-side Echo service with the @actrium/actr-web API:
- * 1. Use createActor to build the Actor (initializes the SW bridge + WebRTC)
+ * 1. Use createActr to build the Actr (initializes the SW bridge + WebRTC)
  * 2. The EchoService workload inside the WASM Service Worker handles the RPC surface
  * 3. The SW broadcasts console events back to the page through clients.postMessage
  *
@@ -10,13 +10,13 @@
  * ┌───────────────────────────────────────────────┐
  * │  1. echo_service.rs in WASM logs via log::info! │
  * │  2. wasm_logger forwards to console.info()     │
- * │  3. actor.sw.js intercepts console.info and tags 📨/📤 │
+ * │  3. actr.sw.js intercepts console.info and tags 📨/📤 │
  * │  4. Broadcast via self.clients.postMessage to the main page │
  * │  5. navigator.serviceWorker.onmessage updates the UI      │
  * └───────────────────────────────────────────────┘
  */
 
-import { createActor, type Actor } from '@actrium/actr-web';
+import { createActr, type Actr } from '@actrium/actr-web';
 import { initConfig, actrType, system, buildActrConfig } from './generated';
 
 // ── DOM Elements ──
@@ -30,7 +30,7 @@ const successCountEl = document.getElementById('successCount')!;
 const errorCountEl = document.getElementById('errorCount')!;
 const logEl = document.getElementById('log')!;
 
-let actor: Actor | null = null;
+let actr: Actr | null = null;
 
 // ── Real metrics counters (updated by SW events) ──
 let requestCount = 0;
@@ -87,7 +87,7 @@ function updateServerInfo(): void {
 /**
  * Listen for real events from the Service Worker
  *
- * actor.sw.js console interception broadcasts echo_event and sw_log messages via self.clients.postMessage
+ * actr.sw.js console interception broadcasts echo_event and sw_log messages via self.clients.postMessage
  */
 function setupSwEventListener(): void {
     navigator.serviceWorker.addEventListener('message', (event) => {
@@ -187,19 +187,19 @@ async function startServer(): Promise<void> {
         await initConfig();
         const actrConfig = buildActrConfig();
 
-        log('info', '�📦 WASM will be loaded by the Service Worker (actor.sw.js)');
+        log('info', '�📦 WASM will be loaded by the Service Worker (actr.sw.js)');
 
         // Update the UI with server information
         updateServerInfo();
 
-        // Set up SW event listeners before createActor to capture initialization logs
+        // Set up SW event listeners before createActr to capture initialization logs
         setupSwEventListener();
 
-        // Create the Actor — this initializes the SW bridge and WebRTC
+        // Create the Actr — this initializes the SW bridge and WebRTC
         // The Rust EchoService workload inside the WASM SW handles the RPC logic
-        actor = await createActor({
+        actr = await createActr({
             ...actrConfig,
-            serviceWorkerPath: '/actor.sw.js',
+            serviceWorkerPath: '/actr.sw.js',
         });
 
         // Update the status display
@@ -220,10 +220,10 @@ async function startServer(): Promise<void> {
     }
 }
 
-// Close the Actor on page unload
+// Close the Actr on page unload
 window.addEventListener('beforeunload', async () => {
-    if (actor) {
-        await actor.close();
+    if (actr) {
+        await actr.close();
     }
 });
 

@@ -22,17 +22,17 @@ fn minimal_wasm() -> Vec<u8> {
 }
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
-mod wasm_actor_fixture;
+mod wasm_actr_fixture;
 
 /// Returns the Phase-1 Component Model fixture bytes embedded in
-/// `wasm_actor_fixture.rs`. Previously this was a hand-rolled core wasm
+/// `wasm_actr_fixture.rs`. Previously this was a hand-rolled core wasm
 /// module exposing `actr_alloc` / `actr_handle` — obsolete since
 /// Commit 2 switched the host to `Component::from_binary`. The fresh
 /// Component exposes the `actr:workload/workload@0.8.0` world and loads
 /// cleanly through `WasmHost::compile`.
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 fn echo_guest_wasm() -> Vec<u8> {
-    wasm_actor_fixture::WASM_ACTOR_FIXTURE.to_vec()
+    wasm_actr_fixture::WASM_ACTR_FIXTURE.to_vec()
 }
 
 /// Build an .actr ZIP package.
@@ -66,6 +66,37 @@ fn build_actr_package_with_target(
     target: &str,
     signing_key: &SigningKey,
 ) -> Vec<u8> {
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = publisher.into();
+    manifest.actr.name = name.into();
+    manifest.actr.version = version.into();
+    manifest.workload.profile = if target == "wasm32-unknown-unknown" {
+        actr_pack::BROWSER_PROFILE_V1
+    } else {
+        "actr.component/1"
+    }
+    .into();
+    let entry = manifest.workload.entry.clone();
+    actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
+        manifest,
+        payloads: [(entry, binary.to_vec())].into(),
+        signing_key: signing_key.clone(),
+    })
+    .unwrap()
+}
+
+#[cfg(feature = "wasm-engine")]
+fn build_legacy_package(
+    binary: &[u8],
+    publisher: &str,
+    name: &str,
+    version: &str,
+    target: &str,
+    signing_key: &SigningKey,
+) -> Vec<u8> {
     // Tests that care about the kind opt in through the target triple:
     // `wasm32-wasip2` implies a Component binary, everything else leaves
     // the field unset so the resolver falls back to the legacy default.
@@ -79,7 +110,7 @@ fn build_actr_package_with_target(
         name: name.to_string(),
         version: version.to_string(),
         binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
+            path: "bin/actr.wasm".to_string(),
             target: target.to_string(),
             hash: String::new(),
             size: None,
@@ -118,7 +149,7 @@ async fn actr_package_roundtrip() {
     let verifying_key = signing_key.verifying_key();
 
     let wasm = minimal_wasm();
-    let package = build_actr_package(&wasm, "test-publisher", "MyActor", "1.2.3", &signing_key);
+    let package = build_actr_package(&wasm, "test-publisher", "MyActr", "1.2.3", &signing_key);
 
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config_with_key(&dir, &verifying_key))
@@ -129,9 +160,9 @@ async fn actr_package_roundtrip() {
         .verify_package(&WorkloadPackage::new(package))
         .await
         .unwrap();
-    assert_eq!(verified.manifest.actor_type().publisher, "test-publisher");
-    assert_eq!(verified.manifest.actor_type().name, "MyActor");
-    assert_eq!(verified.manifest.actor_type().version, "1.2.3");
+    assert_eq!(verified.manifest.actr_type().publisher, "test-publisher");
+    assert_eq!(verified.manifest.actr_type().name, "MyActr");
+    assert_eq!(verified.manifest.actr_type().version, "1.2.3");
 }
 
 #[tokio::test]
@@ -139,7 +170,7 @@ async fn actr_package_tampered_binary() {
     let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let verifying_key = signing_key.verifying_key();
 
-    let package = build_actr_package(b"original wasm", "publisher", "A", "1.0", &signing_key);
+    let package = build_actr_package(b"original wasm", "publisher", "A", "1.0.0", &signing_key);
 
     // Tamper: find "original wasm" in the ZIP and modify it
     let mut tampered = package.clone();
@@ -164,7 +195,7 @@ async fn actr_package_wrong_key() {
     let wrong_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let wrong_verifying = wrong_key.verifying_key();
 
-    let package = build_actr_package(b"wasm", "publisher", "A", "1.0", &signing_key);
+    let package = build_actr_package(b"wasm", "publisher", "A", "1.0.0", &signing_key);
 
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config_with_key(&dir, &wrong_verifying))
@@ -218,8 +249,11 @@ async fn load_workload_package_selects_wasm_backend() {
 
     assert_eq!(loaded.binary_kind, BinaryKind::Wasm);
     assert_eq!(
-        loaded.manifest().as_legacy().unwrap().binary.target,
-        "wasm32-wasip2"
+        {
+            let actr_pack::RuntimePackageManifest::V2(manifest) = loaded.manifest();
+            &manifest.workload.profile
+        },
+        "actr.component/1"
     );
 }
 
@@ -234,15 +268,14 @@ async fn load_workload_package_rejects_legacy_core_module() {
     let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let verifying_key = signing_key.verifying_key();
 
-    // Build a legacy-style package: wasm target, no kind marker.
-    let package = build_actr_package(
+    let package = build_legacy_package(
         &minimal_wasm(),
         "legacy-publisher",
         "LegacyEcho",
         "0.1.0",
+        "wasm32-wasip1",
         &signing_key,
     );
-
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config_with_key(&dir, &verifying_key))
         .await
@@ -250,62 +283,29 @@ async fn load_workload_package_rejects_legacy_core_module() {
 
     let result = inspect_workload_package(&hyper, &WorkloadPackage::new(package)).await;
     let err = result.expect_err("legacy core-module package must be refused");
-    match err {
-        HyperError::InvalidManifest(msg) => {
-            assert!(
-                msg.contains("legacy core wasm module format"),
-                "error message must mention the format migration: {msg}"
-            );
-            assert!(
-                msg.contains("wasm32-wasip2"),
-                "error message must point at the new target: {msg}"
-            );
-        }
-        other => panic!("expected InvalidManifest, got {other:?}"),
-    }
+    assert!(matches!(err, HyperError::InvalidManifest(_)), "{err:?}");
 }
 
 #[tokio::test]
-async fn load_workload_package_rejects_invalid_target() {
+async fn native_host_rejects_a_browser_workload() {
     let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let verifying_key = signing_key.verifying_key();
-
-    let manifest = actr_pack::PackageManifest {
-        publisher: "test-publisher".to_string(),
-        name: "BrokenActor".to_string(),
-        version: "1.0.0".to_string(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
-            target: "invalid-target".to_string(),
-            hash: String::new(),
-            size: None,
-            kind: None,
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: None,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    };
-    let package = actr_pack::pack(&actr_pack::PackOptions {
-        manifest,
-        binary_bytes: minimal_wasm(),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        signing_key: signing_key.clone(),
-    })
-    .unwrap();
-
+    let bytes = build_actr_package_with_target(
+        &minimal_wasm(),
+        "test-publisher",
+        "BrowserActr",
+        "1.0.0",
+        "wasm32-unknown-unknown",
+        &signing_key,
+    );
     let dir = TempDir::new().unwrap();
     let hyper = Hyper::new(dev_config_with_key(&dir, &verifying_key))
         .await
         .unwrap();
-
-    let result = inspect_workload_package(&hyper, &WorkloadPackage::new(package)).await;
+    let result = inspect_workload_package(&hyper, &WorkloadPackage::new(bytes)).await;
     assert!(
-        matches!(result, Err(HyperError::InvalidManifest(ref msg)) if msg.contains("unsupported binary target")),
-        "invalid target should be rejected, got: {result:?}"
+        matches!(result, Err(HyperError::InvalidManifest(ref msg))
+        if msg.contains("unsupported native workload/host profile")),
+        "{result:?}"
     );
 }

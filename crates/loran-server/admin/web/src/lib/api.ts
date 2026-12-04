@@ -1,17 +1,17 @@
 const BASE = "/admin/api";
 const TOKEN_KEY = "loran_admin_token";
 
-async function request<T>(
+async function apiResponse(
   path: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const token = localStorage.getItem(TOKEN_KEY);
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string> | undefined),
-  };
+  const headers = new Headers(options.headers);
+  if (!headers.has("Content-Type") && !(options.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
   if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+    headers.set("Authorization", `Bearer ${token}`);
   }
 
   const res = await fetch(`${BASE}${path}`, { ...options, headers });
@@ -27,7 +27,11 @@ async function request<T>(
     throw new Error(body.error || body.error_message || res.statusText);
   }
 
-  return res.json();
+  return res;
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  return (await apiResponse(path, options)).json();
 }
 
 // Types
@@ -166,6 +170,29 @@ export interface AppPackage {
   local_path?: LocalFront;
 }
 export interface PackageSelection {primary_package:string; front_package:string; packages:Record<string,AppPackage>}
+export interface ApplicationTemplate {
+  id: string;
+  name: string;
+  selection: PackageSelection;
+}
+
+export interface PublisherRelease {
+  id: number;
+  actor_type: string;
+  publisher: string;
+  runtime: string;
+  manifest_sha256: string;
+  status: "pending_review" | "approved" | "signed";
+  signing_key_id: string;
+  signing_available: boolean;
+  package_href: string | null;
+}
+export interface PublishedPackage {
+  actor_type: string;
+  runtime: string;
+  sha256: string;
+  href: string;
+}
 export interface RealmPackageState {
   sequence: number;
   selection: PackageSelection;
@@ -304,12 +331,37 @@ export const api = {
 
   listRealms: () => request<RealmsResponse>("/realms"),
 
+  listApplicationTemplates: () => request<ApplicationTemplate[]>("/application-templates"),
+  saveApplicationTemplate: (template: ApplicationTemplate, existingId?: string) =>
+    request<ApplicationTemplate>(
+      existingId ? `/application-templates/${encodeURIComponent(existingId)}` : "/application-templates",
+      { method: existingId ? "PUT" : "POST", body: JSON.stringify(template) },
+    ),
+  deleteApplicationTemplate: (id: string) =>
+    request<{ success: boolean }>(`/application-templates/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  listPublishedPackages: () => request<PublishedPackage[]>("/published-packages"),
+  listPublisherReleases: () => request<PublisherRelease[]>("/publisher-signing-requests"),
+  checkPublisherManifest: (manifest: File) =>
+    request<string[]>("/publisher-signing-requests/check-manifest", {
+      method: "POST", body: manifest, headers: { "Content-Type": "application/toml" },
+    }),
+  uploadPublisherRelease: (files: FormData) =>
+    request<PublisherRelease>("/publisher-signing-requests", { method: "POST", body: files }),
+  approvePublisherRelease: (id: number) => request<PublisherRelease>(`/publisher-signing-requests/${id}/approve`, { method: "POST" }),
+  signPublisherRelease: (id: number) => request<PublisherRelease>(`/publisher-signing-requests/${id}/sign`, { method: "POST" }),
+  downloadReleasePackage: async (id: number) => {
+    const response = await apiResponse(`/publisher-signing-requests/${id}/package.actr`);
+    const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "package.actr";
+    return { filename, blob: await response.blob() };
+  },
+
   /** A Realm under the Provider domain needs the Service and Front selection of its first Realm Profile. */
   createRealm: (data: {
     realm: string;
     policy?: RealmPolicy;
     enabled?: boolean;
     display_name?: string;
+    template_id?: string;
     primary_package?: string;
     front_package?: string;
     packages?: Record<string, AppPackage>;

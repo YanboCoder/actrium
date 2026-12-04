@@ -15,7 +15,7 @@ fn main() {
         .compile_protos(&[proto_file], &[proto_dir])
         .expect("prost_build failed");
 
-    // Step 2: protoc-gen-actrframework — generate actor framework code (echo_actor.rs)
+    // Step 2: protoc-gen-actrframework — generate actr framework code (echo_actr.rs)
     let plugin = ensure_plugin("protoc-gen-actrframework")
         .expect("protoc-gen-actrframework not found in PATH and automatic bootstrap failed");
 
@@ -38,9 +38,9 @@ fn main() {
     // This is needed because the generated file is included via include!()
     // inside a mod block, where inner doc comments and inner attributes
     // are not valid in Rust 2024 edition.
-    let actor_file = out_dir.join("echo_actor.rs");
-    if actor_file.exists() {
-        let content = fs::read_to_string(&actor_file).expect("read echo_actor.rs");
+    let actr_file = out_dir.join("echo_actr.rs");
+    if actr_file.exists() {
+        let content = fs::read_to_string(&actr_file).expect("read echo_actr.rs");
         let fixed = content
             .lines()
             .map(|line| {
@@ -56,7 +56,7 @@ fn main() {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        fs::write(&actor_file, fixed).expect("write echo_actor.rs");
+        fs::write(&actr_file, fixed).expect("write echo_actr.rs");
     }
 }
 

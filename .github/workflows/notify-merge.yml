@@ -1,35 +1,113 @@
 name: Notify Merge
 
 on:
-  # pull_request_target (not pull_request) so secrets like WECHAT_WEBHOOK_URL
-  # are available even when the merged PR came from a fork. Safe because this
-  # workflow never checks out PR code — it only posts a webhook payload.
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   notify-merge:
     name: Notify WeChat on PR Merge
     runs-on: ubuntu-latest
-    if: github.event.pull_request.merged == true
+    if: >-
+      github.repository == 'Actrium/actrium' &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false
     steps:
       - name: Send WeChat Work notification
+        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
           WECHAT_WEBHOOK_URL: ${{ secrets.WECHAT_WEBHOOK_URL }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          REPO: ${{ github.repository }}
         run: |
-          SAFE_TITLE=$(echo "$PR_TITLE" | sed 's/<[^>]*>//g')
-          CONTENT=$(printf '<font color="warning">New PR merged to main branch</font>\n> Project: <font color="comment">%s</font>\n> Issue Author: <font color="comment">%s</font>\n> Issue: <font color="comment">[#%s](%s)</font>\n> Title: <font color="comment">%s</font>\n> MR: <font color="comment">%s</font>' \
-            "$REPO" "$PR_AUTHOR" "$PR_NUMBER" "$PR_URL" "$SAFE_TITLE" "$PR_URL")
-          jq -n --arg content "$CONTENT" '{msgtype: "markdown", markdown: {content: $content}}' > /tmp/payload.json
-          curl -s --fail -X POST "$WECHAT_WEBHOOK_URL" \
-            -H 'Content-Type: application/json' \
-            -d @/tmp/payload.json
+          set -euo pipefail
+
+          repo_name=${GITHUB_REPOSITORY#*/}
+          commits=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA?per_page=100" \
+            --jq '.commits[].sha')
+
+          pr_query='
+            query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+              repository(owner: $owner, name: $repo) {
+                pullRequest(number: $number) {
+                  number title url author { login }
+                  closingIssuesReferences(first: 10) {
+                    nodes { number url repository { nameWithOwner isPrivate } }
+                  }
+                  latestOpinionatedReviews(first: 100, after: $endCursor, writersOnly: true) {
+                    nodes { state author { __typename login } }
+                    pageInfo { hasNextPage endCursor }
+                  }
+                }
+              }
+            }'
+          authors_query='
+            query($owner: String!, $repo: String!, $sha: GitObjectID!, $endCursor: String) {
+              repository(owner: $owner, name: $repo) {
+                object(oid: $sha) {
+                  ... on Commit {
+                    authors(first: 100, after: $endCursor) {
+                      nodes { name user { login } }
+                      pageInfo { hasNextPage endCursor }
+                    }
+                  }
+                }
+              }
+            }'
+
+          while IFS= read -r sha; do
+            [[ -n "$sha" ]] || continue
+            number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" |
+              jq -r --arg sha "$sha" '
+                map(select(.base.ref == "main" and .merged_at != null and .merge_commit_sha == $sha))
+                | first | .number // empty
+              ')
+            [[ -n "$number" ]] || continue
+
+            details=$(gh api graphql --paginate --slurp -f query="$pr_query" \
+              -f owner="$GITHUB_REPOSITORY_OWNER" -f repo="$repo_name" -F number="$number")
+            reviews=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/reviews?per_page=100")
+            authors=$(gh api graphql --paginate --slurp -f query="$authors_query" \
+              -f owner="$GITHUB_REPOSITORY_OWNER" -f repo="$repo_name" -f sha="$sha")
+
+            payload=$(jq -cen --arg repo "$GITHUB_REPOSITORY" --argjson details "$details" \
+              --argjson reviews "$reviews" --argjson authors "$authors" '
+                def plain: gsub("[\r\n]+"; " ") | gsub("<[^>]*>"; "")
+                  | gsub("\\["; "\uFF3B") | gsub("\\]"; "\uFF3D");
+                def names($owner): map(select(. != null and . != "" and . != $owner))
+                  | unique | if length > 0 then map(plain) | join(", ") else "-" end;
+
+                $details[0].data.repository.pullRequest as $pr
+                | ($pr.author.login // "-") as $owner
+                | [$pr.closingIssuesReferences.nodes[]?
+                    | select(.repository.isPrivate == false)
+                    | (if .repository.nameWithOwner == $repo then "" else .repository.nameWithOwner end) as $prefix
+                    | "[\($prefix)#\(.number)](\(.url))"] as $issues
+                | [$reviews[][] | select(.submitted_at != null and .user.type == "User") | .user.login]
+                  | names($owner) as $reviewers
+                | [$details[].data.repository.pullRequest.latestOpinionatedReviews.nodes[]
+                    | select(.state == "APPROVED" and .author.__typename == "User") | .author.login]
+                  | names($owner) as $approvers
+                | ([$authors[].data.repository.object.authors.nodes[]][1:]
+                    | map(.user.login // .name) | names($owner)) as $coauthors
+                | {msgtype: "markdown", markdown: {content: ([
+                    "[PR #\($pr.number)](\($pr.url)) · \($pr.title | plain)",
+                    "> Repository: \($repo)",
+                    "> Author: \($owner | plain)",
+                    "> Linked Issues: \(if ($issues | length) > 0 then $issues | join(", ") else "-" end)",
+                    "> Reviewers: \($reviewers)",
+                    "> Approvers: \($approvers)",
+                    "> Co-authors: \($coauthors)"
+                  ] | join("\n"))}}
+              ')
+            curl --fail --silent --show-error --max-time 20 \
+              -H 'Content-Type: application/json' --data-binary "$payload" "$WECHAT_WEBHOOK_URL" |
+              jq -e '.errcode == 0' >/dev/null
+          done <<< "$commits"

@@ -4,7 +4,7 @@
 //! loads the signed CounterApp Front and Service archives and runs the real
 //! `actr.component/1` Service component. It then creates a Front node through
 //! `Node::attach_front`, derives the v1 Attach metadata from the verified Front
-//! payloads, attaches over a verified Actor channel, and receives the echo.
+//! payloads, attaches over a verified Actr channel, and receives the echo.
 //!
 //! The packages are external fixtures, so the test only runs when the paths
 //! are supplied:
@@ -58,7 +58,7 @@ struct AllowPolicies;
 impl actrium_runtime::MembershipProvider for AllowPolicies {
     async fn principal(
         &self,
-        _front_actor_id: &str,
+        _front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<actrium_runtime::Principal>, actrium_runtime::SessionError> {
@@ -116,7 +116,7 @@ impl actrium_runtime::PrivacyPolicy for AllowPolicies {
     ) -> Result<actrium_runtime::PrivacyDecision, actrium_runtime::SessionError> {
         Ok(actrium_runtime::PrivacyDecision {
             state: actrium_runtime::PrivacyState {
-                actor_state_digest: vec![1; 32],
+                actr_state_digest: vec![1; 32],
                 application_state_digest: vec![2; 32],
                 assurance_digest: vec![3; 32],
                 expires_at_epoch_secs: u64::MAX,
@@ -227,13 +227,13 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
 
     let verifying_key =
         ed25519_dalek::VerifyingKey::from_bytes(trusted_key).expect("valid Front signing key");
-    let inspected = actr_pack::verify_actor_package(front_bytes, &verifying_key)
+    let inspected = actr_pack::verify_actr_package(front_bytes, &verifying_key)
         .expect("the Front archive verifies against its publisher key");
-    let actor = &inspected.manifest.actor;
+    let actr = &inspected.manifest.actr;
     let front_type = ActrType {
-        publisher: actor.publisher.clone(),
-        name: actor.name.clone(),
-        version: actor.version.clone(),
+        publisher: actr.publisher.clone(),
+        name: actr.name.clone(),
+        version: actr.version.clone(),
     };
 
     let dependency = inspected
@@ -242,9 +242,9 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
         .get("service")
         .expect("[dependencies.service] is present");
     let (service_publisher, service_name) = dependency
-        .actor
+        .actr
         .split_once('/')
-        .expect("dependency actor is publisher/name");
+        .expect("dependency actr is publisher/name");
     let service_version = dependency.version.trim_start_matches('=').to_string();
     let service_type = ActrType {
         publisher: service_publisher.to_string(),
@@ -253,7 +253,7 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
     };
 
     let package_digest = sha2::Sha256::digest(service_bytes).to_vec();
-    let guest = actr_pack::read_actor_workload(front_bytes, &inspected)
+    let guest = actr_pack::read_actr_workload(front_bytes, &inspected)
         .expect("the Front guest payload is readable");
     let guest_digest = sha2::Sha256::digest(&guest).to_vec();
 
@@ -264,7 +264,7 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
         .as_ref()
         .and_then(|keel| keel.capabilities.as_deref())
         .expect("the Keel capability manifest is declared");
-    let capabilities_bytes = actr_pack::read_actor_package_file(
+    let capabilities_bytes = actr_pack::read_actr_package_file(
         front_bytes,
         &inspected,
         capabilities_path,
@@ -298,7 +298,7 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
         .contract
         .as_deref()
         .expect("the Service Proto contract is declared");
-    let contract_bytes = actr_pack::read_actor_package_file(
+    let contract_bytes = actr_pack::read_actr_package_file(
         front_bytes,
         &inspected,
         contract_path,
@@ -336,15 +336,15 @@ fn derive_metadata(front_bytes: &[u8], service_bytes: &[u8], trusted_key: &[u8; 
 }
 
 fn service_config(
-    actor_id: &str,
+    actr_id: &str,
     signing_key: ed25519_dalek::SigningKey,
     metadata: &Metadata,
 ) -> ServiceConfig {
     ServiceConfig {
-        service_actor_id: actor_id.to_string(),
+        service_actr_id: actr_id.to_string(),
         runtime_instance_id: actr_hyper::process_runtime_instance_id().to_owned(),
         service_signing_key: signing_key,
-        allowed_front_actor_types: BTreeSet::from([metadata.front_type.to_string_repr()]),
+        allowed_front_actr_types: BTreeSet::from([metadata.front_type.to_string_repr()]),
         program: ProgramRelease {
             publisher: metadata.service_type.publisher.clone(),
             name: metadata.service_type.name.clone(),
@@ -383,7 +383,7 @@ fn read_public_key(path: &std::path::Path) -> [u8; 32] {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn counterapp_front_attaches_to_the_real_service_package() {
-    if !actr_hyper::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+    if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
         return;
     }
     let (Some(front_path), Some(service_path), Some(key_path)) = (
@@ -419,8 +419,8 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
     );
 
     let mut server = TestSignalingServer::start_with_relay().await.unwrap();
-    server.enable_actor_certificates();
-    // Only the verified Actor channel may carry data.
+    server.enable_actr_certificates();
+    // Only the verified Actr channel may carry data.
     server.pause_forwarding();
 
     let service_dir = TempDir::new().unwrap();
@@ -442,12 +442,12 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
     .register(&issuer)
     .await
     .expect("the CounterApp Service registers");
-    let service_actor_id = service_registered.actor_id();
+    let service_actr_id = service_registered.actr_id();
     let service_key = service_registered
-        .actrium_actor_signing_key()
-        .expect("the Service node holds its Actor key");
+        .actrium_actr_signing_key()
+        .expect("the Service node holds its Actr key");
     let service = InMemorySessionService::new(
-        service_config(&service_actor_id.to_string_repr(), service_key, &metadata),
+        service_config(&service_actr_id.to_string_repr(), service_key, &metadata),
         policies(),
     )
     .expect("valid Service session config");
@@ -456,7 +456,7 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
         .start()
         .await
         .expect("start the CounterApp Service host");
-    eprintln!("service ready: {service_actor_id:?}");
+    eprintln!("service ready: {service_actr_id:?}");
 
     // ── Front host: the same node shape the macOS app creates ───────────────
     let front_hyper = Hyper::new(HyperConfig::new(front_dir.path(), trust))
@@ -472,12 +472,12 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
     .register(&issuer)
     .await
     .expect("the CounterApp Front registers");
-    let front_actor_id = front_registered.actor_id();
+    let front_actr_id = front_registered.actr_id();
     let front_key = front_registered
-        .actrium_actor_signing_key()
-        .expect("the Front node holds its Actor key");
+        .actrium_actr_signing_key()
+        .expect("the Front node holds its Actr key");
     let front_service = InMemorySessionService::new(
-        service_config(&front_actor_id.to_string_repr(), front_key, &metadata),
+        service_config(&front_actr_id.to_string_repr(), front_key, &metadata),
         policies(),
     )
     .expect("valid Front session config");
@@ -486,7 +486,7 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
         .start()
         .await
         .expect("start the CounterApp Front host");
-    eprintln!("front ready: {front_actor_id:?}");
+    eprintln!("front ready: {front_actr_id:?}");
 
     tokio::time::timeout(Duration::from_secs(30), async {
         while server.relay_connection_count() != 2 {
@@ -513,7 +513,7 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
     .await
     .expect("the Front discovers the CounterApp Service");
     assert_eq!(
-        discovered, service_actor_id,
+        discovered, service_actr_id,
         "discovery resolves the Service node"
     );
 
@@ -529,11 +529,11 @@ async fn counterapp_front_attaches_to_the_real_service_package() {
         runtime: metadata.runtime.clone(),
         requested_capabilities: vec![SERVICE_CAPABILITY.to_string()],
     };
-    if !actr_hyper::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+    if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
         assert!(matches!(
             front_ref.attach_actrium(&discovered, attach_params).await,
             Err(actr_protocol::ActrError::PermissionDenied(message))
-                if message.contains("no verified Actor channel")
+                if message.contains("no verified Actr channel")
         ));
         front_ref.shutdown();
         front_ref.wait_for_shutdown().await;

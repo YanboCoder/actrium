@@ -347,7 +347,7 @@ Full documentation system (~4800 lines of refined docs):
 ## Related Projects
 
 - [actr-protocol](https://github.com/Actrium/actr-protocol) - Protobuf definitions
-- [actr-framework](https://github.com/Actrium/actr-framework) - Actor framework
+- [actr-framework](https://github.com/Actrium/actr-framework) - Actr framework
 
 ## Support
 

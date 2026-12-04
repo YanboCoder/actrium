@@ -229,10 +229,10 @@ for (const capability of FRONT_CAPABILITIES) {
 
 /**
  * Legacy package names kept readable during the prototype migration.
- * `actor.call` was the pre-v1 name for the Service call capability.
+ * `actr.call` was the pre-v1 name for the Service call capability.
  */
 export const LEGACY_CAPABILITY_ALIASES: Record<string, string> = {
-  'actor.call': 'service.call',
+  'actr.call': 'service.call',
 };
 
 function hasOwn(value: object, key: string): boolean {

@@ -40,11 +40,11 @@ fn request(key: &str) -> CreateInstanceRequest {
     }
 }
 
-fn attach_request(actor_id: &str) -> (AttachRequest, VerifiedChannel) {
+fn attach_request(actr_id: &str) -> (AttachRequest, VerifiedChannel) {
     let request = AttachRequest {
         attach_id: "attach-1".into(),
-        front_actor_id: "front.notes@acme.com".into(),
-        service_actor_id: actor_id.into(),
+        front_actr_id: "front.notes@acme.com".into(),
+        service_actr_id: actr_id.into(),
         channel_id: "channel-1".into(),
         channel_transcript_digest: vec![1; 32],
         program: program("1.0.0"),
@@ -64,12 +64,12 @@ fn attach_request(actor_id: &str) -> (AttachRequest, VerifiedChannel) {
     let channel = VerifiedChannel {
         channel_id: "channel-1".into(),
         channel_transcript_digest: vec![1; 32],
-        peer_actor_id: "front.notes@acme.com".into(),
-        peer_actor_type: "actrium.front".into(),
+        peer_actr_id: "front.notes@acme.com".into(),
+        peer_actr_type: "actrium.front".into(),
         peer_member: "member".into(),
         peer_client_key: "client-key".into(),
         peer_role: MemberRole::Owner,
-        peer_actor_public_key: vec![6; 32],
+        peer_actr_public_key: vec![6; 32],
         peer_credential_expires_at_epoch_secs: u64::MAX,
         local_runtime_instance_id: "runtime".into(),
         peer_runtime_instance_id: "front-runtime".into(),
@@ -82,8 +82,8 @@ async fn create(service: &LifecycleService, key: &str) -> ServiceInstance {
     service.create(request(key)).await.unwrap()
 }
 
-fn set_persisted_state(service: &LifecycleService, actor_id: &str, state: LifecycleState) {
-    let path = service.instance_dir(actor_id).join("instance.json");
+fn set_persisted_state(service: &LifecycleService, actr_id: &str, state: LifecycleState) {
+    let path = service.instance_dir(actr_id).join("instance.json");
     let mut value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     value["lifecycle_state"] = serde_json::to_value(state).unwrap();
     fs::write(path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
@@ -133,7 +133,7 @@ async fn lifecycle_operations_keep_inventory_fields_independent() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "state-machine").await;
-    let actor_id = created.actor_id.clone();
+    let actr_id = created.actr_id.clone();
 
     assert_eq!(created.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(created.desired_state, DesiredState::Stopped);
@@ -143,28 +143,28 @@ async fn lifecycle_operations_keep_inventory_fields_independent() {
     assert_eq!(created.placement, Placement::Local);
     assert_eq!(created.workspace, Some(workspace()));
     assert_eq!(created.metadata, request("state-machine").metadata);
-    assert!(!service.attach_allowed(&actor_id).unwrap());
+    assert!(!service.attach_allowed(&actr_id).unwrap());
 
     let error = service
-        .start_with(&actor_id, || {
+        .start_with(&actr_id, || {
             Err(LifecycleError::Injected("workload did not start".into()))
         })
         .await
         .unwrap_err();
     assert!(matches!(error, LifecycleError::Injected(_)));
-    let failed = service.instance(&actor_id).unwrap();
+    let failed = service.instance(&actr_id).unwrap();
     assert_eq!(failed.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(failed.health, Health::Failed);
     assert_eq!(failed.desired_state, DesiredState::Running);
     assert_eq!(failed.reachability, Reachability::Offline);
 
-    let running = service.start(&actor_id).await.unwrap();
+    let running = service.start(&actr_id).await.unwrap();
     assert_eq!(running.lifecycle_state, LifecycleState::Running);
     assert_eq!(running.health, Health::Healthy);
     assert_eq!(running.reachability, Reachability::Online);
-    assert!(service.attach_allowed(&actor_id).unwrap());
+    assert!(service.attach_allowed(&actr_id).unwrap());
 
-    let illegal = service.archive(&actor_id).await.unwrap_err();
+    let illegal = service.archive(&actr_id).await.unwrap_err();
     assert!(matches!(
         illegal,
         LifecycleError::InvalidTransition {
@@ -173,11 +173,11 @@ async fn lifecycle_operations_keep_inventory_fields_independent() {
         }
     ));
 
-    let suspended = service.suspend(&actor_id).await.unwrap();
+    let suspended = service.suspend(&actr_id).await.unwrap();
     assert_eq!(suspended.lifecycle_state, LifecycleState::Suspended);
     assert_eq!(suspended.desired_state, DesiredState::Running);
-    assert!(!service.attach_allowed(&actor_id).unwrap());
-    let (attach, channel) = attach_request(&actor_id);
+    assert!(!service.attach_allowed(&actr_id).unwrap());
+    let (attach, channel) = attach_request(&actr_id);
     assert!(matches!(
         service.attach(attach, &channel).await.err().unwrap(),
         LifecycleError::NotAttachable {
@@ -185,32 +185,32 @@ async fn lifecycle_operations_keep_inventory_fields_independent() {
             ..
         }
     ));
-    assert!(service.start(&actor_id).await.is_err());
+    assert!(service.start(&actr_id).await.is_err());
 
-    let resumed = service.resume(&actor_id).await.unwrap();
-    assert_eq!(resumed.actor_id, actor_id);
-    assert!(service.attach_allowed(&actor_id).unwrap());
-    let stopped = service.stop(&actor_id).await.unwrap();
+    let resumed = service.resume(&actr_id).await.unwrap();
+    assert_eq!(resumed.actr_id, actr_id);
+    assert!(service.attach_allowed(&actr_id).unwrap());
+    let stopped = service.stop(&actr_id).await.unwrap();
     assert_eq!(stopped.lifecycle_state, LifecycleState::Stopped);
-    assert!(!service.attach_allowed(&actor_id).unwrap());
+    assert!(!service.attach_allowed(&actr_id).unwrap());
 
-    let archived = service.archive(&actor_id).await.unwrap();
+    let archived = service.archive(&actr_id).await.unwrap();
     assert_eq!(archived.desired_state, DesiredState::Archived);
     assert_eq!(archived.lifecycle_state, LifecycleState::Archived);
-    let restored = service.restore(&actor_id).await.unwrap();
+    let restored = service.restore(&actr_id).await.unwrap();
     assert_eq!(restored.lifecycle_state, LifecycleState::Stopped);
 
-    let trashed = service.trash(&actor_id).await.unwrap();
+    let trashed = service.trash(&actr_id).await.unwrap();
     assert_eq!(trashed.lifecycle_state, LifecycleState::Trashed);
-    assert!(!service.attach_allowed(&actor_id).unwrap());
-    let restored = service.restore(&actor_id).await.unwrap();
+    assert!(!service.attach_allowed(&actr_id).unwrap());
+    let restored = service.restore(&actr_id).await.unwrap();
     assert_eq!(restored.lifecycle_state, LifecycleState::Stopped);
 
-    let migrated = service.migrate(&actor_id, Placement::Remote).await.unwrap();
+    let migrated = service.migrate(&actr_id, Placement::Remote).await.unwrap();
     assert_eq!(migrated.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(migrated.placement, Placement::Remote);
     assert_eq!(migrated.runtime_location, "remote");
-    assert_eq!(migrated.actor_id, actor_id);
+    assert_eq!(migrated.actr_id, actr_id);
     assert_eq!(migrated.realm_name, "notes@acme.com");
 }
 
@@ -221,45 +221,45 @@ async fn lifecycle_creation_is_idempotent_and_uses_hashed_atomic_storage() {
     let first = create(&service, "same-request").await;
     let second = service.create(request("same-request")).await.unwrap();
 
-    assert_eq!(first.actor_id, second.actor_id);
+    assert_eq!(first.actr_id, second.actr_id);
     assert_eq!(first.runtime_instance_id, second.runtime_instance_id);
-    assert_eq!(first.actor_id_hash, actor_id_hash(&first.actor_id));
-    assert_eq!(first.actor_id_hash.len(), 64);
-    assert!(first.actor_id.ends_with(".notes@acme.com"));
+    assert_eq!(first.actr_id_hash, actr_id_hash(&first.actr_id));
+    assert_eq!(first.actr_id_hash.len(), 64);
+    assert!(first.actr_id.ends_with(".notes@acme.com"));
     assert_eq!(
-        service.instance_dir(&first.actor_id).file_name().unwrap(),
-        first.actor_id_hash.as_str()
+        service.instance_dir(&first.actr_id).file_name().unwrap(),
+        first.actr_id_hash.as_str()
     );
 
-    let instance_path = service.instance_dir(&first.actor_id).join("instance.json");
+    let instance_path = service.instance_dir(&first.actr_id).join("instance.json");
     let persisted: Value = serde_json::from_slice(&fs::read(instance_path).unwrap()).unwrap();
-    assert_eq!(persisted["actor_id"], first.actor_id);
-    assert_eq!(persisted["store_path"], "actor-store");
-    assert!(service.store_dir(&first.actor_id).is_dir());
-    assert!(service.tombstone(&first.actor_id).unwrap().is_none());
+    assert_eq!(persisted["actr_id"], first.actr_id);
+    assert_eq!(persisted["store_path"], "actr-store");
+    assert!(service.store_dir(&first.actr_id).is_dir());
+    assert!(service.tombstone(&first.actr_id).unwrap().is_none());
     assert!(
         service
-            .instance_dir(&first.actor_id)
+            .instance_dir(&first.actr_id)
             .join("workload-state")
             .is_dir()
     );
     assert!(
         service
-            .instance_dir(&first.actor_id)
+            .instance_dir(&first.actr_id)
             .join("snapshots")
             .is_dir()
     );
-    assert!(service.instance_dir(&first.actor_id).join("logs").is_dir());
+    assert!(service.instance_dir(&first.actr_id).join("logs").is_dir());
 
-    for entry in fs::read_dir(service.instance_dir(&first.actor_id)).unwrap() {
+    for entry in fs::read_dir(service.instance_dir(&first.actr_id)).unwrap() {
         let name = entry.unwrap().file_name();
         assert!(!name.to_string_lossy().ends_with(".tmp"));
     }
     let intent = service.creation_intent("same-request").unwrap().unwrap();
     assert_eq!(intent.stage, CreationStage::Completed);
     assert_eq!(
-        intent.result_actor_id.as_deref(),
-        Some(first.actor_id.as_str())
+        intent.result_actr_id.as_deref(),
+        Some(first.actr_id.as_str())
     );
 
     let mut conflicting = request("same-request");
@@ -307,7 +307,7 @@ async fn lifecycle_concurrent_managers_cannot_allocate_two_identities_for_one_ke
         .create(request("concurrent-create"))
         .await
         .unwrap();
-    assert_eq!(retried.actor_id, created.actor_id);
+    assert_eq!(retried.actr_id, created.actr_id);
     assert_eq!(
         fs::read_dir(temp.path().join("services")).unwrap().count(),
         1
@@ -339,7 +339,7 @@ async fn lifecycle_recovery_rejects_active_creation_from_another_manager() {
     let creation_lock = temp
         .path()
         .join("creation-intents")
-        .join(format!("{}.lock", actor_id_hash("recovery-races-create")));
+        .join(format!("{}.lock", actr_id_hash("recovery-races-create")));
     assert!(creation_lock.exists());
     assert!(matches!(
         second_manager.recover().await.unwrap_err(),
@@ -382,7 +382,7 @@ async fn lifecycle_creation_recovers_after_every_durable_stage() {
         assert!(matches!(error, LifecycleError::Injected(_)));
         let interrupted = service.creation_intent("crash-saga").unwrap().unwrap();
         assert_eq!(interrupted.stage, crash_at);
-        let allocated = interrupted.result_actor_id.clone();
+        let allocated = interrupted.result_actr_id.clone();
         if crash_at >= CreationStage::IdentityAllocated {
             assert!(allocated.is_some(), "identity missing after {crash_at:?}");
         }
@@ -392,13 +392,13 @@ async fn lifecycle_creation_recovers_after_every_durable_stage() {
         let recovered = reopened.create(request("crash-saga")).await.unwrap();
         if let Some(allocated) = allocated {
             assert_eq!(
-                recovered.actor_id, allocated,
-                "ActorId changed after {crash_at:?}"
+                recovered.actr_id, allocated,
+                "ActrId changed after {crash_at:?}"
             );
         }
         assert_eq!(recovered.lifecycle_state, LifecycleState::Stopped);
-        assert!(reopened.store_dir(&recovered.actor_id).is_dir());
-        assert!(reopened.tombstone(&recovered.actor_id).unwrap().is_none());
+        assert!(reopened.store_dir(&recovered.actr_id).is_dir());
+        assert!(reopened.tombstone(&recovered.actr_id).unwrap().is_none());
         assert_eq!(
             reopened
                 .creation_intent("crash-saga")
@@ -411,73 +411,73 @@ async fn lifecycle_creation_recovers_after_every_durable_stage() {
 }
 
 #[tokio::test]
-async fn lifecycle_stop_restart_trash_and_purge_rotate_runtime_but_not_actor_id() {
+async fn lifecycle_stop_restart_trash_and_purge_rotate_runtime_but_not_actr_id() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "identity-rotation").await;
-    let actor_id = created.actor_id.clone();
+    let actr_id = created.actr_id.clone();
 
-    service.start(&actor_id).await.unwrap();
-    let restarted = service.restart(&actor_id).await.unwrap();
-    assert_eq!(restarted.actor_id, actor_id);
+    service.start(&actr_id).await.unwrap();
+    let restarted = service.restart(&actr_id).await.unwrap();
+    assert_eq!(restarted.actr_id, actr_id);
     assert_ne!(restarted.runtime_instance_id, created.runtime_instance_id);
     assert_eq!(restarted.lifecycle_state, LifecycleState::Starting);
     assert_eq!(restarted.reachability, Reachability::Unknown);
     assert_eq!(restarted.health, Health::Unknown);
-    assert!(!service.attach_allowed(&actor_id).unwrap());
+    assert!(!service.attach_allowed(&actr_id).unwrap());
     assert!(
         service
-            .mark_running(&actor_id, "stale-runtime")
+            .mark_running(&actr_id, "stale-runtime")
             .await
             .is_err()
     );
     let running = service
-        .mark_running(&actor_id, &restarted.runtime_instance_id)
+        .mark_running(&actr_id, &restarted.runtime_instance_id)
         .await
         .unwrap();
     assert_eq!(running.lifecycle_state, LifecycleState::Running);
     assert_eq!(running.reachability, Reachability::Online);
-    assert!(service.attach_allowed(&actor_id).unwrap());
+    assert!(service.attach_allowed(&actr_id).unwrap());
 
-    let stopped = service.stop(&actor_id).await.unwrap();
-    assert_eq!(stopped.actor_id, actor_id);
+    let stopped = service.stop(&actr_id).await.unwrap();
+    assert_eq!(stopped.actr_id, actr_id);
     assert_ne!(stopped.runtime_instance_id, restarted.runtime_instance_id);
 
-    let stopped_restart = service.restart(&actor_id).await.unwrap();
+    let stopped_restart = service.restart(&actr_id).await.unwrap();
     assert_eq!(stopped_restart.lifecycle_state, LifecycleState::Starting);
     service
-        .mark_running(&actor_id, &stopped_restart.runtime_instance_id)
+        .mark_running(&actr_id, &stopped_restart.runtime_instance_id)
         .await
         .unwrap();
-    service.suspend(&actor_id).await.unwrap();
+    service.suspend(&actr_id).await.unwrap();
     // A late completion from the previous start must not revive a suspended
     // instance through the ordinary Suspended -> Running transition.
     assert!(
         service
-            .mark_running(&actor_id, &stopped_restart.runtime_instance_id)
+            .mark_running(&actr_id, &stopped_restart.runtime_instance_id)
             .await
             .is_err()
     );
-    let stopped_from_suspend = service.stop(&actor_id).await.unwrap();
+    let stopped_from_suspend = service.stop(&actr_id).await.unwrap();
     assert_ne!(
         stopped_from_suspend.runtime_instance_id,
         stopped.runtime_instance_id
     );
 
-    let trashed = service.trash(&actor_id).await.unwrap();
-    assert_eq!(trashed.actor_id, actor_id);
+    let trashed = service.trash(&actr_id).await.unwrap();
+    assert_eq!(trashed.actr_id, actr_id);
     assert_ne!(
         trashed.runtime_instance_id,
         stopped_from_suspend.runtime_instance_id
     );
-    let restored = service.restore(&actor_id).await.unwrap();
-    assert_eq!(restored.actor_id, actor_id);
+    let restored = service.restore(&actr_id).await.unwrap();
+    assert_eq!(restored.actr_id, actr_id);
     assert_eq!(restored.runtime_instance_id, trashed.runtime_instance_id);
 
-    service.trash(&actor_id).await.unwrap();
-    let before_purge = service.instance(&actor_id).unwrap();
-    let tombstone = service.purge(&actor_id).await.unwrap();
-    assert_eq!(tombstone.actor_id, actor_id);
+    service.trash(&actr_id).await.unwrap();
+    let before_purge = service.instance(&actr_id).unwrap();
+    let tombstone = service.purge(&actr_id).await.unwrap();
+    assert_eq!(tombstone.actr_id, actr_id);
     assert_ne!(
         tombstone.runtime_instance_id,
         before_purge.runtime_instance_id
@@ -491,11 +491,11 @@ async fn lifecycle_concurrent_start_has_exactly_one_winner() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "concurrent-start").await;
-    let actor_id = created.actor_id;
+    let actr_id = created.actr_id;
     let other = service.clone();
 
-    let first = service.start(&actor_id);
-    let second = other.start(&actor_id);
+    let first = service.start(&actr_id);
+    let second = other.start(&actr_id);
     let (first, second) = tokio::join!(first, second);
     let successes = [&first, &second]
         .iter()
@@ -511,7 +511,7 @@ async fn lifecycle_concurrent_start_has_exactly_one_winner() {
         }
     ));
     assert_eq!(
-        service.instance(&actor_id).unwrap().lifecycle_state,
+        service.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Running
     );
 }
@@ -522,16 +522,16 @@ async fn lifecycle_start_lock_excludes_a_second_manager_on_the_same_directory() 
     let first_manager = LifecycleService::open(temp.path()).unwrap();
     let second_manager = LifecycleService::open(temp.path()).unwrap();
     let created = create(&first_manager, "cross-manager-start").await;
-    let actor_id = created.actor_id;
+    let actr_id = created.actr_id;
     let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
 
     let first = tokio::spawn({
         let manager = first_manager.clone();
-        let actor_id = actor_id.clone();
+        let actr_id = actr_id.clone();
         async move {
             manager
-                .start_with(&actor_id, move || {
+                .start_with(&actr_id, move || {
                     entered_tx.send(()).unwrap();
                     release_rx.recv().unwrap();
                     Ok(())
@@ -540,8 +540,8 @@ async fn lifecycle_start_lock_excludes_a_second_manager_on_the_same_directory() 
         }
     });
     entered_rx.await.unwrap();
-    let start_lock = first_manager.instance_dir(&actor_id).join("start.lock");
-    let error = second_manager.start(&actor_id).await.unwrap_err();
+    let start_lock = first_manager.instance_dir(&actr_id).join("start.lock");
+    let error = second_manager.start(&actr_id).await.unwrap_err();
     assert!(matches!(error, LifecycleError::ConcurrentStart(_)));
     assert!(matches!(
         second_manager.recover().await.unwrap_err(),
@@ -549,18 +549,18 @@ async fn lifecycle_start_lock_excludes_a_second_manager_on_the_same_directory() 
     ));
     assert!(start_lock.exists());
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Starting
     );
     release_tx.send(()).unwrap();
     first.await.unwrap().unwrap();
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Running
     );
     assert!(
         !first_manager
-            .instance_dir(&actor_id)
+            .instance_dir(&actr_id)
             .join("start.lock")
             .exists()
     );
@@ -572,38 +572,38 @@ async fn lifecycle_recovery_defers_to_live_and_restarting_services() {
     let first_manager = LifecycleService::open(temp.path()).unwrap();
     let second_manager = LifecycleService::open(temp.path()).unwrap();
     let created = create(&first_manager, "live-service-recovery").await;
-    let actor_id = created.actor_id;
-    let running = first_manager.start(&actor_id).await.unwrap();
+    let actr_id = created.actr_id;
+    let running = first_manager.start(&actr_id).await.unwrap();
 
     assert!(matches!(
         second_manager.recover().await.unwrap_err(),
         LifecycleError::ConcurrentRecovery
     ));
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Running
     );
     assert_eq!(
         first_manager
-            .instance(&actor_id)
+            .instance(&actr_id)
             .unwrap()
             .runtime_instance_id,
         running.runtime_instance_id
     );
 
-    let pending = first_manager.restart(&actor_id).await.unwrap();
+    let pending = first_manager.restart(&actr_id).await.unwrap();
     assert_eq!(pending.lifecycle_state, LifecycleState::Starting);
     assert!(matches!(
         second_manager.recover().await.unwrap_err(),
         LifecycleError::ConcurrentRecovery
     ));
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Starting
     );
 
     first_manager
-        .mark_running(&actor_id, &pending.runtime_instance_id)
+        .mark_running(&actr_id, &pending.runtime_instance_id)
         .await
         .unwrap();
     assert!(matches!(
@@ -611,14 +611,14 @@ async fn lifecycle_recovery_defers_to_live_and_restarting_services() {
         LifecycleError::ConcurrentRecovery
     ));
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Running
     );
 
-    first_manager.stop(&actor_id).await.unwrap();
+    first_manager.stop(&actr_id).await.unwrap();
     second_manager.recover().await.unwrap();
     assert_eq!(
-        second_manager.instance(&actor_id).unwrap().lifecycle_state,
+        second_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Stopped
     );
 }
@@ -629,27 +629,27 @@ async fn lifecycle_failed_restart_is_owner_only_and_generation_checked() {
     let first_manager = LifecycleService::open(temp.path()).unwrap();
     let second_manager = LifecycleService::open(temp.path()).unwrap();
     let created = create(&first_manager, "failed-restart").await;
-    let actor_id = created.actor_id;
-    first_manager.start(&actor_id).await.unwrap();
-    let pending = first_manager.restart(&actor_id).await.unwrap();
+    let actr_id = created.actr_id;
+    first_manager.start(&actr_id).await.unwrap();
+    let pending = first_manager.restart(&actr_id).await.unwrap();
     assert_eq!(pending.lifecycle_state, LifecycleState::Starting);
 
     assert!(matches!(
         second_manager
-            .mark_start_failed(&actor_id, &pending.runtime_instance_id)
+            .mark_start_failed(&actr_id, &pending.runtime_instance_id)
             .await
             .unwrap_err(),
         LifecycleError::ConcurrentLifecycleOperation
     ));
     assert!(matches!(
         first_manager
-            .mark_start_failed(&actor_id, "stale-runtime")
+            .mark_start_failed(&actr_id, "stale-runtime")
             .await
             .unwrap_err(),
         LifecycleError::InvalidRequest(_)
     ));
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Starting
     );
     assert!(matches!(
@@ -658,7 +658,7 @@ async fn lifecycle_failed_restart_is_owner_only_and_generation_checked() {
     ));
 
     let failed = first_manager
-        .mark_start_failed(&actor_id, &pending.runtime_instance_id)
+        .mark_start_failed(&actr_id, &pending.runtime_instance_id)
         .await
         .unwrap();
     assert_eq!(failed.lifecycle_state, LifecycleState::Stopped);
@@ -668,16 +668,16 @@ async fn lifecycle_failed_restart_is_owner_only_and_generation_checked() {
     assert_eq!(failed.runtime_instance_id, pending.runtime_instance_id);
     assert!(
         first_manager
-            .mark_running(&actor_id, &pending.runtime_instance_id)
+            .mark_running(&actr_id, &pending.runtime_instance_id)
             .await
             .is_err(),
         "a late completion must not revive the failed start"
     );
 
     second_manager.recover().await.unwrap();
-    let restarted = second_manager.start(&actor_id).await.unwrap();
+    let restarted = second_manager.start(&actr_id).await.unwrap();
     assert_eq!(restarted.lifecycle_state, LifecycleState::Running);
-    second_manager.stop(&actor_id).await.unwrap();
+    second_manager.stop(&actr_id).await.unwrap();
 }
 
 #[tokio::test]
@@ -686,30 +686,30 @@ async fn lifecycle_only_the_active_owner_can_stop_a_live_service() {
     let first_manager = LifecycleService::open(temp.path()).unwrap();
     let second_manager = LifecycleService::open(temp.path()).unwrap();
     let created = create(&first_manager, "active-owner-stop").await;
-    let actor_id = created.actor_id;
-    let running = first_manager.start(&actor_id).await.unwrap();
+    let actr_id = created.actr_id;
+    let running = first_manager.start(&actr_id).await.unwrap();
 
     assert!(matches!(
-        second_manager.stop(&actor_id).await.unwrap_err(),
+        second_manager.stop(&actr_id).await.unwrap_err(),
         LifecycleError::ConcurrentLifecycleOperation
     ));
-    let unchanged = second_manager.instance(&actor_id).unwrap();
+    let unchanged = second_manager.instance(&actr_id).unwrap();
     assert_eq!(unchanged.lifecycle_state, LifecycleState::Running);
     assert_eq!(unchanged.runtime_instance_id, running.runtime_instance_id);
 
-    first_manager.stop(&actor_id).await.unwrap();
+    first_manager.stop(&actr_id).await.unwrap();
     // The ownership lock is released with the transition, so another manager
     // can subsequently start and stop the durable instance normally.
-    second_manager.start(&actor_id).await.unwrap();
-    second_manager.stop(&actor_id).await.unwrap();
+    second_manager.start(&actr_id).await.unwrap();
+    second_manager.stop(&actr_id).await.unwrap();
 
     // Once another manager completes a transition, a later operation must
     // validate the newly persisted source state rather than overwrite it from
     // a record read before acquiring ownership.
-    second_manager.trash(&actor_id).await.unwrap();
+    second_manager.trash(&actr_id).await.unwrap();
     assert!(matches!(
         first_manager
-            .migrate(&actor_id, Placement::Remote)
+            .migrate(&actr_id, Placement::Remote)
             .await
             .unwrap_err(),
         LifecycleError::InvalidTransition {
@@ -718,69 +718,69 @@ async fn lifecycle_only_the_active_owner_can_stop_a_live_service() {
         }
     ));
     assert_eq!(
-        first_manager.instance(&actor_id).unwrap().lifecycle_state,
+        first_manager.instance(&actr_id).unwrap().lifecycle_state,
         LifecycleState::Trashed
     );
 }
 
 #[tokio::test]
-async fn lifecycle_unknown_actors_do_not_allocate_active_lock_files() {
+async fn lifecycle_unknown_actrs_do_not_allocate_active_lock_files() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
-    let actor_id = "missing.notes@acme.com";
+    let actr_id = "missing.notes@acme.com";
 
     assert!(matches!(
-        service.start(actor_id).await.unwrap_err(),
+        service.start(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.stop(actor_id).await.unwrap_err(),
+        service.stop(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.restart(actor_id).await.unwrap_err(),
+        service.restart(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.mark_running(actor_id, "runtime").await.unwrap_err(),
+        service.mark_running(actr_id, "runtime").await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
         service
-            .mark_start_failed(actor_id, "runtime")
+            .mark_start_failed(actr_id, "runtime")
             .await
             .unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.suspend(actor_id).await.unwrap_err(),
+        service.suspend(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.resume(actor_id).await.unwrap_err(),
+        service.resume(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.archive(actor_id).await.unwrap_err(),
+        service.archive(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.trash(actor_id).await.unwrap_err(),
+        service.trash(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.restore(actor_id).await.unwrap_err(),
+        service.restore(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
         service
-            .migrate(actor_id, Placement::Remote)
+            .migrate(actr_id, Placement::Remote)
             .await
             .unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert!(matches!(
-        service.purge(actor_id).await.unwrap_err(),
+        service.purge(actr_id).await.unwrap_err(),
         LifecycleError::NotFound(_)
     ));
     assert_eq!(
@@ -796,25 +796,25 @@ async fn lifecycle_trash_retains_private_state_and_restore_reuses_identity() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "trash-restore").await;
-    let actor_id = created.actor_id;
-    let store_file = service.store_dir(&actor_id).join("document.json");
+    let actr_id = created.actr_id;
+    let store_file = service.store_dir(&actr_id).join("document.json");
     fs::write(&store_file, b"important private state").unwrap();
 
-    service.trash(&actor_id).await.unwrap();
+    service.trash(&actr_id).await.unwrap();
     assert_eq!(fs::read(&store_file).unwrap(), b"important private state");
     assert_eq!(
-        service.instance(&actor_id).unwrap().workspace,
+        service.instance(&actr_id).unwrap().workspace,
         Some(workspace())
     );
 
-    let restored = service.restore(&actor_id).await.unwrap();
-    assert_eq!(restored.actor_id, actor_id);
+    let restored = service.restore(&actr_id).await.unwrap();
+    assert_eq!(restored.actr_id, actr_id);
     assert_eq!(restored.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(fs::read(&store_file).unwrap(), b"important private state");
 
-    service.archive(&actor_id).await.unwrap();
-    service.trash(&actor_id).await.unwrap();
-    assert_eq!(service.instance(&actor_id).unwrap().actor_id, actor_id);
+    service.archive(&actr_id).await.unwrap();
+    service.trash(&actr_id).await.unwrap();
+    assert_eq!(service.instance(&actr_id).unwrap().actr_id, actr_id);
 }
 
 #[tokio::test]
@@ -822,23 +822,23 @@ async fn lifecycle_purge_is_permanent() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "permanent-purge").await;
-    let actor_id = created.actor_id;
-    let store_file = service.store_dir(&actor_id).join("secret.json");
+    let actr_id = created.actr_id;
+    let store_file = service.store_dir(&actr_id).join("secret.json");
     fs::write(&store_file, b"private").unwrap();
     let workspace_dir = temp.path().join("workspaces").join("ws_team_notes");
     fs::create_dir_all(&workspace_dir).unwrap();
     fs::write(workspace_dir.join("note.txt"), b"shared workspace").unwrap();
 
-    service.trash(&actor_id).await.unwrap();
-    let tombstone = service.purge(&actor_id).await.unwrap();
+    service.trash(&actr_id).await.unwrap();
+    let tombstone = service.purge(&actr_id).await.unwrap();
     assert_eq!(tombstone.reason, TombstoneReason::Purged);
     assert_eq!(tombstone.credential_state, CredentialState::Revoked);
     assert_eq!(tombstone.lifecycle_state, LifecycleState::Deleted);
     assert!(!tombstone.recoverable);
-    assert!(!service.store_dir(&actor_id).exists());
+    assert!(!service.store_dir(&actr_id).exists());
     assert!(
         !service
-            .instance_dir(&actor_id)
+            .instance_dir(&actr_id)
             .join("instance.json")
             .exists()
     );
@@ -849,15 +849,15 @@ async fn lifecycle_purge_is_permanent() {
     );
 
     assert!(matches!(
-        service.instance(&actor_id),
+        service.instance(&actr_id),
         Err(LifecycleError::Deleted(_))
     ));
     assert!(matches!(
-        service.restore(&actor_id).await.unwrap_err(),
+        service.restore(&actr_id).await.unwrap_err(),
         LifecycleError::Deleted(_)
     ));
     assert!(matches!(
-        service.start(&actor_id).await.unwrap_err(),
+        service.start(&actr_id).await.unwrap_err(),
         LifecycleError::Deleted(_)
     ));
     assert!(matches!(
@@ -867,8 +867,8 @@ async fn lifecycle_purge_is_permanent() {
             .unwrap_err(),
         LifecycleError::Deleted(_)
     ));
-    let persisted = service.tombstone(&actor_id).unwrap().unwrap();
-    assert_eq!(persisted.actor_id, actor_id);
+    let persisted = service.tombstone(&actr_id).unwrap().unwrap();
+    assert_eq!(persisted.actr_id, actr_id);
     assert_eq!(persisted.reason, TombstoneReason::Purged);
 }
 
@@ -890,34 +890,34 @@ async fn lifecycle_interrupted_creation_retry_cannot_resurrect_purged_identity()
     assert!(matches!(error, LifecycleError::Injected(_)));
 
     let mut intent = service.creation_intent(key).unwrap().unwrap();
-    let actor_id = intent.result_actor_id.clone().unwrap();
+    let actr_id = intent.result_actr_id.clone().unwrap();
     intent.stage = CreationStage::IdentityAllocated;
     let intent_path = temp
         .path()
         .join("creation-intents")
-        .join(format!("{}.json", actor_id_hash(key)));
+        .join(format!("{}.json", actr_id_hash(key)));
     fs::write(intent_path, serde_json::to_vec_pretty(&intent).unwrap()).unwrap();
     drop(service);
 
     let service = LifecycleService::open(temp.path()).unwrap();
-    service.trash(&actor_id).await.unwrap();
-    service.purge(&actor_id).await.unwrap();
+    service.trash(&actr_id).await.unwrap();
+    service.purge(&actr_id).await.unwrap();
 
     assert!(matches!(
         service.create(request(key)).await.unwrap_err(),
-        LifecycleError::Deleted(deleted) if deleted == actor_id
+        LifecycleError::Deleted(deleted) if deleted == actr_id
     ));
     assert!(matches!(
-        service.instance(&actor_id),
+        service.instance(&actr_id),
         Err(LifecycleError::Deleted(_))
     ));
     assert_eq!(
-        service.tombstone(&actor_id).unwrap().unwrap().reason,
+        service.tombstone(&actr_id).unwrap().unwrap().reason,
         TombstoneReason::Purged
     );
     assert!(
         !service
-            .instance_dir(&actor_id)
+            .instance_dir(&actr_id)
             .join("instance.json")
             .exists()
     );
@@ -928,13 +928,13 @@ async fn lifecycle_interrupted_creation_retry_cannot_resurrect_purged_identity()
 }
 
 #[tokio::test]
-async fn lifecycle_upgrade_archives_old_identity_and_creates_new_actor() {
+async fn lifecycle_upgrade_archives_old_identity_and_creates_new_actr() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let old = create(&service, "upgrade-old").await;
-    service.start(&old.actor_id).await.unwrap();
+    service.start(&old.actr_id).await.unwrap();
     fs::write(
-        service.store_dir(&old.actor_id).join("v1-state"),
+        service.store_dir(&old.actr_id).join("v1-state"),
         b"retained",
     )
     .unwrap();
@@ -944,24 +944,24 @@ async fn lifecycle_upgrade_archives_old_identity_and_creates_new_actor() {
     replacement.service_package_digest = "sha256:service-v2".into();
     replacement.workspace = None;
     replacement.metadata = None;
-    let outcome = service.upgrade(&old.actor_id, replacement).await.unwrap();
+    let outcome = service.upgrade(&old.actr_id, replacement).await.unwrap();
 
-    assert_eq!(outcome.previous.actor_id, old.actor_id);
+    assert_eq!(outcome.previous.actr_id, old.actr_id);
     assert_eq!(outcome.previous.lifecycle_state, LifecycleState::Archived);
-    assert_ne!(outcome.upgraded.actor_id, old.actor_id);
+    assert_ne!(outcome.upgraded.actr_id, old.actr_id);
     assert_eq!(outcome.upgraded.realm_name, old.realm_name);
     assert_eq!(outcome.upgraded.program_release.version, "2.0.0");
     assert_eq!(outcome.upgraded.workspace, old.workspace);
     assert_eq!(outcome.upgraded.metadata, old.metadata);
     assert_eq!(outcome.upgraded.lifecycle_state, LifecycleState::Stopped);
-    assert!(service.store_dir(&old.actor_id).join("v1-state").exists());
+    assert!(service.store_dir(&old.actr_id).join("v1-state").exists());
 
     let mut wrong_realm = request("wrong-realm");
     wrong_realm.program_release = program("3.0.0");
     wrong_realm.realm_name = "notes@other.example".into();
     assert!(matches!(
         service
-            .upgrade(&old.actor_id, wrong_realm)
+            .upgrade(&old.actr_id, wrong_realm)
             .await
             .unwrap_err(),
         LifecycleError::InvalidRequest(_)
@@ -973,54 +973,54 @@ async fn lifecycle_process_recovery_converges_transient_and_online_states() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "process-recovery").await;
-    let actor_id = created.actor_id;
-    let running = service.start(&actor_id).await.unwrap();
+    let actr_id = created.actr_id;
+    let running = service.start(&actr_id).await.unwrap();
     drop(service);
 
     let reopened = LifecycleService::open(temp.path()).unwrap();
     let stale_creation_lock = temp
         .path()
         .join("creation-intents")
-        .join(format!("{}.lock", actor_id_hash("crashed-create")));
+        .join(format!("{}.lock", actr_id_hash("crashed-create")));
     fs::write(&stale_creation_lock, b"crashed process").unwrap();
     reopened.recover().await.unwrap();
     assert!(!stale_creation_lock.exists());
-    let stopped = reopened.instance(&actor_id).unwrap();
+    let stopped = reopened.instance(&actr_id).unwrap();
     assert_eq!(stopped.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(stopped.reachability, Reachability::Offline);
     assert_ne!(stopped.runtime_instance_id, running.runtime_instance_id);
 
-    set_persisted_state(&reopened, &actor_id, LifecycleState::Starting);
+    set_persisted_state(&reopened, &actr_id, LifecycleState::Starting);
     fs::write(
-        reopened.instance_dir(&actor_id).join("start.lock"),
+        reopened.instance_dir(&actr_id).join("start.lock"),
         b"crashed process",
     )
     .unwrap();
-    let before = reopened.instance(&actor_id).unwrap().runtime_instance_id;
+    let before = reopened.instance(&actr_id).unwrap().runtime_instance_id;
     reopened.recover().await.unwrap();
-    assert!(!reopened.instance_dir(&actor_id).join("start.lock").exists());
-    let failed = reopened.instance(&actor_id).unwrap();
+    assert!(!reopened.instance_dir(&actr_id).join("start.lock").exists());
+    let failed = reopened.instance(&actr_id).unwrap();
     assert_eq!(failed.lifecycle_state, LifecycleState::Stopped);
     assert_eq!(failed.health, Health::Failed);
     assert_ne!(failed.runtime_instance_id, before);
 
     for state in [LifecycleState::Stopping, LifecycleState::Migrating] {
-        set_persisted_state(&reopened, &actor_id, state);
-        let before = reopened.instance(&actor_id).unwrap().runtime_instance_id;
+        set_persisted_state(&reopened, &actr_id, state);
+        let before = reopened.instance(&actr_id).unwrap().runtime_instance_id;
         reopened.recover().await.unwrap();
-        let recovered = reopened.instance(&actor_id).unwrap();
+        let recovered = reopened.instance(&actr_id).unwrap();
         assert_eq!(recovered.lifecycle_state, LifecycleState::Stopped);
         assert_eq!(recovered.health, Health::Unknown);
         assert_ne!(recovered.runtime_instance_id, before);
     }
 
-    set_persisted_state(&reopened, &actor_id, LifecycleState::Deleting);
-    let before = reopened.instance(&actor_id).unwrap().runtime_instance_id;
+    set_persisted_state(&reopened, &actr_id, LifecycleState::Deleting);
+    let before = reopened.instance(&actr_id).unwrap().runtime_instance_id;
     reopened.recover().await.unwrap();
-    let tombstone = reopened.tombstone(&actor_id).unwrap().unwrap();
+    let tombstone = reopened.tombstone(&actr_id).unwrap().unwrap();
     assert_eq!(tombstone.lifecycle_state, LifecycleState::Deleted);
     assert_ne!(tombstone.runtime_instance_id, before);
-    assert!(!reopened.store_dir(&actor_id).exists());
+    assert!(!reopened.store_dir(&actr_id).exists());
 }
 
 #[tokio::test]
@@ -1028,19 +1028,19 @@ async fn lifecycle_files_survive_reopen_without_changing_identity() {
     let temp = TempDir::new().unwrap();
     let service = LifecycleService::open(temp.path()).unwrap();
     let created = create(&service, "reopen").await;
-    let actor_id = created.actor_id.clone();
-    service.start(&actor_id).await.unwrap();
-    service.suspend(&actor_id).await.unwrap();
-    let suspended = service.instance(&actor_id).unwrap();
+    let actr_id = created.actr_id.clone();
+    service.start(&actr_id).await.unwrap();
+    service.suspend(&actr_id).await.unwrap();
+    let suspended = service.instance(&actr_id).unwrap();
     drop(service);
     tokio::time::sleep(Duration::from_millis(1)).await;
 
     let reopened = LifecycleService::open(temp.path()).unwrap();
-    let loaded = reopened.instance(&actor_id).unwrap();
-    assert_eq!(loaded.actor_id, created.actor_id);
+    let loaded = reopened.instance(&actr_id).unwrap();
+    assert_eq!(loaded.actr_id, created.actr_id);
     assert_eq!(loaded.runtime_instance_id, suspended.runtime_instance_id);
     assert_eq!(loaded.lifecycle_state, LifecycleState::Suspended);
-    assert!(!reopened.attach_allowed(&actor_id).unwrap());
+    assert!(!reopened.attach_allowed(&actr_id).unwrap());
     reopened.recover().await.unwrap();
-    assert_eq!(reopened.instance(&actor_id).unwrap().actor_id, actor_id);
+    assert_eq!(reopened.instance(&actr_id).unwrap().actr_id, actr_id);
 }

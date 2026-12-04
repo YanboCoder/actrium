@@ -1,5 +1,5 @@
 mod db;
 mod root;
 
-pub use db::ActorStore;
+pub use db::ActrStore;
 pub use root::SecureStorageRoot;

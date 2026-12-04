@@ -230,7 +230,7 @@ fn probe_world_rejects_retired_v06_component_with_rebuild_hint() {
 }
 
 #[test]
-fn probe_world_rejects_retired_v07_actor_identity_with_rebuild_hint() {
+fn probe_world_rejects_retired_v07_actr_identity_with_rebuild_hint() {
     let src = r#"(component
       (instance $old)
       (export "actr:workload/workload@0.7.0" (instance $old))

@@ -6,7 +6,7 @@ Status: initial draft.
 
 This document defines how members of a Realm join with a one-time Realm
 invite, how each client registers a Realm client key, how members are
-managed, and how an Actr Host proves membership when it requests an Actor
+managed, and how an Actr Host proves membership when it requests an Actr
 credential.
 
 ## 1. Scope and model
@@ -21,7 +21,7 @@ members and no invites.
   which holds both the right to manage the Realm's members and the owner role
   inside the application. What `editor` and `viewer` mean is up to the
   application; the Actr Facility Provider only records the role and writes it into
-  Actor credentials, it does not enforce application permissions.
+  Actr credentials, it does not enforce application permissions.
 - **Realm client key**: an Ed25519 key that one client of a member generates
   for this Realm. A member may have several (several devices or installs),
   each revocable on its own; it **MUST NOT** be reused across Realms.
@@ -193,11 +193,11 @@ new owner invite invalidates the Realm's earlier unused owner invites.
   invites. How it does so is outside this protocol. The owner then updates or
   retires the Realm with `update_realm`.
 
-## 6. Actor credentials and membership
+## 6. Actr credentials and membership
 
-When an Actr Host registers, reissues or renews an Actor credential, or enrolls
+When an Actr Host registers, reissues or renews an Actr credential, or enrolls
 a relay identity, it
-**MUST** prove possession of a Realm client key of the Actor's Realm. The proof
+**MUST** prove possession of a Realm client key of the Actr's Realm. The proof
 goes in an HTTP request header:
 
 ```text
@@ -216,10 +216,10 @@ The Issuer issues only when all of the following hold:
 
 1. the signing key is registered in the Realm, not revoked, and its member is
    `active`;
-2. for renewal, the signing key is the one the Actor is currently bound to;
-   for reissue, the signing key belongs to the Actor's member, and a
-   successful reissue rebinds the Actor to that key (so a member holding the
-   Actor private key can move its Actor to another of its clients). Relay
+2. for renewal, the signing key is the one the Actr is currently bound to;
+   for reissue, the signing key belongs to the Actr's member, and a
+   successful reissue rebinds the Actr to that key (so a member holding the
+   Actr private key can move its Actr to another of its clients). Relay
    identity enrollment also requires the currently bound key and an unexpired
    renewal token;
 3. at registration, resolve `packages[primary_package]` from the verified Profile.
@@ -239,19 +239,19 @@ The Issuer issues only when all of the following hold:
    and reissue keep the registration mode and recheck the current selection and
    membership policy. Multiple instances of an exact Service type can register.
 
-Package selection does not change membership or Actor-admission rules.
+Package selection does not change membership or Actr-admission rules.
 
 A connection ACL carried by ordinary registration applies to the registering
-Actor's type. An `OpenService` registration can set a connection ACL for its
-own Actor instance. A matching type-wide deny rule also denies access to that
-instance. Actors without instance rules use their type's connection ACL.
+Actr's type. An `OpenService` registration can set a connection ACL for its
+own Actr instance. A matching type-wide deny rule also denies access to that
+instance. Actrs without instance rules use their type's connection ACL.
 Before a program becomes the primary Service, existing ACL rules for all its
 versions must have been written by a still-active key of the current owner.
-Actor revocation leaves its type-wide policy in place. Legacy ACL rules do
+Actr revocation leaves its type-wide policy in place. Legacy ACL rules do
 not carry owner authorization. The owner can re-register the Service with
 its ACL to approve the policy.
 
-Actor credential claims include the member id, the Realm client key id and
+Actr credential claims include the member id, the Realm client key id and
 the role at issuance. A Service **MAY** use them to decide a Front's
 application permissions; it **MUST** treat the Front credential's expiry as the
 limit of that decision and read the role again when the Front presents a
@@ -260,24 +260,24 @@ renewed credential.
 When a Realm client key is revoked (including by removing a member, `leave`
 and owner recovery), the Actr Facility Provider **MUST** immediately:
 
-- refuse new requests signed with the key, including Actor credential
+- refuse new requests signed with the key, including Actr credential
   issuance, and revoke the unused invites it issued;
-- disable every Actor currently bound to the key: refuse their renewal, close
+- disable every Actr currently bound to the key: refuse their renewal, close
   their signaling connections and TURN allocations, and refuse their
   reconnection and TURN credentials.
 
-The ActorIds are not voided: the same `active` member can reissue with another
-of its unrevoked keys (item 2 above), which brings the Actor back. A removed
-member, or one that has left, has no usable key, so its Actors stay disabled
-for good. Actor credentials already issued stop working outside the Actr Facility
-Provider (for example, where a peer Actor verifies them) when they expire. Changing a role
-revokes no key; it takes effect in the member's next Actor credential.
+The ActrIds are not voided: the same `active` member can reissue with another
+of its unrevoked keys (item 2 above), which brings the Actr back. A removed
+member, or one that has left, has no usable key, so its Actrs stay disabled
+for good. Actr credentials already issued stop working outside the Actr Facility
+Provider (for example, where a peer Actr verifies them) when they expire. Changing a role
+revokes no key; it takes effect in the member's next Actr credential.
 
-TURN credentials bind the issuing Realm client key as well as the ActorId.
-Their HMAC-covered username contains `:client_key=<key_id>:actor=<actor_id>`.
-The Provider checks that binding against the Actor's currently authorized key
+TURN credentials bind the issuing Realm client key as well as the ActrId.
+Their HMAC-covered username contains `:client_key=<key_id>:actr=<actr_id>`.
+The Provider checks that binding against the Actr's currently authorized key
 before accepting cached or uncached authentication, and closes allocations
-whose binding is no longer current. Reissuing an Actor under another key must
+whose binding is no longer current. Reissuing an Actr under another key must
 never make the old device's TURN credentials usable again. Legacy credentials
 without a key binding are refused; clients obtain bound credentials by renewal.
 
@@ -294,13 +294,13 @@ The same registration material is retained for `/issuer/reissue`.
 
 | Manifest | Identity and signing key | Request `target` |
 | --- | --- | --- |
-| `format = "actr-package/2"` | `actor.publisher/name/version`, `signature.key-id`, Ed25519 | **MUST** be absent; an empty string is also rejected |
+| `format = "actr-package/2"` | `actr.publisher/name/version`, `signature.key-id`, Ed25519 | **MUST** be absent; an empty string is also rejected |
 | Existing unversioned binary manifest | Top-level `publisher/name/version/signing_key_id` | Required, nonempty, and equal to signed `binary.target` |
 
-A format declaration or versioned `actor/workload/host/signature` table selects
+A format declaration or versioned `actr/workload/host/signature` table selects
 the versioned parser exclusively. Unsupported versions, `actr-package/1`, mixed
 schemas and invalid v2 documents **MUST NOT** fall back to the unversioned or
-linked path. The manifest is bounded to 1 MiB. The requested Actor type must
+linked path. The manifest is bounded to 1 MiB. The requested Actr type must
 exactly equal the signed type, and the key id must identify the Ed25519 key that
 verifies the original bytes. Format/target-shape failures are rejected as invalid
 requests (Protobuf error code 400); identity/signature failures are rejected as
@@ -315,8 +315,8 @@ needs its own Realm client key and public package material, not the Publisher
 private key or a package-publication record.
 
 Renewal keeps the existing member/client/Realm/Publisher checks. Reissue verifies
-the original package-mode request and the Actor possession/member/type binding,
-and preserves ActorId. A v2 registration records a null legacy target; a successful
+the original package-mode request and the Actr possession/member/type binding,
+and preserves ActrId. A v2 registration records a null legacy target; a successful
 v2 reissue clears any previous legacy target atomically with its response.
 
 ## 7. Security and privacy considerations
@@ -341,7 +341,7 @@ v2 reissue clears any previous legacy target atomically with its response.
   recovering party. While it was stolen, the other party may have invited
   members or transferred ownership; after recovery the owner **SHOULD** review
   `list_members` and remove them.
-- An Actor credential's lifetime bounds how long a revocation takes to reach
+- An Actr credential's lifetime bounds how long a revocation takes to reach
   places outside the Actr Facility Provider; Actr Facility Providers **SHOULD** keep it short.
 
 ## 8. Test vectors and schema

@@ -41,6 +41,47 @@ struct PublisherStorageIdentityTests {
         #expect(try await call(restoredBroker, tab, restoredId, .getItem).value == "dark")
     }
 
+    @Test func queuedGuestRequestObservesPublisherRevocationFromAnotherConnection() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let database = GuestStorageDatabase(profileDirectory: directory)
+        let accepted = try await database.acceptPublisherProfile(
+            body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example"
+        )
+        let identity = try #require(accepted.profile.storageIdentity)
+        let broker = RendererLocalStorage(access: database)
+        let tab = UUID()
+        let config = try await broker.resolveOrigin(config: configuration(seed: 3, publisherIdentity: identity))
+        let original = try document(broker.prepare(tabId: tab, config: config))
+
+        let resume = DispatchSemaphore(value: 0)
+        let stalled = Task {
+            try await database.run { _ in
+                guard resume.wait(timeout: .now() + 5) == .success else {
+                    throw GuestStorageDatabaseError.expiredBeforeStart
+                }
+            }
+        }
+        defer { resume.signal() }
+        let queued = Task { try await call(broker, tab, original, .setItem, value: "revoked") }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while database.pendingOperationCount < 2 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        try #require(database.pendingOperationCount == 2)
+
+        let updater = GuestStorageDatabase(profileDirectory: directory)
+        _ = try await updater.acceptPublisherProfile(
+            body: PublisherStorageFixture.profile(rotated: true), domain: "publisher.example"
+        )
+        resume.signal()
+        try await stalled.value
+        #expect(try await queued.value.error == "Local storage access was denied.")
+        let rotated = try await broker.resolveOrigin(config: configuration(seed: 4, publisherIdentity: identity))
+        let current = try document(broker.prepare(tabId: tab, config: rotated))
+        #expect(try await call(broker, tab, current, .getItem).value == nil)
+    }
+
     @Test func nativeEntryRejectsUnchainedIdentityAndKeepsIndependentLocalLoadsSeparate() async throws {
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         let accepted = try await database.acceptPublisherProfile(body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example")

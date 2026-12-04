@@ -6,39 +6,28 @@
  * returned field is attacker-controlled when the input package is untrusted.
  * Never eval the returned JavaScript or instantiate the returned WASM.
  *
- * Executable workload loading belongs to actor.sw.js, which delegates package
+ * Executable workload loading belongs to actr.sw.js, which delegates package
  * verification to the Rust Web host before extracting binary or glue content.
  *
  * .actr ZIP structure (all entries STORE / no compression):
  *   manifest.toml             - package manifest (TOML)
  *   manifest.sig              - Ed25519 signature (64 bytes)
- *   bin/actor.wasm        - WASM binary
+ *   bin/actr.wasm        - WASM binary
  *   resources/glue.js     - wasm-bindgen JS glue
- *   resources/actor.sw.js - Service Worker entry
+ *   resources/actr.sw.js - Service Worker entry
  */
+
+import { parse } from 'smol-toml';
 
 /**
  * Parsed manifest.toml manifest
  */
 export interface UnverifiedActrManifest {
-  publisher: string;
-  name: string;
-  version: string;
-  signature_algorithm: string;
-  binary: {
-    path: string;
-    target: string;
-    hash: string;
-    size: number;
-  };
-  resources: Array<{
-    path: string;
-    hash: string;
-  }>;
-  metadata: {
-    description: string;
-    license: string;
-  };
+  format: 'actr-package/2';
+  actr: { publisher: string; name: string; version: string };
+  workload: { profile: string; entry: string };
+  signature: { algorithm: string; 'key-id': string };
+  files: Array<{ path: string; role: string; 'media-type': string; sha256: string; size: number }>;
 }
 
 /**
@@ -52,7 +41,7 @@ export interface UnverifiedLoadedActrPackage {
   /** Unverified JS source text. Never evaluate this text. */
   jsGlue: string | null;
   /** Unverified Service Worker source text. Never register or evaluate it. */
-  actorSwJs: string | null;
+  actrSwJs: string | null;
   /** Unverified ZIP entries: filename → bytes. */
   files: Map<string, Uint8Array>;
 }
@@ -101,82 +90,60 @@ function parseStoreZip(buffer: ArrayBuffer): Map<string, Uint8Array> {
   return entries;
 }
 
-// ── Minimal TOML parser for manifest.toml ──
-
-/**
- * Parse a minimal subset of TOML used in manifest.toml.
- * Handles top-level keys, [section] headers, [[array]] items.
- */
-function parseActrToml(text: string): UnverifiedActrManifest {
-  const manifest: UnverifiedActrManifest = {
-    publisher: '',
-    name: '',
-    version: '',
-    signature_algorithm: '',
-    binary: { path: '', target: '', hash: '', size: 0 },
-    resources: [],
-    metadata: { description: '', license: '' },
-  };
-
-  let currentSection = '';
-  let currentResource: { path: string; hash: string } | null = null;
-
-  for (const rawLine of text.split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-
-    // [[resources]] array
-    if (line === '[[resources]]') {
-      if (currentResource) manifest.resources.push(currentResource);
-      currentResource = { path: '', hash: '' };
-      currentSection = 'resources';
-      continue;
-    }
-
-    // [section] header
-    const sectionMatch = line.match(/^\[(\w+)\]$/);
-    if (sectionMatch) {
-      if (currentResource) {
-        manifest.resources.push(currentResource);
-        currentResource = null;
-      }
-      currentSection = sectionMatch[1];
-      continue;
-    }
-
-    // key = value
-    const kvMatch = line.match(/^(\w+)\s*=\s*(.+)$/);
-    if (!kvMatch) continue;
-
-    const key = kvMatch[1];
-    let val = kvMatch[2].trim();
-    // Strip quotes
-    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-      val = val.slice(1, -1);
-    }
-
-    if (currentSection === '' || currentSection === 'package') {
-      if (key === 'publisher') manifest.publisher = val;
-      else if (key === 'name') manifest.name = val;
-      else if (key === 'version') manifest.version = val;
-      else if (key === 'signature_algorithm') manifest.signature_algorithm = val;
-    } else if (currentSection === 'binary') {
-      if (key === 'path') manifest.binary.path = val;
-      else if (key === 'target') manifest.binary.target = val;
-      else if (key === 'hash') manifest.binary.hash = val;
-      else if (key === 'size') manifest.binary.size = parseInt(val, 10);
-    } else if (currentSection === 'resources' && currentResource) {
-      if (key === 'path') currentResource.path = val;
-      else if (key === 'hash') currentResource.hash = val;
-    } else if (currentSection === 'metadata') {
-      if (key === 'description') manifest.metadata.description = val;
-      else if (key === 'license') manifest.metadata.license = val;
-    }
+function manifestTable(value: unknown, name: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(`Invalid .actr package: expected a ${name} table`);
   }
+  return value as Record<string, unknown>;
+}
 
-  if (currentResource) manifest.resources.push(currentResource);
+function manifestString(table: Record<string, unknown>, field: string): string {
+  const value = table[field];
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Invalid .actr package: expected a nonempty ${field} string`);
+  }
+  return value;
+}
 
-  return manifest;
+function parseActrToml(text: string): UnverifiedActrManifest {
+  const { format, actr, workload, signature, files } = parse(text);
+  if (format !== 'actr-package/2') throw new Error('Invalid .actr package: expected actr-package/2');
+  if (!Array.isArray(files)) throw new Error('Invalid .actr package: expected a files array');
+
+  const actrTable = manifestTable(actr, 'actr');
+  const workloadTable = manifestTable(workload, 'workload');
+  const signatureTable = manifestTable(signature, 'signature');
+
+  return {
+    format,
+    actr: {
+      publisher: manifestString(actrTable, 'publisher'),
+      name: manifestString(actrTable, 'name'),
+      version: manifestString(actrTable, 'version'),
+    },
+    workload: {
+      profile: manifestString(workloadTable, 'profile'),
+      entry: manifestString(workloadTable, 'entry'),
+    },
+    signature: {
+      algorithm: manifestString(signatureTable, 'algorithm'),
+      'key-id': manifestString(signatureTable, 'key-id'),
+    },
+    files: files.map((entry) => {
+      const table = manifestTable(entry, 'file');
+      const { size } = table;
+      if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) {
+        throw new Error('Invalid .actr package: expected a nonnegative integer file size');
+      }
+      return {
+        path: manifestString(table, 'path'),
+        role: manifestString(table, 'role'),
+        'media-type': manifestString(table, 'media-type'),
+        sha256: manifestString(table, 'sha256'),
+        size,
+      };
+    }),
+  };
 }
 
 // ── Public API ──
@@ -220,35 +187,23 @@ export function parseUnverifiedActrPackage(buffer: ArrayBuffer): UnverifiedLoade
   }
   const manifest = parseActrToml(new TextDecoder().decode(tomlBytes));
 
-  // Find WASM binary
-  let wasmBytes: Uint8Array | null = null;
-  for (const [name, data] of files) {
-    if (name.startsWith('bin/') && name.endsWith('.wasm')) {
-      wasmBytes = data;
-      break;
-    }
-  }
-  if (!wasmBytes) {
-    throw new Error('Invalid .actr package: no WASM binary found');
-  }
+  const entry = manifest.workload.entry;
+  const declaredWasm = manifest.files.some(
+    (file) =>
+      file.path === entry && file.role === 'workload' && file['media-type'] === 'application/wasm',
+  );
+  const wasmBytes = declaredWasm ? files.get(entry) : undefined;
+  if (!wasmBytes) throw new Error('Invalid .actr package: missing declared WASM workload');
 
-  // Find JS glue (resources/*.js, not actor.sw.js)
-  let jsGlue: string | null = null;
-  for (const [name, data] of files) {
-    if (name.startsWith('resources/') && name.endsWith('.js') && !name.endsWith('actor.sw.js')) {
-      jsGlue = new TextDecoder().decode(data);
-      break;
-    }
-  }
+  const resource = (path: string): string | null => {
+    if (!manifest.files.some(file => file.path === path && file.role === 'resource')) return null;
+    const bytes = files.get(path);
+    return bytes ? new TextDecoder().decode(bytes) : null;
+  };
+  const jsGlue = resource('resources/glue.js');
+  const actrSwJs = resource('resources/actr.sw.js');
 
-  // Find actor.sw.js
-  let actorSwJs: string | null = null;
-  const swBytes = files.get('resources/actor.sw.js');
-  if (swBytes) {
-    actorSwJs = new TextDecoder().decode(swBytes);
-  }
-
-  return { manifest, wasmBytes, jsGlue, actorSwJs, files };
+  return { manifest, wasmBytes, jsGlue, actrSwJs, files };
 }
 
 /**

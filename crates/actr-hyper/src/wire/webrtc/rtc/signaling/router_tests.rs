@@ -21,7 +21,7 @@ use crate::wire::webrtc::rtc::signaling::{SignalingDispatch, SignalingInbound};
 
 use super::router::SignalingRouter;
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -110,7 +110,7 @@ fn router() -> (
         signaling_tx,
     ));
     manager.supervisor().set_signaling_generation(Some(0));
-    let local_id = test_actor_id(100);
+    let local_id = test_actr_id(100);
     let router = SignalingRouter::new(
         manager.clone(),
         crate::wire::webrtc::rtc::signaling::SharedLocalId::new(local_id),
@@ -121,7 +121,7 @@ fn router() -> (
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unknown_offer_creates_answerer_controller() {
     let (manager, router, _rx) = router();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     assert!(manager.get_controller(&peer).await.is_none());
 
     router
@@ -143,7 +143,7 @@ async fn unknown_offer_creates_answerer_controller() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unknown_restart_request_returns_no_active_session_ack() {
     let (manager, router, mut signaling_rx) = router();
-    let peer = test_actor_id(11);
+    let peer = test_actr_id(11);
 
     router
         .route_inbound(
@@ -180,7 +180,7 @@ async fn unknown_restart_request_returns_no_active_session_ack() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn live_answerer_returns_wrong_role_restart_request_ack() {
     let (manager, router, mut signaling_rx) = router();
-    let peer = test_actor_id(12);
+    let peer = test_actr_id(12);
 
     router
         .route_inbound(
@@ -217,7 +217,7 @@ async fn live_answerer_returns_wrong_role_restart_request_ack() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn live_offerer_returns_committed_accepted_restart_request_ack() {
     let (manager, router, mut signaling_rx) = router();
-    let peer = test_actor_id(13);
+    let peer = test_actr_id(13);
     let handle = manager.ensure_controller(peer.clone()).await;
     handle.connect().await.expect("connect command");
     assert!(matches!(
@@ -285,7 +285,7 @@ async fn live_offerer_returns_committed_accepted_restart_request_ack() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn answer_and_candidate_for_unknown_peer_are_dropped_safely() {
     let (manager, router, _rx) = router();
-    let peer = test_actor_id(2);
+    let peer = test_actr_id(2);
 
     // These must not create a controller nor panic — just dropped.
     router
@@ -316,7 +316,7 @@ async fn answer_and_candidate_for_unknown_peer_are_dropped_safely() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn role_assignment_routes_to_controller() {
     let (manager, router, _rx) = router();
-    let peer = test_actor_id(3);
+    let peer = test_actr_id(3);
 
     // An unsolicited assignment (the other peer negotiated) creates the
     // controller so it can record its role.
@@ -342,12 +342,12 @@ async fn outbound_message_is_forwarded_by_run_loop() {
 
     // A controller that connects sends a RoleNegotiation on the shared outbound
     // channel the router consumes.
-    manager.connect(test_actor_id(4)).await;
+    manager.connect(test_actr_id(4)).await;
     let dispatch = tokio::time::timeout(std::time::Duration::from_secs(5), signaling_rx.recv())
         .await
         .expect("timed out waiting for outbound role negotiation")
         .expect("outbound channel closed");
-    assert_eq!(dispatch.peer, test_actor_id(4));
+    assert_eq!(dispatch.peer, test_actr_id(4));
     assert!(matches!(
         dispatch.message,
         SignalingMessage::RoleNegotiation
@@ -505,7 +505,7 @@ async fn run_loop_preserves_attempt_after_target_unavailable() {
 
     // A connected controller dispatches its tracked role probe through the
     // loop; the captured identity is exactly what Loran would echo back.
-    let peer = test_actor_id(42);
+    let peer = test_actr_id(42);
     manager.connect(peer.clone()).await;
     let dispatch = wait_within(std::time::Duration::from_secs(5), captured_rx.recv())
         .await
@@ -599,7 +599,7 @@ async fn run_loop_feeds_transport_failure_back_into_the_exact_generation() {
     // Drive an offerer to the offer stage. The role probe is not critical
     // SDP (its failed send must be ignored); the offer is, and its failure
     // must terminate the attempt.
-    let peer = test_actor_id(43);
+    let peer = test_actr_id(43);
     manager.connect(peer.clone()).await;
     let handle = poll_controller(&manager, &peer, "connect creates a controller").await;
     handle
@@ -641,8 +641,8 @@ async fn stalled_peer_dispatch_does_not_block_unrelated_peers() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stalled = test_actor_id(10);
-    let other = test_actor_id(11);
+    let stalled = test_actr_id(10);
+    let other = test_actr_id(11);
 
     router.dispatch_chains().set_dispatch_gate(&stalled, false);
     inbound_tx
@@ -680,7 +680,7 @@ async fn same_peer_dispatch_preserves_delivery_order() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let peer = test_actor_id(12);
+    let peer = test_actr_id(12);
 
     inbound_tx
         .send((peer.clone(), inbound_offer("ordered-1")))
@@ -721,8 +721,8 @@ async fn stalled_dispatch_times_out_and_peer_recovers() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stalled = test_actor_id(13);
-    let other = test_actor_id(14);
+    let stalled = test_actr_id(13);
+    let other = test_actr_id(14);
 
     router.dispatch_chains().set_dispatch_gate(&stalled, false);
     inbound_tx
@@ -762,8 +762,8 @@ async fn dispatch_task_cap_drops_newest_inbound_messages() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stalled = [test_actor_id(21), test_actor_id(22), test_actor_id(23)];
-    let overflow = test_actor_id(24);
+    let stalled = [test_actr_id(21), test_actr_id(22), test_actr_id(23)];
+    let overflow = test_actr_id(24);
 
     for peer in &stalled {
         router.dispatch_chains().set_dispatch_gate(peer, false);
@@ -802,8 +802,8 @@ async fn shed_forgoes_the_peers_stalled_chain_tail() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stalled = [test_actor_id(31), test_actor_id(32), test_actor_id(33)];
-    let established = test_actor_id(34);
+    let stalled = [test_actr_id(31), test_actr_id(32), test_actr_id(33)];
+    let established = test_actr_id(34);
 
     // One dispatched offer leaves the established peer's chain entry behind
     // (its controller keeps the entry for teardown to release).
@@ -866,8 +866,8 @@ async fn budget_shed_escalations_dedup_per_peer() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stalled = test_actor_id(41);
-    let flood = test_actor_id(42);
+    let stalled = test_actr_id(41);
+    let flood = test_actr_id(42);
 
     // Park all three budget slots: chained same-peer dispatches each hold a
     // JoinSet slot while waiting on their gated predecessor.
@@ -925,7 +925,7 @@ async fn run_drains_and_returns_when_transport_closes() {
         inbound_tx,
         run,
     } = spawn_running_router();
-    let stalled = test_actor_id(30);
+    let stalled = test_actr_id(30);
 
     router.dispatch_chains().set_dispatch_gate(&stalled, false);
     inbound_tx
@@ -957,8 +957,8 @@ async fn unknown_peer_dispatches_leave_no_chain_entries() {
         inbound_tx,
         ..
     } = spawn_running_router();
-    let stranger = test_actor_id(40);
-    let offered = test_actor_id(41);
+    let stranger = test_actr_id(40);
+    let offered = test_actr_id(41);
 
     inbound_tx
         .send((

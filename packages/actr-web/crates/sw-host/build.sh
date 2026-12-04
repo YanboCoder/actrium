@@ -32,9 +32,9 @@ env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS wasm-pack build \
 # Generate npm package metadata
 cat > ../../dist/sw/package.json << EOF
 {
-  "name": "@actor-rtc/sw-host",
+  "name": "@actr/sw-host",
   "version": "0.1.0",
-  "description": "Actor-RTC Service Worker Host (Component Model bridge + runtime)",
+  "description": "Actr Service Worker Host (Component Model bridge + runtime)",
   "main": "actr_sw_host.js",
   "types": "actr_sw_host.d.ts",
   "files": [

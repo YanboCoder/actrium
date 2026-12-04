@@ -4,6 +4,8 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { AppDetails } from "./pages/AppDetails";
+import { ApplicationTemplates } from "./pages/ApplicationTemplates";
+import { Packages } from "./pages/Packages";
 import { RelayService } from "./pages/services/RelayService";
 import { Realms } from "./pages/Realms";
 import { Settings } from "./pages/Settings";
@@ -46,6 +48,8 @@ export function App() {
             <Route path="realms" element={<Navigate to="/admin/apps" replace />} />
             <Route path="apps" element={<Realms />} />
             <Route path="apps/:realm" element={<AppDetails />} />
+            <Route path="application-templates" element={<ApplicationTemplates />} />
+            <Route path="packages" element={<Packages />} />
             <Route path="services/relay" element={<RelayService />} />
             <Route path="config" element={<ConfigEditor />} />
             <Route path="settings" element={<Settings />} />

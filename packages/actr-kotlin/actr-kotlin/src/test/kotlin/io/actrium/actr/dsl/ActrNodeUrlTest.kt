@@ -45,7 +45,7 @@ class ActrNodeUrlTest {
                 assertFailsWith<IllegalArgumentException> {
                     ActrNode.linked(
                         configURL = URL("https://example.com/actr.toml"),
-                        actorType = ActrType("acme", "Client", "1.0.0"),
+                        actrType = ActrType("acme", "Client", "1.0.0"),
                         workload = DynamicWorkload(NoHandle),
                     )
                 }

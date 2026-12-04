@@ -4,7 +4,7 @@
 //! [...].
 
 use crate::generated::{
-    file_transfer::*, local_file::*, file_actor::LocalFileServiceHandler,
+    file_transfer::*, local_file::*, file_actr::LocalFileServiceHandler,
 };
 use actr_framework::Context;
 use actr_protocol::{ActrType, DataChunk};
@@ -22,7 +22,7 @@ impl MyFileService {
         }
     }
 
-    async fn get_receiver_id<C: Context>(&self, ctx: &C) -> ActorResult<ActrId> {
+    async fn get_receiver_id<C: Context>(&self, ctx: &C) -> ActrResult<ActrId> {
         let receiver_id = self.receiver_id.lock().await.clone();
         if let Some(receiver_id) = receiver_id {
             return Ok(receiver_id);
@@ -51,7 +51,7 @@ impl LocalFileServiceHandler for MyFileService {
         &self,
         req: SendFileRequest,
         ctx: &C,
-    ) -> ActorResult<SendFileResponse> {
+    ) -> ActrResult<SendFileResponse> {
         let filename = req.filename;
         info!("📤 Starting file transfer:");
         info!("   Filename: {}", filename);

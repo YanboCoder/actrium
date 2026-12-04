@@ -146,14 +146,14 @@ private struct DynamicWorkloadTests {
             credential: nil,
             mailbox: nil
         )
-        let actorType = ActrType(publisher: "acme", name: "EchoApp", version: "0.1.0")
+        let actrType = ActrType(publisher: "acme", name: "EchoApp", version: "0.1.0")
         let remoteConfigURL = try #require(URL(string: "https://example.com/actr.toml"))
         let mobileObserver = MobileLifecycleObserverProbe()
 
         do {
             _ = try await ActrNode.linked(
                 config: remoteConfigURL,
-                type: actorType,
+                type: actrType,
                 workload: workload,
                 mobileLifecycleObservers: [mobileObserver]
             )
@@ -180,12 +180,12 @@ private struct DynamicWorkloadTests {
             credential: nil,
             mailbox: nil
         )
-        let actorType = ActrType(publisher: "acme", name: "EchoApp", version: "0.1.0")
+        let actrType = ActrType(publisher: "acme", name: "EchoApp", version: "0.1.0")
         let tempDir = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let configURL = try writeLinkedWorkloadConfig(in: tempDir)
-        let actrRef = try await startLinkedWorkloadRef(config: configURL, type: actorType, workload: workload)
+        let actrRef = try await startLinkedWorkloadRef(config: configURL, type: actrType, workload: workload)
 
         let response = try await actrRef.call(
             routeKey: "echoapp.LocalEchoService.Send",
@@ -235,7 +235,7 @@ private func writeLinkedWorkloadConfig(in tempDir: URL) throws -> URL {
     return configURL
 }
 
-private func startLinkedWorkloadRef(config configURL: URL, type actorType: ActrType, workload: DynamicWorkload) async throws -> ActrRef {
-    let node = try await ActrNode.linked(config: configURL, type: actorType, workload: workload)
+private func startLinkedWorkloadRef(config configURL: URL, type actrType: ActrType, workload: DynamicWorkload) async throws -> ActrRef {
+    let node = try await ActrNode.linked(config: configURL, type: actrType, workload: workload)
     return try await node.start()
 }

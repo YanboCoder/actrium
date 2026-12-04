@@ -461,7 +461,7 @@ AI only reads evidence and provides initial attribution.
 | Module | Implementation | Responsibilities |
 | --- | --- | --- |
 | Actr Endpoint (`actr-N`) | Standalone `Actrium/actr-soak` crate, built with the `real-rtc` feature; links the pinned `Actrium/actrium` `actr-hyper` dependency with its `test-utils` feature | `actr-soak-endpoint` hosts the production ActrNode adapter in `src/node_endpoint.rs` and starts it through `src/node_runtime.rs`, holding `NetworkEventHandle`, Fault facades, and Snapshot/Hook observers |
-| Test Workload | Test Actor/Probe Driver inside `actr-N` | Send RPC, Tell, and DataChunk through `RuntimeContext`; continuously produce bidirectional traffic |
+| Test Workload | Test Actr/Probe Driver inside `actr-N` | Send RPC, Tell, and DataChunk through `RuntimeContext`; continuously produce bidirectional traffic |
 | Soak Dashboard | Kubernetes Deployment | Serve the UI/BFF, persist run state, and expose authenticated manual control |
 | Soak Controller | Embedded in Dashboard | Generate seed plans, call endpoint control APIs, schedule events, run the Result Evaluator, and archive artifacts |
 | Standalone Controller CLI | Optional one-shot Job/image | Submit an explicitly invoked smoke/preflight or replay request through the authenticated Dashboard run API and report that run's status; it does not call Endpoint APIs, access the Kubernetes API, or execute a run itself |
@@ -1646,7 +1646,7 @@ independent Loran/control-plane benchmark.
 ### Chaos Mesh or CNI chaos as the first fault mechanism
 
 Kubernetes network chaos is valuable for kernel/CNI realism, but it is coarse
-for a specific Actor pair, WebRTC generation, or signaling message class, and
+for a specific Actr pair, WebRTC generation, or signaling message class, and
 it makes failures harder to reproduce. The first phase uses directed test-only
 seams; external network profiles are an explicit comparison.
 

@@ -127,15 +127,15 @@ class EchoIntegrationTest {
             )
         val monitorScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        val actorType = Manifest.from(File(manifestPath)).packageType()
-        Log.i(TAG, "Actor type: ${actorType.publisher}/${actorType.name}@${actorType.version}")
+        val actrType = Manifest.from(File(manifestPath)).packageType()
+        Log.i(TAG, "Actr type: ${actrType.publisher}/${actrType.name}@${actrType.version}")
 
         val workload = __PACKAGE__.UnifiedWorkload()
         val lifecycle = __PACKAGE__.UnifiedLifecycleAdapter(workload)
 
         val node = linkedWithMonitoring(
             configPath = manifestPath,
-            actorType = actorType,
+            actrType = actrType,
             workload = lifecycle.toDynamicWorkload(),
             context = ctx(),
             scope = monitorScope,
@@ -146,7 +146,7 @@ class EchoIntegrationTest {
         var clientRef: ActrRef? = null
         try {
             clientRef = node.start()
-            Log.i(TAG, "Client started: ${clientRef.actorId().serialNumber}")
+            Log.i(TAG, "Client started: ${clientRef.actrId().serialNumber}")
 
             // Allow onStart to discover the remote EchoService.
             delay(3000)

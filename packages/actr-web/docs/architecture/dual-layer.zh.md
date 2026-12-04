@@ -1,12 +1,12 @@
-# Actor-RTC Web 双层架构设计
+# Actr Web 双层架构设计
 
-> 当前实现说明：本文描述的 State Path / Fast Path 概念仍然有效，但 Fast Path 的处理位置已从早期“DOM 本地 registry/callback”调整为“DOM 固定转发层 → SW runtime / stream handlers”。当前源码锚点：`packages/actr-dom/src/fast-path-forwarder.ts`、`packages/web-sdk/src/actor.sw.js`、`crates/sw-host/src/runtime.rs::handle_dom_fast_path`。
+> 当前实现说明：本文描述的 State Path / Fast Path 概念仍然有效，但 Fast Path 的处理位置已从早期“DOM 本地 registry/callback”调整为“DOM 固定转发层 → SW runtime / stream handlers”。当前源码锚点：`packages/actr-dom/src/fast-path-forwarder.ts`、`packages/web-sdk/src/actr.sw.js`、`crates/sw-host/src/runtime.rs::handle_dom_fast_path`。
 
 ## 核心概念
 
 ### State Path vs Fast Path
 
-Actor-RTC Web 采用**双层架构**，将消息处理分为两条路径：
+Actr Web 采用**双层架构**，将消息处理分为两条路径：
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -18,7 +18,7 @@ Actor-RTC Web 采用**双层架构**，将消息处理分为两条路径：
 │         ↓                                                 │
 │  Scheduler (串行化调度)                                    │
 │         ↓                                                 │
-│  Actor 业务逻辑 (状态变更)                                 │
+│  Actr 业务逻辑 (状态变更)                                 │
 │                                                           │
 │  特点：顺序保证、状态安全、延迟较高，需 benchmark 确认     │
 └─────────────────────────────────────────────────────────┘
@@ -109,7 +109,7 @@ sequenceDiagram
 - **组件**:
   - PeerTransport (发送)
   - InboundPacketDispatcher (接收 RPC)
-  - Mailbox + Scheduler (Actor)
+  - Mailbox + Scheduler (Actr)
 - **通信**: WebSocket（直接）, PostMessage（与 DOM）
 
 #### DOM 侧（辅助 + WebRTC HAL）

@@ -58,9 +58,9 @@ Program 与 Service 必须在 UI 和数据模型中分开。安装一个程序�
 - Service 连接状态：local、P2P、TURN relayed、offline；
 - 当前权限是否有高风险授权。
 
-不得只用一个含义模糊的「锁」图标把 TLS、包安全、Actor 身份和权限混在一起。
+不得只用一个含义模糊的「锁」图标把 TLS、包安全、Actr 身份和权限混在一起。
 
-只有 `Ready` 且应用结论为 `CONTROLLED` 才能显示绿色。黄不等于已知泄露，但同样不能显示绿色。挂起或切面过期时显示「正在重新验证 / 通信已阻断」。点击必须能看到当前策略、Actor 数、workload 种类、声明出口、最弱项、所信验证者和结论有效期。
+只有 `Ready` 且应用结论为 `CONTROLLED` 才能显示绿色。黄不等于已知泄露，但同样不能显示绿色。挂起或切面过期时显示「正在重新验证 / 通信已阻断」。点击必须能看到当前策略、Actr 数、workload 种类、声明出口、最弱项、所信验证者和结论有效期。
 
 ### 2.2 新建与打开的可见差异
 
@@ -113,12 +113,12 @@ Actrium 首次启动完成以下配置：
 
 ```mermaid
 sequenceDiagram
-    actor U as 用户
+    actr U as 用户
     participant A as Actrium Shell
     participant P as 包校验
     participant M as Service Manager
     participant S as Service
-    participant F as Front Actor
+    participant F as Front Actr
 
     U->>A: 选取 Service 和 Front 包
     A->>P: 分别验包并核对 RPC 契约
@@ -131,10 +131,10 @@ sequenceDiagram
     M->>M: 在 package 中写入已验证的 Service 包，签名并激活 Realm Profile
     M->>M: 兑换 owner 邀请，成为该 Realm 的 owner（取得 Realm membership）
     M->>S: 在新 Realm 内持久化身份并启动 Service
-    S-->>M: stable ActorId
-    M-->>A: Service record + ActorId
+    S-->>M: stable ActrId
+    M-->>A: Service record + ActrId
     A->>A: 地址栏换成新实例的 Realm 链接（replace）
-    A->>F: 按已验证清单创建 Front Actor
+    A->>F: 按已验证清单创建 Front Actr
     F->>S: Attach handshake
     S-->>F: session lease + contract
     F->>F: 加载已验证 Keel Guest
@@ -146,7 +146,7 @@ sequenceDiagram
 每个新实例都会新建一个 Realm，确认页显示：
 
 - Realm 域名：默认创建本机 Realm；可选任一已信任的 Realm 域名。没有域名就不分配 Realm（本机 Realm 除外）；没有自己域名的用户使用 Actr Facility Provider 在其域名下分配的 Realm；
-- `realm_id`：Actrium 默认生成完全随机的短串（如 `k7m2q9xh`，base32 小写），不含程序名或用户输入；可读名称写入 `display_name` 显示给用户，只在本地和 Realm Profile 中出现，不进入 ActorId；用户也可以显式改用可读的 `realm_id`（如 `notes`），确认页提示可读名会随分享链接暴露；
+- `realm_id`：Actrium 默认生成完全随机的短串（如 `k7m2q9xh`，base32 小写），不含程序名或用户输入；可读名称写入 `display_name` 显示给用户，只在本地和 Realm Profile 中出现，不进入 ActrId；用户也可以显式改用可读的 `realm_id`（如 `notes`），确认页提示可读名会随分享链接暴露；
 - 创建须经该 Realm 域名的 Realm 签名 key 持有方授权：持有方的签名服务按其自身策略认证当前用户后签署 Actr 管理信封与 Realm Profile，激活后把一次性 owner 邀请交回 Actrium，Actrium 当场兑换，创建者即该 Realm 唯一的 owner；确认页显示信任根为该 Realm 域名（受托代持对用户不可见）；
 - Realm 域名等于或属于 Actr Facility Provider ID 时，v1 不能自助新建：用户向该 Actr Facility Provider 的运营者申请，运营者建好 Realm 后把 owner 邀请经带外渠道交给用户，用户在身份页「使用邀请加入」，兑换后 Actrium 在该 Realm 中创建 Service 与 Front，确认页提示信任根即该 Actr Facility Provider。以 Actr Facility Provider 账号自助新建属于后续能力；
 - 授权被拒或持有方不可达时给出明确错误，不回落到其他 Realm 域名。
@@ -201,7 +201,7 @@ Host 按实例保存选定的 Provider、位置、实际授权和租约。
 1. 解析 Realm 链接，得到 Realm 名；
 2. 获取该域名的 Realm 签名 key 与 Realm Profile 并验证签名；
 3. 获取或复用选定的 Front 归档并验证，按已签名的 Service 引用检查 Front 的必需依赖。
-4. 经 Realm Profile 指定的 Actr Facility Provider，在该 Realm 内找到 Actor 类型与已签名引用匹配的 Service。
+4. 经 Realm Profile 指定的 Actr Facility Provider，在该 Realm 内找到 Actr 类型与已签名引用匹配的 Service。
 5. 完成双方身份和 challenge 验证；
 6. 协商 Front–Service contract；
 7. 获取独占 lease；
@@ -229,10 +229,10 @@ Host 按实例保存选定的 Provider、位置、实际授权和租约。
 
 Actrium UI 中有两类 Tab：
 
-- **Shell Navigation Tab**：安装、创建确认、错误详情、Program 和 Service 管理页面；它不代表应用运行，因此可以没有 Front Actor。
-- **Resident App Tab**：处于 loading、running 或 suspended 的应用页；任一时刻必须恰有一个 live Front Actor，并且 Front 完成 Attach 后恰有一个 Service。
+- **Shell Navigation Tab**：安装、创建确认、错误详情、Program 和 Service 管理页面；它不代表应用运行，因此可以没有 Front Actr。
+- **Resident App Tab**：处于 loading、running 或 suspended 的应用页；任一时刻必须恰有一个 live Front Actr，并且 Front 完成 Attach 后恰有一个 Service。
 
-内存压力下被淘汰的应用页进入 dormant 状态，此时可暂时没有 Front；重新激活时必须重建 Front 并 Attach 原 Service。产品文案所说的「每个 Tab 一个 Actor」特指 resident app Tab，而不是所有 Shell 页面或磁盘中的休眠记录。
+内存压力下被淘汰的应用页进入 dormant 状态，此时可暂时没有 Front；重新激活时必须重建 Front 并 Attach 原 Service。产品文案所说的「每个 Tab 一个 Actr」特指 resident app Tab，而不是所有 Shell 页面或磁盘中的休眠记录。
 
 ### 7.1 新建
 
@@ -258,7 +258,7 @@ Actrium UI 中有两类 Tab：
 1. 撤销 Front session capability；
 2. 发送 `Detach`；
 3. 销毁 Keel Engine；
-4. 销毁 Front Actor；
+4. 销毁 Front Actr；
 5. 保留 Service、Workspace 和实例记录。
 
 关闭不是停止，更不是删除。
@@ -281,7 +281,7 @@ Front 崩溃页提供：
 - 打开实例管理；
 - 举报程序。
 
-Guest 崩溃不得自动重启 Service。Service 崩溃则显示单独状态，并允许按策略重启同一 ActorId。
+Guest 崩溃不得自动重启 Service。Service 崩溃则显示单独状态，并允许按策略重启同一 ActrId。
 
 ## 8. 历史、收藏与分享
 
@@ -351,10 +351,10 @@ Service Inventory 可以显示最后一次观察到的应用结论与时间，�
 |---|---|---|
 | 打开 | Attach | 不变 |
 | 停止 | 离线但保留身份 | 不变 |
-| 启动 | 用同一 ActorId 恢复 | 不变 |
+| 启动 | 用同一 ActrId 恢复 | 不变 |
 | 归档 | 停止并从默认列表隐藏 | 不变 |
 | 移入回收站 | 停止并隐藏，保留身份和实例状态 | 不变 |
-| 恢复 | 以同一 ActorId 回到 stopped | 不变 |
+| 恢复 | 以同一 ActrId 回到 stopped | 不变 |
 | 彻底清除实例 | 撤销身份、删除 key/store、保留本机实例 tombstone | 默认保留 |
 | 删除 Workspace | 不隐式删除 Service | 高风险二次确认 |
 | 升级 | 创建新 Service 并迁移 | 显式交接 |
@@ -379,11 +379,11 @@ Service Inventory 可以显示最后一次观察到的应用结论与时间，�
 | Service offline | 精确实例不在线 | 重试、查看实例；仅本地已知 stopped 时提供启动 |
 | Permission denied | 找到了但无权 Attach | 请求授权 |
 | Session occupied | 独占 lease 被占用 | 等待或请求接管 |
-| Identity mismatch | Actor 身份或类型不符 | 硬阻止 |
+| Identity mismatch | Actr 身份或类型不符 | 硬阻止 |
 | Contract mismatch | Front/Service 协议不兼容 | 安装正确版本或迁移 |
 | Workspace unavailable | Workspace Provider/凭据/锁错误 | 修复 Workspace，不新建 Service |
 | Guest crashed | 前台代码失败 | 重新加载 Front |
-| Service crashed | 后台实例失败 | 重启同一 ActorId、查看日志 |
+| Service crashed | 后台实例失败 | 重启同一 ActrId、查看日志 |
 | 保障为黄 | 必要事实无法确认 | 查看 workload 类型 / 声明，限制受保护数据 |
 | 保障为红 | 已确认未受控出口或 Retain | 阻止数据路径、查看最弱项 |
 | 图不完整 | 无法证明无根图完整发现 | 禁用受保护能力或迁移到受支持 Actr Host |
@@ -408,7 +408,7 @@ Service Inventory 可以显示最后一次观察到的应用结论与时间，�
 ## 13. 可访问性与国际化
 
 - 所有安全状态不能只靠颜色；
-- ActorId、digest 和 Realm 域名支持复制及屏幕阅读器可读短描述；
+- ActrId、digest 和 Realm 域名支持复制及屏幕阅读器可读短描述；
 - IDNA 域名同时提供 Unicode 显示和 ASCII A-label 检查；
 - 权限文案以用户行为描述，不暴露底层 API 名；
 - 键盘导航、动态字体、高对比度和 Reduce Motion 为 MUST；
@@ -422,11 +422,11 @@ Realm 对应单个实例，因此身份页按两层组织：信任的 Realm 域�
 - 加入 Realm：粘贴或扫描一次性 Realm 邀请加入某个实例的 Realm，完成客户端注册和 Realm membership 获取；Actrium 自动完成各 Realm 的客户端注册，不要求用户逐个配置；每个 Realm 使用独立的 Realm 客户端 key，不跨 Realm 复用，不同实例无法据此关联同一客户端；
 - 重新认证：credential 到期或管理员要求时，暂停新的 Attach，保留本地数据并引导恢复；
 - 添加客户端：在已加入的客户端上为自己签发「添加客户端」邀请，在新客户端上兑换；
-- 客户端撤销：列出客户端、最后活动时间和已托管 Service；成员可撤销自己的客户端，owner 可撤销任何成员的客户端；撤销后该客户端的 Realm 客户端 key 注册失效，不能再申请 Actor credential，其 Actor 立即断开 signaling 与 TURN；撤销托管 Service 的客户端会使实例离线，须先提示；
+- 客户端撤销：列出客户端、最后活动时间和已托管 Service；成员可撤销自己的客户端，owner 可撤销任何成员的客户端；撤销后该客户端的 Realm 客户端 key 注册失效，不能再申请 Actr credential，其 Actr 立即断开 signaling 与 TURN；撤销托管 Service 的客户端会使实例离线，须先提示；
 - 成员管理（仅 owner）：列出成员与角色，签发与撤销邀请，改角色，移除成员（同时撤销其全部客户端），把 owner 转让给另一成员；
 - 离开 Realm：即失去对该实例的访问，本成员的全部客户端随之撤销；先说明受影响的 Service、Workspace 与分享关系，不静默迁到本机 Realm；owner 须先转让；
 - Realm 签名 key 变更：展示经过签名的轮换链；没有有效轮换链时按身份变化处理，重新确认信任；
-- 恢复：设备丢失后只恢复已加密备份或远端宿主中的数据，不承诺恢复从未备份的 Actor 私钥；成员用其他客户端撤销丢失的客户端，或请 owner 签发「添加客户端」邀请；owner 丢失全部客户端时，向 Realm 签名 key 持有方或 Actr Facility Provider 运营者申请新的 owner 邀请，兑换后原有客户端全部撤销。
+- 恢复：设备丢失后只恢复已加密备份或远端宿主中的数据，不承诺恢复从未备份的 Actr 私钥；成员用其他客户端撤销丢失的客户端，或请 owner 签发「添加客户端」邀请；owner 丢失全部客户端时，向 Realm 签名 key 持有方或 Actr Facility Provider 运营者申请新的 owner 邀请，兑换后原有客户端全部撤销。
 
 信任 Realm 域名不等于加入其中任何 Realm；加入 Realm 也只建立 Realm 客户端身份，实际 Attach 仍由应用权限决定。Realm 域名级 SSO/目录属于后续能力，v1 不做。
 
@@ -440,7 +440,7 @@ Service 的最小应用权限角色为：
 | editor | Attach 并按 contract 修改业务状态 |
 | viewer | 只读 Attach；是否可用取决于程序 contract |
 
-每个实例恰好一个 owner，即创建者；owner 可以把 owner 转让给另一成员（原 owner 默认改为 editor），v1 不支持多个 owner。成员角色由 Actr Facility Provider 随成员记录保存并写入 Actor credential，Service 从 Front 的 credential 读取并执行。
+每个实例恰好一个 owner，即创建者；owner 可以把 owner 转让给另一成员（原 owner 默认改为 editor），v1 不支持多个 owner。成员角色由 Actr Facility Provider 随成员记录保存并写入 Actr credential，Service 从 Front 的 credential 读取并执行。
 
 分享流程：
 
@@ -449,7 +449,7 @@ Service 的最小应用权限角色为：
 3. 邀请通过独立安全通道传递，不写进 `actr://` URI；
 4. 接收者信任该域名（如尚未信任），兑换邀请加入该 Realm，成为该角色的成员；
 5. 邀请随即失效；owner 可在兑换前撤销未用的邀请；
-6. owner 可以改角色或移除成员：移除立即使该成员不能再取得 Actor credential、连接 signaling 与 TURN，已建立的会话至迟在其 credential 到期时由 Service 终止；改角色在该成员下一份 credential 生效。
+6. owner 可以改角色或移除成员：移除立即使该成员不能再取得 Actr credential、连接 signaling 与 TURN，已建立的会话至迟在其 credential 到期时由 Service 终止；改角色在该成员下一份 credential 生效。
 
 只复制实例地址不改变应用权限。邀请过期、已使用、被撤销和 Realm 不匹配必须是不同错误。
 

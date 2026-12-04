@@ -9,7 +9,7 @@ description = "Protoc plugn for generating Actr Python glue code"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = ["protobuf>=4.21.0"]
-authors = [{name = "Actor-RTC Contributors"}]
+authors = [{name = "Actr Contributors"}]
 license = {text = "Apache-2.0"}
 
 [project.scripts]

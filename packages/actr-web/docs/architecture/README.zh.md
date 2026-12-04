@@ -1,4 +1,4 @@
-# Actor-RTC Web 架构文档
+# Actr Web 架构文档
 
 本目录包含 actr-web 的架构设计文档，面向框架贡献者和希望深入了解内部实现的开发者。
 
@@ -22,7 +22,7 @@
 3. **[WASM-DOM 集成架构](./wasm-dom-integration.zh.md)** 🔥 **核心决策**
    - 当前 Option U 流程：WIT → `tools/actr/wit-compile-web` / `actr-web-abi` → wasm-bindgen/wasm-pack no-modules
    - 产物形态：单个签名 `.actr`，内含 wasm-bindgen binary 与 `resources/glue.js`
-   - SW 入口：`packages/web-sdk/src/actor.sw.js`
+   - SW 入口：`packages/web-sdk/src/actr.sw.js`
    - **阅读此文了解为什么采用当前架构**
 
 4. **[SW WebRTC 设计](./sw-webrtc-design.zh.md)** 🔧 **重要设计**
@@ -53,7 +53,7 @@
 9. **[API 层设计](./api-layer.zh.md)**
    - Gate (Host + Peer)
    - Context (RuntimeContext)
-   - ActrRef (Actor 引用)
+   - ActrRef (Actr 引用)
 
 ### 技术决策与讨论
 
@@ -145,8 +145,8 @@ actr-web/
 | 领域 | 当前事实 |
 |------|----------|
 | 浏览器 guest 路径 | Option U 是唯一路径：WIT → `tools/actr/wit-compile-web` / `actr-web-abi` → wasm-bindgen / wasm-pack no-modules → binary 与 glue 打入签名 `.actr` |
-| Service Worker 入口 | `packages/web-sdk/src/actor.sw.js` 加载 sw-host，验证 `.actr`，提取 package binary 与 `resources/glue.js`，并安装 `actrHost*` bridge |
-| CLI Web assets | `crates/actr-cli/src/web_assets.rs` 嵌入 sw-host WASM/JS、`actor.sw.js` 和 host HTML；`crates/actr-cli/src/commands/run.rs` 提供签名 `.actr`，不需要 `.wbg` companion route |
+| Service Worker 入口 | `packages/web-sdk/src/actr.sw.js` 加载 sw-host，验证 `.actr`，提取 package binary 与 `resources/glue.js`，并安装 `actrHost*` bridge |
+| CLI Web assets | `crates/actr-cli/src/web_assets.rs` 嵌入 sw-host WASM/JS、`actr.sw.js` 和 host HTML；`crates/actr-cli/src/commands/run.rs` 提供签名 `.actr`，不需要 `.wbg` companion route |
 | DOM 固定层 | `packages/actr-dom` 提供 WebRTC coordinator、SW bridge 和 `FastPathForwarder` |
 | Fast Path | DOM 收到 WebRTC 数据后转发 `fast_path_data`；SW `handle_dom_fast_path` 分发到 runtime fast path 和 stream handlers |
 | 生命周期 | DOM 和 SW lifecycle baseline 已实现；仍有细粒度恢复和重注册缺口 |
@@ -177,7 +177,7 @@ actr-web/
 - **核心架构决策**: [WASM-DOM 集成架构](./wasm-dom-integration.zh.md)
 - **用户文档**: `../getting-started.md`
 - **示例代码**: `../../examples/`
-- **原型实现**: `/d/actor-rtc/actr/` (Native Rust)
+- **原型实现**: `/d/actr/actr/` (Native Rust)
 - **开发任务**: `../../TODO.zh.md`
 
 ## 📖 阅读顺序建议
@@ -208,7 +208,7 @@ actr-web/
 
 ---
 
-**维护者**: Actor-RTC Team
+**维护者**: Actr Team
 **最后更新**: 2026-02-28
 **关键架构决策日期**: 2025-11-11
 **拆分完成日期**: 2026-01-08（sw-host + dom-bridge 独立完成）

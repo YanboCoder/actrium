@@ -1,4 +1,4 @@
-//! Unit tests for the per-actor serial command runner.
+//! Unit tests for the per-actr serial command runner.
 //!
 //! These drive the runner through a gating [`LinkedWorkloadHandle`] so we can
 //! observe the in-flight count and command ordering deterministically. No
@@ -11,7 +11,7 @@ use crate::workload::{
     HostAbiFn, HostOperation, HostOperationResult, InvocationContext, LinkedWorkloadHandle,
     Workload,
 };
-use actr_protocol::{ActorResult, ActrError, ActrId, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, RpcEnvelope};
 use async_trait::async_trait;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,8 +21,8 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore, mpsc};
 const WATCHDOG: Duration = Duration::from_secs(5);
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
-#[path = "../tests/wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "../tests/wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 /// Shared observation + gating state for the test workload handle.
 struct Gate {
@@ -76,15 +76,15 @@ impl GateHandle {
 
 #[async_trait]
 impl LinkedWorkloadHandle for GateHandle {
-    async fn on_start(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         self.gate.enter(self.next_tag()).await;
         Ok(())
     }
-    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         self.gate.enter(self.next_tag()).await;
         Ok(())
     }
-    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         self.gate.enter(self.next_tag()).await;
         Ok(())
     }
@@ -92,7 +92,7 @@ impl LinkedWorkloadHandle for GateHandle {
         &self,
         _envelope: RpcEnvelope,
         _ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         self.gate.enter(self.next_tag()).await;
         Ok(bytes::Bytes::new())
     }
@@ -123,7 +123,7 @@ fn noop_host_abi() -> HostAbiFn {
 /// Build a gated runner. Returns the handle, the shared gate, and the runner's
 /// drop-signal receiver.
 fn gated_runner() -> (
-    ActorHandle,
+    ActrHandle,
     Arc<Gate>,
     mpsc::UnboundedReceiver<u64>,
     tokio::sync::oneshot::Receiver<()>,
@@ -149,9 +149,9 @@ fn gated_runner() -> (
 /// Directly enqueue a lifecycle `on_start` command, returning its reply
 /// receiver without awaiting. Uses the parent module's private channel — a
 /// child module may reach ancestor privates.
-fn enqueue_on_start(handle: &ActorHandle) -> tokio::sync::oneshot::Receiver<ActorResult<()>> {
+fn enqueue_on_start(handle: &ActrHandle) -> tokio::sync::oneshot::Receiver<ActrResult<()>> {
     let (reply, rx) = tokio::sync::oneshot::channel();
-    let cmd = ActorCmd::Lifecycle {
+    let cmd = ActrCmd::Lifecycle {
         phase: LifecyclePhase::OnStart,
         ctx: test_ctx(),
         invocation: test_invocation(),
@@ -208,7 +208,7 @@ async fn mixed_cmd_kinds_serialize() {
     let (d_reply, d_rx) = tokio::sync::oneshot::channel();
     handle
         .tx
-        .try_send(ActorCmd::Dispatch {
+        .try_send(ActrCmd::Dispatch {
             envelope: RpcEnvelope::default(),
             ctx: test_ctx(),
             invocation: test_invocation(),
@@ -292,7 +292,7 @@ async fn queued_cmds_after_shutdown_get_no_reply() {
     // Enqueue Shutdown BEFORE B, so B sits behind the break point.
     handle
         .tx
-        .try_send(ActorCmd::Shutdown { done: None })
+        .try_send(ActrCmd::Shutdown { done: None })
         .expect("capacity");
     let rx_b = enqueue_on_start(&handle);
 
@@ -307,7 +307,7 @@ async fn queued_cmds_after_shutdown_get_no_reply() {
             .is_ok()
     );
     // B's reply sender was dropped without sending → receiver errors. In the
-    // real path ActorHandle::call maps this to ActrError::Unavailable.
+    // real path ActrHandle::call maps this to ActrError::Unavailable.
     let b = tokio::time::timeout(WATCHDOG, rx_b)
         .await
         .expect("watchdog: B resolves");
@@ -354,7 +354,7 @@ impl actr_framework::Deliver for SerialSweepDeliver {
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
 #[tokio::test(start_paused = true)]
 async fn serial_wasm_idle_sweep_expires_deferred_reply() {
-    let host = crate::wasm::WasmHost::compile(wasm_actor_fixture::WASM_ACTOR_FIXTURE)
+    let host = crate::wasm::WasmHost::compile(wasm_actr_fixture::WASM_ACTR_FIXTURE)
         .expect("compile fixture component");
     let workload = host.instantiate(None).await.expect("instantiate fixture");
     let handle = spawn_runner_with_mode(Workload::Wasm(workload), RunnerMode::Serial, None);
@@ -428,7 +428,7 @@ async fn serial_wasm_idle_sweep_expires_deferred_reply() {
 
 /// Build a gated runner in `Interleaved` mode (native `Linked` concurrency).
 fn gated_runner_interleaved() -> (
-    ActorHandle,
+    ActrHandle,
     Arc<Gate>,
     mpsc::UnboundedReceiver<u64>,
     tokio::sync::oneshot::Receiver<()>,
@@ -439,7 +439,7 @@ fn gated_runner_interleaved() -> (
 fn gated_runner_interleaved_with_timeout(
     dispatch_timeout: Option<Duration>,
 ) -> (
-    ActorHandle,
+    ActrHandle,
     Arc<Gate>,
     mpsc::UnboundedReceiver<u64>,
     tokio::sync::oneshot::Receiver<()>,
@@ -468,15 +468,15 @@ fn gated_runner_interleaved_with_timeout(
 }
 
 fn enqueue_dispatch(
-    handle: &ActorHandle,
+    handle: &ActrHandle,
     request_id: &str,
-) -> tokio::sync::oneshot::Receiver<ActorResult<bytes::Bytes>> {
+) -> tokio::sync::oneshot::Receiver<ActrResult<bytes::Bytes>> {
     let (reply, rx) = tokio::sync::oneshot::channel();
     let envelope = RpcEnvelope {
         request_id: request_id.to_string(),
         ..RpcEnvelope::default()
     };
-    let cmd = ActorCmd::Dispatch {
+    let cmd = ActrCmd::Dispatch {
         envelope,
         ctx: test_ctx(),
         invocation: test_invocation(),
@@ -502,7 +502,7 @@ impl LinkedWorkloadHandle for CancellationHandle {
         &self,
         envelope: RpcEnvelope,
         _ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         let _ = self.entered.send(envelope.request_id);
         self.release
             .acquire()
@@ -514,7 +514,7 @@ impl LinkedWorkloadHandle for CancellationHandle {
 }
 
 fn cancellation_runner() -> (
-    ActorHandle,
+    ActrHandle,
     mpsc::UnboundedReceiver<String>,
     Arc<Semaphore>,
     tokio::sync::oneshot::Receiver<()>,
@@ -664,7 +664,7 @@ async fn native_dispatch_timeout_poisons_and_terminates_runner() {
     let late = handle
         .on_start(test_ctx(), test_invocation(), &noop_host_abi())
         .await
-        .expect_err("poisoned actor must reject later commands");
+        .expect_err("poisoned actr must reject later commands");
     assert!(matches!(late, ActrError::Unavailable(_)), "got {late:?}");
 }
 
@@ -732,7 +732,7 @@ impl LinkedWorkloadHandle for SelectivePanicHandle {
         &self,
         envelope: RpcEnvelope,
         _ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         let _ = self.entered.send(envelope.request_id.clone());
         if envelope.request_id == "boom" {
             self.release_panic
@@ -774,7 +774,7 @@ async fn interleaved_panic_terminates_runner_and_fails_other_work() {
     assert_eq!(entered, ["boom", "sibling"]);
 
     // Queue a lifecycle barrier as well. It must be dropped with the in-flight
-    // sibling once the panic marks the actor instance unsafe to reuse.
+    // sibling once the panic marks the actr instance unsafe to reuse.
     let queued = enqueue_on_start(&handle);
     release_panic.add_permits(1);
 
@@ -798,7 +798,7 @@ async fn interleaved_panic_terminates_runner_and_fails_other_work() {
             .await
             .expect("queued barrier reply watchdog")
             .is_err(),
-        "queued work must not run on the panicked actor"
+        "queued work must not run on the panicked actr"
     );
     tokio::time::timeout(WATCHDOG, drop_rx)
         .await
@@ -808,19 +808,19 @@ async fn interleaved_panic_terminates_runner_and_fails_other_work() {
     let late = handle
         .on_start(test_ctx(), test_invocation(), &noop_host_abi())
         .await
-        .expect_err("panicked actor must reject follow-up commands");
+        .expect_err("panicked actr must reject follow-up commands");
     assert!(matches!(late, ActrError::Unavailable(_)), "got {late:?}");
 }
 
 /// Lifecycle barriers use the same fail-closed panic policy as interleaved
-/// dispatches: report the panic to the active caller, then retire the actor.
+/// dispatches: report the panic to the active caller, then retire the actr.
 struct LifecyclePanicHandle {
     _drop: DropSignal,
 }
 
 #[async_trait]
 impl LinkedWorkloadHandle for LifecyclePanicHandle {
-    async fn on_start(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         panic!("intentional lifecycle panic");
     }
 
@@ -828,7 +828,7 @@ impl LinkedWorkloadHandle for LifecyclePanicHandle {
         &self,
         _envelope: RpcEnvelope,
         _ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         Ok(bytes::Bytes::new())
     }
 }
@@ -856,7 +856,7 @@ async fn interleaved_lifecycle_panic_terminates_runner() {
     let late = handle
         .on_ready(test_ctx(), test_invocation(), &noop_host_abi())
         .await
-        .expect_err("panicked lifecycle actor must reject follow-up commands");
+        .expect_err("panicked lifecycle actr must reject follow-up commands");
     assert!(matches!(late, ActrError::Unavailable(_)), "got {late:?}");
 }
 
@@ -874,7 +874,7 @@ async fn dispatch_with_cancelled_scope_replies_timeout_without_running_guest() {
     let (reply, rx) = tokio::sync::oneshot::channel();
     handle
         .tx
-        .try_send(ActorCmd::Dispatch {
+        .try_send(ActrCmd::Dispatch {
             envelope: RpcEnvelope::default(),
             ctx: test_ctx().with_scope(scope),
             invocation: test_invocation(),
@@ -918,7 +918,7 @@ async fn dispatch_with_cancelled_scope_replies_timeout_without_running_guest() {
 #[tokio::test]
 async fn mounted_interleaved_guest_uses_caller_clock_and_host_runtime() {
     let data = tempfile::tempdir().expect("data directory");
-    let host = crate::wasm::WasmHost::compile(wasm_actor_fixture::WASM_ACTOR_FIXTURE)
+    let host = crate::wasm::WasmHost::compile(wasm_actr_fixture::WASM_ACTR_FIXTURE)
         .expect("compile fixture component");
     let workload = host
         .instantiate(Some(crate::config::WasiDataGrant {
@@ -962,7 +962,7 @@ async fn mounted_interleaved_guest_uses_caller_clock_and_host_runtime() {
     let (reply, response) = tokio::sync::oneshot::channel();
     handle
         .tx
-        .try_send(ActorCmd::Dispatch {
+        .try_send(ActrCmd::Dispatch {
             envelope: RpcEnvelope {
                 route_key: "test/double".into(),
                 request_id: "caller-clock".into(),

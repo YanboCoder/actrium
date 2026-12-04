@@ -57,7 +57,7 @@ async fn follows_suspension_resumption_and_retirement() {
         .expect("retire realm");
     eventually(&inactive, "late@example.com", true).await;
 
-    // An Actor bound to a Realm client key is disabled once the key is
+    // An Actr bound to a Realm client key is disabled once the key is
     // revoked.
     let realm = "keys@example.com";
     Realm::create(realm.to_string())
@@ -114,8 +114,8 @@ async fn follows_suspension_resumption_and_retirement() {
     .await
     .expect("second client");
     sqlx::query(
-        "INSERT INTO issued_actor_identity
-            (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+        "INSERT INTO issued_actr_identity
+            (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
          VALUES (?, 5, 'acme.com/notes@1', ?, ?, 1)",
     )
     .bind(realm)
@@ -124,21 +124,21 @@ async fn follows_suspension_resumption_and_retirement() {
     .execute(platform::storage::db::get_database().get_pool())
     .await
     .unwrap();
-    let actor = format!("5.{realm}");
-    assert!(!inactive.contains_actor(&actor));
+    let actr = format!("5.{realm}");
+    assert!(!inactive.contains_actr(&actr));
     membership::revoke_client(&owner, &owner.key_id)
         .await
         .expect("revoke");
     for _ in 0..100 {
-        if inactive.contains_actor(&actor) {
+        if inactive.contains_actr(&actr) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(inactive.contains_actor(&actor));
+    assert!(inactive.contains_actr(&actr));
     tokio::time::timeout(Duration::from_secs(2), inactive.deactivated())
         .await
-        .expect("disabled Actor announced");
+        .expect("disabled Actr announced");
 
     drop(watcher);
 }

@@ -1,10 +1,10 @@
 //! PeerGate - outbound cross-node transport adapter.
 //!
-//! Wraps PeerTransport and exposes the standard actor sending interface.
+//! Wraps PeerTransport and exposes the standard actr sending interface.
 
 use crate::transport::PeerTransport;
 use actr_protocol::prost::Message as ProstMessage;
-use actr_protocol::{ActorResult, ActrError, ActrId, Direction, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, Direction, PayloadType, RpcEnvelope};
 use actr_web_common::Dest;
 use bytes::Bytes;
 use futures::future::{Either, select};
@@ -23,7 +23,7 @@ pub struct PeerGate {
     transport: Arc<PeerTransport>,
 
     /// `ActrId -> Dest` mapping used to resolve network targets.
-    actor_dest_map: Arc<Mutex<HashMap<ActrId, Dest>>>,
+    actr_dest_map: Arc<Mutex<HashMap<ActrId, Dest>>>,
 
     /// Pending requests: request_id → oneshot sender
     pending_requests: Arc<Mutex<HashMap<String, futures::channel::oneshot::Sender<Bytes>>>>,
@@ -34,7 +34,7 @@ impl PeerGate {
     pub fn new(transport: Arc<PeerTransport>) -> Self {
         Self {
             transport,
-            actor_dest_map: Arc::new(Mutex::new(HashMap::new())),
+            actr_dest_map: Arc::new(Mutex::new(HashMap::new())),
             pending_requests: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -42,19 +42,19 @@ impl PeerGate {
     /// Register an `ActrId -> Dest` mapping.
     ///
     /// # Purpose
-    /// Called when the actor's network location is known.
-    pub fn register_actor(&self, actor_id: ActrId, dest: Dest) {
-        let mut map = self.actor_dest_map.lock();
-        log::debug!("Registering actor mapping: {:?} → {:?}", &actor_id, &dest);
-        map.insert(actor_id, dest);
+    /// Called when the actr's network location is known.
+    pub fn register_actr(&self, actr_id: ActrId, dest: Dest) {
+        let mut map = self.actr_dest_map.lock();
+        log::debug!("Registering actr mapping: {:?} → {:?}", &actr_id, &dest);
+        map.insert(actr_id, dest);
     }
 
     /// Resolve the Dest for an ActrId.
-    fn get_dest(&self, actor_id: &ActrId) -> ActorResult<Dest> {
-        let map = self.actor_dest_map.lock();
-        map.get(actor_id)
+    fn get_dest(&self, actr_id: &ActrId) -> ActrResult<Dest> {
+        let map = self.actr_dest_map.lock();
+        map.get(actr_id)
             .cloned()
-            .ok_or_else(|| ActrError::NotFound(format!("Actor not found: {:?}", actor_id)))
+            .ok_or_else(|| ActrError::NotFound(format!("Actr not found: {:?}", actr_id)))
     }
 
     fn stamp_envelope_direction(mut envelope: RpcEnvelope, direction: Direction) -> RpcEnvelope {
@@ -62,7 +62,7 @@ impl PeerGate {
         envelope
     }
 
-    fn relayable_direction(envelope: &RpcEnvelope) -> ActorResult<Direction> {
+    fn relayable_direction(envelope: &RpcEnvelope) -> ActrResult<Direction> {
         match envelope.direction.map(Direction::try_from) {
             Some(Ok(direction @ (Direction::Request | Direction::Response | Direction::Tell))) => {
                 Ok(direction)
@@ -82,7 +82,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         // 1. Resolve the target destination.
         let dest = self.get_dest(target)?;
 
@@ -97,7 +97,7 @@ impl PeerGate {
     }
 
     /// Send a request and wait for the response.
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         self.send_request_with_type(target, PayloadType::RpcReliable, envelope)
             .await
     }
@@ -107,7 +107,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         let envelope = Self::stamp_envelope_direction(envelope, Direction::Request);
 
@@ -157,7 +157,7 @@ impl PeerGate {
     }
 
     /// Send a one-way tell without waiting for a response.
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.send_message_with_type(target, PayloadType::RpcSignal, envelope)
             .await
     }
@@ -167,7 +167,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         let envelope = Self::stamp_envelope_direction(envelope, Direction::Tell);
 
@@ -185,7 +185,7 @@ impl PeerGate {
     ///
     /// Used by `System::init_message_handler` to forward HostGate-produced
     /// request envelopes to remote peers without downgrading them to Tell.
-    pub async fn relay_envelope(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn relay_envelope(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.relay_envelope_with_type(target, PayloadType::RpcSignal, envelope)
             .await
     }
@@ -195,7 +195,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         let direction = Self::relayable_direction(&envelope)?;
 
@@ -216,7 +216,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::debug!(
             "PeerGate::send_data_chunk to {:?}, type={:?}",
             target,

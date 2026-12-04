@@ -643,7 +643,7 @@ impl TypeScriptGenerator {
                 output.push_str(&method.input_type_short);
                 output.push_str(" fields\n// });\n");
                 if let Some(request_companion) = &method.request_companion {
-                    output.push_str("// const responseBytes = await actorRef.call(");
+                    output.push_str("// const responseBytes = await actrRef.call(");
                     output.push_str(request_companion);
                     output.push_str(".routeKey, 0, payload, 15000);\n");
                     output.push_str("// const response = ");
@@ -651,7 +651,7 @@ impl TypeScriptGenerator {
                     output.push_str(".response.decode(responseBytes);\n");
                 } else {
                     output.push_str(
-                        "// const responseBytes = await actorRef.call(/* TODO: route key */, 0, payload, 15000);\n",
+                        "// const responseBytes = await actrRef.call(/* TODO: route key */, 0, payload, 15000);\n",
                     );
                     output.push_str(
                         "// const response = /* TODO: response decoder */(responseBytes);\n",

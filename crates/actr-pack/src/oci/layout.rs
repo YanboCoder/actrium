@@ -24,51 +24,7 @@ impl ImageLayout {
     pub(super) fn index(archive: PathBuf) -> Result<Self, PackError> {
         let file = File::open(&archive)?;
         let len = file.metadata()?.len();
-        let mut tar = tar::Archive::new(file);
-        let mut files = BTreeMap::new();
-        // OCI layout names fit in a regular tar header. Skip payloads by
-        // seeking and reject extension headers and non-regular files.
-        for (i, entry) in tar.entries_with_seek()?.raw(true).enumerate() {
-            require(
-                i < crate::DEFAULT_MAX_VERIFIED_ENTRIES,
-                "too many OCI image tar entries",
-            )?;
-            let entry = entry?;
-            let path = entry.path_bytes();
-            let path = std::str::from_utf8(&path).map_err(|_| invalid("invalid OCI tar path"))?;
-            let name = path.strip_prefix("./").unwrap_or(path);
-            if entry.header().entry_type().is_dir() {
-                require(
-                    entry.size() == 0
-                        && matches!(
-                            name.trim_end_matches('/'),
-                            "" | "." | "blobs" | "blobs/sha256"
-                        )
-                        && !name.starts_with('/'),
-                    "unexpected OCI image tar directory",
-                )?;
-                continue;
-            }
-            require(
-                entry.header().entry_type().is_file() && is_layout_file(name),
-                "unexpected OCI image tar file",
-            )?;
-            let member = TarFile {
-                offset: entry.raw_file_position(),
-                size: entry.size(),
-            };
-            require(
-                member
-                    .offset
-                    .checked_add(member.size)
-                    .is_some_and(|end| end <= len),
-                "truncated OCI image tar file",
-            )?;
-            require(
-                files.insert(name.to_owned(), member).is_none(),
-                "duplicate OCI image tar file",
-            )?;
-        }
+        let files = index_files(file, len)?;
         Ok(Self { archive, files })
     }
 
@@ -103,6 +59,68 @@ impl ImageLayout {
         }
         Ok(())
     }
+}
+
+pub(super) fn blob_ranges(
+    reader: impl Read + Seek,
+    len: u64,
+) -> Result<Vec<(u64, u64, String)>, PackError> {
+    Ok(index_files(reader, len)?
+        .into_iter()
+        .filter_map(|(name, entry)| {
+            let digest = name.strip_prefix("blobs/sha256/")?;
+            (entry.size >= 64 * 1024).then(|| (entry.offset, entry.size, digest.to_owned()))
+        })
+        .collect())
+}
+
+fn index_files(reader: impl Read + Seek, len: u64) -> Result<BTreeMap<String, TarFile>, PackError> {
+    let mut tar = tar::Archive::new(reader);
+    let mut files = BTreeMap::new();
+    // OCI layout names fit in a regular tar header. Skip payloads by
+    // seeking and reject extension headers and non-regular files.
+    for (i, entry) in tar.entries_with_seek()?.raw(true).enumerate() {
+        require(
+            i < crate::DEFAULT_MAX_VERIFIED_ENTRIES,
+            "too many OCI image tar entries",
+        )?;
+        let entry = entry?;
+        let path = entry.path_bytes();
+        let path = std::str::from_utf8(&path).map_err(|_| invalid("invalid OCI tar path"))?;
+        let name = path.strip_prefix("./").unwrap_or(path);
+        if entry.header().entry_type().is_dir() {
+            require(
+                entry.size() == 0
+                    && matches!(
+                        name.trim_end_matches('/'),
+                        "" | "." | "blobs" | "blobs/sha256"
+                    )
+                    && !name.starts_with('/'),
+                "unexpected OCI image tar directory",
+            )?;
+            continue;
+        }
+        require(
+            entry.header().entry_type().is_file() && is_layout_file(name),
+            "unexpected OCI image tar file",
+        )?;
+        let member = TarFile {
+            offset: entry.raw_file_position(),
+            size: entry.size(),
+        };
+        require(
+            member
+                .offset
+                .checked_add(member.size)
+                .is_some_and(|end| end <= len),
+            "truncated OCI image tar file",
+        )?;
+        require(
+            files.insert(name.to_owned(), member).is_none(),
+            "duplicate OCI image tar file",
+        )?;
+    }
+    Ok(files)
 }
 
 fn is_layout_file(name: &str) -> bool {

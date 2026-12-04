@@ -110,7 +110,7 @@ impl MessageDispatcher for BarrierDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         workload.entered.fetch_add(1, Ordering::SeqCst);
         tracing::debug!(
             "barrier dispatch handler entered: route_key={}",
@@ -148,7 +148,7 @@ impl MessageDispatcher for GatedDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         workload.entered.fetch_add(1, Ordering::SeqCst);
         tracing::debug!(
             "gated dispatch handler entered: route_key={}",
@@ -225,7 +225,7 @@ async fn discover_required(caller: &ActrRef, target_type: &ActrType, expected: &
     candidates
         .into_iter()
         .find(|c| c == expected)
-        .expect("discovery returned expected actor")
+        .expect("discovery returned expected actr")
 }
 
 /// Build the caller node and a barrier-gated echo node. `gate` toggles dispatch
@@ -280,7 +280,7 @@ async fn setup(
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     // Caller node.
     let hyper_a = Hyper::new(HyperConfig::new(
@@ -348,7 +348,7 @@ async fn setup_serial(
         .start()
         .await
         .unwrap();
-    let echo_id = echo_actr.actor_id();
+    let echo_id = echo_actr.actr_id();
 
     // Caller node with a dummy gated workload it never exercises.
     let hyper_a = Hyper::new(HyperConfig::new(

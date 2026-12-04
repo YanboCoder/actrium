@@ -53,7 +53,7 @@
 |------|---------------------|------|
 | **Transient（可重试）** | `Unavailable` | 连接断开、对端过载、临时资源耗尽 |
 | | `DeadlineExceeded` | 网络延迟、对端响应慢 |
-| **Permanent（不可重试）** | `NotFound` | 目标 Actor 不存在 |
+| **Permanent（不可重试）** | `NotFound` | 目标 Actr 不存在 |
 | | `InvalidArgument` | 请求参数错误 |
 | | `FailedPrecondition` | 系统状态不满足 |
 | | `PermissionDenied` | 权限不足 |
@@ -128,7 +128,7 @@
 
 ```rust
 // 示例：利用 DB 唯一约束去重
-async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) -> ActorResult<Bytes> {
+async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) -> ActrResult<Bytes> {
     match self.db.insert_transfer(&req.transfer_id, &req).await {
         Ok(_) => { /* 首次请求，正常处理 */ }
         Err(DbError::DuplicateKey) => {
@@ -144,7 +144,7 @@ async fn handle_transfer(&mut self, req: TransferRequest, ctx: &impl Context) ->
 
 框架在 handler 执行前自动拦截重复消息，**业务层完全无感知**。
 
-- **优势**：业务层零改动、零锁（利用 Actor 串行处理）、无并发竞态
+- **优势**：业务层零改动、零锁（利用 Actr 串行处理）、无并发竞态
 - **劣势**：重复消息仍会进入 Mailbox（去重在出队后执行）、额外内存开销
 - **适合**：大部分常规业务、开发者不想关心去重
 - **框架改动**：新增 `DedupState` + 改造 `handle_incoming`
@@ -177,7 +177,7 @@ flowchart TD
 关键设计点：
 
 - `DedupState` 是 ActrNode 的普通字段（`HashMap`），不需要 `Mutex`
-- Actor 的 [`handle_incoming`](#b2-actrnode-集成) 在 Mailbox 出队循环中串行调用，天然无竞态
+- Actr 的 [`handle_incoming`](#b2-actrnode-集成) 在 Mailbox 出队循环中串行调用，天然无竞态
 - 检查 + 标记在同一步完成，没有 TOCTOU 窗口
 - 过期条目惰性清理（每次检查时顺带清理）
 
@@ -342,7 +342,7 @@ where
 // outbound/outproc_out_gate.rs
 
 impl OutprocOutprocOutGate {
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         let deadline = Instant::now() + Duration::from_millis(envelope.timeout_ms as u64);
         let request_id = envelope.request_id.clone();
 
@@ -401,7 +401,7 @@ impl OutprocOutprocOutGate {
         Err(last_error.unwrap_or(ProtocolError::Timeout).into())
     }
 
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         let deadline = Instant::now() + MESSAGE_DEFAULT_TIMEOUT;
         retry_with_backoff(
             deadline,
@@ -438,7 +438,7 @@ enum DedupResult {
     DuplicateMessage,           // 重复单向消息，忽略
 }
 
-/// Per-Actor 去重状态（无需 Mutex，Actor 串行保证安全）
+/// Per-Actr 去重状态（无需 Mutex，Actr 串行保证安全）
 ///
 /// - 普通 HashMap + TTL，惰性清理
 /// - check-and-mark 一步完成，无竞态
@@ -495,7 +495,7 @@ impl<W: Workload> ActrNode<W> {
         &mut self,
         envelope: RpcEnvelope,
         caller_id: Option<&ActrId>,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // 去重拦截
         match self.dedup_state.check(&envelope.request_id) {
             DedupResult::DuplicateRequest(cached) => return Ok(cached),

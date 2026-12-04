@@ -62,7 +62,7 @@ pub(crate) enum ClaimOutcome {
 pub(crate) struct AttemptLease {
     operation: Operation,
     attempt_id: Vec<u8>,
-    actor_id: String,
+    actr_id: String,
     request_hash: Vec<u8>,
     lease_id: Vec<u8>,
 }
@@ -81,9 +81,9 @@ pub(crate) enum AttemptError {
     LeaseLost,
     #[error("renewal token invalid or expired")]
     TokenRejected,
-    #[error("actor identity possession proof is no longer valid")]
+    #[error("actr identity possession proof is no longer valid")]
     PossessionNotProven,
-    /// The actor may no longer receive credentials (revoked, Realm, package
+    /// The actr may no longer receive credentials (revoked, Realm, package
     /// or publisher state changed before the commit).
     #[error("credential refused: {0}")]
     Refused(platform::aid::AidError),
@@ -112,7 +112,7 @@ impl ControlAttemptStore {
         &self,
         operation: Operation,
         attempt_id: &[u8],
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         request_body: &[u8],
     ) -> Result<ClaimOutcome, AttemptError> {
         if attempt_id.len() != ATTEMPT_ID_LEN {
@@ -120,7 +120,7 @@ impl ControlAttemptStore {
         }
 
         let now = crate::renewal::now_secs();
-        let actor_id = actor_id.to_string_repr();
+        let actr_id = actr_id.to_string_repr();
         let request_hash = Sha256::digest(request_body).to_vec();
         let lease_id = uuid::Uuid::new_v4().as_bytes().to_vec();
         let pool = platform::storage::db::get_database().get_pool();
@@ -159,14 +159,14 @@ impl ControlAttemptStore {
 
         sqlx::query(
             "INSERT OR IGNORE INTO issuer_control_attempt (
-                operation, attempt_id, actor_id, request_hash, state,
+                operation, attempt_id, actr_id, request_hash, state,
                 lease_id, lease_expires_at, tombstone_expires_at,
                 created_at, updated_at
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
         )
         .bind(operation.as_str())
         .bind(attempt_id)
-        .bind(&actor_id)
+        .bind(&actr_id)
         .bind(&request_hash)
         .bind(STATE_IN_PROGRESS)
         .bind(&lease_id)
@@ -189,7 +189,7 @@ impl ControlAttemptStore {
                 Option<Vec<u8>>,
             ),
         >(
-            "SELECT actor_id, request_hash, state, lease_id, lease_expires_at,
+            "SELECT actr_id, request_hash, state, lease_id, lease_expires_at,
                     response_status, response_ciphertext
              FROM issuer_control_attempt
              WHERE operation = ?1 AND attempt_id = ?2",
@@ -201,7 +201,7 @@ impl ControlAttemptStore {
         .map_err(|error| AttemptError::Store(format!("attempt lookup failed: {error}")))?;
 
         let (
-            stored_actor_id,
+            stored_actr_id,
             stored_request_hash,
             state,
             stored_lease_id,
@@ -210,7 +210,7 @@ impl ControlAttemptStore {
             response_ciphertext,
         ) = row;
 
-        if stored_actor_id != actor_id || stored_request_hash != request_hash {
+        if stored_actr_id != actr_id || stored_request_hash != request_hash {
             tx.commit()
                 .await
                 .map_err(|error| AttemptError::Store(format!("commit failed: {error}")))?;
@@ -249,7 +249,7 @@ impl ControlAttemptStore {
             return Ok(ClaimOutcome::Acquired(AttemptLease {
                 operation,
                 attempt_id: attempt_id.to_vec(),
-                actor_id,
+                actr_id,
                 request_hash,
                 lease_id,
             }));
@@ -297,7 +297,7 @@ impl ControlAttemptStore {
         Ok(ClaimOutcome::Acquired(AttemptLease {
             operation,
             attempt_id: attempt_id.to_vec(),
-            actor_id,
+            actr_id,
             request_hash,
             lease_id,
         }))
@@ -360,7 +360,7 @@ impl ControlAttemptStore {
     pub(crate) async fn complete_renewal(
         &self,
         lease: &AttemptLease,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         prepared: &PreparedRotation,
         body: &[u8],
         response_expires_at: i64,
@@ -368,7 +368,7 @@ impl ControlAttemptStore {
     ) -> Result<(), AttemptError> {
         let encrypted = self.encrypt_response(&lease.request_hash, body)?;
         let now = crate::renewal::now_secs();
-        let actor_id_repr = actor_id.to_string_repr();
+        let actr_id_repr = actr_id.to_string_repr();
         let pool = platform::storage::db::get_database().get_pool();
         let mut tx = pool
             .begin_with("BEGIN IMMEDIATE")
@@ -379,10 +379,10 @@ impl ControlAttemptStore {
         let presented_exists: i64 = sqlx::query_scalar(
             "SELECT EXISTS(
                 SELECT 1 FROM issuer_renewal_token
-                WHERE actor_id = ?1 AND token_hash = ?2 AND expires_at > ?3
+                WHERE actr_id = ?1 AND token_hash = ?2 AND expires_at > ?3
              )",
         )
-        .bind(&actor_id_repr)
+        .bind(&actr_id_repr)
         .bind(&prepared.presented_hash)
         .bind(now)
         .fetch_one(&mut *tx)
@@ -391,16 +391,16 @@ impl ControlAttemptStore {
         if presented_exists == 0 {
             return Err(AttemptError::TokenRejected);
         }
-        crate::issuer::AIdIssuer::recheck_actor_on(&mut tx, actor_id, signer)
+        crate::issuer::AIdIssuer::recheck_actr_on(&mut tx, actr_id, signer)
             .await
             .map_err(AttemptError::Refused)?;
-        // Only the bound key renews; a reissue may have moved the Actor.
-        let bound = platform::realm::membership::actor_binding_on(&mut tx, actor_id)
+        // Only the bound key renews; a reissue may have moved the Actr.
+        let bound = platform::realm::membership::actr_binding_on(&mut tx, actr_id)
             .await
             .map_err(|error| AttemptError::Store(format!("binding recheck failed: {error}")))?;
         if bound.is_none_or(|binding| binding.client_key_id != signer.key_id) {
             return Err(AttemptError::Refused(platform::aid::AidError::Membership(
-                "client_unknown: the Actor is not bound to this Realm client key".to_string(),
+                "client_unknown: the Actr is not bound to this Realm client key".to_string(),
             )));
         }
 
@@ -414,10 +414,10 @@ impl ControlAttemptStore {
             // retry, and the retry gets the successor instead.
             let consumed: i64 = sqlx::query_scalar(
                 "SELECT EXISTS(
-                    SELECT 1 FROM issuer_renewal_token WHERE actor_id = ?1 AND token_hash = ?2
+                    SELECT 1 FROM issuer_renewal_token WHERE actr_id = ?1 AND token_hash = ?2
                  )",
             )
-            .bind(&actor_id_repr)
+            .bind(&actr_id_repr)
             .bind(&prepared.successor_hash)
             .fetch_one(&mut *tx)
             .await
@@ -428,10 +428,10 @@ impl ControlAttemptStore {
         } else {
             sqlx::query(
                 "INSERT OR IGNORE INTO issuer_renewal_token
-                    (actor_id, token_hash, expires_at, created_at)
+                    (actr_id, token_hash, expires_at, created_at)
                  VALUES (?1, ?2, ?3, ?4)",
             )
-            .bind(&actor_id_repr)
+            .bind(&actr_id_repr)
             .bind(&prepared.successor_hash)
             .bind(renewal_expires_at)
             .bind(now)
@@ -441,9 +441,9 @@ impl ControlAttemptStore {
 
             sqlx::query(
                 "DELETE FROM issuer_renewal_token
-                 WHERE actor_id = ?1 AND expires_at <= ?2",
+                 WHERE actr_id = ?1 AND expires_at <= ?2",
             )
-            .bind(&actor_id_repr)
+            .bind(&actr_id_repr)
             .bind(now)
             .execute(&mut *tx)
             .await
@@ -453,21 +453,21 @@ impl ControlAttemptStore {
 
             sqlx::query(
                 "DELETE FROM issuer_renewal_token
-                 WHERE actor_id = ?1
+                 WHERE actr_id = ?1
                    AND id NOT IN (
                        SELECT id FROM issuer_renewal_token
-                       WHERE actor_id = ?1
+                       WHERE actr_id = ?1
                        ORDER BY expires_at DESC, created_at DESC
                        LIMIT 2
                    )",
             )
-            .bind(&actor_id_repr)
+            .bind(&actr_id_repr)
             .execute(&mut *tx)
             .await
             .map_err(|error| AttemptError::Store(format!("token trim failed: {error}")))?;
         }
 
-        crate::renewal::refresh_pending_registration(&mut tx, actor_id, renewal_expires_at)
+        crate::renewal::refresh_pending_registration(&mut tx, actr_id, renewal_expires_at)
             .await
             .map_err(|error| {
                 AttemptError::Store(format!("pending registration refresh failed: {error}"))
@@ -494,12 +494,12 @@ impl ControlAttemptStore {
     pub(crate) async fn complete_reissue(
         &self,
         lease: &AttemptLease,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         registration: &RegisterRequest,
         mut prepared: PreparedReissue,
     ) -> Result<CachedResponse, AttemptError> {
         let now = crate::renewal::now_secs();
-        let actor_id_repr = actor_id.to_string_repr();
+        let actr_id_repr = actr_id.to_string_repr();
         let pool = platform::storage::db::get_database().get_pool();
         let mut tx = pool
             .begin_with("BEGIN IMMEDIATE")
@@ -517,10 +517,10 @@ impl ControlAttemptStore {
 
         let binding_expires_at: Option<i64> = sqlx::query_scalar(
             "SELECT expires_at FROM issuer_renewal_token
-             WHERE actor_id = ?1 AND token_hash = ?2 AND expires_at + ?3 > ?4
+             WHERE actr_id = ?1 AND token_hash = ?2 AND expires_at + ?3 > ?4
              LIMIT 1",
         )
-        .bind(&actor_id_repr)
+        .bind(&actr_id_repr)
         .bind(&prepared.proof_hash)
         .bind(REISSUE_BINDING_GRACE_SECS)
         .bind(now)
@@ -530,34 +530,33 @@ impl ControlAttemptStore {
         if binding_expires_at != Some(prepared.binding_expires_at) {
             return Err(AttemptError::PossessionNotProven);
         }
-        // Move the Actor to the requesting key of its own member, while
-        // atomically ensuring its long-term Actor key has not changed since
+        // Move the Actr to the requesting key of its own member, while
+        // atomically ensuring its long-term Actr key has not changed since
         // preparation. A schema-10 NULL binding is populated only by this first
         // explicitly authenticated reissue.
         let rebound = sqlx::query(
-            "UPDATE issued_actor_identity
-             SET client_key_id = ?1, actor_public_key = ?2
+            "UPDATE issued_actr_identity
+             SET client_key_id = ?1, actr_public_key = ?2
              WHERE realm = ?3 AND serial_number = ?4 AND member_id = ?5
-               AND (actor_public_key = ?6 OR (actor_public_key IS NULL AND ?6 IS NULL))",
+               AND (actr_public_key = ?6 OR (actr_public_key IS NULL AND ?6 IS NULL))",
         )
         .bind(&prepared.signer.key_id)
-        .bind(&prepared.actor_public_key)
-        .bind(&actor_id.realm)
-        .bind(actor_id.serial_number as i64)
+        .bind(&prepared.actr_public_key)
+        .bind(&actr_id.realm)
+        .bind(actr_id.serial_number as i64)
         .bind(&prepared.signer.member_id)
-        .bind(&prepared.previous_actor_public_key)
+        .bind(&prepared.previous_actr_public_key)
         .execute(&mut *tx)
         .await
         .map_err(|error| AttemptError::Store(format!("key rebind failed: {error}")))?;
         if rebound.rows_affected() != 1 {
             return Err(AttemptError::Refused(platform::aid::AidError::Membership(
-                "client_unknown: the Actor belongs to another member".to_string(),
+                "client_unknown: the Actr belongs to another member".to_string(),
             )));
         }
-        let issued =
-            crate::issuer::AIdIssuer::recheck_actor_on(&mut tx, actor_id, &prepared.signer)
-                .await
-                .map_err(AttemptError::Refused)?;
+        let issued = crate::issuer::AIdIssuer::recheck_actr_on(&mut tx, actr_id, &prepared.signer)
+            .await
+            .map_err(AttemptError::Refused)?;
 
         if prepared.package {
             let package_mode =
@@ -567,13 +566,13 @@ impl ControlAttemptStore {
                     actr_protocol::RegisterAuthMode::Package
                 };
             sqlx::query(
-                "UPDATE issued_actor_identity SET target = ?1, auth_mode = ?2
+                "UPDATE issued_actr_identity SET target = ?1, auth_mode = ?2
                  WHERE realm = ?3 AND serial_number = ?4",
             )
             .bind(prepared.target.as_deref())
             .bind(package_mode as i32)
-            .bind(&actor_id.realm)
-            .bind(actor_id.serial_number as i64)
+            .bind(&actr_id.realm)
+            .bind(actr_id.serial_number as i64)
             .execute(&mut *tx)
             .await
             .map_err(|error| AttemptError::Store(format!("target update failed: {error}")))?;
@@ -583,10 +582,10 @@ impl ControlAttemptStore {
         // presented the same proof and committed first owns it.
         let inserted = sqlx::query(
             "INSERT OR IGNORE INTO issuer_renewal_token
-                (actor_id, token_hash, expires_at, created_at)
+                (actr_id, token_hash, expires_at, created_at)
              VALUES (?1, ?2, ?3, ?4)",
         )
-        .bind(&actor_id_repr)
+        .bind(&actr_id_repr)
         .bind(&prepared.successor_hash)
         .bind(prepared.successor_expires_at)
         .bind(now)
@@ -611,7 +610,7 @@ impl ControlAttemptStore {
 
         crate::renewal::refresh_pending_registration(
             &mut tx,
-            actor_id,
+            actr_id,
             prepared.successor_expires_at,
         )
         .await
@@ -643,13 +642,13 @@ impl ControlAttemptStore {
         let owns_lease: i64 = sqlx::query_scalar(
             "SELECT EXISTS(
                 SELECT 1 FROM issuer_control_attempt
-                WHERE operation = ?1 AND attempt_id = ?2 AND actor_id = ?3
+                WHERE operation = ?1 AND attempt_id = ?2 AND actr_id = ?3
                   AND request_hash = ?4 AND state = ?5 AND lease_id = ?6
              )",
         )
         .bind(lease.operation.as_str())
         .bind(&lease.attempt_id)
-        .bind(&lease.actor_id)
+        .bind(&lease.actr_id)
         .bind(&lease.request_hash)
         .bind(STATE_IN_PROGRESS)
         .bind(&lease.lease_id)
@@ -678,7 +677,7 @@ impl ControlAttemptStore {
              SET state = ?1, response_status = ?2, response_ciphertext = ?3,
                  response_expires_at = ?4, tombstone_expires_at = ?5,
                  lease_id = NULL, lease_expires_at = NULL, updated_at = ?6
-             WHERE operation = ?7 AND attempt_id = ?8 AND actor_id = ?9
+             WHERE operation = ?7 AND attempt_id = ?8 AND actr_id = ?9
                AND request_hash = ?10 AND state = ?11 AND lease_id = ?12",
         )
         .bind(STATE_COMPLETED)
@@ -689,7 +688,7 @@ impl ControlAttemptStore {
         .bind(now)
         .bind(lease.operation.as_str())
         .bind(&lease.attempt_id)
-        .bind(&lease.actor_id)
+        .bind(&lease.actr_id)
         .bind(&lease.request_hash)
         .bind(STATE_IN_PROGRESS)
         .bind(&lease.lease_id)
@@ -790,7 +789,7 @@ pub(crate) mod tests {
             .await;
     }
 
-    fn actor_id() -> ActrId {
+    fn actr_id() -> ActrId {
         ActrId {
             realm: "test@example.com".to_string(),
             serial_number: 42,
@@ -809,17 +808,17 @@ pub(crate) mod tests {
         setup_db().await;
         let store = ControlAttemptStore::new(&[7u8; 32]);
         let attempt_id = uuid::Uuid::new_v4().as_bytes().to_vec();
-        let actor = actor_id();
+        let actr = actr_id();
 
         let lease = acquired(
             store
-                .claim(Operation::Renew, &attempt_id, &actor, b"request")
+                .claim(Operation::Renew, &attempt_id, &actr, b"request")
                 .await
                 .unwrap(),
         );
         assert!(matches!(
             store
-                .claim(Operation::Renew, &attempt_id, &actor, b"request")
+                .claim(Operation::Renew, &attempt_id, &actr, b"request")
                 .await,
             Err(AttemptError::InProgress { .. })
         ));
@@ -831,7 +830,7 @@ pub(crate) mod tests {
             .unwrap();
 
         match store
-            .claim(Operation::Renew, &attempt_id, &actor, b"request")
+            .claim(Operation::Renew, &attempt_id, &actr, b"request")
             .await
             .unwrap()
         {
@@ -843,13 +842,13 @@ pub(crate) mod tests {
         }
         assert!(matches!(
             store
-                .claim(Operation::Renew, &attempt_id, &actor, b"other")
+                .claim(Operation::Renew, &attempt_id, &actr, b"other")
                 .await,
             Err(AttemptError::Conflict)
         ));
         assert!(matches!(
             store
-                .claim(Operation::Renew, &attempt_id[..8], &actor, b"request")
+                .claim(Operation::Renew, &attempt_id[..8], &actr, b"request")
                 .await,
             Err(AttemptError::InvalidAttemptId)
         ));
@@ -866,35 +865,35 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let signer = crate::test_support::owner_of(realm, 1).await;
-        let actor = ActrId {
+        let actr = ActrId {
             realm: realm.to_string(),
             serial_number: 9,
         };
         let secret = [7u8; 32];
         let token = [5u8; 32];
         let now = crate::renewal::now_secs();
-        crate::renewal::insert_renewal_token(&actor, &crate::renewal::hash_token(&token), now + 60)
+        crate::renewal::insert_renewal_token(&actr, &crate::renewal::hash_token(&token), now + 60)
             .await
             .unwrap();
         let store = ControlAttemptStore::new(&secret);
 
         let renew = acquired(
             store
-                .claim(Operation::Renew, &[1u8; 16], &actor, b"renew")
+                .claim(Operation::Renew, &[1u8; 16], &actr, b"renew")
                 .await
                 .unwrap(),
         );
         let rotation =
-            crate::renewal::prepare_renewal_token_rotation(&actor, &token, &secret, 3600, 86_400)
+            crate::renewal::prepare_renewal_token_rotation(&actr, &token, &secret, 3600, 86_400)
                 .await
                 .unwrap();
         let reissue = acquired(
             store
-                .claim(Operation::Reissue, &[2u8; 16], &actor, b"reissue")
+                .claim(Operation::Reissue, &[2u8; 16], &actr, b"reissue")
                 .await
                 .unwrap(),
         );
-        let successor = crate::renewal::derive_successor_token(&secret, &token, &actor, now + 60);
+        let successor = crate::renewal::derive_successor_token(&secret, &token, &actr, now + 60);
         let prepared = PreparedReissue {
             register_ok: register_response::RegisterOk::default(),
             successor_hash: crate::renewal::hash_token(&successor),
@@ -905,15 +904,15 @@ pub(crate) mod tests {
             package: false,
             target: None,
             signer: signer.clone(),
-            actor_public_key: vec![9; 32],
-            previous_actor_public_key: None,
+            actr_public_key: vec![9; 32],
+            previous_actr_public_key: None,
         };
 
         platform::realm::Realm::retire(realm).await.unwrap();
 
         assert!(matches!(
             store
-                .complete_renewal(&renew, &actor, &rotation, b"response", now + 60, &signer)
+                .complete_renewal(&renew, &actr, &rotation, b"response", now + 60, &signer)
                 .await,
             Err(AttemptError::LeaseLost)
         ));
@@ -921,9 +920,9 @@ pub(crate) mod tests {
             store
                 .complete_reissue(
                     &reissue,
-                    &actor,
+                    &actr,
                     &RegisterRequest {
-                        realm: actor.realm.clone(),
+                        realm: actr.realm.clone(),
                         ..Default::default()
                     },
                     prepared,
@@ -944,13 +943,13 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let signer = crate::test_support::owner_of(realm, 1).await;
-        let actor = ActrId {
+        let actr = ActrId {
             realm: realm.to_string(),
             serial_number: 12,
         };
         sqlx::query(
-            "INSERT INTO issued_actor_identity
-                (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+            "INSERT INTO issued_actr_identity
+                (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
              VALUES (?, 12, 'acme/worker@1.0.0', ?, ?, 1)",
         )
         .bind(realm)
@@ -964,7 +963,7 @@ pub(crate) mod tests {
         let now = crate::renewal::now_secs();
         let expires_at = now + 7200;
         crate::renewal::insert_renewal_token(
-            &actor,
+            &actr,
             &crate::renewal::hash_token(&token),
             expires_at,
         )
@@ -975,20 +974,20 @@ pub(crate) mod tests {
 
         let renew = acquired(
             store
-                .claim(Operation::Renew, &attempt_id, &actor, b"renew")
+                .claim(Operation::Renew, &attempt_id, &actr, b"renew")
                 .await
                 .unwrap(),
         );
         let kept =
-            crate::renewal::prepare_renewal_token_rotation(&actor, &token, &secret, 3600, 86_400)
+            crate::renewal::prepare_renewal_token_rotation(&actr, &token, &secret, 3600, 86_400)
                 .await
                 .unwrap();
         assert!(matches!(kept.outcome, RotationOutcome::Unchanged { .. }));
 
         // A `/reissue` consumes the token meanwhile.
-        let successor = crate::renewal::derive_successor_token(&secret, &token, &actor, expires_at);
+        let successor = crate::renewal::derive_successor_token(&secret, &token, &actr, expires_at);
         crate::renewal::insert_renewal_token(
-            &actor,
+            &actr,
             &crate::renewal::hash_token(&successor),
             now + 86_400,
         )
@@ -996,7 +995,7 @@ pub(crate) mod tests {
         .unwrap();
 
         let error = store
-            .complete_renewal(&renew, &actor, &kept, b"response", now + 60, &signer)
+            .complete_renewal(&renew, &actr, &kept, b"response", now + 60, &signer)
             .await
             .unwrap_err();
         assert!(matches!(error, AttemptError::LeaseLost), "{error:?}");
@@ -1004,12 +1003,12 @@ pub(crate) mod tests {
         store.release(&renew).await.unwrap();
         acquired(
             store
-                .claim(Operation::Renew, &attempt_id, &actor, b"renew")
+                .claim(Operation::Renew, &attempt_id, &actr, b"renew")
                 .await
                 .unwrap(),
         );
         let retried =
-            crate::renewal::prepare_renewal_token_rotation(&actor, &token, &secret, 3600, 86_400)
+            crate::renewal::prepare_renewal_token_rotation(&actr, &token, &secret, 3600, 86_400)
                 .await
                 .unwrap();
         match retried.outcome {
@@ -1031,7 +1030,7 @@ pub(crate) mod tests {
             let realm = format!("attempt-refused-{n}@example.com");
             platform::realm::Realm::create(realm.clone()).await.unwrap();
             let signer = crate::test_support::owner_of(&realm, 1).await;
-            let actor = ActrId {
+            let actr = ActrId {
                 realm: realm.clone(),
                 serial_number: 11,
             };
@@ -1042,15 +1041,15 @@ pub(crate) mod tests {
                 .execute(pool)
                 .await
                 .unwrap();
-            let actor_type = format!("{publisher}/worker@1.0.0");
+            let actr_type = format!("{publisher}/worker@1.0.0");
             sqlx::query(
-                "INSERT INTO issued_actor_identity
-                    (realm, serial_number, actor_type, target, auth_mode, issued_at,
+                "INSERT INTO issued_actr_identity
+                    (realm, serial_number, actr_type, target, auth_mode, issued_at,
                      member_id, client_key_id)
                  VALUES (?, 11, ?, 'wasm32-wasip1', ?, 1, ?, ?)",
             )
             .bind(&realm)
-            .bind(&actor_type)
+            .bind(&actr_type)
             .bind(actr_protocol::RegisterAuthMode::Package as i32)
             .bind(&signer.member_id)
             .bind(&signer.key_id)
@@ -1059,7 +1058,7 @@ pub(crate) mod tests {
             .unwrap();
             let now = crate::renewal::now_secs();
             crate::renewal::insert_renewal_token(
-                &actor,
+                &actr,
                 &crate::renewal::hash_token(&token),
                 now + 60,
             )
@@ -1068,23 +1067,23 @@ pub(crate) mod tests {
 
             let renew = acquired(
                 store
-                    .claim(Operation::Renew, &[20 + n; 16], &actor, b"renew")
+                    .claim(Operation::Renew, &[20 + n; 16], &actr, b"renew")
                     .await
                     .unwrap(),
             );
             let rotation = crate::renewal::prepare_renewal_token_rotation(
-                &actor, &token, &secret, 3600, 86_400,
+                &actr, &token, &secret, 3600, 86_400,
             )
             .await
             .unwrap();
             let reissue = acquired(
                 store
-                    .claim(Operation::Reissue, &[30 + n; 16], &actor, b"reissue")
+                    .claim(Operation::Reissue, &[30 + n; 16], &actr, b"reissue")
                     .await
                     .unwrap(),
             );
             let successor =
-                crate::renewal::derive_successor_token(&secret, &token, &actor, now + 60);
+                crate::renewal::derive_successor_token(&secret, &token, &actr, now + 60);
             let prepared = PreparedReissue {
                 register_ok: register_response::RegisterOk::default(),
                 successor_hash: crate::renewal::hash_token(&successor),
@@ -1095,21 +1094,21 @@ pub(crate) mod tests {
                 package: false,
                 target: None,
                 signer: signer.clone(),
-                actor_public_key: vec![9; 32],
-                previous_actor_public_key: None,
+                actr_public_key: vec![9; 32],
+                previous_actr_public_key: None,
             };
 
-            // Nothing refuses the actor before the change.
-            crate::issuer::AIdIssuer::recheck_actor_on(
+            // Nothing refuses the actr before the change.
+            crate::issuer::AIdIssuer::recheck_actr_on(
                 &mut pool.acquire().await.unwrap(),
-                &actor,
+                &actr,
                 &signer,
             )
             .await
             .unwrap();
             match n {
                 0 => {
-                    crate::renewal::revoke_actor(&actor, "test").await.unwrap();
+                    crate::renewal::revoke_actr(&actr, "test").await.unwrap();
                 }
                 1 => {
                     platform::realm::Realm::set_enabled(&realm, false)
@@ -1135,7 +1134,7 @@ pub(crate) mod tests {
 
             assert!(matches!(
                 store
-                    .complete_renewal(&renew, &actor, &rotation, b"response", now + 60, &signer)
+                    .complete_renewal(&renew, &actr, &rotation, b"response", now + 60, &signer)
                     .await,
                 Err(AttemptError::Refused(_))
             ));
@@ -1143,9 +1142,9 @@ pub(crate) mod tests {
                 store
                     .complete_reissue(
                         &reissue,
-                        &actor,
+                        &actr,
                         &RegisterRequest {
-                            realm: actor.realm.clone(),
+                            realm: actr.realm.clone(),
                             ..Default::default()
                         },
                         prepared,
@@ -1156,12 +1155,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// A reissue that moved the Actor to another key of its member while a
+    /// A reissue that moved the Actr to another key of its member while a
     /// renewal by the old key was prepared stops that renewal at commit: only
     /// the bound key renews, so revoking the old key later leaves no
     /// credential of it behind.
     #[tokio::test]
-    async fn a_renewal_by_a_key_the_actor_moved_from_does_not_commit() {
+    async fn a_renewal_by_a_key_the_actr_moved_from_does_not_commit() {
         setup_db().await;
         let secret = [7u8; 32];
         let store = ControlAttemptStore::new(&secret);
@@ -1170,14 +1169,14 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let signer = crate::test_support::owner_of(realm, 1).await;
-        let actor = ActrId {
+        let actr = ActrId {
             realm: realm.to_string(),
             serial_number: 13,
         };
         let pool = platform::storage::db::get_database().get_pool();
         sqlx::query(
-            "INSERT INTO issued_actor_identity
-                (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+            "INSERT INTO issued_actr_identity
+                (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
              VALUES (?, 13, 'acme/worker@1.0.0', ?, ?, 1)",
         )
         .bind(realm)
@@ -1188,21 +1187,21 @@ pub(crate) mod tests {
         .unwrap();
         let token = [70u8; 32];
         let now = crate::renewal::now_secs();
-        crate::renewal::insert_renewal_token(&actor, &crate::renewal::hash_token(&token), now + 60)
+        crate::renewal::insert_renewal_token(&actr, &crate::renewal::hash_token(&token), now + 60)
             .await
             .unwrap();
         let renew = acquired(
             store
-                .claim(Operation::Renew, &[71; 16], &actor, b"renew")
+                .claim(Operation::Renew, &[71; 16], &actr, b"renew")
                 .await
                 .unwrap(),
         );
         let rotation =
-            crate::renewal::prepare_renewal_token_rotation(&actor, &token, &secret, 3600, 86_400)
+            crate::renewal::prepare_renewal_token_rotation(&actr, &token, &secret, 3600, 86_400)
                 .await
                 .unwrap();
 
-        // Meanwhile a reissue moves the Actor to another key of the member.
+        // Meanwhile a reissue moves the Actr to another key of the member.
         sqlx::query(
             "INSERT INTO realm_client_key (realm, key_id, public_key, member_id, registered_at)
              VALUES (?, 'bbbbbbbbbbbbbbbb', ?, ?, 1)",
@@ -1214,7 +1213,7 @@ pub(crate) mod tests {
         .await
         .unwrap();
         sqlx::query(
-            "UPDATE issued_actor_identity SET client_key_id = 'bbbbbbbbbbbbbbbb'
+            "UPDATE issued_actr_identity SET client_key_id = 'bbbbbbbbbbbbbbbb'
              WHERE realm = ? AND serial_number = 13",
         )
         .bind(realm)
@@ -1224,7 +1223,7 @@ pub(crate) mod tests {
 
         assert!(matches!(
             store
-                .complete_renewal(&renew, &actor, &rotation, b"response", now + 60, &signer)
+                .complete_renewal(&renew, &actr, &rotation, b"response", now + 60, &signer)
                 .await,
             Err(AttemptError::Refused(_))
         ));
@@ -1235,18 +1234,18 @@ pub(crate) mod tests {
         setup_db().await;
         let store = ControlAttemptStore::new(&[7u8; 32]);
         let attempt_id = uuid::Uuid::new_v4().as_bytes().to_vec();
-        let actor = actor_id();
+        let actr = actr_id();
 
         let lease = acquired(
             store
-                .claim(Operation::Reissue, &attempt_id, &actor, b"request")
+                .claim(Operation::Reissue, &attempt_id, &actr, b"request")
                 .await
                 .unwrap(),
         );
         store.release(&lease).await.unwrap();
         let lease = acquired(
             store
-                .claim(Operation::Reissue, &attempt_id, &actor, b"request")
+                .claim(Operation::Reissue, &attempt_id, &actr, b"request")
                 .await
                 .unwrap(),
         );
@@ -1260,7 +1259,7 @@ pub(crate) mod tests {
             .unwrap();
         assert!(matches!(
             store
-                .claim(Operation::Reissue, &attempt_id, &actor, b"request")
+                .claim(Operation::Reissue, &attempt_id, &actr, b"request")
                 .await,
             Err(AttemptError::Expired)
         ));

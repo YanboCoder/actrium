@@ -20,7 +20,7 @@
         ▼
 ┌──────────────────── 单个 Loran 进程 ─────────────────────┐
 │ Issuer ──► Issuer Signer                                 │
-│       │ Actor credential / TURN credential              │
+│       │ Actr credential / TURN credential              │
 │       ├────────► Rendezvous: Signaling                   │
 │       └────────► Relay: STUN / TURN                      │
 │ Publisher identity: Publisher Registry                         │
@@ -36,21 +36,21 @@ Actr Facility Provider、audience 与 endpoint scope。
 
 ## 身份与信任
 
-- 每个 Realm 的 Realm issuer key（Ed25519）签发短期 Actor credential；Realm issuer key 由
+- 每个 Realm 的 Realm issuer key（Ed25519）签发短期 Actr credential；Realm issuer key 由
   Realm 签名 key 签名的 Realm Profile 委派，Loran 未经委托不持有第三方域名的 Realm 签名 key。
-- ActorId 表示实例身份，形式为 `<serial_hex>.<realm_id>@<domain>`，不含程序类型；
-  程序类型由注册与 Actor credential 携带。Actor credential 的 issuer 即 Realm 名。
+- ActrId 表示实例身份，形式为 `<serial_hex>.<realm_id>@<domain>`，不含程序类型；
+  程序类型由注册与 Actr credential 携带。Actr credential 的 issuer 即 Realm 名。
 - Service 通过 renewal possession proof 在重启后保留 ID。
 - 程序身份规范写作 `publisher/program@version`。
 - Publisher 是规范化 DNS 域名，其 Publisher Profile 是 authority descriptor
   `https://<publisher>/.well-known/actr` 中带签名的可选成员 `publisher`。
 - HTTPS 证明域名控制与安全传输；长期包真实性由 publisher key、signature、
   digest 和 revocation 状态决定。
-- Signaling 只做已认证 Actor 的 rendezvous，不签发身份，也不是信任根。
-- TURN credential 绑定 Realm、Actr Facility Provider、`actr.turn` audience、Actor 与过期时间；
+- Signaling 只做已认证 Actr 的 rendezvous，不签发身份，也不是信任根。
+- TURN credential 绑定 Realm、Actr Facility Provider、`actr.turn` audience、Actr 与过期时间；
   TURN secret 由主密钥按 Realm 名与 Actr Facility Provider ID 经 HKDF 派生。
 
-注册 Actor 的能力是成员在每个客户端登记的 Realm 客户端 key，只属于可信 Actr Host（见架构契约
+注册 Actr 的能力是成员在每个客户端登记的 Realm 客户端 key，只属于可信 Actr Host（见架构契约
 4.1）。用户编写的 Rill Guest 不得接触 Realm 客户端 key、Issuer Signer 私钥或管理 credential。
 
 ## 数据所有权
@@ -60,12 +60,12 @@ SQLite 持久化：
 - Realm：多个 Realm 及其 Realm 名、Realm Profile 与状态；成员、Realm 客户端 key 与邀请（邀请只存
   secret 的哈希）；
 - Issuer Signer key material（生产时由 KEK 加密，`LORAN_SIGNER_KEK`）；
-- 已签发 Actor 身份登记与 renewal 状态；
+- 已签发 Actr 身份登记与 renewal 状态；
 - 连接 ACL、Publisher Profile/key/package metadata；
 - 配置 override 与审计需要的 nonce。
 
 Workspace 不属于 Loran。一个 Service 至多绑定一个 Workspace，同一 Workspace 可按
-写入并发策略被多个 Service 使用；关闭或删除 Actor 不删除目录；Workspace 加密密钥属于用户。这些规则由 Actrium 实现。
+写入并发策略被多个 Service 使用；关闭或删除 Actr 不删除目录；Workspace 加密密钥属于用户。这些规则由 Actrium 实现。
 
 ## 请求流
 
@@ -76,7 +76,7 @@ Workspace 不属于 Loran。一个 Service 至多绑定一个 Workspace，同一
    `realm_signing_keys` 并验签，创建 `pending` Realm，在 Issuer Signer 生成 Realm
    issuer key，返回待签 Realm Profile payload。
 3. 调用方签名 Realm Profile，以 `publish_profile` 提交；Loran 验证 Realm Profile 指向自己
-   后转为 `active`，在响应中一次性返回 owner 邀请，此后才签发 Actor credential。
+   后转为 `active`，在响应中一次性返回 owner 邀请，此后才签发 Actr credential。
    Actr Facility Provider 域名下的 Realm 由 Loran 自签、首份 Realm Profile 在 `create_realm` 响应中
    直接返回，无需 `publish_profile` 这一步；v1 只由实例运营者经 Admin API 创建（Actr Facility Provider
    账号自助创建属后续能力），owner 邀请同样在创建响应中一次性返回。
@@ -85,22 +85,22 @@ Workspace 不属于 Loran。一个 Service 至多绑定一个 Workspace，同一
 4. 数据库以 Realm 名（含域名）为主键，`realm_name_immutable`/`realm_retired_is_final`
    触发器保证名字不可变、退役行不复活；`[realm]` 配置按域名与 pending 数量设配额。
 
-### Actor 注册
+### Actr 注册
 
 1. 可信 Actr Host 提交 Realm capability 与 package/linked workload 身份证明。
 2. Issuer 验证 Realm（须为 `active`）、publisher/package、nonce、连接 ACL 和
    注册模式。
 3. Issuer 从持久的已签发身份登记预留 Snowflake serial。
-4. Issuer Signer 签发 Actor credential（携带 Actor 类型）；Issuer 同时生成 scoped
+4. Issuer Signer 签发 Actr credential（携带 Actr 类型）；Issuer 同时生成 scoped
    TURN credential。
 5. Guest 只获得运行所需的最小能力。
 
 ### Signaling
 
 1. 客户端在 WebSocket upgrade headers 或受约束 subprotocol transport 中传身份。
-2. 服务验证 Actor credential 的签名、期限、issuer/Actr Facility Provider/audience 与连接 Actor。
+2. 服务验证 Actr credential 的签名、期限、issuer/Actr Facility Provider/audience 与连接 Actr。
 3. envelope source 必须与连接身份一致，relay 的 target 须属于连接绑定的 Realm。
-4. 连接 ACL 默认拒绝；通过后才能发现或转发信令；发现只返回同 Realm 的 Actor。
+4. 连接 ACL 默认拒绝；通过后才能发现或转发信令；发现只返回同 Realm 的 Actr。
 
 ### Publisher 与包
 
@@ -125,9 +125,9 @@ relay port range。端口可配置，descriptor 发布实际 endpoint。公网�
 - SQLite schema 不是 v10：拒绝启动，需停机后重建数据库。
 - 请求所属 Realm 不存在或不是 `active`：拒绝，不猜测默认 Realm；Realm 签名 key 生成完成前
   `GET /.well-known/actr` 返回 503。
-- Actor credential scope、连接 ACL 或 envelope identity 不一致：拒绝。
+- Actr credential scope、连接 ACL 或 envelope identity 不一致：拒绝。
 - Publisher DNS 指向非公网或发生重绑定：拒绝。
-- Actor serial 候选碰撞：继续分配，不覆盖旧身份。
+- Actr serial 候选碰撞：继续分配，不覆盖旧身份。
 
 ## 代码入口
 
@@ -138,7 +138,7 @@ relay port range。端口可配置，descriptor 发布实际 endpoint。公网�
 | Realm/连接 ACL | `crates/loran-platform/src/realm/` |
 | Issuer/renewal | `crates/loran-issuer/` |
 | Issuer Signer | `crates/loran-signer/` |
-| Signaling / Actor Registry | `crates/loran-signaling/` |
+| Signaling / Actr Registry | `crates/loran-signaling/` |
 | STUN/TURN | `crates/loran-stun/`、`crates/loran-turn/` |
 | Publisher Registry | `crates/loran-publisher-registry/` |
 | 管理契约 | `crates/loran-proto/`、`crates/loran-control/` |
@@ -146,7 +146,7 @@ relay port range。端口可配置，descriptor 发布实际 endpoint。公网�
 ## 源码命名
 
 历史名清理分支 `refactor/historical-name-cleanup-hardening` 已把代码中的历史名统一为
-publisher、Publisher Registry、Issuer、Issuer Signer、Actor Registry（proto 字段编号不变，
+publisher、Publisher Registry、Issuer、Issuer Signer、Actr Registry（proto 字段编号不变，
 包清单升为 `actr-package/2` 且不接受旧键，SQLite 表原地迁移），不使用 serde alias 或双轨
 解析。仍沿用旧名的只有 `loran*` 包名/二进制名，旧→新对照见[术语表](../../docs/GLOSSARY.zh.md)
 「历史名称对照」。

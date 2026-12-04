@@ -6,7 +6,7 @@
 //! actr://<domain>[/<realm_id>|/<serial>.<realm_id>[/path]][?query][#fragment]
 //! ```
 //!
-//! The first path segment names a Realm (`<realm_id>@<domain>`) or an Actor
+//! The first path segment names a Realm (`<realm_id>@<domain>`) or an Actr
 //! (`<serial>.<realm_id>@<domain>`). The rest of the path, the query, and the
 //! fragment belong to the application and carry no protocol meaning.
 
@@ -28,7 +28,7 @@ pub enum ActrUriError {
     #[error("invalid Realm domain: {0}")]
     InvalidDomain(String),
 
-    #[error("invalid RealmId or ActorId: {0}")]
+    #[error("invalid RealmId or ActrId: {0}")]
     InvalidLabel(String),
 
     #[error("invalid path, query, or fragment: {0}")]
@@ -64,7 +64,7 @@ pub struct ActrUri {
     domain: String,
     /// RealmId from the first path segment.
     realm_id: Option<String>,
-    /// Actor serial when the first path segment is `<serial>.<realm_id>`.
+    /// Actr serial when the first path segment is `<serial>.<realm_id>`.
     serial: Option<String>,
     /// Remaining path after the first segment: empty or `/segment...`.
     path: String,
@@ -128,14 +128,14 @@ impl ActrUri {
         self.fragment.as_deref()
     }
 
-    /// Realm name `<realm_id>@<domain>`, when the URI names a Realm or an Actor.
+    /// Realm name `<realm_id>@<domain>`, when the URI names a Realm or an Actr.
     pub fn realm_name(&self) -> Option<String> {
         let realm_id = self.realm_id.as_ref()?;
         Some(format!("{realm_id}@{}", self.domain))
     }
 
-    /// ActorId `<serial>.<realm_id>@<domain>`, when the URI names an Actor.
-    pub fn actor_id(&self) -> Option<String> {
+    /// ActrId `<serial>.<realm_id>@<domain>`, when the URI names an Actr.
+    pub fn actr_id(&self) -> Option<String> {
         let serial = self.serial.as_ref()?;
         let realm_id = self.realm_id.as_ref()?;
         Some(format!("{serial}.{realm_id}@{}", self.domain))
@@ -239,7 +239,7 @@ impl FromStr for ActrUri {
             Some((serial, realm_id)) => (Some(serial), realm_id),
             None => (None, target.as_str()),
         };
-        if serial.is_some_and(|serial| parse_actor_serial(serial).is_none())
+        if serial.is_some_and(|serial| parse_actr_serial(serial).is_none())
             || !is_realm_id(realm_id)
         {
             return Err(ActrUriError::InvalidLabel(target));
@@ -364,14 +364,14 @@ pub fn is_realm_id(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Largest Actor serial: serials are at most 54 bits.
-const MAX_ACTOR_SERIAL: u64 = (1 << 54) - 1;
+/// Largest Actr serial: serials are at most 54 bits.
+const MAX_ACTR_SERIAL: u64 = (1 << 54) - 1;
 
-/// Parse an Actor serial in its canonical text form.
+/// Parse an Actr serial in its canonical text form.
 ///
 /// A serial is `0` or lowercase hexadecimal without leading zeros, and its
 /// value must be at most `2^54 - 1` (`3fffffffffffff`).
-pub(crate) fn parse_actor_serial(value: &str) -> Option<u64> {
+pub(crate) fn parse_actr_serial(value: &str) -> Option<u64> {
     if value.is_empty()
         || value.len() > 14
         || (value != "0" && value.starts_with('0'))
@@ -383,7 +383,7 @@ pub(crate) fn parse_actor_serial(value: &str) -> Option<u64> {
     }
     u64::from_str_radix(value, 16)
         .ok()
-        .filter(|serial| *serial <= MAX_ACTOR_SERIAL)
+        .filter(|serial| *serial <= MAX_ACTR_SERIAL)
 }
 
 /// A `links` prefix starts and ends with `/` and has at least one segment.
@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(uri.realm_id(), Some("k7m2q9xh"));
         assert_eq!(uri.serial(), None);
         assert_eq!(uri.realm_name().as_deref(), Some("k7m2q9xh@acme.com"));
-        assert_eq!(uri.actor_id(), None);
+        assert_eq!(uri.actr_id(), None);
         assert_eq!(uri.to_string(), "actr://acme.com/k7m2q9xh");
     }
 
@@ -485,22 +485,22 @@ mod tests {
     }
 
     #[test]
-    fn parses_actor_link() {
+    fn parses_actr_link() {
         let uri = parse("actr://acme.com/2af01.k7m2q9xh");
         assert_eq!(uri.serial(), Some("2af01"));
         assert_eq!(uri.realm_name().as_deref(), Some("k7m2q9xh@acme.com"));
-        assert_eq!(uri.actor_id().as_deref(), Some("2af01.k7m2q9xh@acme.com"));
+        assert_eq!(uri.actr_id().as_deref(), Some("2af01.k7m2q9xh@acme.com"));
         assert_eq!(uri.to_string(), "actr://acme.com/2af01.k7m2q9xh");
     }
 
     #[test]
-    fn actor_serial_contract_is_consistent() {
-        use crate::actr_ext::{ActrIdError, parse_actor_id};
+    fn actr_serial_contract_is_consistent() {
+        use crate::actr_ext::{ActrIdError, parse_actr_id};
 
         let vectors: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../contracts/actr/test-vectors/actor-uri-serial.json"
+            "../../../contracts/actr/test-vectors/actr-uri-serial.json"
         ))
-        .expect("valid Actor URI serial vectors");
+        .expect("valid Actr URI serial vectors");
 
         for case in vectors["valid"].as_array().unwrap() {
             let name = case["name"].as_str().unwrap();
@@ -514,13 +514,13 @@ mod tests {
             let uri = parse(input);
             assert_eq!(uri.to_string(), input, "{name}");
             assert_eq!(uri.serial(), Some(serial), "{name}");
-            let actor_id = uri.actor_id().unwrap();
-            assert_eq!(actor_id, case["actor_id"].as_str().unwrap(), "{name}");
-            assert_eq!(parse_actor_id(&actor_id).unwrap().1, expected, "{name}");
-            let actor = crate::ActrId::from_uri(&uri)
-                .unwrap_or_else(|| panic!("{name}: valid Actor URI rejected"));
-            assert_eq!(actor.serial_number, expected, "{name}");
-            assert_eq!(actor.to_string_repr(), actor_id, "{name}");
+            let actr_id = uri.actr_id().unwrap();
+            assert_eq!(actr_id, case["actr_id"].as_str().unwrap(), "{name}");
+            assert_eq!(parse_actr_id(&actr_id).unwrap().1, expected, "{name}");
+            let actr = crate::ActrId::from_uri(&uri)
+                .unwrap_or_else(|| panic!("{name}: valid Actr URI rejected"));
+            assert_eq!(actr.serial_number, expected, "{name}");
+            assert_eq!(actr.to_string_repr(), actr_id, "{name}");
         }
 
         for case in vectors["invalid"].as_array().unwrap() {
@@ -533,13 +533,13 @@ mod tests {
             );
             assert_eq!(error.code(), case["code"].as_str().unwrap(), "{name}");
 
-            let actor_id = case["actor_id"].as_str().unwrap();
+            let actr_id = case["actr_id"].as_str().unwrap();
             assert!(
                 matches!(
-                    parse_actor_id(actor_id),
+                    parse_actr_id(actr_id),
                     Err(ActrIdError::InvalidComponent(_))
                 ),
-                "{name}: {actor_id}"
+                "{name}: {actr_id}"
             );
         }
     }

@@ -110,7 +110,7 @@ pub struct RuntimeRawConfig {
 
     /// Web server configuration for `actr run --web`
     ///
-    /// When specified, enables serving the actor as a web application.
+    /// When specified, enables serving the actr as a web application.
     ///
     /// Example:
     /// ```toml
@@ -124,7 +124,7 @@ pub struct RuntimeRawConfig {
 
     /// Hyper-layer settings (`[hyper]` section).
     ///
-    /// Only the fields `actr run` consumes are mapped here. Actor storage uses a
+    /// Only the fields `actr run` consumes are mapped here. Actr storage uses a
     /// fixed hashed layout under `storage_root` (CWE-22 / CWE-73); the removed
     /// `storage_path_template` key is kept as a tombstone that errors explicitly.
     ///
@@ -150,7 +150,7 @@ pub struct RuntimeRawConfig {
     #[serde(default)]
     pub actrium: Option<RawActriumConfig>,
 
-    /// Packaged Service authorization for ordinary Actor traffic.
+    /// Packaged Service authorization for ordinary Actr traffic.
     /// The path is relative to this runtime configuration.
     /// ```toml
     /// [service_authorization]
@@ -218,8 +218,8 @@ pub struct RawCapabilitiesConfig {
 
 /// Hyper-layer settings (`[hyper]` section) consumed by `actr run`.
 ///
-/// Actor storage uses a fixed hashed layout under `storage_root`
-/// (`{storage_root}/actors/v1/<sha256-hex>/store.sqlite3`); the actor identity
+/// Actr storage uses a fixed hashed layout under `storage_root`
+/// (`{storage_root}/actrs/v1/<sha256-hex>/store.sqlite3`); the actr identity
 /// never contributes a path component (CWE-22 / CWE-73).
 /// Keep embedded Host keys in sync with `actr_hyper::config::HyperSection`,
 /// which is parsed separately after this strict schema.
@@ -238,7 +238,7 @@ pub struct RawHyperConfig {
     #[serde(default)]
     pub membership_controller_enabled: Option<bool>,
 
-    /// Filesystem root for per-actor storage. Relative paths resolve against the
+    /// Filesystem root for per-actr storage. Relative paths resolve against the
     /// config file's directory; a leading `~` is expanded.
     #[serde(default)]
     pub storage_root: Option<std::path::PathBuf>,

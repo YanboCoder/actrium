@@ -28,7 +28,7 @@ pub struct PublishedCredential {
     pub credential: AIdCredential,
     pub credential_expires_at: Option<Timestamp>,
     pub turn_credential: Option<TurnCredential>,
-    pub actor_id: ActrId,
+    pub actr_id: ActrId,
     /// Monotonic publication revision. It advances on every successful
     /// credential change and is never compared with session or reconnect
     /// generations.

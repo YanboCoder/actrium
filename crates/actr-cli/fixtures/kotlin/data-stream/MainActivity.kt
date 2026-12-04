@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
                 val ref = system.start()
                 clientRef = ref
 
-                Log.i(TAG, "Client started: ${ref.actorId().serialNumber}")
+                Log.i(TAG, "Client started: ${ref.actrId().serialNumber}")
 
                 // Wait for auto-discovery to complete
                 delay(2000)
@@ -107,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     updateConnectionState(true)
                     log("✅ Connected successfully!")
-                    log("ActorId: ${ref.actorId().serialNumber}")
+                    log("ActrId: ${ref.actrId().serialNumber}")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Connection error", e)

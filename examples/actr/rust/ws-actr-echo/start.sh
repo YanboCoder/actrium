@@ -29,8 +29,8 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 # Determine paths
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-ACTOR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
-LORAN_DIR="$ACTOR_RTC_DIR"
+ACTR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
+LORAN_DIR="$ACTR_RTC_DIR"
 WS_ECHO_DIR="$SCRIPT_DIR"
 SERVER_DIR="$WS_ECHO_DIR/server"
 CLIENT_DIR="$WS_ECHO_DIR/client"
@@ -110,7 +110,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # ─────────────────────────────────────────────────────────────
-# Step 0: Generate server code (protobuf + actor glue)
+# Step 0: Generate server code (protobuf + actr glue)
 # ─────────────────────────────────────────────────────────────
 echo ""
 echo "🛠️ Generating server code (actr gen)..."
@@ -119,10 +119,10 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 ACTR_GEN_CMD=""
 if command -v actr > /dev/null 2>&1; then
     ACTR_GEN_CMD="actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/debug/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/debug/actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/release/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/release/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/debug/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/debug/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/release/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/release/actr"
 else
     echo -e "${RED}❌ Cannot find actr tool (ensure 'actr' is in PATH or compiled)${NC}"
     exit 1

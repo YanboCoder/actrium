@@ -4,7 +4,7 @@
 //!
 //! # Authentication Flow
 //!
-//! 1. Issuer generates a Realm/Actr Facility Provider/audience/Actor scoped username, and uses
+//! 1. Issuer generates a Realm/Actr Facility Provider/audience/Actr scoped username, and uses
 //!    `base64(HMAC-SHA1(realm_turn_secret, username))` as the password, where
 //!    the Realm's secret is derived from the master `turn_secret` with HKDF
 //!    (`platform::realm::realm_turn_secret`).
@@ -31,17 +31,17 @@ const AUTH_CACHE_CAPACITY: usize = 4096;
 // --- Admission rate limiting (TRN-02) ----------------------------------------
 //
 // Upstream `turn` decouples auth (`auth_handle`, which sees the source IP and
-// the actor-scoped username) from allocation (`allocate_conn`, which sees only
+// the actr-scoped username) from allocation (`allocate_conn`, which sees only
 // a port). Because every allocation/permission-driving request must first pass
-// `auth_handle`, throttling here is the only per-source / per-actor admission
+// `auth_handle`, throttling here is the only per-source / per-actr admission
 // point reachable without forking the upstream crate. It cannot bound the exact
 // number of live allocations, permissions, or channels — those live in the
-// allocation manager, which has no actor/IP context (see the module residual
+// allocation manager, which has no actr/IP context (see the module residual
 // notes).
 //
-// The buckets below are token buckets keyed by source IP and by actor scope.
+// The buckets below are token buckets keyed by source IP and by actr scope.
 // Each is stored in an LRU cache with a hard capacity so a flood of distinct
-// sources/actors can never grow memory without bound: once the cap is reached,
+// sources/actrs can never grow memory without bound: once the cap is reached,
 // inserting a new key evicts the least-recently-used entry. Evicting an idle
 // entry only refunds that key its full burst on next contact, which is exactly
 // the behaviour we want for a long-idle source.
@@ -51,8 +51,8 @@ const AUTH_CACHE_CAPACITY: usize = 4096;
 /// reclaims the least-recently-seen source when the cap is hit.
 const ADMISSION_IP_CAPACITY: usize = 65_536;
 
-/// Hard cap on distinct actor scopes tracked for admission. Same LRU bound.
-const ADMISSION_ACTOR_CAPACITY: usize = 65_536;
+/// Hard cap on distinct actr scopes tracked for admission. Same LRU bound.
+const ADMISSION_ACTR_CAPACITY: usize = 65_536;
 
 /// Per-source-IP burst: a single source may issue this many auth requests
 /// back-to-back before refill governs it. Chosen generously so a legitimate
@@ -64,13 +64,13 @@ const ADMISSION_IP_BURST: f64 = 128.0;
 /// more than this many auth requests per second is throttled.
 const ADMISSION_IP_REFILL_PER_SEC: f64 = 32.0;
 
-/// Per-actor burst. Looser than per-IP because one actor legitimately connects
+/// Per-actr burst. Looser than per-IP because one actr legitimately connects
 /// from multiple clients/networks; this is a soft safety cap, not the primary
 /// control.
-const ADMISSION_ACTOR_BURST: f64 = 256.0;
+const ADMISSION_ACTR_BURST: f64 = 256.0;
 
-/// Per-actor sustained refill rate (tokens per second).
-const ADMISSION_ACTOR_REFILL_PER_SEC: f64 = 64.0;
+/// Per-actr sustained refill rate (tokens per second).
+const ADMISSION_ACTR_REFILL_PER_SEC: f64 = 64.0;
 
 /// A single token bucket. Refills continuously at `refill_per_sec` up to
 /// `burst`, and admits a request by consuming one token.
@@ -107,23 +107,23 @@ impl TokenBucket {
     }
 }
 
-/// Per-source-IP and per-actor admission token buckets. Both maps are bounded
-/// LRU caches, so distinct-source / distinct-actor floods cannot grow memory
+/// Per-source-IP and per-actr admission token buckets. Both maps are bounded
+/// LRU caches, so distinct-source / distinct-actr floods cannot grow memory
 /// without bound.
 struct AdmissionControl {
     per_ip: Mutex<LruCache<IpAddr, TokenBucket>>,
-    per_actor: Mutex<LruCache<String, TokenBucket>>,
+    per_actr: Mutex<LruCache<String, TokenBucket>>,
 }
 
 impl AdmissionControl {
     fn new() -> Self {
         let ip_cap = NonZeroUsize::new(ADMISSION_IP_CAPACITY)
             .expect("ADMISSION_IP_CAPACITY must be non-zero");
-        let actor_cap = NonZeroUsize::new(ADMISSION_ACTOR_CAPACITY)
-            .expect("ADMISSION_ACTOR_CAPACITY must be non-zero");
+        let actr_cap = NonZeroUsize::new(ADMISSION_ACTR_CAPACITY)
+            .expect("ADMISSION_ACTR_CAPACITY must be non-zero");
         Self {
             per_ip: Mutex::new(LruCache::new(ip_cap)),
-            per_actor: Mutex::new(LruCache::new(actor_cap)),
+            per_actr: Mutex::new(LruCache::new(actr_cap)),
         }
     }
 
@@ -139,18 +139,15 @@ impl AdmissionControl {
         }
     }
 
-    fn admit_actor(&self, actor_scope: &str, now: Instant) -> bool {
-        let mut cache = self
-            .per_actor
-            .lock()
-            .expect("admission actor cache poisoned");
-        if let Some(bucket) = cache.get_mut(actor_scope) {
-            bucket.try_admit(ADMISSION_ACTOR_BURST, ADMISSION_ACTOR_REFILL_PER_SEC, now)
+    fn admit_actr(&self, actr_scope: &str, now: Instant) -> bool {
+        let mut cache = self.per_actr.lock().expect("admission actr cache poisoned");
+        if let Some(bucket) = cache.get_mut(actr_scope) {
+            bucket.try_admit(ADMISSION_ACTR_BURST, ADMISSION_ACTR_REFILL_PER_SEC, now)
         } else {
-            let mut bucket = TokenBucket::full(ADMISSION_ACTOR_BURST, now);
+            let mut bucket = TokenBucket::full(ADMISSION_ACTR_BURST, now);
             let admitted =
-                bucket.try_admit(ADMISSION_ACTOR_BURST, ADMISSION_ACTOR_REFILL_PER_SEC, now);
-            cache.put(actor_scope.to_string(), bucket);
+                bucket.try_admit(ADMISSION_ACTR_BURST, ADMISSION_ACTR_REFILL_PER_SEC, now);
+            cache.put(actr_scope.to_string(), bucket);
             admitted
         }
     }
@@ -280,32 +277,30 @@ impl Authenticator {
         let (audience, scoped_identity) = scoped_identity
             .split_once(":client_key=")
             .ok_or_else(|| Error::Other("missing TURN client key binding".to_string()))?;
-        let (client_key, actor_id) = scoped_identity
-            .split_once(":actor=")
+        let (client_key, actr_id) = scoped_identity
+            .split_once(":actr=")
             .ok_or_else(|| Error::Other("invalid TURN credential scope".to_string()))?;
-        let actor = actr_protocol::ActrId::from_string_repr(actor_id)
-            .map_err(|_| Error::Other("invalid TURN credential Actor ID".to_string()))?;
-        if realm != actor.realm || provider != self.provider_id || audience != "actr.turn" {
+        let actr = actr_protocol::ActrId::from_string_repr(actr_id)
+            .map_err(|_| Error::Other("invalid TURN credential Actr ID".to_string()))?;
+        if realm != actr.realm || provider != self.provider_id || audience != "actr.turn" {
             return Err(Error::Other(
                 "TURN credential scope does not match this Realm/Actr Facility Provider"
                     .to_string(),
             ));
         }
         // Checked before the cache, so a cached key never outlives the Realm
-        // or the Actor's Realm client key.
+        // or the Actr's Realm client key.
         if self.inactive_realms.contains(realm) {
             platform::recording::warn!("TURN credential refused: Realm {} is not active", realm);
             return Err(Error::Other(
                 "TURN credential Realm is not active".to_string(),
             ));
         }
-        if self.inactive_realms.contains_actor(actor_id) {
-            platform::recording::warn!("TURN credential refused: Actor {} is disabled", actor_id);
-            return Err(Error::Other(
-                "TURN credential Actor is disabled".to_string(),
-            ));
+        if self.inactive_realms.contains_actr(actr_id) {
+            platform::recording::warn!("TURN credential refused: Actr {} is disabled", actr_id);
+            return Err(Error::Other("TURN credential Actr is disabled".to_string()));
         }
-        if !self.inactive_realms.matches_binding(actor_id, client_key) {
+        if !self.inactive_realms.matches_binding(actr_id, client_key) {
             return Err(Error::Other(
                 "TURN credential client key binding is no longer current".to_string(),
             ));
@@ -329,7 +324,7 @@ impl Authenticator {
 
         let password = self.compute_password(realm, username);
 
-        // Per-actor admission on the cache-miss path. NOTE: this is a throttle,
+        // Per-actr admission on the cache-miss path. NOTE: this is a throttle,
         // not an authentication gate — `compute_password` is a server-side HMAC
         // that always succeeds and does not prove the requester holds the
         // secret; the username is only authenticated when the upstream turn
@@ -340,10 +335,10 @@ impl Authenticator {
         // embed attacker-controlled fields (`expires_at` and friends), so each
         // variation is a fresh cache key that lands here. The actual bound on
         // that drain is per-IP admission (each source capped at
-        // ADMISSION_IP_BURST/REFILL) plus the actor bucket itself — exhausting
+        // ADMISSION_IP_BURST/REFILL) plus the actr bucket itself — exhausting
         // the victim's bucket throttles the victim's TURN auths until refill,
         // a degradation, not an auth bypass.
-        self.enforce_admission_actor(username, Instant::now())?;
+        self.enforce_admission_actr(username, Instant::now())?;
 
         // Compute long-term credential key: MD5(username:realm:password).
         // This construction is required by the TURN long-term credential protocol.
@@ -363,8 +358,8 @@ impl Authenticator {
             );
 
         platform::recording::debug!(
-            "TURN auth succeeded: actor_id={}, expires_at={}, cache_size={}/{}",
-            actor_id,
+            "TURN auth succeeded: actr_id={}, expires_at={}, cache_size={}/{}",
+            actr_id,
             expires_at,
             self.cache_stats().0,
             self.cache_stats().1
@@ -373,23 +368,23 @@ impl Authenticator {
         Ok(result)
     }
 
-    /// Extract the actor scope substring from a scoped username, if present.
+    /// Extract the actr scope substring from a scoped username, if present.
     /// Used only as a stable admission key; malformed usernames are rejected
     /// later by `auth_handle_at` regardless.
-    fn actor_scope_key(username: &str) -> Option<&str> {
-        username.split_once(":actor=").map(|(_, actor)| actor)
+    fn actr_scope_key(username: &str) -> Option<&str> {
+        username.split_once(":actr=").map(|(_, actr)| actr)
     }
 
     /// Admission gate applied before any allocation/permission-driving auth.
     ///
-    /// Throttles per source IP (primary) and per actor scope (soft cap). Both
+    /// Throttles per source IP (primary) and per actr scope (soft cap). Both
     /// buckets are bounded LRU maps, so this cannot itself grow memory without
-    /// bound. Returns an error when the source or actor exceeds its rate, which
+    /// bound. Returns an error when the source or actr exceeds its rate, which
     /// makes `auth_handle` reject the request and denies the flood.
     #[cfg(test)]
     fn enforce_admission(&self, username: &str, src_ip: IpAddr, now: Instant) -> Result<(), Error> {
         self.enforce_admission_ip(src_ip, now)?;
-        self.enforce_admission_actor(username, now)?;
+        self.enforce_admission_actr(username, now)?;
         Ok(())
     }
 
@@ -409,25 +404,25 @@ impl Authenticator {
         Ok(())
     }
 
-    /// Per-actor admission throttle. Called after `compute_password` on the
+    /// Per-actr admission throttle. Called after `compute_password` on the
     /// cache-miss path. Note this is **not** an authentication gate:
     /// `compute_password` is a server-side HMAC that always succeeds, and the
     /// username is only authenticated once the upstream turn crate verifies
     /// MESSAGE-INTEGRITY (after `auth_handle_at` returns). An attacker who
-    /// forges a victim's username charges the victim's actor bucket; varying
+    /// forges a victim's username charges the victim's actr bucket; varying
     /// username fields (`expires_at`, ...) defeats the auth-key cache, so the
-    /// drain is bounded only by per-IP admission and the actor bucket itself
+    /// drain is bounded only by per-IP admission and the actr bucket itself
     /// (worst case: the victim's TURN auths are throttled until refill — a
     /// denial-of-service degradation, not an auth bypass). Per-IP admission
     /// (`enforce_admission_ip`) is the primary gate against unauthenticated
     /// floods.
-    fn enforce_admission_actor(&self, username: &str, now: Instant) -> Result<(), Error> {
-        if let Some(actor_scope) = Self::actor_scope_key(username)
-            && !self.admission.admit_actor(actor_scope, now)
+    fn enforce_admission_actr(&self, username: &str, now: Instant) -> Result<(), Error> {
+        if let Some(actr_scope) = Self::actr_scope_key(username)
+            && !self.admission.admit_actr(actr_scope, now)
         {
-            platform::recording::warn!("TURN admission throttled: actor exceeded auth rate");
+            platform::recording::warn!("TURN admission throttled: actr exceeded auth rate");
             return Err(Error::Other(
-                "TURN admission rate limit exceeded for actor".to_string(),
+                "TURN admission rate limit exceeded for actr".to_string(),
             ));
         }
         Ok(())
@@ -474,7 +469,7 @@ impl AuthHandler for Authenticator {
     ) -> Result<Vec<u8>, Error> {
         // Per-source-IP admission first: reject floods from a single source IP before
         // any credential work. Uses the monotonic clock so it is independent of the
-        // wall-clock expiry checks below. The per-actor admission is deferred to
+        // wall-clock expiry checks below. The per-actr admission is deferred to
         // `auth_handle_at` (cache-miss path only) — see its comment for why that is a
         // throttle, not an authentication gate: the username is unauthenticated until
         // the upstream turn crate verifies MESSAGE-INTEGRITY.
@@ -506,14 +501,14 @@ mod tests {
     fn active_bindings() -> InactiveRealms {
         let state = InactiveRealms::default();
         for realm in ["k7m2q9xh@example.com", "p3n8w2rt@example.com"] {
-            state.bind_actor(&format!("1.{realm}"), "aaaaaaaaaaaaaaaa");
+            state.bind_actr(&format!("1.{realm}"), "aaaaaaaaaaaaaaaa");
         }
         state
     }
 
     fn username(expires_at: u64) -> String {
         format!(
-            "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor=1.k7m2q9xh@example.com"
+            "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr=1.k7m2q9xh@example.com"
         )
     }
 
@@ -524,21 +519,21 @@ mod tests {
     }
 
     #[test]
-    fn old_device_turn_credentials_stay_revoked_after_actor_recovery() {
+    fn old_device_turn_credentials_stay_revoked_after_actr_recovery() {
         let auth = make_auth();
-        let actor = "1.k7m2q9xh@example.com";
+        let actr = "1.k7m2q9xh@example.com";
         let source = "127.0.0.1:3478".parse().unwrap();
         let old = username(2_000_000_060);
         let old_integrity = auth
             .auth_handle_at(&old, "loran.local", source, 2_000_000_000)
             .unwrap();
-        auth.inactive_realms.insert_actor(actor);
+        auth.inactive_realms.insert_actr(actr);
         assert!(
             auth.auth_handle_at(&old, "loran.local", source, 2_000_000_000)
                 .is_err()
         );
-        auth.inactive_realms.bind_actor(actor, "bbbbbbbbbbbbbbbb");
-        auth.inactive_realms.actors_for_test_resume(actor);
+        auth.inactive_realms.bind_actr(actr, "bbbbbbbbbbbbbbbb");
+        auth.inactive_realms.actrs_for_test_resume(actr);
         // The old integrity key is still cached, but its binding is refused.
         assert!(
             auth.auth_handle_at(&old, "loran.local", source, 2_000_000_000)
@@ -663,19 +658,19 @@ mod tests {
     }
 
     #[test]
-    fn test_auth_handle_refuses_disabled_actor_even_when_cached() {
+    fn test_auth_handle_refuses_disabled_actr_even_when_cached() {
         let inactive = active_bindings();
         let auth = make_auth().with_inactive_realms(inactive.clone());
         let src_addr: SocketAddr = "127.0.0.1:3478".parse().expect("valid socket addr");
         let username = username(2_000_000_060);
-        let actor = username.split_once(":actor=").unwrap().1.to_string();
+        let actr = username.split_once(":actr=").unwrap().1.to_string();
 
         auth.auth_handle_at(&username, "loran.local", src_addr, 2_000_000_000)
-            .expect("enabled Actor authenticates");
-        inactive.insert_actor(&actor);
+            .expect("enabled Actr authenticates");
+        inactive.insert_actr(&actr);
         let error = auth
             .auth_handle_at(&username, "loran.local", src_addr, 2_000_000_000)
-            .expect_err("disabled Actor is refused");
+            .expect_err("disabled Actr is refused");
         assert!(error.to_string().contains("disabled"), "{error}");
     }
 
@@ -683,13 +678,13 @@ mod tests {
     fn test_auth_handle_rejects_cross_realm_or_audience_scope() {
         let auth = make_auth();
         let src_addr: SocketAddr = "127.0.0.1:3478".parse().expect("valid socket addr");
-        let base = "2000000060:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor=1.k7m2q9xh@example.com";
+        let base = "2000000060:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr=1.k7m2q9xh@example.com";
 
         for invalid in [
             base.replace("realm=k7m2q9xh@", "realm=other@"),
             base.replace("audience=actr.turn", "audience=actr.signaling"),
             base.replace("provider=provider.example", "provider=other"),
-            base.replace("actor=1.k7m2q9xh@", "actor=1.other@"),
+            base.replace("actr=1.k7m2q9xh@", "actr=1.other@"),
         ] {
             let error = auth
                 .auth_handle_at(&invalid, "loran.local", src_addr, 2_000_000_000)
@@ -748,7 +743,7 @@ mod tests {
 
     #[test]
     fn realm_credentials_are_not_interchangeable() {
-        // Same serial, same Actor type, two Realms: each Realm's password is
+        // Same serial, same Actr type, two Realms: each Realm's password is
         // keyed by its own derived secret.
         let auth = make_auth();
         let src_addr: SocketAddr = "127.0.0.1:3478".parse().expect("valid socket addr");
@@ -808,12 +803,12 @@ mod tests {
         let src_addr: SocketAddr = "127.0.0.1:3478".parse().expect("valid socket addr");
 
         for serial in 1..=(AUTH_CACHE_CAPACITY + 64) {
-            auth.inactive_realms.bind_actor(
+            auth.inactive_realms.bind_actr(
                 &format!("{serial:x}.k7m2q9xh@example.com"),
                 "aaaaaaaaaaaaaaaa",
             );
             let username = format!(
-                "{}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor={:x}.k7m2q9xh@example.com",
+                "{}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr={:x}.k7m2q9xh@example.com",
                 now + 60,
                 serial
             );
@@ -886,28 +881,28 @@ mod tests {
     }
 
     #[test]
-    fn admission_throttles_single_actor_flood() {
+    fn admission_throttles_single_actr_flood() {
         let control = AdmissionControl::new();
-        let actor = "1.k7m2q9xh@example.com";
+        let actr = "1.k7m2q9xh@example.com";
         let now = Instant::now();
 
         let mut admitted = 0usize;
-        for _ in 0..(ADMISSION_ACTOR_BURST as usize + 64) {
-            if control.admit_actor(actor, now) {
+        for _ in 0..(ADMISSION_ACTR_BURST as usize + 64) {
+            if control.admit_actr(actr, now) {
                 admitted += 1;
             }
         }
-        assert_eq!(admitted, ADMISSION_ACTOR_BURST as usize);
-        assert!(!control.admit_actor(actor, now));
+        assert_eq!(admitted, ADMISSION_ACTR_BURST as usize);
+        assert!(!control.admit_actr(actr, now));
     }
 
     #[test]
-    fn actor_scope_key_extracts_actor_or_none() {
+    fn actr_scope_key_extracts_actr_or_none() {
         assert_eq!(
-            Authenticator::actor_scope_key(&username(2_000_000_060)),
+            Authenticator::actr_scope_key(&username(2_000_000_060)),
             Some("1.k7m2q9xh@example.com")
         );
-        assert_eq!(Authenticator::actor_scope_key("no-actor-here"), None);
+        assert_eq!(Authenticator::actr_scope_key("no-actr-here"), None);
     }
 
     #[test]

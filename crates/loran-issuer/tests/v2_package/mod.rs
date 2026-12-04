@@ -1,8 +1,8 @@
 //! Real Issuer/Signer/SQLite coverage of the v2 wire contract shared with #422.
 use super::*;
 use actr_hyper::issuer_client::{IssuerClient, RealmClientKey};
-use actr_pack::{ActorPackOptions, ActorPackageManifest, RegistrationManifest};
-use actr_protocol::actor_key_proof::{ActorKeyProofOperation, sign_actor_key_proof};
+use actr_pack::{ActrPackOptions, ActrPackageManifest, RegistrationManifest};
+use actr_protocol::actr_key_proof::{ActrKeyProofOperation, sign_actr_key_proof};
 use ed25519_dalek::{Signer as _, SigningKey};
 use rand::rngs::OsRng;
 use std::collections::BTreeMap;
@@ -17,15 +17,15 @@ fn v2_request(realm: &str, key: &SigningKey) -> RegisterRequest {
     v2_request_for_publisher(realm, PUBLISHER, key)
 }
 
-fn actor_key(publisher: &str) -> SigningKey {
+fn actr_key(publisher: &str) -> SigningKey {
     use sha2::Digest as _;
-    let seed = sha2::Sha256::digest(format!("v2-package-actor:{publisher}"));
+    let seed = sha2::Sha256::digest(format!("v2-package-actr:{publisher}"));
     SigningKey::from_bytes(&seed.into())
 }
 
 fn v2_request_for_publisher(realm: &str, publisher: &str, key: &SigningKey) -> RegisterRequest {
-    let mut manifest = ActorPackageManifest::from_toml(TEMPLATE).unwrap();
-    manifest.actor.publisher = publisher.into();
+    let mut manifest = ActrPackageManifest::from_toml(TEMPLATE).unwrap();
+    manifest.actr.publisher = publisher.into();
     let component = match std::env::var_os("ACTR_V2_COMPONENT_FIXTURE") {
         Some(path) => {
             let bytes = std::fs::read(path).expect("read the real E2E Component fixture");
@@ -37,16 +37,16 @@ fn v2_request_for_publisher(realm: &str, publisher: &str, key: &SigningKey) -> R
         }
         None => b"\0asm\x0d\0\x01\0".to_vec(),
     };
-    let package = actr_pack::pack_actor_package(&ActorPackOptions {
+    let package = actr_pack::pack_actr_package(&ActrPackOptions {
         manifest,
         payloads: BTreeMap::from([("workload/echo.wasm".into(), component)]),
         signing_key: key.clone(),
     })
     .unwrap();
-    let verified = actr_pack::verify_actor_package(&package, &key.verifying_key()).unwrap();
+    let verified = actr_pack::verify_actr_package(&package, &key.verifying_key()).unwrap();
     let identity = RegistrationManifest::parse(&verified.manifest_raw).unwrap();
     let mut request = RegisterRequest {
-        actr_type: identity.actor_type().clone(),
+        actr_type: identity.actr_type().clone(),
         realm: realm.into(),
         service_spec: None,
         acl: None,
@@ -57,13 +57,13 @@ fn v2_request_for_publisher(realm: &str, publisher: &str, key: &SigningKey) -> R
         target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: Some(key.verifying_key().to_bytes().to_vec().into()),
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_actor_key_proof(
+    sign_actr_key_proof(
         &mut request,
-        ActorKeyProofOperation::Register,
-        &actor_key(publisher),
+        ActrKeyProofOperation::Register,
+        &actr_key(publisher),
     );
     request
 }
@@ -123,17 +123,17 @@ async fn sdk_registration_and_recovery(oci: bool) {
     let mut registration = v2_request(realm, &publisher_key);
     if oci {
         use actr_pack::oci::{
-            OCI_AMD64_PLATFORM, OCI_HOST_PROFILE, OCI_IPC_PROFILE, OCI_PROFILE,
+            CONTAINER_PROFILE, OCI_AMD64_PLATFORM, OCI_HOST_PROFILE, OCI_IPC_PROFILE,
             OciWorkloadDescriptor,
         };
         let source = if let Some(layout) = std::env::var_os("ACTR_OCI_ISSUER_LAYOUT") {
             let layout = std::path::PathBuf::from(layout);
-            let mut manifest = ActorPackageManifest::from_toml(
+            let mut manifest = ActrPackageManifest::from_toml(
                 &std::fs::read_to_string(layout.join("manifest.toml")).unwrap(),
             )
             .unwrap();
-            manifest.actor.publisher = PUBLISHER.into();
-            manifest.actor.name = "echo".into();
+            manifest.actr.publisher = PUBLISHER.into();
+            manifest.actr.name = "echo".into();
             let mut archive = tempfile::tempfile().unwrap();
             actr_pack::oci::pack_oci_package(
                 manifest,
@@ -152,9 +152,9 @@ async fn sdk_registration_and_recovery(oci: bool) {
                     .unwrap();
             String::from_utf8(signed.verification().manifest_raw.clone()).unwrap()
         } else {
-            let mut manifest = ActorPackageManifest::from_toml(TEMPLATE).unwrap();
-            manifest.actor.publisher = PUBLISHER.into();
-            manifest.workload.profile = OCI_PROFILE.into();
+            let mut manifest = ActrPackageManifest::from_toml(TEMPLATE).unwrap();
+            manifest.actr.publisher = PUBLISHER.into();
+            manifest.workload.profile = CONTAINER_PROFILE.into();
             manifest.workload.entry = "bin/echo.oci.tar".into();
             manifest.workload.oci = Some(OciWorkloadDescriptor {
                 digest: format!("sha256:{}", "0".repeat(64)),
@@ -183,10 +183,10 @@ async fn sdk_registration_and_recovery(oci: bool) {
         format!("# Publisher bytes\r\n{source}"),
         &publisher_key,
     );
-    sign_actor_key_proof(
+    sign_actr_key_proof(
         &mut registration,
-        ActorKeyProofOperation::Register,
-        &actor_key(PUBLISHER),
+        ActrKeyProofOperation::Register,
+        &actr_key(PUBLISHER),
     );
     drop(publisher_key); // The SDK only holds public package material and its device key.
 
@@ -259,8 +259,8 @@ async fn sdk_registration_and_recovery(oci: bool) {
     let renewed = renewed(renew_response);
     assert_eq!(renewed.actr_id, registered.actr_id);
 
-    // A second device of the same member can recover the Actor after the first
-    // device is revoked. It still needs the original Actor possession proof.
+    // A second device of the same member can recover the Actr after the first
+    // device is revoked. It still needs the original Actr possession proof.
     let owner = owner(realm).await;
     let recovery_key = key_for("v2-recovery-device");
     let invitation = membership::create_invite(
@@ -292,10 +292,10 @@ async fn sdk_registration_and_recovery(oci: bool) {
     ));
     // Reissue is an operation-specific proof, distinct from the REGISTER proof.
     let mut reissue_registration = registration.clone();
-    sign_actor_key_proof(
+    sign_actr_key_proof(
         &mut reissue_registration,
-        ActorKeyProofOperation::Reissue,
-        &actor_key(PUBLISHER),
+        ActrKeyProofOperation::Reissue,
+        &actr_key(PUBLISHER),
     );
     let reissue_request = ReissueCredentialRequest {
         actr_id: registered.actr_id.clone(),
@@ -336,7 +336,7 @@ async fn sdk_registration_and_recovery(oci: bool) {
         }
     }
     let (target, auth_mode): (Option<String>, i32) = sqlx::query_as(
-        "SELECT target, auth_mode FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT target, auth_mode FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
     .bind(realm)
     .bind(registered.actr_id.serial_number as i64)
@@ -400,7 +400,7 @@ async fn v2_package_rejects_schema_target_identity_and_signature_confusion() {
     changed.manifest_raw = Some(format!("{source}\n# unsigned edit").into_bytes().into());
     cases.push(("raw bytes changed without a new signature", changed, 403));
     let mut changed = request.clone();
-    changed.actr_type.name = "other-actor".into();
+    changed.actr_type.name = "other-actr".into();
     cases.push((
         "request identity differs from signed identity",
         changed,
@@ -707,7 +707,7 @@ async fn reissue_accepts_a_migrated_single_package_profile() {
     let registered =
         success(post_register(app.clone(), registration.clone(), Some(ROUTE_KEY_LABEL)).await);
 
-    // Model the accepted document retained by the v10 migration for this Actor.
+    // Model the accepted document retained by the v10 migration for this Actr.
     let mut legacy: serde_json::Value = serde_json::from_str(include_str!(
         "../../../../actr/protocols/examples/realm-profile.json"
     ))
@@ -780,7 +780,7 @@ async fn reissue_accepts_a_migrated_single_package_profile() {
 
 #[tokio::test]
 #[serial]
-async fn v2_reissue_clears_a_legacy_target_without_changing_actor_id() {
+async fn v2_reissue_clears_a_legacy_target_without_changing_actr_id() {
     let mut env = setup_test_environment().await;
     let realm = "v2-upgrade@example.com";
     seed_realm(realm, Some(ROUTE_KEY_LABEL)).await;
@@ -788,8 +788,14 @@ async fn v2_reissue_clears_a_legacy_target_without_changing_actor_id() {
     let pool = platform::storage::db::get_database().get_pool();
     seed_publisher_with_key(pool, PUBLISHER, &key).await;
     let app = create_test_router(&env).await;
-    let legacy = signed_package_request(PUBLISHER, "echo", "1.0.0", realm, "wasm32-wasip2", &key);
-    let registered = success(post_register(app.clone(), legacy, Some(ROUTE_KEY_LABEL)).await);
+    let registered =
+        success(post_register(app.clone(), v2_request(realm, &key), Some(ROUTE_KEY_LABEL)).await);
+    sqlx::query("UPDATE issued_actr_identity SET target = 'wasm32-wasip2' WHERE realm = ? AND serial_number = ?")
+        .bind(realm)
+        .bind(registered.actr_id.serial_number as i64)
+        .execute(pool)
+        .await
+        .unwrap();
     let reissued = success(
         post_reissue(
             app.clone(),
@@ -805,7 +811,7 @@ async fn v2_reissue_clears_a_legacy_target_without_changing_actor_id() {
     );
     assert_eq!(reissued.actr_id, registered.actr_id);
     let target: Option<String> = sqlx::query_scalar(
-        "SELECT target FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT target FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
     .bind(realm)
     .bind(registered.actr_id.serial_number as i64)

@@ -86,17 +86,17 @@ impl RealmKeySigner for ed25519_dalek::SigningKey {
     }
 }
 
-/// Signing boundary for the independent, long-term Actor key.
+/// Signing boundary for the independent, long-term Actr key.
 ///
-/// Unlike the Realm client key and Publisher key, this key identifies the Actor
+/// Unlike the Realm client key and Publisher key, this key identifies the Actr
 /// itself during channel authentication. Platform implementations may keep the
 /// private key in OS secure storage; the registration path needs only signatures.
-pub trait ActorKeySigner: Send + Sync {
+pub trait ActrKeySigner: Send + Sync {
     fn public_key(&self) -> [u8; 32];
     fn sign_payload(&self, payload: &[u8]) -> Result<[u8; 64], HyperError>;
 }
 
-impl ActorKeySigner for ed25519_dalek::SigningKey {
+impl ActrKeySigner for ed25519_dalek::SigningKey {
     fn public_key(&self) -> [u8; 32] {
         self.verifying_key().to_bytes()
     }
@@ -106,44 +106,44 @@ impl ActorKeySigner for ed25519_dalek::SigningKey {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
-struct ActorKeyFile {
+struct ActrKeyFile {
     identity: String,
     public_key: String,
     private_key: String,
 }
 
-/// File-backed Actor signer for desktop and app-sandboxed Host installations.
-/// The key is generated once per Realm + Actor type and reused across restarts.
-pub struct FileActorKeySigner {
+/// File-backed Actr signer for desktop and app-sandboxed Host installations.
+/// The key is generated once per Realm + Actr type and reused across restarts.
+pub struct FileActrKeySigner {
     key: ed25519_dalek::SigningKey,
 }
 
 #[cfg(test)]
-fn actor_key_crash_test_after_fsync() {
-    if std::env::var_os("ACTR_HYPER_TEST_CRASH_AFTER_ACTOR_KEY_FSYNC").is_some() {
+fn actr_key_crash_test_after_fsync() {
+    if std::env::var_os("ACTR_HYPER_TEST_CRASH_AFTER_ACTR_KEY_FSYNC").is_some() {
         std::process::exit(97);
     }
 }
 
-impl FileActorKeySigner {
+impl FileActrKeySigner {
     fn load(path: &Path, identity: &str) -> HyperResult<Self> {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
-        let text = actr_protocol::realm_membership::read_private_key_file(path, "Actor key")
+        let text = actr_protocol::realm_membership::read_private_key_file(path, "Actr key")
             .map_err(HyperError::Config)?;
-        let file: ActorKeyFile = serde_json::from_str(&text)
-            .map_err(|error| HyperError::Config(format!("invalid Actor key file: {error}")))?;
+        let file: ActrKeyFile = serde_json::from_str(&text)
+            .map_err(|error| HyperError::Config(format!("invalid Actr key file: {error}")))?;
         let private = STANDARD
             .decode(&file.private_key)
-            .map_err(|_| HyperError::Config("invalid Actor private key encoding".into()))?;
+            .map_err(|_| HyperError::Config("invalid Actr private key encoding".into()))?;
         let private: [u8; 32] = private
             .try_into()
-            .map_err(|_| HyperError::Config("Actor private key must be 32 bytes".into()))?;
+            .map_err(|_| HyperError::Config("Actr private key must be 32 bytes".into()))?;
         let key = ed25519_dalek::SigningKey::from_bytes(&private);
         if file.identity != identity
             || file.public_key != STANDARD.encode(key.verifying_key().to_bytes())
         {
             return Err(HyperError::Config(
-                "Actor key identity or public key mismatch".into(),
+                "Actr key identity or public key mismatch".into(),
             ));
         }
         Ok(Self { key })
@@ -153,33 +153,33 @@ impl FileActorKeySigner {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         use std::io::Write as _;
         let key = ed25519_dalek::SigningKey::from_bytes(&rand::Rng::r#gen(&mut rand::rngs::OsRng));
-        let file = ActorKeyFile {
+        let file = ActrKeyFile {
             identity: identity.into(),
             public_key: STANDARD.encode(key.verifying_key().to_bytes()),
             private_key: STANDARD.encode(key.to_bytes()),
         };
         let bytes = serde_json::to_vec(&file)
-            .map_err(|error| HyperError::Config(format!("cannot encode Actor key: {error}")))?;
+            .map_err(|error| HyperError::Config(format!("cannot encode Actr key: {error}")))?;
         let parent = path.parent().ok_or_else(|| {
-            HyperError::Config("Actor key path must have a parent directory".into())
+            HyperError::Config("Actr key path must have a parent directory".into())
         })?;
         // NamedTempFile is owner-only on Unix. The final path is never opened
         // for writing: readers see either no key or a completely fsynced key.
         let mut output = tempfile::NamedTempFile::new_in(parent)
-            .map_err(|error| HyperError::Config(format!("cannot create Actor key: {error}")))?;
+            .map_err(|error| HyperError::Config(format!("cannot create Actr key: {error}")))?;
         output
             .write_all(&bytes)
             .and_then(|_| output.as_file().sync_all())
-            .map_err(|error| HyperError::Config(format!("cannot persist Actor key: {error}")))?;
+            .map_err(|error| HyperError::Config(format!("cannot persist Actr key: {error}")))?;
         #[cfg(test)]
-        actor_key_crash_test_after_fsync();
+        actr_key_crash_test_after_fsync();
         match output.persist_noclobber(path) {
             Ok(_) => {
                 #[cfg(unix)]
                 std::fs::File::open(parent)
                     .and_then(|directory| directory.sync_all())
                     .map_err(|error| {
-                        HyperError::Config(format!("cannot sync Actor key directory: {error}"))
+                        HyperError::Config(format!("cannot sync Actr key directory: {error}"))
                     })?;
                 Ok(Self { key })
             }
@@ -189,14 +189,14 @@ impl FileActorKeySigner {
                 Self::load(path, identity)
             }
             Err(error) => Err(HyperError::Config(format!(
-                "cannot publish Actor key: {}",
+                "cannot publish Actr key: {}",
                 error.error
             ))),
         }
     }
 }
 
-impl ActorKeySigner for FileActorKeySigner {
+impl ActrKeySigner for FileActrKeySigner {
     fn public_key(&self) -> [u8; 32] {
         self.key.verifying_key().to_bytes()
     }
@@ -206,11 +206,11 @@ impl ActorKeySigner for FileActorKeySigner {
     }
 }
 
-impl FileActorKeySigner {
-    /// Export the Actor signing key to the trusted Host channel implementation.
+impl FileActrKeySigner {
+    /// Export the Actr signing key to the trusted Host channel implementation.
     /// The key never crosses into Guest, TypeScript, or Service workload code.
-    pub(crate) fn actor_identity_key(&self) -> actr_relay_security::ActorIdentityKey {
-        actr_relay_security::ActorIdentityKey::from_bytes(self.key.to_bytes())
+    pub(crate) fn actr_identity_key(&self) -> actr_relay_security::ActrIdentityKey {
+        actr_relay_security::ActrIdentityKey::from_bytes(self.key.to_bytes())
     }
 
     pub(crate) fn signing_key_bytes(&self) -> [u8; 32] {
@@ -219,89 +219,87 @@ impl FileActorKeySigner {
 }
 
 /// Resolve an instance-scoped signer. Service identities may default to the
-/// Realm + Actor type namespace, but every fixed Actrium Front must supply a
+/// Realm + Actr type namespace, but every fixed Actrium Front must supply a
 /// stable Tab/creation-intent namespace so separate Fronts never share a key.
-pub(crate) fn actor_signer_for_scoped(
+pub(crate) fn actr_signer_for_scoped(
     storage_root: &Path,
     realm: &str,
-    actor_type: &actr_protocol::ActrType,
+    actr_type: &actr_protocol::ActrType,
     namespace: Option<&str>,
-) -> HyperResult<std::sync::Arc<FileActorKeySigner>> {
-    if actor_type.publisher == "actrium"
-        && actor_type.name == "actrium-front"
-        && namespace.is_none()
+) -> HyperResult<std::sync::Arc<FileActrKeySigner>> {
+    if actr_type.publisher == "actrium" && actr_type.name == "actrium-front" && namespace.is_none()
     {
         return Err(HyperError::Config(
-            "Actrium Front requires a stable actor key namespace".into(),
+            "Actrium Front requires a stable actr key namespace".into(),
         ));
     }
     let namespace = namespace.map(|value| format!("{realm}\0{value}"));
-    actor_signer_for_namespaced(storage_root, realm, actor_type, namespace.as_deref())
+    actr_signer_for_namespaced(storage_root, realm, actr_type, namespace.as_deref())
 }
 
-fn actor_signer_for_namespaced(
+fn actr_signer_for_namespaced(
     storage_root: &Path,
     realm: &str,
-    actor_type: &actr_protocol::ActrType,
+    actr_type: &actr_protocol::ActrType,
     namespace: Option<&str>,
-) -> HyperResult<std::sync::Arc<FileActorKeySigner>> {
+) -> HyperResult<std::sync::Arc<FileActrKeySigner>> {
     use sha2::{Digest as _, Sha256};
     let identity = namespace.map_or_else(
         || {
             format!(
                 "{realm}\0{}\0{}\0{}",
-                actor_type.publisher, actor_type.name, actor_type.version
+                actr_type.publisher, actr_type.name, actr_type.version
             )
         },
         |value| {
             format!(
                 "{value}\0{}\0{}\0{}",
-                actor_type.publisher, actor_type.name, actor_type.version
+                actr_type.publisher, actr_type.name, actr_type.version
             )
         },
     );
     let key_id = hex::encode(Sha256::digest(identity.as_bytes()));
-    let directory = storage_root.join("actor-keys");
+    let directory = storage_root.join("actr-keys");
     std::fs::create_dir_all(&directory).map_err(|error| {
-        HyperError::Config(format!("cannot create Actor key directory: {error}"))
+        HyperError::Config(format!("cannot create Actr key directory: {error}"))
     })?;
     let path = directory.join(format!("{key_id}.json"));
     if path.exists() {
-        return Ok(std::sync::Arc::new(FileActorKeySigner::load(
+        return Ok(std::sync::Arc::new(FileActrKeySigner::load(
             &path, &identity,
         )?));
     }
-    match FileActorKeySigner::create(&path, &identity) {
+    match FileActrKeySigner::create(&path, &identity) {
         Ok(signer) => Ok(std::sync::Arc::new(signer)),
-        Err(_) if path.exists() => Ok(std::sync::Arc::new(FileActorKeySigner::load(
+        Err(_) if path.exists() => Ok(std::sync::Arc::new(FileActrKeySigner::load(
             &path, &identity,
         )?)),
         Err(error) => Err(error),
     }
 }
 
-/// Resolve the persistent independent signer for one Realm + Actor type.
+/// Resolve the persistent independent signer for one Realm + Actr type.
 #[cfg(test)]
-pub(crate) fn actor_signer_for(
+pub(crate) fn actr_signer_for(
     storage_root: &Path,
     realm: &str,
-    actor_type: &actr_protocol::ActrType,
-) -> HyperResult<std::sync::Arc<FileActorKeySigner>> {
-    actor_signer_for_namespaced(storage_root, realm, actor_type, None)
+    actr_type: &actr_protocol::ActrType,
+) -> HyperResult<std::sync::Arc<FileActrKeySigner>> {
+    actr_signer_for_namespaced(storage_root, realm, actr_type, None)
 }
 
-/// Bind an Actor public key and a fresh operation-specific proof into a
+/// Bind an Actr public key and a fresh operation-specific proof into a
 /// RegisterRequest. REGISTER and REISSUE deliberately produce different proofs.
-pub(crate) fn sign_actor_request(
+pub(crate) fn sign_actr_request(
     mut request: actr_protocol::RegisterRequest,
-    signer: &dyn ActorKeySigner,
-    operation: actr_protocol::actor_key_proof::ActorKeyProofOperation,
+    signer: &dyn ActrKeySigner,
+    operation: actr_protocol::actr_key_proof::ActrKeyProofOperation,
 ) -> HyperResult<actr_protocol::RegisterRequest> {
-    request.actor_public_key = Some(signer.public_key().to_vec().into());
-    request.actor_key_proof = None;
-    let message = actr_protocol::actor_key_proof::actor_key_proof_message(&request, operation)
+    request.actr_public_key = Some(signer.public_key().to_vec().into());
+    request.actr_key_proof = None;
+    let message = actr_protocol::actr_key_proof::actr_key_proof_message(&request, operation)
         .map_err(|error| HyperError::Config(error.to_string()))?;
-    request.actor_key_proof = Some(signer.sign_payload(&message)?.to_vec().into());
+    request.actr_key_proof = Some(signer.sign_payload(&message)?.to_vec().into());
     Ok(request)
 }
 
@@ -562,8 +560,8 @@ impl IssuerClient {
     ) -> Result<RegisterResponse, ReissueError> {
         info!(
             endpoint = %self.endpoint,
-            actor_id = %req.actr_id.to_string_repr(),
-            "reissuing Issuer credential for stable actor identity"
+            actr_id = %req.actr_id.to_string_repr(),
+            "reissuing Issuer credential for stable actr identity"
         );
         let realm = req.registration.realm.clone();
         self.do_protobuf_request(ProofOp::Reissue, &realm, req.encode_to_vec(), true)
@@ -870,10 +868,10 @@ fn classify_renew_status(status: u16, retry_after: Option<Duration>) -> RenewErr
 mod tests;
 
 #[cfg(test)]
-mod actor_key_atomicity_tests {
+mod actr_key_atomicity_tests {
     use super::*;
 
-    fn actor_type() -> actr_protocol::ActrType {
+    fn actr_type() -> actr_protocol::ActrType {
         actr_protocol::ActrType {
             publisher: "example.com".into(),
             name: "atomic-key".into(),
@@ -882,7 +880,7 @@ mod actor_key_atomicity_tests {
     }
 
     fn final_key_files(root: &Path) -> Vec<std::path::PathBuf> {
-        let Ok(entries) = std::fs::read_dir(root.join("actor-keys")) else {
+        let Ok(entries) = std::fs::read_dir(root.join("actr-keys")) else {
             return Vec::new();
         };
         entries
@@ -895,17 +893,17 @@ mod actor_key_atomicity_tests {
     }
 
     #[test]
-    fn concurrent_actor_key_creation_publishes_one_complete_key() {
+    fn concurrent_actr_key_creation_publishes_one_complete_key() {
         let root = tempfile::tempdir().unwrap();
         let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
         let workers: Vec<_> = (0..8)
             .map(|_| {
                 let root = root.path().to_path_buf();
                 let barrier = barrier.clone();
-                let actor_type = actor_type();
+                let actr_type = actr_type();
                 std::thread::spawn(move || {
                     barrier.wait();
-                    actor_signer_for(&root, "atomic@example.com", &actor_type)
+                    actr_signer_for(&root, "atomic@example.com", &actr_type)
                 })
             })
             .collect();
@@ -920,7 +918,7 @@ mod actor_key_atomicity_tests {
         );
         let files = final_key_files(root.path());
         assert_eq!(files.len(), 1);
-        let reloaded = actor_signer_for(root.path(), "atomic@example.com", &actor_type()).unwrap();
+        let reloaded = actr_signer_for(root.path(), "atomic@example.com", &actr_type()).unwrap();
         assert_eq!(reloaded.public_key(), expected);
         #[cfg(unix)]
         {
@@ -933,17 +931,17 @@ mod actor_key_atomicity_tests {
     }
 
     #[test]
-    fn crash_after_fsync_leaves_no_partial_final_actor_key() {
-        const CRASH_ENV: &str = "ACTR_HYPER_TEST_CRASH_AFTER_ACTOR_KEY_FSYNC";
-        const ROOT_ENV: &str = "ACTR_HYPER_TEST_ACTOR_KEY_ROOT";
+    fn crash_after_fsync_leaves_no_partial_final_actr_key() {
+        const CRASH_ENV: &str = "ACTR_HYPER_TEST_CRASH_AFTER_ACTR_KEY_FSYNC";
+        const ROOT_ENV: &str = "ACTR_HYPER_TEST_ACTR_KEY_ROOT";
         if std::env::var_os(CRASH_ENV).is_some() {
-            let root = std::env::var_os(ROOT_ENV).expect("child Actor key root");
-            let _ = actor_signer_for(Path::new(&root), "atomic@example.com", &actor_type());
+            let root = std::env::var_os(ROOT_ENV).expect("child Actr key root");
+            let _ = actr_signer_for(Path::new(&root), "atomic@example.com", &actr_type());
             panic!("the test crash point did not terminate the child");
         }
 
         let root = tempfile::tempdir().unwrap();
-        let test_name = "issuer_client::actor_key_atomicity_tests::crash_after_fsync_leaves_no_partial_final_actor_key";
+        let test_name = "issuer_client::actr_key_atomicity_tests::crash_after_fsync_leaves_no_partial_final_actr_key";
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test_name, "--nocapture"])
             .env(CRASH_ENV, "1")
@@ -953,11 +951,11 @@ mod actor_key_atomicity_tests {
         assert_eq!(status.code(), Some(97));
         assert!(
             final_key_files(root.path()).is_empty(),
-            "a crashed writer exposed a partial final Actor key"
+            "a crashed writer exposed a partial final Actr key"
         );
 
-        let recovered = actor_signer_for(root.path(), "atomic@example.com", &actor_type()).unwrap();
-        let reloaded = actor_signer_for(root.path(), "atomic@example.com", &actor_type()).unwrap();
+        let recovered = actr_signer_for(root.path(), "atomic@example.com", &actr_type()).unwrap();
+        let reloaded = actr_signer_for(root.path(), "atomic@example.com", &actr_type()).unwrap();
         assert_eq!(recovered.public_key(), reloaded.public_key());
         assert_eq!(final_key_files(root.path()).len(), 1);
     }

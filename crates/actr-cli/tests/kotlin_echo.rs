@@ -232,13 +232,13 @@ fn kotlin_gen_produces_linked_workload_scaffold() {
     );
 }
 
-/// Verify that `actr gen -l kotlin` produces per-service actor files
-/// that can be discovered by the codegen (not just unified_actor.kt).
+/// Verify that `actr gen -l kotlin` produces per-service actr files
+/// that can be discovered by the codegen (not just unified_actr.kt).
 #[test]
 #[ignore = "Requires protoc and protoc-gen-actrframework-kotlin plugin"]
-fn kotlin_gen_produces_per_service_actor_files() {
+fn kotlin_gen_produces_per_service_actr_files() {
     let tmp = TempDir::new().unwrap();
-    let project_dir = init_kotlin_echo(tmp.path(), "ActorFilesKtApp");
+    let project_dir = init_kotlin_echo(tmp.path(), "ActrFilesKtApp");
 
     // Install dependencies
     let deps_out = run_actr(&["deps", "install"], &project_dir);
@@ -260,23 +260,23 @@ fn kotlin_gen_produces_per_service_actor_files() {
         String::from_utf8_lossy(&gen_out.stderr)
     );
 
-    // Check that *_actor.kt files exist in the generated output
+    // Check that *_actr.kt files exist in the generated output
     let gen_dir = project_dir.join("app/src/main/java/com/example/generated");
     if gen_dir.exists() {
-        let actor_files: Vec<_> = std::fs::read_dir(&gen_dir)
+        let actr_files: Vec<_> = std::fs::read_dir(&gen_dir)
             .expect("read generated dir")
             .filter_map(|e| e.ok())
             .filter(|e| {
                 e.path()
                     .file_name()
                     .and_then(|n| n.to_str())
-                    .is_some_and(|name| name.ends_with("_actor.kt"))
+                    .is_some_and(|name| name.ends_with("_actr.kt"))
             })
             .collect();
 
         assert!(
-            !actor_files.is_empty(),
-            "Kotlin codegen should produce *_actor.kt files in generated directory"
+            !actr_files.is_empty(),
+            "Kotlin codegen should produce *_actr.kt files in generated directory"
         );
     }
 }

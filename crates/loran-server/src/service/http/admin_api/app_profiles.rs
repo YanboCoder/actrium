@@ -11,6 +11,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use platform::realm::PACKAGE_VERIFICATION_TIMEOUT;
 use serde_json::json;
 use std::{ffi::OsStr, net::SocketAddr, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
 use tokio::{process::Command, sync::Semaphore};
@@ -160,7 +161,7 @@ pub(super) async fn check_selection(
         .arg(&directory.0)
         .kill_on_drop(true)
         .stdin(Stdio::null());
-    let output = match tokio::time::timeout(Duration::from_secs(90), cmd.output()).await {
+    let output = match tokio::time::timeout(PACKAGE_VERIFICATION_TIMEOUT, cmd.output()).await {
         Err(_) => {
             return message(
                 StatusCode::GATEWAY_TIMEOUT,

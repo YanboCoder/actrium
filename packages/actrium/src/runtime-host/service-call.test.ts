@@ -37,7 +37,7 @@ describe('HTTP Service calls', () => {
   });
 
   test('keeps a multiline failure body verbatim', async () => {
-    const body = 'actor offline\nsecond line\n';
+    const body = 'actr offline\nsecond line\n';
     mockResponse(body, 'text/plain');
     expect(await callHttpService(url, request)).toEqual({ success: false, message: body });
   });

@@ -1,4 +1,4 @@
-//! Wire protocol utilities for Actor-RTC Web
+//! Wire protocol utilities for Actr Web
 //!
 //! Provides helpers for message encoding/decoding and serialization/deserialization.
 

@@ -12,7 +12,7 @@ per-dispatch net-overhead number. Referenced by the M6 RFC (§4).
 
 ## Method
 
-- **Bases** — one guest source (`tests/wasm_actor_fixture`) compiled two ways:
+- **Bases** — one guest source (`tests/wasm_actr_fixture`) compiled two ways:
   a WASM V2 Component (resident `run_concurrent` region) and a native `Linked`
   in-process guest. Both driven through the exact production dispatch shapes in
   `test_support`.

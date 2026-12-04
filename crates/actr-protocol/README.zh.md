@@ -1,12 +1,12 @@
-# actr-protocol: Actor-RTC 统一协议基础层
+# actr-protocol: Actr 统一协议基础层
 
-`actr-protocol` 是 Actor-RTC 框架的协议基础层。它定义了构成框架自身运行所需的、标准化的底层通信契约，并提供与这些协议紧密相关的、无状态的工具函数。
+`actr-protocol` 是 Actr 框架的协议基础层。它定义了构成框架自身运行所需的、标准化的底层通信契约，并提供与这些协议紧密相关的、无状态的工具函数。
 
 ## 1. 角色与定位
 
 - **核心职责**:
   1.  **协议定义**: 提供 `.proto` 文件及由其生成的 Rust 类型，涵盖身份、信令、服务发现等框架级概念。
-  2.  **基础工具**: 提供对核心类型的必要扩展，如 `ActorId` 的字符串解析/格式化和 `actr://` URI 的处理。
+  2.  **基础工具**: 提供对核心类型的必要扩展，如 `ActrId` 的字符串解析/格式化和 `actr://` URI 的处理。
 
 - **清晰边界**: 本模块是纯粹的**数据定义与基础工具层**。它不包含任何高级业务逻辑、运行时实现（如调度器、异步模型）或上层应用框架的 Trait 定义。
 
@@ -50,9 +50,9 @@ graph TD
 
 ### 3.2. 核心工具与扩展
 
-#### a) Actor ID 扩展 (`actr_ext.rs`)
+#### a) Actr ID 扩展 (`actr_ext.rs`)
 
-为 `ActrId` 提供了字符串表示的互相转换能力，格式为 ActorId `<serial_hex>.<realm_id>@<domain>`（见 `actr/protocols/uri.zh.md` §5.2）。`ActrId` 只含 Realm 名与 Actor serial，Actor 类型由 Actor credential 携带。旧的 `<serial_hex>@<realm_id>/<type>` 形式会被拒绝。
+为 `ActrId` 提供了字符串表示的互相转换能力，格式为 ActrId `<serial_hex>.<realm_id>@<domain>`（见 `actr/protocols/uri.zh.md` §5.2）。`ActrId` 只含 Realm 名与 Actr serial，Actr 类型由 Actr credential 携带。旧的 `<serial_hex>@<realm_id>/<type>` 形式会被拒绝。
 
 ```rust
 use actr_protocol::ActrId;
@@ -71,7 +71,7 @@ assert_eq!(id, parsed_id);
 
 #### b) URI 解析 (`uri.rs`)
 
-`actr://` 指向 Realm 或其中的 Actor：`actr://<domain>/<realm_id>[/path]` 或 `actr://<domain>/<serial>.<realm_id>[/path]`，见 `actr/protocols/uri.zh.md`。`parse_realm_name` 校验 Realm 名 `<realm_id>@<domain>`。
+`actr://` 指向 Realm 或其中的 Actr：`actr://<domain>/<realm_id>[/path]` 或 `actr://<domain>/<serial>.<realm_id>[/path]`，见 `actr/protocols/uri.zh.md`。`parse_realm_name` 校验 Realm 名 `<realm_id>@<domain>`。
 
 ```rust
 use actr_protocol::uri::{ActrUri, parse_realm_name};

@@ -130,11 +130,11 @@ private final class ValidationStorage: GuestLocalStorage, @unchecked Sendable {
     let started = AsyncStream<Void>.makeStream()
     let resume = DispatchSemaphore(value: 0)
 
-    override func resolveSignedOrigin(origin: String, publisherIdentity: String?, migrationApproval: String?) throws -> String {
+    override func authorizedSignedOrigin(origin: String, publisherIdentity: String?) throws -> String {
         started.continuation.yield(())
         guard resume.wait(timeout: .now() + 5) == .success else {
             throw GuestLocalStorageError.DatabaseFailure(message: "Validation was not resumed.")
         }
-        return try super.resolveSignedOrigin(origin: origin, publisherIdentity: publisherIdentity, migrationApproval: migrationApproval)
+        return try super.authorizedSignedOrigin(origin: origin, publisherIdentity: publisherIdentity)
     }
 }

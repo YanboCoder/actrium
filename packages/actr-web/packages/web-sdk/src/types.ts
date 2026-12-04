@@ -1,5 +1,5 @@
 /**
- * Type definitions for Actor-RTC Web
+ * Type definitions for Actr Web
  */
 
 /**

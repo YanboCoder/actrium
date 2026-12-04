@@ -884,7 +884,7 @@ mod directed_tests {
 
     use super::*;
 
-    fn actor(serial_number: u64) -> ActrId {
+    fn actr(serial_number: u64) -> ActrId {
         ActrId {
             realm: "test@example.com".to_string(),
             serial_number,
@@ -894,8 +894,8 @@ mod directed_tests {
     #[tokio::test]
     async fn active_fault_leases_follow_runtime_lifetime_across_generations() {
         let registry = DirectedRtcFaultRegistry::default();
-        let a = actor(1);
-        let b = actor(2);
+        let a = actr(1);
+        let b = actr(2);
         let a1 = registry.scoped_runtime(Arc::new(TokioRuntime), a.clone(), b.clone(), 1, vec![]);
         let b1 = registry.scoped_runtime(Arc::new(TokioRuntime), b.clone(), a.clone(), 1, vec![]);
         let a1_socket = a1
@@ -952,7 +952,7 @@ mod directed_tests {
     #[test]
     fn drained_scope_cannot_accept_faults_before_generation_key_is_reused() {
         let registry = DirectedRtcFaultRegistry::default();
-        let (a, b) = (actor(1), actor(2));
+        let (a, b) = (actr(1), actr(2));
         let a1 = registry.scoped_runtime(Arc::new(TokioRuntime), a.clone(), b.clone(), 1, vec![]);
         let b1 = registry.scoped_runtime(Arc::new(TokioRuntime), b.clone(), a.clone(), 1, vec![]);
         let old = registry.handle(&a, &b, 1).unwrap();
@@ -986,8 +986,8 @@ mod directed_tests {
     #[test]
     fn direction_and_generation_rules_are_independent() {
         let registry = DirectedRtcFaultRegistry::default();
-        let a = actor(1);
-        let b = actor(2);
+        let a = actr(1);
+        let b = actr(2);
         let _a1 = registry.scoped_runtime(Arc::new(TokioRuntime), a.clone(), b.clone(), 1, vec![]);
         let _b1 = registry.scoped_runtime(Arc::new(TokioRuntime), b.clone(), a.clone(), 1, vec![]);
         let _a2 = registry.scoped_runtime(Arc::new(TokioRuntime), a.clone(), b.clone(), 2, vec![]);

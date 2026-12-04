@@ -41,7 +41,7 @@ impl IssuerService {
                 "Issuer Service",
                 ServiceType::Issuer,
                 Some(
-                    "Actor Identity Service - ActrId registration and credential issuance service"
+                    "Actr Identity Service - ActrId registration and credential issuance service"
                         .to_string(),
                 ),
                 config,

@@ -36,7 +36,7 @@ pub mod actr_bridge_contract {
 
     pub mod key {
         pub const TAB_ID: &str = "tabId";
-        pub const ACTOR_TYPE: &str = "actorType";
+        pub const ACTR_TYPE: &str = "actrType";
         pub const PATH: &str = "path";
         pub const STATUS: &str = "status";
         pub const MESSAGE_ID: &str = "messageId";
@@ -105,17 +105,17 @@ pub mod user_info_bridge_contract {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ActrActorType {
+pub struct ActrType {
     pub publisher: String,
     pub name: String,
     pub version: String,
 }
 
-/// Parse an Actor type in `publisher/program@version` form.
-pub fn parse_actr_actor_type(raw: &str) -> Option<ActrActorType> {
+/// Parse an Actr type in `publisher/program@version` form.
+pub fn parse_actr_type(raw: &str) -> Option<ActrType> {
     let actr_type = actr_protocol::ActrType::from_string_repr(raw.trim()).ok()?;
 
-    Some(ActrActorType {
+    Some(ActrType {
         publisher: actr_type.publisher,
         name: actr_type.name,
         version: actr_type.version,
@@ -326,20 +326,20 @@ mod tests {
     }
 
     #[test]
-    fn parse_actr_actor_type_splits_canonical_form() {
-        let actor_type = parse_actr_actor_type(" actrium/app_server@1.0.0 ").unwrap();
-        assert_eq!(actor_type.publisher, "actrium");
-        assert_eq!(actor_type.name, "app_server");
-        assert_eq!(actor_type.version, "1.0.0");
+    fn parse_actr_type_splits_canonical_form() {
+        let actr_type = parse_actr_type(" actrium/app_server@1.0.0 ").unwrap();
+        assert_eq!(actr_type.publisher, "actrium");
+        assert_eq!(actr_type.name, "app_server");
+        assert_eq!(actr_type.version, "1.0.0");
     }
 
     #[test]
-    fn parse_actr_actor_type_rejects_invalid_values() {
-        assert!(parse_actr_actor_type("").is_none());
-        assert!(parse_actr_actor_type("actrium").is_none());
-        assert!(parse_actr_actor_type("actrium/server").is_none());
-        assert!(parse_actr_actor_type("/server@1.0.0").is_none());
-        assert!(parse_actr_actor_type("actrium/@1.0.0").is_none());
-        assert!(parse_actr_actor_type("actrium+server").is_none());
+    fn parse_actr_type_rejects_invalid_values() {
+        assert!(parse_actr_type("").is_none());
+        assert!(parse_actr_type("actrium").is_none());
+        assert!(parse_actr_type("actrium/server").is_none());
+        assert!(parse_actr_type("/server@1.0.0").is_none());
+        assert!(parse_actr_type("actrium/@1.0.0").is_none());
+        assert!(parse_actr_type("actrium+server").is_none());
     }
 }

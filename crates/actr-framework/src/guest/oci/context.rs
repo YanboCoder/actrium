@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use actr_protocol::oci::{self as wire, Body, HostOperation, HostRequest};
-use actr_protocol::{ActorResult, ActrError, ActrId, ActrType, DataChunk, PayloadType, RpcRequest};
+use actr_protocol::{ActrError, ActrId, ActrResult, ActrType, DataChunk, PayloadType, RpcRequest};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use prost::Message;
 use tokio::sync::oneshot;
 
-use crate::{Context, Dest, MaybeSendBoxFuture, MaybeSendSync, MediaSample};
+use crate::{Context, Dest, HttpsStreamBatch, MaybeSendBoxFuture, MaybeSendSync, MediaSample};
 
 use super::{Port, Reply, disconnected};
 
@@ -28,7 +28,7 @@ pub(super) struct GuestContext {
 }
 
 impl GuestContext {
-    async fn request(&self, operation: HostOperation, request: HostRequest) -> ActorResult<Bytes> {
+    async fn request(&self, operation: HostOperation, request: HostRequest) -> ActrResult<Bytes> {
         self.request_inner(operation, request, false, None, || {})
             .await
     }
@@ -40,7 +40,7 @@ impl GuestContext {
         settling: bool,
         stream_operation_id: Option<String>,
         on_sent: impl FnOnce() + Send,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         if !settling && !self.active.load(Ordering::Acquire) {
             return Err(invocation_ended());
         }
@@ -111,7 +111,7 @@ impl GuestContext {
         stream_id: &str,
         subscription: u64,
         settling: bool,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.request_inner(
             HostOperation::UnregisterStream,
             HostRequest {
@@ -127,7 +127,7 @@ impl GuestContext {
         .map(drop)
     }
 
-    pub(super) async fn settle(&self) -> ActorResult<()> {
+    pub(super) async fn settle(&self) -> ActrResult<()> {
         let abandoned = {
             // Stop cloned contexts from enqueuing requests or committing a registration
             // after we snapshot the registrations to remove using this invocation token.
@@ -175,12 +175,7 @@ impl Context for GuestContext {
         self.expects_response
     }
 
-    async fn call_dependency(
-        &self,
-        alias: &str,
-        route: &str,
-        payload: Bytes,
-    ) -> ActorResult<Bytes> {
+    async fn call_dependency(&self, alias: &str, route: &str, payload: Bytes) -> ActrResult<Bytes> {
         self.request(
             HostOperation::Call,
             HostRequest {
@@ -193,7 +188,7 @@ impl Context for GuestContext {
         .await
     }
 
-    async fn https_request(&self, alias: &str, body: Bytes) -> ActorResult<Bytes> {
+    async fn https_request(&self, alias: &str, body: Bytes) -> ActrResult<Bytes> {
         self.request(
             HostOperation::Https,
             HostRequest {
@@ -205,12 +200,58 @@ impl Context for GuestContext {
         .await
     }
 
+    async fn https_stream_open(&self, alias: &str, body: Bytes) -> ActrResult<String> {
+        let handle = self
+            .request(
+                HostOperation::HttpsStreamOpen,
+                HostRequest {
+                    alias: alias.into(),
+                    payload: body.to_vec(),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        String::from_utf8(handle.to_vec())
+            .map_err(|error| ActrError::DecodeFailure(error.to_string()))
+    }
+
+    async fn https_stream_read(&self, handle: &str, cursor: u64) -> ActrResult<HttpsStreamBatch> {
+        let batch = self
+            .request(
+                HostOperation::HttpsStreamRead,
+                HostRequest {
+                    stream_id: handle.into(),
+                    cursor,
+                    ..Default::default()
+                },
+            )
+            .await?;
+        let batch = wire::HttpsStreamBatch::decode(batch).map_err(decode_error)?;
+        Ok(HttpsStreamBatch {
+            data: batch.data,
+            next_cursor: batch.next_cursor,
+            finished: batch.finished,
+        })
+    }
+
+    async fn https_stream_close(&self, handle: &str) -> ActrResult<()> {
+        self.request(
+            HostOperation::HttpsStreamClose,
+            HostRequest {
+                stream_id: handle.into(),
+                ..Default::default()
+            },
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn call<R: RpcRequest>(
         &self,
         target: &Dest,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         let bytes = self
             .call_raw_with_payload_type(
                 peer(target)?,
@@ -223,7 +264,7 @@ impl Context for GuestContext {
         R::Response::decode(bytes).map_err(decode_error)
     }
 
-    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActrResult<()> {
         if R::payload_type() != PayloadType::RpcReliable {
             return Err(unsupported());
         }
@@ -246,7 +287,7 @@ impl Context for GuestContext {
         route_key: &str,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         self.request(
             HostOperation::Call,
             HostRequest {
@@ -260,12 +301,12 @@ impl Context for GuestContext {
         .await
     }
 
-    async fn discover_route_candidate(&self, actor_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, actr_type: &ActrType) -> ActrResult<ActrId> {
         let bytes = self
             .request(
                 HostOperation::Discover,
                 HostRequest {
-                    actor_type: Some(actor_type.clone()),
+                    actr_type: Some(actr_type.clone()),
                     ..Default::default()
                 },
             )
@@ -273,7 +314,7 @@ impl Context for GuestContext {
         ActrId::decode(bytes).map_err(decode_error)
     }
 
-    async fn resolve_dependency(&self, alias: &str) -> ActorResult<ActrType> {
+    async fn resolve_dependency(&self, alias: &str) -> ActrResult<ActrType> {
         let bytes = self
             .request(
                 HostOperation::Resolve,
@@ -286,9 +327,9 @@ impl Context for GuestContext {
         ActrType::decode(bytes).map_err(decode_error)
     }
 
-    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
@@ -325,7 +366,7 @@ impl Context for GuestContext {
         result.map(drop)
     }
 
-    async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         let Some(subscription) = self
             .port
             .streams
@@ -341,7 +382,7 @@ impl Context for GuestContext {
         target: &Dest,
         chunk: DataChunk,
         payload_type: PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         if !matches!(
             payload_type,
             PayloadType::StreamReliable | PayloadType::StreamLatencyFirst
@@ -369,35 +410,35 @@ impl Context for GuestContext {
         .map(drop)
     }
 
-    async fn register_media_track<F>(&self, _: String, _: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _: String, _: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         Err(unsupported())
     }
 
-    async fn unregister_media_track(&self, _: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _: &str) -> ActrResult<()> {
         Err(unsupported())
     }
 
-    async fn send_media_sample(&self, _: &Dest, _: &str, _: MediaSample) -> ActorResult<()> {
+    async fn send_media_sample(&self, _: &Dest, _: &str, _: MediaSample) -> ActrResult<()> {
         Err(unsupported())
     }
 
-    async fn add_media_track(&self, _: &Dest, _: &str, _: &str, _: &str) -> ActorResult<()> {
+    async fn add_media_track(&self, _: &Dest, _: &str, _: &str, _: &str) -> ActrResult<()> {
         Err(unsupported())
     }
 
-    async fn remove_media_track(&self, _: &Dest, _: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, _: &Dest, _: &str) -> ActrResult<()> {
         Err(unsupported())
     }
 }
 
-fn peer(target: &Dest) -> ActorResult<&ActrId> {
+fn peer(target: &Dest) -> ActrResult<&ActrId> {
     match target {
         Dest::Peer(peer) => Ok(peer),
         _ => Err(ActrError::PermissionDenied(
-            "OCI requests require an authorized remote actor".into(),
+            "OCI requests require an authorized remote actr".into(),
         )),
     }
 }

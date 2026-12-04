@@ -12,7 +12,7 @@
 #   ./start.sh "Hello"                # Send custom message
 #   ./start.sh --backend cdylib       # Use native cdylib backend (default: wasm)
 #   ./start.sh --backend cdylib "Hi"  # cdylib backend with custom message
-#   ./start.sh --client-mode http     # Expose the client Actor on 127.0.0.1:8391
+#   ./start.sh --client-mode http     # Expose the client Actr on 127.0.0.1:8391
 #   ./start.sh --client-mode http --keep-running
 
 set -e
@@ -71,7 +71,7 @@ fi
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "🧪 Testing package-echo (backend: $BACKEND)"
-echo "    Using Loran as the Actor infrastructure service"
+echo "    Using Loran as the Actr infrastructure service"
 echo "    Client Host mode: $CLIENT_MODE"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
@@ -559,7 +559,7 @@ fi
 # ── Step 2: Start loran ────────────────────────────────────────────────
 
 echo ""
-echo "🚀 Starting Loran (Actor infrastructure server)..."
+echo "🚀 Starting Loran (Actr infrastructure server)..."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # Never stop an unrelated service. Use LORAN_HTTP_PORT/LORAN_ICE_PORT to
@@ -919,19 +919,19 @@ if [ "$CLIENT_MODE" = "http" ]; then
     COUNTER=0
     until curl --silent --fail "$GATEWAY_URL/health" > "$LOG_DIR/package-echo-health.json"; do
         if ! kill -0 "$CLIENT_PID" 2>/dev/null; then
-            echo -e "${RED}❌ Actrium Actor gateway failed to start${NC}"
+            echo -e "${RED}❌ Actrium Actr gateway failed to start${NC}"
             cat "$LOG_DIR/package-echo-client.log"
             exit 1
         fi
         if [ "$COUNTER" -ge "$GATEWAY_TIMEOUT_SECONDS" ]; then
-            echo -e "${RED}❌ Timed out waiting for Actrium Actor gateway${NC}"
+            echo -e "${RED}❌ Timed out waiting for Actrium Actr gateway${NC}"
             cat "$LOG_DIR/package-echo-client.log"
             exit 1
         fi
         sleep 1
         COUNTER=$((COUNTER + 1))
     done
-    echo -e "${GREEN}✅ Actrium Actor gateway is ready at $GATEWAY_URL${NC}"
+    echo -e "${GREEN}✅ Actrium Actr gateway is ready at $GATEWAY_URL${NC}"
 
     REQUEST_JSON="$(python3 - "$TEST_INPUT" <<'PY'
 import base64
@@ -960,7 +960,7 @@ PY
 )"
 
     # A cold WebRTC host can occasionally time out before its first ICE pair
-    # is available. Retry the complete Actor call, while keeping each attempt
+    # is available. Retry the complete Actr call, while keeping each attempt
     # independently bounded by the request timeout above.
     ECHO_CALL_ATTEMPTS="${ECHO_CALL_ATTEMPTS:-3}"
     HTTP_STATUS="000"
@@ -979,13 +979,13 @@ PY
         fi
 
         if [ "$ATTEMPT" -lt "$ECHO_CALL_ATTEMPTS" ]; then
-            echo -e "${YELLOW}⚠️  Actor call attempt $ATTEMPT/$ECHO_CALL_ATTEMPTS failed; retrying...${NC}"
+            echo -e "${YELLOW}⚠️  Actr call attempt $ATTEMPT/$ECHO_CALL_ATTEMPTS failed; retrying...${NC}"
             sleep 2
         fi
     done
 
     if [ "$CALL_SUCCEEDED" != "1" ]; then
-        echo -e "${RED}❌ Actor gateway call failed after $ECHO_CALL_ATTEMPTS attempts (last HTTP $HTTP_STATUS)${NC}"
+        echo -e "${RED}❌ Actr gateway call failed after $ECHO_CALL_ATTEMPTS attempts (last HTTP $HTTP_STATUS)${NC}"
         cat "$LOG_DIR/package-echo-call.json"
         echo ""
         cat "$LOG_DIR/package-echo-client.log"

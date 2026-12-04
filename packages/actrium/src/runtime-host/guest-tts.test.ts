@@ -50,7 +50,7 @@ function setup(authorize = mock(async (_capability: FrontCapability) => {})) {
     const host = createHostModules({
       hasServiceCapability: false,
       hasServiceOnCapability: false,
-      callActor: async () => ({ success: false }),
+      callActr: async () => ({ success: false }),
       authorizeCapability: authorize,
       writeClipboardText: async () => {},
       tts,

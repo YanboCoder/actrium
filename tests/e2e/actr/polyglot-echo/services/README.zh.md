@@ -39,4 +39,4 @@ services/<form>/
 
 ## 客户端语言（与 server form 解耦）
 
-目前仅 Rust client driver（`--client rust`）。Client 通过 `discover(actr_type)` 找 server actor id 后做 RPC，不感知 server 部署形态，因此任意 `--server` 形态都可被同一 client 驱动。TypeScript / Python / Swift client 的绑定入口在当前主干上不可用或有缺陷（详见根 `README.md`），待绑定侧修复后可一并接回。
+目前仅 Rust client driver（`--client rust`）。Client 通过 `discover(actr_type)` 找 server actr id 后做 RPC，不感知 server 部署形态，因此任意 `--server` 形态都可被同一 client 驱动。TypeScript / Python / Swift client 的绑定入口在当前主干上不可用或有缺陷（详见根 `README.md`），待绑定侧修复后可一并接回。

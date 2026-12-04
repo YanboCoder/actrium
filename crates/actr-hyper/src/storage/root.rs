@@ -1,8 +1,8 @@
-//! Root-secured per-actor storage location derivation.
+//! Root-secured per-actr storage location derivation.
 //!
 //! [`SecureStorageRoot`] owns a canonicalized, symlink-checked filesystem root
-//! and derives the fixed per-actor layout
-//! `{root}/actors/v1/<sha256-hex>/store.sqlite3` in exactly one place
+//! and derives the fixed per-actr layout
+//! `{root}/actrs/v1/<sha256-hex>/store.sqlite3` in exactly one place
 //! ([`SecureStorageRoot::path_for`]). Because the only variable component is the
 //! lowercase-hex identity hash, no manifest string, template, env var, or
 //! hostname can influence the path (CWE-22 / CWE-73).
@@ -21,7 +21,7 @@ use tracing::debug;
 
 use crate::error::{HyperError, HyperResult};
 
-/// A canonicalized, symlink-checked filesystem root for per-actor storage.
+/// A canonicalized, symlink-checked filesystem root for per-actr storage.
 #[derive(Debug, Clone)]
 pub struct SecureStorageRoot {
     canonical: PathBuf,
@@ -73,7 +73,7 @@ impl SecureStorageRoot {
         debug_assert_eq!(component.len(), 64);
         let candidate = self
             .canonical
-            .join("actors")
+            .join("actrs")
             .join("v1")
             .join(component)
             .join("store.sqlite3");
@@ -88,7 +88,7 @@ impl SecureStorageRoot {
 
     /// Derive the database path AND create the namespace directory hierarchy,
     /// checking every level for symlinks/reparse points. This is the real
-    /// open-time entry used by [`crate::storage::ActorStore::open_under`].
+    /// open-time entry used by [`crate::storage::ActrStore::open_under`].
     pub async fn prepare_database_path(
         &self,
         namespace: &StorageNamespace,
@@ -98,7 +98,7 @@ impl SecureStorageRoot {
             HyperError::Storage("derived database path has no parent".to_string())
         })?;
 
-        // Walk the fixed relative layout (`actors/v1/<hex>`) from the canonical
+        // Walk the fixed relative layout (`actrs/v1/<hex>`) from the canonical
         // root, creating each level and rejecting symlinks before and after.
         let rel = ns_dir.strip_prefix(&self.canonical).map_err(|_| {
             HyperError::Storage("namespace dir is outside storage root".to_string())

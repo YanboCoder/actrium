@@ -2,9 +2,8 @@
 //! cross the DOM bridge and are never given to the relay.
 use super::*;
 use actr_relay_security::{
-    ActorChannelEnrollment, ActorChannelIdentity, ActorChannelSession, ActorIdentityKey,
-    IdentityKey, IdentityRequest, IssuedIdentity, IssuerKey, LocalIdentity, SecureSession,
-    signing_key_id,
+    ActrChannelEnrollment, ActrChannelIdentity, ActrChannelSession, ActrIdentityKey, IdentityKey,
+    IdentityRequest, IssuedIdentity, IssuerKey, LocalIdentity, SecureSession, signing_key_id,
 };
 use js_sys::{Function, Uint8Array};
 use wasm_bindgen::closure::Closure;
@@ -25,16 +24,16 @@ extern "C" {
 pub(super) struct Manager {
     enrollment: Mutex<()>,
     identity: RefCell<Option<LocalIdentity>>,
-    /// Actor channel identity enrolled for the credential digests in
-    /// `actor_binding`, mirroring the native relay client's cache binding: a
-    /// renewed credential invalidates the enrolled Actor certificate.
-    actor_identity: RefCell<Option<Rc<ActorChannelIdentity>>>,
-    actor_binding: RefCell<Option<([u8; 32], [u8; 32])>>,
-    /// Issuer key ids observed to never mint Actor channel certificates.
+    /// Actr channel identity enrolled for the credential digests in
+    /// `actr_binding`, mirroring the native relay client's cache binding: a
+    /// renewed credential invalidates the enrolled Actr certificate.
+    actr_identity: RefCell<Option<Rc<ActrChannelIdentity>>>,
+    actr_binding: RefCell<Option<([u8; 32], [u8; 32])>>,
+    /// Issuer key ids observed to never mint Actr channel certificates.
     /// Their channels run the legacy relay security until the identity
     /// expires and enrollment is retried.
-    actor_legacy_issuers: RefCell<HashMap<u32, ()>>,
-    /// Stable per-Worker tag bound into the Actor certificate.
+    actr_legacy_issuers: RefCell<HashMap<u32, ()>>,
+    /// Stable per-Worker tag bound into the Actr certificate.
     runtime_instance_id: RefCell<Option<String>>,
     issuers: RefCell<HashMap<u32, IssuerKey>>,
     channels: RefCell<HashMap<String, Rc<Channel>>>,
@@ -90,7 +89,7 @@ async fn request<T: serde::de::DeserializeOwned>(
     .map_err(error)
 }
 
-/// Stable per-Worker instance tag bound into the Actor certificate. Not a
+/// Stable per-Worker instance tag bound into the Actr certificate. Not a
 /// secret: it only distinguishes concurrent runtime instances.
 fn runtime_instance_id(manager: &Manager) -> String {
     let mut cell = manager.runtime_instance_id.borrow_mut();
@@ -102,14 +101,14 @@ fn runtime_instance_id(manager: &Manager) -> String {
     cell.clone().expect("instance id just initialized")
 }
 
-/// Credential digest and state digest the Actor enrollment binds, mirroring
+/// Credential digest and state digest the Actr enrollment binds, mirroring
 /// the native relay client. The browser has no credential generation counter;
 /// the credential digest itself changes on every renewal, which is what
 /// forces re-enrollment.
-async fn actor_binding_digests(
+async fn actr_binding_digests(
     ctx: &Rc<ClientContext>,
 ) -> Result<Option<([u8; 32], [u8; 32])>, JsValue> {
-    if !actr_relay_security::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+    if !actr_relay_security::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
         return Ok(None);
     }
     let rt = ctx.runtime.lock().await;
@@ -117,43 +116,43 @@ async fn actor_binding_digests(
         return Ok(None);
     };
     let credential_digest =
-        actr_relay_security::actor_credential_digest(&credential.encode_to_vec());
+        actr_relay_security::actr_credential_digest(&credential.encode_to_vec());
     let mut state_input = credential_digest.to_vec();
     state_input.extend_from_slice(&0u64.to_be_bytes());
     let state_digest = Sha256::digest(&state_input).into();
     Ok(Some((credential_digest, state_digest)))
 }
 
-/// Enrollment material for the browser's persistent Actor key, mirroring the
+/// Enrollment material for the browser's persistent Actr key, mirroring the
 /// native relay client's `certified_identity`. `None` when no credential is
 /// available yet.
-async fn build_actor_enrollment(
+async fn build_actr_enrollment(
     ctx: &Rc<ClientContext>,
     binding: &([u8; 32], [u8; 32]),
-) -> Result<Option<(ActorIdentityKey, ActorChannelEnrollment)>, JsValue> {
+) -> Result<Option<(ActrIdentityKey, ActrChannelEnrollment)>, JsValue> {
     let rt = ctx.runtime.lock().await;
     let Some(credential) = rt.credential.clone() else {
         return Ok(None);
     };
     let claims = actr_protocol::IdentityClaims::decode(credential.claims.as_ref())
         .map_err(|e| error(format!("Invalid local credential claims: {e}")))?;
-    let actor_key =
-        super::SwRuntime::load_actor_key(&rt.platform, &rt.client_actr_type, &rt.realm).await?;
+    let actr_key =
+        super::SwRuntime::load_actr_key(&rt.platform, &rt.client_actr_type, &rt.realm).await?;
     let policy_digest = Sha256::digest(
         format!(
             "actrium.channel.policy.v1:{}",
-            claims.actor_type.to_string_repr()
+            claims.actr_type.to_string_repr()
         )
         .as_bytes(),
     );
     Ok(Some((
-        ActorIdentityKey::from_bytes(actor_key.private_key_bytes()),
-        ActorChannelEnrollment {
+        ActrIdentityKey::from_bytes(actr_key.private_key_bytes()),
+        ActrChannelEnrollment {
             policy_digest: policy_digest.into(),
-            actor_state_digest: binding.1,
+            actr_state_digest: binding.1,
             runtime_instance_id: runtime_instance_id(&ctx.relay_security),
-            actor_credential: credential.encode_to_vec(),
-            actor_credential_digest: binding.0,
+            actr_credential: credential.encode_to_vec(),
+            actr_credential_digest: binding.0,
         },
     )))
 }
@@ -164,24 +163,24 @@ pub(super) async fn ensure_identity(ctx: &Rc<ClientContext>) -> Result<(u64, Str
         .runtime
         .lock()
         .await
-        .actor_id
+        .actr_id
         .as_ref()
         .ok_or_else(|| error("Client identity not ready"))?
         .to_string_repr();
-    // One retry: an unbound Actor key is healed by reissuing the credential,
+    // One retry: an unbound Actr key is healed by reissuing the credential,
     // which establishes the binding Issuer-side; the refreshed credential
     // then carries the key claim the enrollment requires.
     for attempt in 0..2u8 {
         if let Some(cached) = cached_identity(ctx, &endpoint).await? {
             return Ok(cached);
         }
-        let binding = actor_binding_digests(ctx).await?;
-        let actor_material = match &binding {
-            Some(binding) => build_actor_enrollment(ctx, binding).await?,
+        let binding = actr_binding_digests(ctx).await?;
+        let actr_material = match &binding {
+            Some(binding) => build_actr_enrollment(ctx, binding).await?,
             None => None,
         };
         let key = IdentityKey::generate().map_err(error)?;
-        let noise_for_actor = key.clone();
+        let noise_for_actr = key.clone();
         let proof = {
             let rt = ctx.runtime.lock().await;
             let kv = rt
@@ -199,7 +198,7 @@ pub(super) async fn ensure_identity(ctx: &Rc<ClientContext>) -> Result<(u64, Str
             renewal_token: proof,
             public_key: key.public,
             admission_commitment: key.admission_commitment(),
-            actor: actor_material
+            actr: actr_material
                 .as_ref()
                 .map(|(_, enrollment)| enrollment.clone()),
         })
@@ -207,72 +206,72 @@ pub(super) async fn ensure_identity(ctx: &Rc<ClientContext>) -> Result<(u64, Str
         let issued: IssuedIdentity =
             match request(ctx, "relay-identity", JsValue::from_str(&body)).await {
                 Ok(issued) => issued,
-                Err(enrollment_error) if attempt == 0 && actor_material.is_some() => {
-                    let healed = ctx.runtime.lock().await.heal_actor_binding().await;
+                Err(enrollment_error) if attempt == 0 && actr_material.is_some() => {
+                    let healed = ctx.runtime.lock().await.heal_actr_binding().await;
                     match healed {
                         Ok(true) => continue,
                         Ok(false) => return Err(enrollment_error),
                         Err(heal_error) => {
-                            log::warn!("Actor key-binding heal failed: {heal_error:?}");
+                            log::warn!("Actr key-binding heal failed: {heal_error:?}");
                             return Err(enrollment_error);
                         }
                     }
                 }
                 Err(enrollment_error) => return Err(enrollment_error),
             };
-        let actor_certificate = issued.actor_certificate.clone();
+        let actr_certificate = issued.actr_certificate.clone();
         let identity = key.certify(issued, &endpoint, now()).map_err(error)?;
         let realm = ctx.runtime.lock().await.realm.clone();
-        let actor_identity = match (actor_material, actor_certificate) {
-            (Some((actor_identity_key, _)), Some(certificate)) => {
-                match ActorChannelIdentity::certify(
-                    noise_for_actor,
-                    actor_identity_key,
+        let actr_identity = match (actr_material, actr_certificate) {
+            (Some((actr_identity_key, _)), Some(certificate)) => {
+                match ActrChannelIdentity::certify(
+                    noise_for_actr,
+                    actr_identity_key,
                     certificate,
                     identity.issued.issuer.clone(),
                     &realm,
                     &endpoint,
                     now(),
                 ) {
-                    Ok(actor) => {
+                    Ok(actr) => {
                         ctx.relay_security
-                            .actor_legacy_issuers
+                            .actr_legacy_issuers
                             .borrow_mut()
                             .remove(&identity.issued.issuer.key_id);
-                        Some(Rc::new(actor))
+                        Some(Rc::new(actr))
                     }
-                    Err(actor_error) => {
+                    Err(actr_error) => {
                         log::warn!(
-                            "Actor channel certification rejected: {actor_error}; using the legacy relay channel"
+                            "Actr channel certification rejected: {actr_error}; using the legacy relay channel"
                         );
                         None
                     }
                 }
             }
             (Some(_), None) => {
-                // The Issuer does not issue Actor channel certificates (a mock
-                // or a deployment predating Actor channels). Degrade this
+                // The Issuer does not issue Actr channel certificates (a mock
+                // or a deployment predating Actr channels). Degrade this
                 // issuer to the legacy relay channel instead of failing every
                 // peer connection; the marker is re-checked each identity
                 // lifetime so an upgraded Issuer is picked up without a
                 // Worker restart.
                 log::warn!(
-                    "Issuer returned no Actor channel certificate; using the legacy relay channel"
+                    "Issuer returned no Actr channel certificate; using the legacy relay channel"
                 );
                 ctx.relay_security
-                    .actor_legacy_issuers
+                    .actr_legacy_issuers
                     .borrow_mut()
                     .insert(identity.issued.issuer.key_id, ());
                 None
             }
             (None, _) => None,
         };
-        *ctx.relay_security.actor_binding.borrow_mut() = if actor_identity.is_some() {
+        *ctx.relay_security.actr_binding.borrow_mut() = if actr_identity.is_some() {
             binding
         } else {
             None
         };
-        *ctx.relay_security.actor_identity.borrow_mut() = actor_identity;
+        *ctx.relay_security.actr_identity.borrow_mut() = actr_identity;
         {
             let mut keys = ctx.relay_security.issuers.borrow_mut();
             keys.retain(|_, key| key.expires_at > now());
@@ -316,28 +315,28 @@ async fn cached_identity(
     let Some((expires_at, issuer_key_id, claims_b64)) = cached else {
         return Ok(None);
     };
-    let binding = *ctx.relay_security.actor_binding.borrow();
-    let binding_current = actor_binding_digests(ctx).await?;
-    let actor_ok = match (&binding_current, &binding) {
+    let binding = *ctx.relay_security.actr_binding.borrow();
+    let binding_current = actr_binding_digests(ctx).await?;
+    let actr_ok = match (&binding_current, &binding) {
         (Some((credential_digest, state_digest)), Some((cached, cached_state))) => {
             cached == credential_digest
                 && cached_state == state_digest
                 && ctx
                     .relay_security
-                    .actor_identity
+                    .actr_identity
                     .borrow()
                     .as_ref()
-                    .is_some_and(|actor| actor.expires_at() > now() + 30)
+                    .is_some_and(|actr| actr.expires_at() > now() + 30)
         }
         (Some(_), None) => false,
         (None, _) => true,
     };
     let legacy_issuer = ctx
         .relay_security
-        .actor_legacy_issuers
+        .actr_legacy_issuers
         .borrow()
         .contains_key(&issuer_key_id);
-    if actor_ok || legacy_issuer {
+    if actr_ok || legacy_issuer {
         return Ok(Some((expires_at, claims_b64)));
     }
     Ok(None)
@@ -384,18 +383,16 @@ pub async fn prepare_relay_connection(
         .parse::<u64>()
         .map_err(error)?;
     let session = {
-        let actor = ctx.relay_security.actor_identity.borrow().clone();
-        match actor.as_deref() {
-            Some(actor) if initiator => {
-                ActorChannelSession::new_front(actor, &peer, &number.to_string(), now())
+        let actr = ctx.relay_security.actr_identity.borrow().clone();
+        match actr.as_deref() {
+            Some(actr) if initiator => {
+                ActrChannelSession::new_front(actr, &peer, &number.to_string(), now())
                     .map_err(error)?
                     .into_inner()
             }
-            Some(actor) => {
-                ActorChannelSession::new_service(actor, &peer, &number.to_string(), now())
-                    .map_err(error)?
-                    .into_inner()
-            }
+            Some(actr) => ActrChannelSession::new_service(actr, &peer, &number.to_string(), now())
+                .map_err(error)?
+                .into_inner(),
             None => {
                 let identity = ctx.relay_security.identity.borrow();
                 SecureSession::new(

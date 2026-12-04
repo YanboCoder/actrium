@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use actr_protocol::oci as wire;
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk};
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use tokio::sync::mpsc;
 
@@ -11,7 +11,7 @@ use crate::MaybeSendBoxFuture;
 use super::{Port, disconnected, protocol_error};
 
 type Callback =
-    Arc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>> + Sync + Send>;
+    Arc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>> + Sync + Send>;
 
 #[derive(Default)]
 pub(super) struct Callbacks {
@@ -49,7 +49,7 @@ impl Callbacks {
         stream_id: &'a str,
         invocation: u64,
         callback: Callback,
-    ) -> ActorResult<Pending<'a>> {
+    ) -> ActrResult<Pending<'a>> {
         if !wire::valid_stream_id(stream_id) {
             return Err(ActrError::InvalidArgument("invalid OCI stream ID".into()));
         }
@@ -89,7 +89,7 @@ impl Callbacks {
         &self,
         stream_id: &str,
         invocation: u64,
-    ) -> ActorResult<Option<u64>> {
+    ) -> ActrResult<Option<u64>> {
         let state = self.state.lock().unwrap();
         let Some(entry) = state.callbacks.get(stream_id) else {
             return Ok(None);
@@ -250,7 +250,7 @@ impl Drop for Pending<'_> {
 pub(super) async fn deliver(
     port: &Port,
     mut incoming: mpsc::Receiver<(u64, wire::StreamDelivery)>,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let mut callbacks = FuturesUnordered::new();
     loop {
         tokio::select! {

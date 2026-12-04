@@ -1,4 +1,4 @@
-def assetHelper = rootProject.file("../../../../scripts/PrepareAndroidBinaryAssets.java")
+def assetHelper = rootProject.file("../../scripts/actrium/PrepareAndroidBinaryAssets.java")
 def assetLock = rootProject.file("binary-assets.lock.properties")
 def assetCache = new File(gradle.gradleUserHomeDir, "caches/actrium-binary-assets")
 def isWindows = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows")
@@ -54,16 +54,38 @@ appProject.plugins.withId("com.android.application") {
 
 def actrProject = rootProject.project(":actr-kotlin")
 actrProject.plugins.withId("com.android.library") {
-    def registration = registerPreparationTask(
-            actrProject,
-            "prepareActrNativeLibraries",
-            "actr",
-            "generated/actrium-binary-assets/actr"
-    )
-    actrProject.android.sourceSets.main.jniLibs.srcDir(
-            registration.generatedRoot.map { it.dir("jniLibs") }
-    )
+    actrProject.android.ndkVersion = rootProject.ext.ndkVersion
+    def sdk = actrProject.extensions.getByName("androidComponents").sdkComponents
+    def workspace = rootProject.file("../..")
+    def nativeBuilder = new File(workspace, "packages/actr-kotlin/build-android.sh")
+    def jniLibs = actrProject.layout.buildDirectory.dir("generated/actr-jniLibs")
+    def prepareNative = actrProject.tasks.register("prepareActrNativeLibraries", Exec) {
+        group = "build setup"
+        description = "Builds the JNI libraries for the in-tree Actr Kotlin bindings"
+        workingDir(workspace)
+        commandLine("bash", nativeBuilder.absolutePath)
+
+        outputs.dir(jniLibs)
+        // Let Cargo check all native inputs, including transitive workspace dependencies.
+        outputs.upToDateWhen { false }
+
+        environment("ACTR_ANDROID_TARGETS", "aarch64-linux-android x86_64-linux-android")
+        environment("ACTR_BUILD_ANDROID_NATIVE", "true")
+        environment("ACTR_BUILD_HOST_LIBRARY", "false")
+        environment("ACTR_GENERATE_KOTLIN_BINDINGS", "false")
+        environment("ACTR_COPY_DEMO_JNILIBS", "false")
+        if (gradle.startParameter.offline) {
+            environment("CARGO_NET_OFFLINE", "true")
+        }
+        doFirst {
+            environment("ANDROID_SDK_ROOT", sdk.sdkDirectory.get().asFile.absolutePath)
+            environment("ANDROID_NDK_ROOT", sdk.ndkDirectory.get().asFile.absolutePath)
+            environment("ANDROID_API_LEVEL", rootProject.ext.minSdkVersion.toString())
+            environment("ACTR_ANDROID_JNILIBS_DIR", jniLibs.get().asFile.absolutePath)
+        }
+    }
+    actrProject.android.sourceSets.main.jniLibs.setSrcDirs([jniLibs])
     actrProject.tasks.matching { it.name == "preBuild" }.configureEach {
-        dependsOn(registration.task)
+        dependsOn(prepareNative)
     }
 }

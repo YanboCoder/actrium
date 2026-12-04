@@ -1,11 +1,11 @@
 # Echo Real Client App
 
-Interactive caller application for testing Echo service using Actor-RTC framework.
+Interactive caller application for testing Echo service using Actr framework.
 
 ## Architecture
 
 This is a peer-side caller application that:
-- Runs as an Actor node with a local forwarding workload
+- Runs as an Actr node with a local forwarding workload
 - Connects to signaling server
 - Calls remote Echo service
 - Provides interactive CLI for user input
@@ -19,7 +19,7 @@ echo-real-client-app/
 │   │   ├── echo.rs     # Protobuf message types only
 │   │   └── mod.rs
 │   ├── message_impl.rs  # Manual Message trait implementation
-│   ├── client_workload.rs  # Actor workload (message forwarding)
+│   ├── client_workload.rs  # Actr workload (message forwarding)
 │   ├── app_side.rs      # User interaction layer (CLI)
 │   └── main.rs          # Client entry point
 └── Cargo.toml
@@ -35,13 +35,13 @@ The `src/generated/` folder is re-generated via `actr gen --input=proto --output
 3. **Manual Message Trait**: Implements `Message` trait manually for type-safe RPC
 4. **Two-Layer Architecture**:
    - **App Side**: User interaction (stdin/stdout)
-   - **Forwarding Workload**: Actor node (message forwarding)
+   - **Forwarding Workload**: Actr node (message forwarding)
 
 ## Components
 
-### 1. ClientWorkload (Actor Layer)
+### 1. ClientWorkload (Actr Layer)
 
-Runs as an Actor node, forwards messages from App to the remote Echo service peer:
+Runs as an Actr node, forwards messages from App to the remote Echo service peer:
 
 ```
 App → call(local_id, request) → ClientWorkload
@@ -108,7 +108,7 @@ let (running_node, shell_handle) = node.start().await?;
 ### Symmetric Communication Pattern
 
 ```text
-Shell (App)              Workload (Actor)
+Shell (App)              Workload (Actr)
     │                            │
     ├─── RunningNode.call() ────→│  Shell → Workload
     │                            │

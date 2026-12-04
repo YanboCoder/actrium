@@ -1,12 +1,12 @@
 //! Presence subscription management module
 //!
 //! Responsible for managing the subscription and notification mechanism
-//! for Actor online events
+//! for Actr online events
 //!
 //! # Features
 //! - Subscribe to online events for a specific ActrType
 //! - Unsubscribe
-//! - Notify all subscribers when a new Actor registers
+//! - Notify all subscribers when a new Actr registers
 //!
 //! # Usage example
 //! ```ignore
@@ -15,37 +15,37 @@
 //!
 //! let mut manager = PresenceManager::new();
 //!
-//! let actor_a_id = ActrId { /* ... */ };
-//! let actor_a_type = ActrType { /* ... */ };
+//! let actr_a_id = ActrId { /* ... */ };
+//! let actr_a_type = ActrType { /* ... */ };
 //! let user_service_type = ActrType {
 //!     publisher: "acme".to_string(),
 //!     name: "user-service".to_string(),
 //!     version: "1.0.0".to_string(),
 //! };
 //!
-//! // Actor A subscribes to online events for the user-service type
-//! manager.subscribe(actor_a_id, actor_a_type, user_service_type.clone());
+//! // Actr A subscribes to online events for the user-service type
+//! manager.subscribe(actr_a_id, actr_a_type, user_service_type.clone());
 //!
 //! // When a new user-service instance registers
-//! let subscribers = manager.get_subscribers(&actor_a_id.realm, &user_service_type);
+//! let subscribers = manager.get_subscribers(&actr_a_id.realm, &user_service_type);
 //! // Push ActrUpEvent to subscribers
 //! ```
 
 use actr_protocol::{ActrId, ActrType};
 use platform::RealmError;
-use platform::realm::acl::ActorAcl;
+use platform::realm::acl::ActrAcl;
 use std::collections::{HashMap, HashSet};
 
 /// Presence subscription manager
 ///
-/// Partitioned by Realm: an Actor subscribes to a type within its own Realm
-/// and is only told about Actors of that Realm.
+/// Partitioned by Realm: an Actr subscribes to a type within its own Realm
+/// and is only told about Actrs of that Realm.
 #[derive(Debug, Default)]
 pub struct PresenceManager {
-    /// Subscription map: (realm, target_type) -> Vec<(subscriber_actor_id, subscriber_type)>
+    /// Subscription map: (realm, target_type) -> Vec<(subscriber_actr_id, subscriber_type)>
     ///
     /// Key: the subscriber's Realm and the subscribed service type (ActrType)
-    /// Value: list of Actors subscribed to that type, with their verified types
+    /// Value: list of Actrs subscribed to that type, with their verified types
     subscriptions: HashMap<(String, ActrType), Vec<(ActrId, ActrType)>>,
     /// Realms retired while this process runs; nobody subscribes in them again
     retired: HashSet<String>,
@@ -57,16 +57,16 @@ impl PresenceManager {
         Self::default()
     }
 
-    /// Subscribe to Actor online events for a specific type
+    /// Subscribe to Actr online events for a specific type
     ///
     /// # Arguments
     /// - `subscriber`: the subscriber's ActrId
-    /// - `subscriber_type`: the subscriber's verified Actor type
+    /// - `subscriber_type`: the subscriber's verified Actr type
     /// - `target_type`: the service type to subscribe to
     ///
     /// # Example
     /// ```ignore
-    /// manager.subscribe(client_actor_id, client_actor_type, user_service_type);
+    /// manager.subscribe(client_actr_id, client_actr_type, user_service_type);
     /// ```
     pub fn subscribe(
         &mut self,
@@ -76,13 +76,13 @@ impl PresenceManager {
     ) {
         if self.retired.contains(&subscriber.realm) {
             platform::recording::warn!(
-                "Actor {} not subscribed: its Realm is retired",
+                "Actr {} not subscribed: its Realm is retired",
                 subscriber.to_string_repr()
             );
             return;
         }
         platform::recording::info!(
-            "Actor {} subscribed to {}/{} online events",
+            "Actr {} subscribed to {}/{} online events",
             subscriber.to_string_repr(),
             target_type.publisher,
             target_type.name
@@ -102,13 +102,13 @@ impl PresenceManager {
             );
         } else {
             platform::recording::warn!(
-                "Actor {} has already subscribed to this type",
+                "Actr {} has already subscribed to this type",
                 subscriber.to_string_repr()
             );
         }
     }
 
-    /// Unsubscribe from Actor online events for a specific type
+    /// Unsubscribe from Actr online events for a specific type
     ///
     /// # Arguments
     /// - `subscriber`: the subscriber's ActrId
@@ -119,7 +119,7 @@ impl PresenceManager {
     /// - `false`: subscription does not exist
     pub fn unsubscribe(&mut self, subscriber: &ActrId, target_type: &ActrType) -> bool {
         platform::recording::info!(
-            "Actor {} unsubscribed from {}/{} online events",
+            "Actr {} unsubscribed from {}/{} online events",
             subscriber.to_string_repr(),
             target_type.publisher,
             target_type.name
@@ -146,7 +146,7 @@ impl PresenceManager {
                 }
             } else {
                 platform::recording::warn!(
-                    "Actor {} has not subscribed to this type",
+                    "Actr {} has not subscribed to this type",
                     subscriber.to_string_repr()
                 );
             }
@@ -162,9 +162,9 @@ impl PresenceManager {
         }
     }
 
-    /// Unsubscribe a specific Actor from all subscriptions
+    /// Unsubscribe a specific Actr from all subscriptions
     ///
-    /// Used for cleanup when an Actor goes offline or disconnects
+    /// Used for cleanup when an Actr goes offline or disconnects
     ///
     /// # Arguments
     /// - `subscriber`: the subscriber's ActrId
@@ -173,7 +173,7 @@ impl PresenceManager {
     /// The number of subscriptions removed
     pub fn unsubscribe_all(&mut self, subscriber: &ActrId) -> usize {
         platform::recording::info!(
-            "Clearing all subscriptions for Actor {}",
+            "Clearing all subscriptions for Actr {}",
             subscriber.to_string_repr()
         );
 
@@ -203,7 +203,7 @@ impl PresenceManager {
             .retain(|(subscribed_realm, _), _| subscribed_realm != realm);
     }
 
-    /// Get all Actors of a Realm subscribed to a specific type
+    /// Get all Actrs of a Realm subscribed to a specific type
     ///
     /// # Arguments
     /// - `realm`: the Realm
@@ -237,7 +237,7 @@ impl PresenceManager {
         (type_count, subscriber_count)
     }
 
-    /// Check if a specific Actor is subscribed to a type
+    /// Check if a specific Actr is subscribed to a type
     pub fn is_subscribed(&self, subscriber: &ActrId, target_type: &ActrType) -> bool {
         self.subscriptions
             .get(&(subscriber.realm.clone(), target_type.clone()))
@@ -247,25 +247,25 @@ impl PresenceManager {
 
     /// Get subscribers with ACL filtering
     ///
-    /// Returns only subscribers of the target actor's Realm that are allowed
+    /// Returns only subscribers of the target actr's Realm that are allowed
     /// to discover it based on ACL rules
     ///
     /// # Arguments
     ///
-    /// - `target_actor_id`: The actor that came online
-    /// - `target_type`: Its verified Actor type
+    /// - `target_actr_id`: The actr that came online
+    /// - `target_type`: Its verified Actr type
     ///
     /// # Returns
     ///
-    /// List of subscriber ActorIds that passed ACL checks
+    /// List of subscriber ActrIds that passed ACL checks
     pub async fn get_subscribers_with_acl(
         &self,
-        target_actor_id: &ActrId,
+        target_actr_id: &ActrId,
         target_type: &ActrType,
     ) -> Vec<ActrId> {
         let subscribers = self
             .subscriptions
-            .get(&(target_actor_id.realm.clone(), target_type.clone()))
+            .get(&(target_actr_id.realm.clone(), target_type.clone()))
             .map(Vec::as_slice)
             .unwrap_or_default();
         let total_count = subscribers.len(); // Save count before moving
@@ -277,7 +277,7 @@ impl PresenceManager {
             match Self::check_discovery_acl(
                 subscriber_id,
                 subscriber_type,
-                target_actor_id,
+                target_actr_id,
                 target_type,
             )
             .await
@@ -289,14 +289,14 @@ impl PresenceManager {
                     platform::recording::debug!(
                         "ACL denied discovery notification: subscriber={}, target={}",
                         subscriber_id.to_string_repr(),
-                        target_actor_id.to_string_repr()
+                        target_actr_id.to_string_repr()
                     );
                 }
                 Err(e) => {
                     platform::recording::warn!(
                         "ACL check failed, denying notification: subscriber={}, target={}, error={}",
                         subscriber_id.to_string_repr(),
-                        target_actor_id.to_string_repr(),
+                        target_actr_id.to_string_repr(),
                         e
                     );
                 }
@@ -313,26 +313,26 @@ impl PresenceManager {
         allowed_subscribers
     }
 
-    /// Check if discovery is allowed between two actors based on ACL rules
+    /// Check if discovery is allowed between two actrs based on ACL rules
     ///
     /// # Arguments
     ///
-    /// - `from_actor` / `from_type`: Subscriber actor ID and its type
-    /// - `to_actor` / `to_type`: Target actor ID and its type
+    /// - `from_actr` / `from_type`: Subscriber actr ID and its type
+    /// - `to_actr` / `to_type`: Target actr ID and its type
     ///
     /// # Returns
     ///
     /// Returns true if discovery is allowed based on ACL rules
     async fn check_discovery_acl(
-        from_actor: &ActrId,
+        from_actr: &ActrId,
         from_type: &ActrType,
-        to_actor: &ActrId,
+        to_actr: &ActrId,
         to_type: &ActrType,
     ) -> Result<bool, RealmError> {
-        ActorAcl::can_discover_actor(
-            &from_actor.realm,
+        ActrAcl::can_discover_actr(
+            &from_actr.realm,
             &from_type.to_string_repr(),
-            to_actor,
+            to_actr,
             &to_type.to_string_repr(),
         )
         .await
@@ -343,14 +343,14 @@ impl PresenceManager {
 mod tests {
     use super::*;
 
-    fn create_test_actor_id(serial: u64) -> ActrId {
+    fn create_test_actr_id(serial: u64) -> ActrId {
         ActrId {
             serial_number: serial,
             realm: "test@example.com".to_string(),
         }
     }
 
-    fn create_test_actor_type(name: &str) -> ActrType {
+    fn create_test_actr_type(name: &str) -> ActrType {
         ActrType {
             publisher: "test".to_string(),
             name: name.to_string(),
@@ -361,18 +361,18 @@ mod tests {
     #[test]
     fn test_subscribe_and_get_subscribers() {
         let mut manager = PresenceManager::new();
-        let actor1 = create_test_actor_id(1);
-        let actor2 = create_test_actor_id(2);
-        let target_type = create_test_actor_type("user-service");
+        let actr1 = create_test_actr_id(1);
+        let actr2 = create_test_actr_id(2);
+        let target_type = create_test_actr_type("user-service");
 
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         );
         manager.subscribe(
-            actor2.clone(),
-            create_test_actor_type("test-actor"),
+            actr2.clone(),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         );
 
@@ -383,15 +383,15 @@ mod tests {
     #[test]
     fn test_unsubscribe() {
         let mut manager = PresenceManager::new();
-        let actor1 = create_test_actor_id(1);
-        let target_type = create_test_actor_type("user-service");
+        let actr1 = create_test_actr_id(1);
+        let target_type = create_test_actr_type("user-service");
 
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         );
-        assert!(manager.unsubscribe(&actor1, &target_type));
+        assert!(manager.unsubscribe(&actr1, &target_type));
 
         let subscribers = manager.get_subscribers("test@example.com", &target_type);
         assert_eq!(subscribers.len(), 0);
@@ -400,22 +400,22 @@ mod tests {
     #[test]
     fn test_unsubscribe_all() {
         let mut manager = PresenceManager::new();
-        let actor1 = create_test_actor_id(1);
-        let type1 = create_test_actor_type("user-service");
-        let type2 = create_test_actor_type("order-service");
+        let actr1 = create_test_actr_id(1);
+        let type1 = create_test_actr_type("user-service");
+        let type2 = create_test_actr_type("order-service");
 
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             type1.clone(),
         );
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             type2.clone(),
         );
 
-        let removed = manager.unsubscribe_all(&actor1);
+        let removed = manager.unsubscribe_all(&actr1);
         assert_eq!(removed, 2);
 
         assert_eq!(manager.get_subscribers("test@example.com", &type1).len(), 0);
@@ -425,17 +425,17 @@ mod tests {
     #[test]
     fn test_duplicate_subscription() {
         let mut manager = PresenceManager::new();
-        let actor1 = create_test_actor_id(1);
-        let target_type = create_test_actor_type("user-service");
+        let actr1 = create_test_actr_id(1);
+        let target_type = create_test_actr_type("user-service");
 
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         );
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         ); // duplicate subscription
 
@@ -446,24 +446,24 @@ mod tests {
     #[test]
     fn test_stats() {
         let mut manager = PresenceManager::new();
-        let actor1 = create_test_actor_id(1);
-        let actor2 = create_test_actor_id(2);
-        let type1 = create_test_actor_type("user-service");
-        let type2 = create_test_actor_type("order-service");
+        let actr1 = create_test_actr_id(1);
+        let actr2 = create_test_actr_id(2);
+        let type1 = create_test_actr_type("user-service");
+        let type2 = create_test_actr_type("order-service");
 
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             type1.clone(),
         );
         manager.subscribe(
-            actor2.clone(),
-            create_test_actor_type("test-actor"),
+            actr2.clone(),
+            create_test_actr_type("test-actr"),
             type1.clone(),
         );
         manager.subscribe(
-            actor1.clone(),
-            create_test_actor_type("test-actor"),
+            actr1.clone(),
+            create_test_actr_type("test-actr"),
             type2.clone(),
         );
 
@@ -475,16 +475,16 @@ mod tests {
     #[test]
     fn subscriptions_stay_within_the_subscribers_realm() {
         let mut manager = PresenceManager::new();
-        let target_type = create_test_actor_type("user-service");
+        let target_type = create_test_actr_type("user-service");
         // Same serial and type, two Realms.
-        let a = create_test_actor_id(1);
+        let a = create_test_actr_id(1);
         let b = ActrId {
             realm: "other@example.com".to_string(),
             serial_number: 1,
         };
         manager.subscribe(
             a.clone(),
-            create_test_actor_type("test-actor"),
+            create_test_actr_type("test-actr"),
             target_type.clone(),
         );
 

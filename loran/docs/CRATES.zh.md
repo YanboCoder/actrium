@@ -6,10 +6,10 @@ Loran 位于 Actr workspace 内，crate 版本与 workspace 同步。本文只�
 | 目录 | package | 职责 |
 |---|---|---|
 | `crates/loran-server` | `loran`（binary） | 读取/验证配置，组合 listener、router、ICE 服务、管理面与关闭流程 |
-| `crates/loran-platform` | `loran-platform` | 配置、SQLite schema、Realm/连接 ACL、Actor credential validation、监控与公共基础设施 |
-| `crates/loran-issuer` | `loran-issuer` | Issuer：Actor serial 分配、注册证明、Actor/TURN credential、renewal |
+| `crates/loran-platform` | `loran-platform` | 配置、SQLite schema、Realm/连接 ACL、Actr credential validation、监控与公共基础设施 |
+| `crates/loran-issuer` | `loran-issuer` | Issuer：Actr serial 分配、注册证明、Actr/TURN credential、renewal |
 | `crates/loran-signer` | `loran-signer` | Issuer Signer：Realm issuer key 生命周期、KEK 加密存储、签名和验签 key 查询 |
-| `crates/loran-signaling` | `loran-signaling` | 认证 WebSocket、presence、Actor Registry 与发现、signaling envelope 转发 |
+| `crates/loran-signaling` | `loran-signaling` | 认证 WebSocket、presence、Actr Registry 与发现、signaling envelope 转发 |
 | `crates/loran-stun` | `loran-stun` | RFC 5389 Binding 与 NAT 地址发现 |
 | `crates/loran-turn` | `loran-turn` | scoped long-term credential、allocation、permission、relay 与配额 |
 | `crates/loran-publisher-registry` | `loran-publisher-registry` | Publisher Registry：publisher 身份、Publisher 签名公钥与密钥撤销 |
@@ -32,7 +32,7 @@ loran-server
 ```
 
 `loran-server` 是 composition root。业务 crate 不应反向依赖 daemon，也不应通过全局默认值
-偷偷构造 Realm、publisher 或 Actor credential scope。
+偷偷构造 Realm、publisher 或 Actr credential scope。
 
 ## 关键不变量
 
@@ -41,17 +41,17 @@ loran-server
 - SQLite `user_version` 必须等于 schema v10；
 - 一个实例承载多个 Realm，`realm.name`（完整 Realm 名）唯一且不可变，退役行即 Actr Facility
   Provider tombstone、名字不复用；所有按 Realm 分区的状态以完整 Realm 名 `realm` 为键；
-- Actor credential validation 检查 protocol version、issuer（即 Realm 名）、Actr Facility Provider、
-  audience、Realm、Actor 和过期时间，且 Realm 必须为 `active`；
+- Actr credential validation 检查 protocol version、issuer（即 Realm 名）、Actr Facility Provider、
+  audience、Realm、Actr 和过期时间，且 Realm 必须为 `active`；
 - 配置未知字段和生产不安全值 fail closed。
 
 ### `loran-issuer`（Issuer）
 
-- ActorId 是实例身份，不含程序类型，类型由注册与 Actor credential 携带；
-- Actor serial 由显式 worker ID 的 Snowflake 候选生成，并在 SQLite 已签发身份登记中按 Realm
+- ActrId 是实例身份，不含程序类型，类型由注册与 Actr credential 携带；
+- Actr serial 由显式 worker ID 的 Snowflake 候选生成，并在 SQLite 已签发身份登记中按 Realm
   分区永久预留，只为 `active` Realm 签发；
 - package workload 必须有 publisher/package proof，linked workload 必须有授权证明；
-- renewal 需要 possession proof，不能仅凭 ActorId 续签；
+- renewal 需要 possession proof，不能仅凭 ActrId 续签；
 - Realm registration capability 不得下发给 Guest。
 
 ### `loran-signer`（Issuer Signer）
@@ -63,8 +63,8 @@ loran-server
 
 ### `loran-signaling`
 
-- upgrade 身份、Actor credential 中的 Actor 和 envelope source 必须一致；
-- Actor Registry 按 Realm 分区（SQLite 表 `actor_registry`，启动时由旧表 `service_registry` 原地改名）；
+- upgrade 身份、Actr credential 中的 Actr 和 envelope source 必须一致；
+- Actr Registry 按 Realm 分区（SQLite 表 `actr_registry`，启动时由旧表 `service_registry` 原地改名）；
 - 原生客户端用 headers，浏览器用限定 WebSocket subprotocol transport；
 - 连接 ACL 默认拒绝；
 - 帧大小、连接数、消息速率和内存状态有界。

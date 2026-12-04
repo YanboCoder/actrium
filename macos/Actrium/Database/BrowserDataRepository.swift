@@ -21,7 +21,7 @@ final class BrowserDataRepository {
     // Session-scoped provider state, mirroring the Windows coordinator: at
     // cold start no round has run, so the planner snapshot carries no error
     // kind; within a session it reflects the last round's provider error
-    // classification. Serialized through an actor-free serial queue because
+    // classification. Serialized through an actr-free serial queue because
     // the local-folder cycle can be invoked from concurrent UI actions.
     private let providerStateQueue = DispatchQueue(label: "io.actrium.actro.browserSync.localFolderProvider")
     private var lastProviderErrorKindStorage: String?
@@ -365,11 +365,23 @@ final class BrowserDataRepository {
 
     /// Restorable session tabs: web pages plus actr:// instance addresses and
     /// actro:// package addresses (15-B B7 — previously only http/https were
-    /// persisted, so ActorIds never survived restarts).
+    /// persisted, so ActrIds never survived restarts).
     static func isSessionRestorableURL(_ url: URL) -> Bool {
         let scheme = url.scheme?.lowercased()
         return scheme == "http" || scheme == "https"
-            || scheme == "actr" || scheme == "actro"
+            || scheme == "actr" || ActriumAppURLScheme.isSupported(scheme)
+    }
+
+    static func sessionAddress(for tab: Tab) -> URL? {
+        guard let url = tab.url, isSessionRestorableURL(url) else { return nil }
+        guard let failure = tab.actrOpenFailure else { return url }
+        // Keep recoverable app addresses without persisting their error pages.
+        let scheme = url.scheme?.lowercased()
+        guard scheme == "actr" || ActriumAppURLScheme.isSupported(scheme) else { return nil }
+        switch failure {
+        case .invalidLink, .realmRetired, .instanceNotFound: return nil
+        default: return url
+        }
     }
 
     struct RestoredSessionTab {
@@ -395,7 +407,7 @@ final class BrowserDataRepository {
     func saveSession(tabs: [Tab], currentTabId: UUID?) {
         let now = Int64(Date().timeIntervalSince1970)
         let browserTabs = tabs.compactMap { tab -> (id: UUID, item: AppleBrowserSessionTab)? in
-            guard let url = tab.url, Self.isSessionRestorableURL(url) else { return nil }
+            guard let url = Self.sessionAddress(for: tab) else { return nil }
             let item = AppleBrowserSessionTab(
                 id: tab.id.uuidString,
                 title: normalizedTitle(tab.title, url: url),

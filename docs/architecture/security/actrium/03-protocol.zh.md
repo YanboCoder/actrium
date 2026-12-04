@@ -4,21 +4,21 @@
 
 成熟度：`Specified`。
 
-## 1. 身份与 ActorState
+## 1. 身份与 ActrState
 
-必须分开四层身份：发布者 / 提供方、软件包、`ActorId`、`ActorStateDigest`。发布签名证明制品来源，不证明当前实例安全；信任一个品牌，也不自动信任其所有实例。
+必须分开四层身份：发布者 / 提供方、软件包、`ActrId`、`ActrStateDigest`。发布签名证明制品来源，不证明当前实例安全；信任一个品牌，也不自动信任其所有实例。
 
-一个 Actor 实例完整生命周期只绑定一个 `PrincipalId`。需要服务另一个 Principal 时，创建新实例，并隔离密钥、信箱和证据。同 Principal 只表示可以建立关联，不产生调用权或 Workspace 读写权。
+一个 Actr 实例完整生命周期只绑定一个 `PrincipalId`。需要服务另一个 Principal 时，创建新实例，并隔离密钥、信箱和证据。同 Principal 只表示可以建立关联，不产生调用权或 Workspace 读写权。
 
 规范软件包必须内容寻址，并引用 Workload、配套 Host 软件、Manifest、装载闭包和格式版本。「换一种 Host 跑同一 Guest」是不同软件包或不同装载闭包。宿主 OS、TEE 和调试开关属于宿主环境，不塞进包。
 
-`ActorState` 只记录实例事实：
+`ActrState` 只记录实例事实：
 
 ```text
-ActorState {
+ActrState {
   object_domain
   layout_version
-  actor_id
+  actr_id
   principal_id
   revision
   package_fingerprint
@@ -28,33 +28,33 @@ ActorState {
 }
 ```
 
-`ActorStateDigest` 按固定角色组合这些子指纹。交换角色、改任一叶子或改布局版本，都必须得到不同的根。证据、信任策略、评定结果、风险接受和是否在线，一律不进 `ActorState`。
+`ActrStateDigest` 按固定角色组合这些子指纹。交换角色、改任一叶子或改布局版本，都必须得到不同的根。证据、信任策略、评定结果、风险接受和是否在线，一律不进 `ActrState`。
 
-`revision` 由状态权威维护，单调递增，每次状态提交严格加一，永不回退。它保证**内容回滚不复现旧 `ActorStateDigest`**：把配置改回历史值得到的是携带新修订号的新状态。因此「状态变化废除旧权力」是持久语义——绑定旧状态根的 Actor Grant、通道与结论不会因回滚复活；要在回滚后的状态上行使权力，必须由权力来源对新状态根重新签发。
+`revision` 由状态权威维护，单调递增，每次状态提交严格加一，永不回退。它保证**内容回滚不复现旧 `ActrStateDigest`**：把配置改回历史值得到的是携带新修订号的新状态。因此「状态变化废除旧权力」是持久语义——绑定旧状态根的 Actr Grant、通道与结论不会因回滚复活；要在回滚后的状态上行使权力，必须由权力来源对新状态根重新签发。
 
-每个修订期只有一个可认证状态权威：原子提交新 `ActorStateDigest`，并同步废除旧状态的会话密钥、Actor Grant 适用性和受保护动作。验证、执行、通道和界面必须引用同一个 `ActorStateDigest`，禁止各自拼接零散字段。
+每个修订期只有一个可认证状态权威：原子提交新 `ActrStateDigest`，并同步废除旧状态的会话密钥、Actr Grant 适用性和受保护动作。验证、执行、通道和界面必须引用同一个 `ActrStateDigest`，禁止各自拼接零散字段。
 
-主体信任与实例信任分开保存，互不自动继承，也不跨 Actor 传播。用户可以接受一个具体实例作为主体层不信任的局部例外；例外只绑定准确实例事实，状态变化后必须重判。
+主体信任与实例信任分开保存，互不自动继承，也不跨 Actr 传播。用户可以接受一个具体实例作为主体层不信任的局部例外；例外只绑定准确实例事实，状态变化后必须重判。
 
 ## 2. 能力与授权
 
 有效能力声明是唯一规范清单。Host 负责把平台操作映射为 `Transfer` / `Retain`，复合操作必须覆盖全部不可排除副作用。参数只有可证明、可强制时才能进入声明。
 
-Host 做不到开发者要求的窄范围时，只能拒绝启动，或生成自己真正能执行的较宽声明并切换 `ActorState`。禁止保留虚假窄范围，禁止静默扩大。
+Host 做不到开发者要求的窄范围时，只能拒绝启动，或生成自己真正能执行的较宽声明并切换 `ActrState`。禁止保留虚假窄范围，禁止静默扩大。
 
-非 Actor `Transfer` 判为受控，必须同时满足：Host 能把实际目标限制在声明集合内，且集合中每个当前目标都属于用户策略认可的输出边界。
+非 Actr `Transfer` 判为受控，必须同时满足：Host 能把实际目标限制在声明集合内，且集合中每个当前目标都属于用户策略认可的输出边界。
 
-目标分类不是声明方的自由选择：凡是能出示 Actr 身份、可按 Actor 评定的端点，必须按 `Transfer(Actor)` 建模并接受跨 Principal 与有效依赖规则，禁止改写为域名或 API 类非 Actor 目标绕过评分。Host 或验证者无法判定目标类别时，该出口停在未知，不得判受控。用户信任一个非 Actor 目标，语义是「认可数据离开本模型的保障范围」；该目标此后的保留与再流出不在本应用图内评定。
+目标分类不是声明方的自由选择：凡是能出示 Actr 身份、可按 Actr 评定的端点，必须按 `Transfer(Actr)` 建模并接受跨 Principal 与有效依赖规则，禁止改写为域名或 API 类非 Actr 目标绕过评分。Host 或验证者无法判定目标类别时，该出口停在未知，不得判受控。用户信任一个非 Actr 目标，语义是「认可数据离开本模型的保障范围」；该目标此后的保留与再流出不在本应用图内评定。
 
-V1 不允许 Actor 自行转授权。Actor Grant 由权力来源直接签发给唯一目标，至少绑定：
+V1 不允许 Actr 自行转授权。Actr Grant 由权力来源直接签发给唯一目标，至少绑定：
 
 ```text
-issuer, target_actor_id, target_actor_state_digest,
+issuer, target_actr_id, target_actr_state_digest,
 resource_or_target_scope, allowed_operation_scope,
 not_before, expires_at, credential_id, signature
 ```
 
-它可本地离线验证，不是可转交的 Bearer Token。收到可信撤销即提前失效；完全离线时最迟到自身到期失效，不承诺实时感知远端撤销。`ActorStateDigest` 一变，旧凭证立即不匹配。
+它可本地离线验证，不是可转交的 Bearer Token。收到可信撤销即提前失效；完全离线时最迟到自身到期失效，不承诺实时感知远端撤销。`ActrStateDigest` 一变，旧凭证立即不匹配。
 
 每次真正产生 `Transfer`、`Retain` 或其他受保护效果之前，执行点按当前状态检查执行者、状态根、签名、范围、**执行方本地时间**、撤销、是否处于 `ASSURANCE_SUSPENDED`，以及数据使用期限。权限不跟消息走。对已持有数据，还须通过世代交集。
 
@@ -64,27 +64,27 @@ not_before, expires_at, credential_id, signature
 
 ## 3. 有效 Actr 通道
 
-Actor 之间传应用数据不是可选安全档位。通道必须同时满足：端到端加密、完整性、双向认证双方 Actor、握手绑定双方当前 `ActorStateDigest` 和临时公钥、抗重放、直连与 TURN 明文边界相同。任一条件失败，禁止承载应用数据。不能用「降色并让用户同意」继续明文或错绑通信。
+Actr 之间传应用数据不是可选安全档位。通道必须同时满足：端到端加密、完整性、双向认证双方 Actr、握手绑定双方当前 `ActrStateDigest` 和临时公钥、抗重放、直连与 TURN 明文边界相同。任一条件失败，禁止承载应用数据。不能用「降色并让用户同意」继续明文或错绑通信。
 
-信令可以协助发现和转交握手材料，但不能取得明文、不能悄悄替换身份或临时密钥。握手必须认证双方身份、双方当前 `ActorStateDigest` 和双方临时公钥组成的联合 transcript；只对本方 Hello 做 MAC 不足以抵抗旧状态重放。TURN 只转发端到端密文；需要解密再加密的「中继」已经是明文处理主体，必须以独立 Actor 入图，不能继续伪装成透明 TURN。
+信令可以协助发现和转交握手材料，但不能取得明文、不能悄悄替换身份或临时密钥。握手必须认证双方身份、双方当前 `ActrStateDigest` 和双方临时公钥组成的联合 transcript；只对本方 Hello 做 MAC 不足以抵抗旧状态重放。TURN 只转发端到端密文；需要解密再加密的「中继」已经是明文处理主体，必须以独立 Actr 入图，不能继续伪装成透明 TURN。
 
-任一方 `ActorStateDigest` 变化后，旧通道必须停止承载应用数据，双方针对新状态重新证明并握手。签名 `ActorStateChanged` 加快感知，但安全性不能只靠事件必达：旧密钥失效、凭证不匹配和到期复核必须在事件丢失时仍然成立。
+任一方 `ActrStateDigest` 变化后，旧通道必须停止承载应用数据，双方针对新状态重新证明并握手。签名 `ActrStateChanged` 加快感知，但安全性不能只靠事件必达：旧密钥失效、凭证不匹配和到期复核必须在事件丢失时仍然成立。
 
-禁止静默回退到 `ws://`、未认证 DataChannel，或把传输层 TLS 服务器身份当成对端 Actor 身份。本章不声称隐藏 IP、时序或流量大小。
+禁止静默回退到 `ws://`、未认证 DataChannel，或把传输层 TLS 服务器身份当成对端 Actr 身份。本章不声称隐藏 IP、时序或流量大小。
 
 ## 4. 生命周期与失联
 
 不按「内存 / 磁盘 / 日志」判断，只问两个效果：边界外能不能取得信息（`Transfer`），临时使用结束后还能不能恢复（`Retain`）。
 
-数据交付前必须确定不可由 Workload 延长的最晚使用期限、本地收口执行点，以及到期后哪些效果和解密能力必须停止。期限相对于**该 Actor 的本地可信时钟**：时钟不可回拨；不能用对端或发布方的时钟延长本地 \(T_{max}\)。多机偏差可以让远端更早或更晚发现过期，但不能延长本机已到期的权力。多个硬期限同时适用时，最早失效者优先。核心协议不解释业务「任务完成」。
+数据交付前必须确定不可由 Workload 延长的最晚使用期限、本地收口执行点，以及到期后哪些效果和解密能力必须停止。期限相对于**该 Actr 的本地可信时钟**：时钟不可回拨；不能用对端或发布方的时钟延长本地 \(T_{max}\)。多机偏差可以让远端更早或更晚发现过期，但不能延长本机已到期的权力。多个硬期限同时适用时，最早失效者优先。核心协议不解释业务「任务完成」。
 
 失联本身不自动停机。最高隐私模式允许在预先建立、由本地可信机制独立收口的窗口内继续处理已取得数据；窗口结束后，即使永远收不到远端命令，也必须停止相关受保护效果并使解密能力不可恢复失效。禁止把「断线后再发一条删除消息」当作根基。
 
 运行中内部工作内存不自动算 `Retain`。边界外主体若能读这段内存，是 `Transfer` 风险。Swap、Core Dump、快照、备份、Cache 和模型中间状态都按「边界后是否可恢复」判断。残留若始终为合格密文，且所有不受信主体的解密能力都已不可恢复失效，可以不再构成 `Retain`；仅有「密钥已删除」的自述不够。
 
-关闭日志或销毁密钥后，不能原地改旧 `ActorStateDigest`。必须形成可验证的新事实、新状态和新保障。
+关闭日志或销毁密钥后，不能原地改旧 `ActrStateDigest`。必须形成可验证的新事实、新状态和新保障。
 
-Workspace 是数据空间。通过 Host 受控写入时，它是非 Actor 目标，并可能产生 `Retain`；Workspace 服务自己以 Actr 身份运行时，才作为 Actor 入图。读写仍要由权力来源直接签发 Actor Grant。
+Workspace 是数据空间。通过 Host 受控写入时，它是非 Actr 目标，并可能产生 `Retain`；Workspace 服务自己以 Actr 身份运行时，才作为 Actr 入图。读写仍要由权力来源直接签发 Actr Grant。
 
 ## 5. 证据与验证
 
@@ -96,11 +96,11 @@ Evidence  用来核实该主张的材料
 Assurance 验证者结合状态、证据、规则和用户策略给出的结论
 ```
 
-被评估者可以提供材料和测量，但不能自签最终结论。验证不由 Actrium 垄断，但必须位于用户能识别、限定范围并撤销信任的位置。同一可信组件内部可用未签名本地结果；跨 Actor、进程或组件成为安全依据时，必须由验证者签名。
+被评估者可以提供材料和测量，但不能自签最终结论。验证不由 Actrium 垄断，但必须位于用户能识别、限定范围并撤销信任的位置。同一可信组件内部可用未签名本地结果；跨 Actr、进程或组件成为安全依据时，必须由验证者签名。
 
-`ActorAssurance` 精确绑定 `ActorId`、`ActorStateDigest`、证据集指纹、信任策略、规则和有效期，并逐项记录 `CONTROLLED / UNKNOWN / UNCONTROLLED` 及原因。`Retain` 的映射固定：确认存在即未受控，无法确认即未知，确认不可恢复才视为该效果不存在。用户信任保留主体或接受较短期限，都不能把它写成受控。
+`ActrAssurance` 精确绑定 `ActrId`、`ActrStateDigest`、证据集指纹、信任策略、规则和有效期，并逐项记录 `CONTROLLED / UNKNOWN / UNCONTROLLED` 及原因。`Retain` 的映射固定：确认存在即未受控，无法确认即未知，确认不可恢复才视为该效果不存在。用户信任保留主体或接受较短期限，都不能把它写成受控。
 
-同一评定上下文（`ActorStateDigest` + 策略版本 + 规则集）若存在多份均通过核验的 `ActorAssurance`，节点结论取它们的最弱项。禁止挑选较绿的一份发布或展示。只有一份被策略接受，就没有第二份可吵。信错唯一验证者是策略前提为假，不是两家打架。最弱项约束作用于评定者可见的被接受集合；被扣留、从未出示的结论不可检测，本模型不为此背书。
+同一评定上下文（`ActrStateDigest` + 策略版本 + 规则集）若存在多份均通过核验的 `ActrAssurance`，节点结论取它们的最弱项。禁止挑选较绿的一份发布或展示。只有一份被策略接受，就没有第二份可吵。信错唯一验证者是策略前提为假，不是两家打架。最弱项约束作用于评定者可见的被接受集合；被扣留、从未出示的结论不可检测，本模型不为此背书。
 
 核对证据与结论有效期所用的评定方本地时钟，与执行期限时钟同受不可回拨要求约束；可被回拨的核验时钟会让过期材料重新被接受。
 
@@ -112,11 +112,11 @@ Assurance 验证者结合状态、证据、规则和用户策略给出的结论
 
 ## 6. 组图与汇聚
 
-有效 `Transfer(ActorId)` 就是逻辑依赖边。有效依赖还要求目标可认证、双方同一 Principal、声明和状态当前有效。不同 Principal 不得进入同一张图。无效的 Actor 目标不入图，但出口仍留在发起方的效果集合里：不得判 `CONTROLLED`；若有效声明确认该效果可能被行使，则记为 `UNCONTROLLED`。不能因为对方不在图里就不计分。
+有效 `Transfer(ActrId)` 就是逻辑依赖边。有效依赖还要求目标可认证、双方同一 Principal、声明和状态当前有效。不同 Principal 不得进入同一张图。无效的 Actr 目标不入图，但出口仍留在发起方的效果集合里：不得判 `CONTROLLED`；若有效声明确认该效果可能被行使，则记为 `UNCONTROLLED`。不能因为对方不在图里就不计分。
 
-先丢掉无效边，再忽略方向，取连通分量。Front Actor 是 Actrium 的定位入口，不是通用图根。实现必须能发现入边，不能只做单向出边遍历。循环依赖合法，遍历必须去重。
+先丢掉无效边，再忽略方向，取连通分量。Front Actr 是 Actrium 的定位入口，不是通用图根。实现必须能发现入边，不能只做单向出边遍历。循环依赖合法，遍历必须去重。
 
-计算分两段，可流水线并行：先得到完整快照（成员、边、每个当前 `ActorStateDigest`），再为每个节点取得适用的 `ActorAssurance`，构造 `ApplicationStateDigest`，签发一份 `ApplicationAssurance`。发布前必须复核快照仍是当前状态。中间节点不签发「子树保障」。
+计算分两段，可流水线并行：先得到完整快照（成员、边、每个当前 `ActrStateDigest`），再为每个节点取得适用的 `ActrAssurance`，构造 `ApplicationStateDigest`，签发一份 `ApplicationAssurance`。发布前必须复核快照仍是当前状态。中间节点不签发「子树保障」。
 
 结构身份必须用无歧义编码 `EncGraph`：
 
@@ -126,7 +126,7 @@ EncGraph(G) = UTF-8 JSON, 无空白, 数组顺序固定
     "actrium/graph/v1",
     1,                          # layout
     principal_id,
-    [sorted unique ActorId],
+    [sorted unique ActrId],
     [[src, dst], ...]           # 有向有效依赖，按 (src, dst) 字典序
   ]
 structureDigest = H("actrium/structure/v1", EncGraph(G))
@@ -134,18 +134,18 @@ structureDigest = H("actrium/structure/v1", EncGraph(G))
 
 节点或边集合不同，则编码字节不同。输入顺序、空白或键序不得改变摘要。哈希碰撞仍归 A4。
 
-进入 `EncGraph` 的 `ActorId` 与 `PrincipalId` 必须落在受限 ASCII 字符集 `[a-z0-9._:-]`（推荐：指纹小写十六进制），超出即拒绝编码，消除 JSON 转义与 Unicode 归一化的跨语言歧义。`ApplicationStateDigest` 的叶子序列按 `ActorId` 排序；每个 `ActorId` 恰好一个叶子，重复即拒绝发布。
+进入 `EncGraph` 的 `ActrId` 与 `PrincipalId` 必须落在受限 ASCII 字符集 `[a-z0-9._:-]`（推荐：指纹小写十六进制），超出即拒绝编码，消除 JSON 转义与 Unicode 归一化的跨语言歧义。`ApplicationStateDigest` 的叶子序列按 `ActrId` 排序；每个 `ActrId` 恰好一个叶子，重复即拒绝发布。
 
-`ApplicationStateDigest` 承诺结构身份、Principal、以及每个 `ActorId + ActorStateDigest + H(ActorAssurance)`。应用评定者只对这个根签一次名。持有单节点材料和 Merkle 成员证明时，应能用对数次哈希确认该节点确实被当前应用根涵盖。发布所用的节点结论不得强于该评定上下文里全部被接受 `ActorAssurance` 的最弱项。
+`ApplicationStateDigest` 承诺结构身份、Principal、以及每个 `ActrId + ActrStateDigest + H(ActrAssurance)`。应用评定者只对这个根签一次名。持有单节点材料和 Merkle 成员证明时，应能用对数次哈希确认该节点确实被当前应用根涵盖。发布所用的节点结论不得强于该评定上下文里全部被接受 `ActrAssurance` 的最弱项。
 
 聚合：
 
 ```text
-ActorResult = UNCONTROLLED | UNKNOWN | CONTROLLED   # 最弱项优先
+ActrResult = UNCONTROLLED | UNKNOWN | CONTROLLED   # 最弱项优先
 ApplicationResult =
   INVALID   图或通道无法形成可用结论
-  RED       任一 Actor 未受控
-  YELLOW    否则任一 Actor 未知
+  RED       任一 Actr 未受控
+  YELLOW    否则任一 Actr 未知
   GREEN     否则（已发布切面为绿）
 ```
 
@@ -153,17 +153,17 @@ ApplicationResult =
 
 ## 7. 状态变化与运行时
 
-不做全图分布式原子提交。正确顺序是：本地构造新状态 → 原子切换当前 `ActorStateDigest` → 同步废除旧权力 → 签发 `ActorStateChanged` → 旧应用结论不再适用 → 针对新一致快照异步重建。
+不做全图分布式原子提交。正确顺序是：本地构造新状态 → 原子切换当前 `ActrStateDigest` → 同步废除旧权力 → 签发 `ActrStateChanged` → 旧应用结论不再适用 → 针对新一致快照异步重建。
 
-变化 Actor 进入 `ASSURANCE_SUSPENDED`。它可以提交证据、做不碰应用数据的管理或受控退出；不可以被应用当有效依赖、读新数据、处理已有应用数据、用旧数据产生新的 `Transfer` / `Retain`，或继续使用绑旧状态的通道和 Actor Grant。向挂起 Actor 发送应用数据必须失败。无法可靠隔离时，相应应用工作必须停。
+变化 Actr 进入 `ASSURANCE_SUSPENDED`。它可以提交证据、做不碰应用数据的管理或受控退出；不可以被应用当有效依赖、读新数据、处理已有应用数据、用旧数据产生新的 `Transfer` / `Retain`，或继续使用绑旧状态的通道和 Actr Grant。向挂起 Actr 发送应用数据必须失败。无法可靠隔离时，相应应用工作必须停。
 
-恢复挂起必须先有绑定当前 `ActorStateDigest` 的有效 `ActorAssurance`，且验证者不是被评估者本人。任一图成员仍挂起时，不得发布或展示绿色。
+恢复挂起必须先有绑定当前 `ActrStateDigest` 的有效 `ActrAssurance`，且验证者不是被评估者本人。任一图成员仍挂起时，不得发布或展示绿色。
 
 能力变更与实际能力生效必须同步。不能出现「实际已经扩大、声明稍后才改」，或「声明变窄、旧宽能力还能用」。
 
-`ActorStateChanged` 由状态权威签名，可沿依赖邻接原样转发，按 `(ActorId, revision)` 去重。转发方不得改写或代签。
+`ActrStateChanged` 由状态权威签名，可沿依赖邻接原样转发，按 `(ActrId, revision)` 去重。转发方不得改写或代签。
 
-新 `ApplicationAssurance` 发布前必须：完整发现、核对每个当前状态、验证每个节点结论、确认 Principal 一致、确认没有成员仍挂起、重读状态权威当前指针。候选对不上就丢弃重试，不能发一份「差不多同时」的混合快照。发布成功只说明核对时刻的指针一致，不是全部 Actor 内部状态的同一物理瞬间。使用方仍须按当前指针复验。
+新 `ApplicationAssurance` 发布前必须：完整发现、核对每个当前状态、验证每个节点结论、确认 Principal 一致、确认没有成员仍挂起、重读状态权威当前指针。候选对不上就丢弃重试，不能发一份「差不多同时」的混合快照。发布成功只说明核对时刻的指针一致，不是全部 Actr 内部状态的同一物理瞬间。使用方仍须按当前指针复验。
 
 结论未减弱且策略允许，可以自动恢复；变黄或变红，保持相关工作阻断并请求风险接受；通道无效，不提供绕过。整图旧结论失效不等于所有进程停机。定义：
 
@@ -171,16 +171,16 @@ ApplicationResult =
 Depends(b, a)  :=  存在有效依赖边 a—b（忽略方向）
 LocalContinue(b | Changed) :=
     gate_b = ACTIVE
-    AND b 的当前 ActorAssurance 仍适用
+    AND b 的当前 ActrAssurance 仍适用
     AND 对每个 a ∈ Changed，¬Depends(b, a)
     AND 不把局部运行显示成当前应用绿色
 ```
 
-无法判断是否依赖时，必须停。满足 `LocalContinue` 的 Actor 可以继续不依赖变化节点的自身工作。
+无法判断是否依赖时，必须停。满足 `LocalContinue` 的 Actr 可以继续不依赖变化节点的自身工作。
 
 长操作至少在读取新受保护数据、建立新出口、持久化、提交外部副作用、期限到达，以及收到本地状态变化时重验。重试必须按当前声明与数据世代的交集再查一遍，不得把旧数据的世代改写成新状态。
 
-恢复连接后不得自动恢复旧信任：双方核实当前 `ActorId + ActorStateDigest`，重取保障，建立绑新状态的通道和 Actor Grant。
+恢复连接后不得自动恢复旧信任：双方核实当前 `ActrId + ActrStateDigest`，重取保障，建立绑新状态的通道和 Actr Grant。
 
 风险接受至少绑定 Principal、对象、被接受的黄 / 红原因、行为范围、当时的状态根和策略版本。范围扩大或事实变化后不得静默复用。撤销只收回运行许可，不篡改技术事实和审计记录。
 
@@ -188,19 +188,19 @@ LocalContinue(b | Changed) :=
 
 | ID | 要求 |
 | --- | --- |
-| `ACTR-SEC-ID-001…010` | ActorId 可认证；单 Principal；同 Principal 不授权；统一内容寻址 ActorState；唯一状态权威；主体 / 实例信任分离 |
-| `ACTR-SEC-ID-011` | `ActorState.revision` 单调递增并进入 `ActorStateDigest`；内容回滚不得复现旧状态根 |
-| `ACTR-SEC-CAP-001…012` | 有效声明闭合且有指纹；未声明不可用；禁止虚假窄范围；Actor Grant 直签并绑定状态；执行前按当前状态与数据世代检查；输入授权不改颜色 |
-| `ACTR-SEC-CAP-013` | 可出示 Actr 身份的目标必须按 Actor 目标评定；目标类别不可判定时该出口保持未知 |
+| `ACTR-SEC-ID-001…010` | ActrId 可认证；单 Principal；同 Principal 不授权；统一内容寻址 ActrState；唯一状态权威；主体 / 实例信任分离 |
+| `ACTR-SEC-ID-011` | `ActrState.revision` 单调递增并进入 `ActrStateDigest`；内容回滚不得复现旧状态根 |
+| `ACTR-SEC-CAP-001…012` | 有效声明闭合且有指纹；未声明不可用；禁止虚假窄范围；Actr Grant 直签并绑定状态；执行前按当前状态与数据世代检查；输入授权不改颜色 |
+| `ACTR-SEC-CAP-013` | 可出示 Actr 身份的目标必须按 Actr 目标评定；目标类别不可判定时该出口保持未知 |
 | `ACTR-SEC-CHAN-001…009` | 应用数据必须走有效通道；握手绑定双方状态；直连与 TURN 同明文边界；失败阻断；延迟消息按当前权限与数据世代执行 |
 | `ACTR-SEC-DATA-001…009` | 按效果建模；交付前建立不可延长的期限；失联由本地收口；可恢复即 Retain；出口必须进声明 |
 | `ACTR-SEC-DATA-010` | 应用数据带取得世代；受保护效果的目标必须属于「取得时声明 ∩ 当前声明」 |
 | `ACTR-SEC-EVID-001…010` | 禁止自签最终结论；Assurance 精确绑定并在跨边界时签名；依赖方自行核验；风险接受不改事实；证据失效即失败关闭 |
 | `ACTR-SEC-EVID-011` | 同一评定上下文多份被接受结论取最弱项；禁止挑选较绿的验证者 |
-| `ACTR-SEC-GRAPH-001…010` | 图由有效 Actor Transfer 自动形成；无根、无成员名单；结构变化换身份；全量无权重汇聚；发布前复核快照 |
+| `ACTR-SEC-GRAPH-001…010` | 图由有效 Actr Transfer 自动形成；无根、无成员名单；结构变化换身份；全量无权重汇聚；发布前复核快照 |
 | `ACTR-SEC-GRAPH-011` | `structureDigest` 使用本节 `EncGraph` 规范编码；编码对带标签图单射 |
-| `ACTR-SEC-GRAPH-012` | `EncGraph` 标识符限定受限 ASCII 字符集；叶子按 ActorId 排序且每个 ActorId 恰好一个叶子 |
-| `ACTR-SEC-EXEC-001…010` | 本地原子提交并废除旧权力；变化 Actor 保障挂起；应用结论异步重建；事件不是唯一失效机制；旧消息 / 长操作 / 重试按「当前声明 ∩ 取得世代」检查 |
-| `ACTR-SEC-EXEC-011` | 未依赖变化 Actor 的成员可按 `LocalContinue` 继续自身工作；无法判断依赖则停 |
-| `ACTR-SEC-EXEC-012` | 期限与 Actor Grant 时间窗口使用执行方本地时钟；本地时钟不可回拨 |
+| `ACTR-SEC-GRAPH-012` | `EncGraph` 标识符限定受限 ASCII 字符集；叶子按 ActrId 排序且每个 ActrId 恰好一个叶子 |
+| `ACTR-SEC-EXEC-001…010` | 本地原子提交并废除旧权力；变化 Actr 保障挂起；应用结论异步重建；事件不是唯一失效机制；旧消息 / 长操作 / 重试按「当前声明 ∩ 取得世代」检查 |
+| `ACTR-SEC-EXEC-011` | 未依赖变化 Actr 的成员可按 `LocalContinue` 继续自身工作；无法判断依赖则停 |
+| `ACTR-SEC-EXEC-012` | 期限与 Actr Grant 时间窗口使用执行方本地时钟；本地时钟不可回拨 |
 | `ACTR-SEC-EXEC-013` | 评定方核对证据 / 结论 / 凭证有效期所用的本地时钟同样不可回拨 |

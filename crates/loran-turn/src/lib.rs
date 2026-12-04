@@ -201,46 +201,46 @@ async fn create_turn_server_inner(
     Ok(server)
 }
 
-/// The Realm and Actor (text form) of a scoped TURN username
-/// (`<expires>:realm=<realm>:provider=…:actor=<actor_id>`)
+/// The Realm and Actr (text form) of a scoped TURN username
+/// (`<expires>:realm=<realm>:provider=…:actr=<actr_id>`)
 fn username_scope(username: &str) -> Option<(&str, &str)> {
     let (_, scoped) = username.split_once(":realm=")?;
     let (realm, rest) = scoped.split_once(":provider=")?;
-    let (_, actor) = rest.split_once(":actor=")?;
-    Some((realm, actor))
+    let (_, actr) = rest.split_once(":actr=")?;
+    Some((realm, actr))
 }
 
-/// Close the allocations whose credential belongs to a Realm and Actor
-/// that `closed(realm, actor)` selects; returns how many usernames were
-/// closed. Credentials are refused once a Realm is not served or an Actor
+/// Close the allocations whose credential belongs to a Realm and Actr
+/// that `closed(realm, actr)` selects; returns how many usernames were
+/// closed. Credentials are refused once a Realm is not served or an Actr
 /// is disabled; this also ends the allocations they already have.
 pub async fn close_allocations(
     server: &Server,
     closed: impl Fn(&str, &str) -> bool,
 ) -> error::Result<usize> {
     close_allocations_matching(server, |username| {
-        username_scope(username).is_some_and(|(realm, actor)| closed(realm, actor))
+        username_scope(username).is_some_and(|(realm, actr)| closed(realm, actr))
     })
     .await
 }
 
 /// Close allocations whose issuing device is no longer authorized, including
-/// after a recovery skips over the transient disabled-Actor state.
+/// after a recovery skips over the transient disabled-Actr state.
 pub async fn close_unauthorized_allocations(
     server: &Server,
     state: &InactiveRealms,
 ) -> error::Result<usize> {
     close_allocations_matching(server, |username| {
-        let Some((realm, actor)) = username_scope(username) else {
+        let Some((realm, actr)) = username_scope(username) else {
             return true;
         };
         let key = username
             .split_once(":client_key=")
-            .and_then(|(_, rest)| rest.split_once(":actor="))
+            .and_then(|(_, rest)| rest.split_once(":actr="))
             .map(|(key, _)| key);
         state.contains(realm)
-            || state.contains_actor(actor)
-            || key.is_none_or(|key| !state.matches_binding(actor, key))
+            || state.contains_actr(actr)
+            || key.is_none_or(|key| !state.matches_binding(actr, key))
     })
     .await
 }

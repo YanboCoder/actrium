@@ -1,9 +1,9 @@
 import { HostHttpHandler } from 'askit/host-events';
 
 import type { ServiceUploadFile, ServiceUploadId } from './contract';
-import type { ActorCall, ServiceCallResult } from './host-modules';
+import type { ActrCall, ServiceCallResult } from './host-modules';
 
-type ActorCallRequest = Parameters<ActorCall>[0];
+type ActrCallRequest = Parameters<ActrCall>[0];
 
 type NativeUploadRequest = {
   action: 'open' | 'continue' | 'send' | 'close';
@@ -43,7 +43,7 @@ function serializeServiceError(error: unknown): string {
 
 export async function callHttpService(
   url: string,
-  { requestId, route, payloadBase64, timeoutMs, upload }: ActorCallRequest
+  { requestId, route, payloadBase64, timeoutMs, upload }: ActrCallRequest
 ): Promise<ServiceCallResult> {
   if (upload) return { success: false, message: 'Service uploads require a native Realm connection.' };
   const result = await HostHttpHandler.handleRequest<{ success?: boolean; payloadBase64?: string }>({
@@ -66,7 +66,7 @@ export async function callHttpService(
 export async function callNativeService(
   service: NativeService | undefined,
   tabId: string,
-  { route, payloadBase64, timeoutMs, upload }: ActorCallRequest,
+  { route, payloadBase64, timeoutMs, upload }: ActrCallRequest,
   reloadKey: number
 ): Promise<ServiceCallResult> {
   if (!service?.call) {

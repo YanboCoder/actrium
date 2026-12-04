@@ -156,7 +156,7 @@ blocked providers, while successful normal cycles keep those fields `null` and
 continue through the regular cycle/compaction/cleanup path.
 Device membership writes are planned by
 `browser_storage_sync_cloud_membership_plan_json()`: provider adapters pass the
-current manifest/device bytes, provider revision tokens, actor/member device
+current manifest/device bytes, provider revision tokens, actr/member device
 identity, and a join/revoke action; Rust returns ordered `writeDevice` and
 `writeManifest` operations plus the next document bytes. Each planned write
 carries `writeReason` diagnostics so provider adapters do not rederive whether

@@ -1,12 +1,12 @@
-# Issue #350 修复实施方案：阻止签名清单身份逃逸 Actor 存储命名空间
+# Issue #350 修复实施方案：阻止签名清单身份逃逸 Actr 存储命名空间
 
 > 历史文档：沿用撰写时的名称（如 Loran、AIS、manufacturer），现行名称见[术语表](../GLOSSARY.zh.md)「历史名称对照」。
 
 - 日期：2026-07-30
-- 关联 Issue：[Actrium/actr#350 — security(hyper): prevent signed manifest identity from escaping actor storage namespaces](https://github.com/Actrium/actr/issues/350)
+- 关联 Issue：[Actrium/actr#350 — security(hyper): prevent signed manifest identity from escaping actr storage namespaces](https://github.com/Actrium/actr/issues/350)
 - CWE：CWE-22 / CWE-73
 - 严重度：Medium（需要可信签名者或泄露的签名密钥，不是匿名远程利用）
-- 状态：待实施（按“无需保留旧 ActorStore 数据”前提修订）
+- 状态：待实施（按“无需保留旧 ActrStore 数据”前提修订）
 
 ---
 
@@ -15,28 +15,28 @@
 漏洞真实存在：`.actr` 签名只证明 manifest 的来源和完整性，不证明
 `publisher`、`name`、`version` 适合参与宿主机文件路径。当前 Hyper 将这三个
 未经语义校验的字符串插入 `storage_path_template`，最终由
-`ActorStore::open()` 创建目录和 SQLite 数据库，签名者因此可以通过 `..`、绝对路径
-或平台路径语义逃出预期 Actor 命名空间。
+`ActrStore::open()` 创建目录和 SQLite 数据库，签名者因此可以通过 `..`、绝对路径
+或平台路径语义逃出预期 Actr 命名空间。
 
 本文采用全新的哈希存储布局，其 layout version 为 v1，不再保留旧路径兼容：
 
 ```text
-{storage_root}/actors/v1/{namespace_hash}/store.sqlite3
+{storage_root}/actrs/v1/{namespace_hash}/store.sqlite3
 ```
 
-其中 `namespace_hash` 是对已验证 Actor 身份做域分隔、字段标记和长度前缀编码后计算
+其中 `namespace_hash` 是对已验证 Actr 身份做域分隔、字段标记和长度前缀编码后计算
 的 SHA-256。原始身份永远不再作为文件或目录名。
 
 本方案同时做出以下决定：
 
 1. 哈希命名空间是本次修复的必做项，不再拆成可选 PR-B。
-2. 文件系统存储必须配置明确的 `storage_root`；移除任意 Actor 路径模板。
+2. 文件系统存储必须配置明确的 `storage_root`；移除任意 Actr 路径模板。
 3. `PlatformProvider` 改为接收强类型 `StorageNamespace`，用编译错误强制自定义 provider 适配，避免裸字符串静默改变语义。
 4. publisher/name 复用协议层 `Name` 规则，version 使用明确且唯一的协议规则；所有入口共用 `ActrType::validate()`。
 5. 身份校验必须接入内置 verifier、自定义 `TrustProvider`、Registry key lookup 和最终存储入口。
 6. 保持现有「开库 → Issuer 注册 → 写入公钥」顺序，不把开库延迟到 Issuer 成功之后。
 7. symlink 防护在“storage root 由 Actr 独占、攻击者不能并发改写”的威胁模型内完成；更强的同 UID 本地攻击不在本 Issue 内宣称完全解决。
-8. 公开安全入口改为 `ActorStore::open_under()`；接收任意路径的 raw open 不再作为 public API。
+8. 公开安全入口改为 `ActrStore::open_under()`；接收任意路径的 raw open 不再作为 public API。
 9. 复用现有 `HyperError::InvalidManifest`，不新增公开 enum 变体。
 
 ### 1.1 本轮设计审查结论
@@ -46,17 +46,17 @@
 | P1：storage 身份规则与 `Name` / `ActrType` 不自洽 | 存在；数字开头、超过 32 UTF-8 字节等值会形成“storage 合法、协议非法”。`x..y` 和满足 `Name` 的 Unicode 本身仍合法 | publisher/name 复用 `Name`，version 单独定义；所有入口调用 `ActrType::validate()` |
 | P2：“协议分隔符”未明确 | 存在；`:` 会破坏 `ActrType` 三段表示，`@`、`/` 还参与 `ActrId` 表示 | 明确三个字段统一禁止 `:`、`@`、`/`，并加入 round-trip 测试 |
 | P3：`PlatformProvider` 签名不变会造成静默语义破坏 | 存在；旧 provider 可能继续把 opaque ID 当路径 | 改为强类型 `StorageNamespace`，有意让旧实现编译失败并显式迁移 |
-| P4：public `ActorStore::open(path)` 可绕过安全入口 | 存在；仅加 `open_under()` 或 `#[doc(hidden)]` 都不能关闭 bypass | public API 只保留 `open_under()`；raw open 删除或降为 crate-private |
+| P4：public `ActrStore::open(path)` 可绕过安全入口 | 存在；仅加 `open_under()` 或 `#[doc(hidden)]` 都不能关闭 bypass | public API 只保留 `open_under()`；raw open 删除或降为 crate-private |
 | P5：移除模板后留下 `NamespaceResolver` 死代码 | 存在；直接删配置字段还可能被 Serde 静默忽略 | 完整删除 resolver/模板实现和测试，同时保留只用于明确报错的旧配置 tombstone |
 
 ### 1.2 本方案的前提
 
-- 不迁移、不读取旧 ActorStore 路径；
+- 不迁移、不读取旧 ActrStore 路径；
 - 升级后允许从空的 hashed-v1 存储目录开始；
 - 接受 `storage_path_template` 配置语义被替换；
 - 外置磁盘通过 `storage_root` 指定，而不是通过绝对路径模板指定；
 - 接受 `PlatformProvider::secret_store()` 参数类型变化，自定义 provider 必须重新编译并适配；
-- 接受原公开 `ActorStore::open(path)` 被移除或降为 crate-private；
+- 接受原公开 `ActrStore::open(path)` 被移除或降为 crate-private；
 - 包格式本身不变，已有 `.actr` 包只要身份满足新的协议校验仍可使用。
 
 “不保留旧数据”只消除了数据迁移成本，不代表没有配置或 API 影响；相关影响见第六节。
@@ -82,7 +82,7 @@ evilco/Loader/../../victim
 ```
 
 `PathBuf::from()` 不会安全消除 `..`；后续 `create_dir_all()` 和 SQLite open 由操作系统
-解析路径，最终可能在另一个 Actor 的目录中创建或打开数据库。
+解析路径，最终可能在另一个 Actr 的目录中创建或打开数据库。
 
 这是：
 
@@ -117,8 +117,8 @@ native-hosted WASM 尤其重要：WASM guest 的沙箱能力不应被 manifest �
 | 自定义 verifier | `TrustProvider::verify_package*()` | provider 可以直接返回未经身份校验的 `VerifiedPackage` |
 | Workload attach | `load_workload_package_inner()` | provider 返回后立即进入 binary 检测和 workload 加载 |
 | Namespace 解析 | `crates/actr-hyper/src/config.rs:735-820` | 字符串替换后直接 `PathBuf::from` |
-| ActorStore | `crates/actr-hyper/src/storage/db.rs:37-85` | `create_dir_all` 后 `Connection::open` |
-| ActorStore public API | `crates/actr-hyper/src/lib.rs:197,265` | 公开重导出的 `ActorStore::open(path)` 可绕过未来 root-aware 安全入口 |
+| ActrStore | `crates/actr-hyper/src/storage/db.rs:37-85` | `create_dir_all` 后 `Connection::open` |
+| ActrStore public API | `crates/actr-hyper/src/lib.rs:197,265` | 公开重导出的 `ActrStore::open(path)` 可绕过未来 root-aware 安全入口 |
 | Native platform | `crates/actr-platform-native/src/platform.rs:87-104` | 把 namespace 当绝对路径透传 |
 
 只在 `resolve_storage_path_for()` 增加校验虽然可以保护当前落盘点，但不能建立
@@ -130,13 +130,13 @@ native-hosted WASM 尤其重要：WASM guest 的沙箱能力不应被 manifest �
 词法 containment 只能判断字符串：
 
 ```text
-/var/lib/actr/actors/v1/hash/store.sqlite3
+/var/lib/actr/actrs/v1/hash/store.sqlite3
 ```
 
 是否以 root 开头。如果其中某个已存在目录是：
 
 ```text
-/var/lib/actr/actors -> /tmp/outside
+/var/lib/actr/actrs -> /tmp/outside
 ```
 
 操作系统仍可能把实际文件打开到 root 之外。因此身份哈希、词法 containment 和
@@ -151,14 +151,14 @@ symlink 防护必须分层处理。
 Native Hyper 的唯一布局：
 
 ```text
-{storage_root}/actors/v1/{64-char-lowercase-sha256}/store.sqlite3
+{storage_root}/actrs/v1/{64-char-lowercase-sha256}/store.sqlite3
 ```
 
 示例：
 
 ```text
 /var/lib/actr/
-└── actors/
+└── actrs/
     └── v1/
         └── 4f5a7b3d...e921/
             ├── store.sqlite3
@@ -168,7 +168,7 @@ Native Hyper 的唯一布局：
 
 路径中只有：
 
-- 由框架写死的 `actors/v1/store.sqlite3`；
+- 由框架写死的 `actrs/v1/store.sqlite3`；
 - 由框架生成的 64 位小写十六进制 hash。
 
 manifest、环境变量、hostname 和用户模板都不能再贡献文件系统路径分量。
@@ -185,7 +185,7 @@ actr-storage:v1:4f5a7b3d...e921
 Platform provider 决定如何映射：
 
 ```text
-Native filesystem  → provider_root/actors/v1/<hash>/store.sqlite3
+Native filesystem  → provider_root/actrs/v1/<hash>/store.sqlite3
 Apple Keychain     → service/account namespace
 Android storage    → encrypted-store namespace
 Web                → IndexedDB/localStorage prefix
@@ -216,7 +216,7 @@ Hyper 不再把 canonical filesystem path 传给自定义 provider，也不对 p
   │
   ├─ 注册阶段重新校验并解析固定 namespace
   │
-  ├─ 安全打开 ActorStore / platform secret store
+  ├─ 安全打开 ActrStore / platform secret store
   │
   ├─ Issuer 注册
   │
@@ -324,7 +324,7 @@ ActrType 可注册
 
 `ActrType` 是 protobuf 数据类型，字段仍然公开，Rust 代码可以绕过 parser 手工构造非法
 值。因此 `to_string_repr()` 成功不能被当作“已经校验”的证明；所有安全敏感入口必须先
-调用 `validate()`，或只接收 `ValidatedActorIdentity`。尤其是 Issuer 生成 ACL key 前的
+调用 `validate()`，或只接收 `ValidatedActrIdentity`。尤其是 Issuer 生成 ACL key 前的
 `to_string_repr()` 调用，必须由注册入口校验保护。可以为新调用方补充
 `try_to_string_repr()`，但不能用它替代入口校验。
 
@@ -332,7 +332,7 @@ ActrType 可注册
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ValidatedActorIdentity {
+pub struct ValidatedActrIdentity {
     publisher: String,
     name: String,
     version: String,
@@ -352,7 +352,7 @@ impl StorageNamespaceId {
 }
 ```
 
-`ValidatedActorIdentity::from_manifest()` 构造 `ActrType` 并调用
+`ValidatedActrIdentity::from_manifest()` 构造 `ActrType` 并调用
 `ActrType::validate()`，成功后才保存三个字符串。`actr-pack` 增加
 `actr-protocol.workspace = true`；当前 `actr-protocol` 不依赖 `actr-pack`，不会形成
 Cargo dependency cycle。
@@ -362,7 +362,7 @@ namespace 编码必须避免拼接歧义：
 ```rust
 use sha2::{Digest, Sha256};
 
-impl ValidatedActorIdentity {
+impl ValidatedActrIdentity {
     pub fn namespace_id(&self) -> StorageNamespaceId {
         let mut hasher = Sha256::new();
         hasher.update(b"actr-storage-namespace\0v1");
@@ -399,8 +399,8 @@ fn update_field(hasher: &mut Sha256, tag: u8, bytes: &[u8]) {
 let manifest = PackageManifest::from_toml(manifest_str)?;
 validate_manifest_integrity_fields(&manifest)?;
 
-ValidatedActorIdentity::from_manifest(&manifest).map_err(|error| {
-    PackError::InvalidPackage(format!("invalid actor identity: {error}"))
+ValidatedActrIdentity::from_manifest(&manifest).map_err(|error| {
+    PackError::InvalidPackage(format!("invalid actr identity: {error}"))
 })?;
 ```
 
@@ -417,7 +417,7 @@ ValidatedActorIdentity::from_manifest(&manifest).map_err(|error| {
 
 在 `get_or_fetch()` 前：
 
-1. 对未认证 manifest 执行完整 `ValidatedActorIdentity` 预检；
+1. 对未认证 manifest 执行完整 `ValidatedActrIdentity` 预检；
 2. 对 key ID 做独立的长度、控制字符和 lookup 格式预检；
 3. 使用 URL API 添加 path segment 和 query pair；
 4. 不再用 `format!()` 拼 URL；
@@ -452,7 +452,7 @@ async fn verify_package_for_hyper(
         .verify_package_bounded(bytes, max_bytes)
         .await?;
 
-    ValidatedActorIdentity::from_manifest(&verified.manifest)
+    ValidatedActrIdentity::from_manifest(&verified.manifest)
         .map_err(|error| HyperError::InvalidManifest(error.to_string()))?;
 
     Ok(verified)
@@ -550,9 +550,9 @@ Hyper 初始化时：
 fn storage_namespace_for(
     manifest: &PackageManifest,
 ) -> HyperResult<StorageNamespace> {
-    let identity = ValidatedActorIdentity::from_manifest(manifest)
+    let identity = ValidatedActrIdentity::from_manifest(manifest)
         .map_err(|error| HyperError::InvalidManifest(error.to_string()))?;
-    Ok(StorageNamespace::actor_v1(
+    Ok(StorageNamespace::actr_v1(
         identity.namespace_id().into_bytes(),
     ))
 }
@@ -570,7 +570,7 @@ impl SecureStorageRoot {
         debug_assert_eq!(component.len(), 64);
         let candidate = self
             .canonical_path()
-            .join("actors")
+            .join("actrs")
             .join("v1")
             .join(component)
             .join("store.sqlite3");
@@ -609,10 +609,10 @@ direct-filesystem 存储分支（非 `with_platform()`）时才初始化为 `Som
 节点上返回上述明确错误，不会误报一个并不存在的本地 root。
 
 固定相对布局必须只在 `SecureStorageRoot::path_for(namespace)` 中实现一次；
-`resolve_storage_path_for()` 和 `ActorStore::open_under()` 都调用它，避免诊断路径与真实
+`resolve_storage_path_for()` 和 `ActrStore::open_under()` 都调用它，避免诊断路径与真实
 开库路径发生漂移。bootstrap 不再先解析裸路径再传给两个分支，而是先调用
 `storage_namespace_for()`，然后把同一个强类型 namespace 交给 platform provider 或
-`ActorStore::open_under()`。
+`ActrStore::open_under()`。
 
 移除模板后，`NamespaceResolver` 不再有生产用途，必须在同一个改动中完整删除：
 
@@ -640,7 +640,7 @@ pub struct StorageNamespace {
 }
 
 impl StorageNamespace {
-    pub fn actor_v1(digest: [u8; 32]) -> Self {
+    pub fn actr_v1(digest: [u8; 32]) -> Self {
         Self { version: 1, digest }
     }
 
@@ -697,24 +697,24 @@ let store = platform.secret_store(&namespace).await?;
 - 日志可使用 opaque key，但不得把它作为 filesystem path。
 
 `NativePlatform::secret_store()` 不再 `Path::new(namespace_string)` 透传，而是持有自己
-校验过的 `SecureStorageRoot`，并调用 `ActorStore::open_under(root, namespace)`。digest
+校验过的 `SecureStorageRoot`，并调用 `ActrStore::open_under(root, namespace)`。digest
 到路径的转换仍只发生在 `SecureStorageRoot::path_for()` 内部。这样
 `actr-storage:v1:...` 中的冒号不会进入 Windows 文件路径，也不会在 Unix 上变成意外的
 相对路径。`path_for()` 必须匹配并处理 namespace version，遇到不支持的版本显式报错。
 
-### 4.7 ActorStore：root-aware 打开与 symlink 防护
+### 4.7 ActrStore：root-aware 打开与 symlink 防护
 
-新增 public `ActorStore::open_under(root: &SecureStorageRoot, namespace:
+新增 public `ActrStore::open_under(root: &SecureStorageRoot, namespace:
 &StorageNamespace)`。
 
-`ActorStore` 当前经 `crates/actr-hyper/src/lib.rs:197,265` 公开重导出，
-`ActorStore::open(path)` 也是 public；如果只新增 `open_under()` 而保留 raw open，外部
+`ActrStore` 当前经 `crates/actr-hyper/src/lib.rs:197,265` 公开重导出，
+`ActrStore::open(path)` 也是 public；如果只新增 `open_under()` 而保留 raw open，外部
 调用方仍可绕过 root、hash、祖先检查和 NOFOLLOW。
 
 本次 breaking change 明确处理为：
 
 ```rust
-impl ActorStore {
+impl ActrStore {
     pub async fn open_under(
         root: &SecureStorageRoot,
         namespace: &StorageNamespace,
@@ -735,25 +735,25 @@ Hyper 的 direct filesystem 分支调用：
 
 ```rust
 let namespace = storage_namespace_for(manifest)?;
-let store = ActorStore::open_under(&inner.secure_storage_root, &namespace).await?;
+let store = ActrStore::open_under(&inner.secure_storage_root, &namespace).await?;
 ```
 
 要求：
 
-- 删除或降级现有 public `ActorStore::open(path)`；
+- 删除或降级现有 public `ActrStore::open(path)`；
 - `#[doc(hidden)]` 不够，它只隐藏文档，仍允许外部绕过；
 - `platform-native` 改用 public `open_under()`；
 - `lib_tests.rs`、`storage/db_tests.rs` 统一构造临时 `SecureStorageRoot` 后调用
   `open_under()`；
 - 如果某个单元测试确实需要任意路径，只能在 crate 内调用 `open_unchecked()`；
-- `ActorStore` 类型可以继续公开，但 public API 不再接收任意数据库路径。
+- `ActrStore` 类型可以继续公开，但 public API 不再接收任意数据库路径。
 
 `SecureStorageRoot` 初始化和开库流程：
 
 1. 用 `symlink_metadata` 检查配置 root 本身；
 2. 创建 root，并在 Unix 设置为进程私有权限（目标 `0700`）；
 3. canonicalize root，保存在对象内部；
-4. 只按固定的 `actors/v1/<hex>` 逐级创建目录；
+4. 只按固定的 `actrs/v1/<hex>` 逐级创建目录；
 5. 每一级创建前后检查不是 symlink；Windows 同时拒绝 reparse point；
 6. canonicalize 数据库父目录，按路径分量确认仍位于 canonical root 下；
 7. 数据库文件若已存在，用 `symlink_metadata` 再次拒绝 symlink/reparse point；
@@ -794,7 +794,7 @@ VFS。该能力应单独跟踪，本文不声称已完全覆盖。
 
 ```text
 1. 身份校验并计算 namespace
-2. 安全打开 ActorStore / platform secret store
+2. 安全打开 ActrStore / platform secret store
 3. 构造 RegisterRequest
 4. Issuer 注册
 5. 检查 Issuer 响应
@@ -820,7 +820,7 @@ Issuer 注册增加稳定 idempotency key，并保证重试返回同一逻辑 Ac
 Hyper 统一返回：
 
 ```rust
-HyperError::InvalidManifest(format!("invalid actor identity: {error}"))
+HyperError::InvalidManifest(format!("invalid actr identity: {error}"))
 ```
 
 原因：
@@ -862,7 +862,7 @@ Pack 层复用现有 `PackError::InvalidPackage`，不为本修复扩大公开�
 
 ### 5.3 存储布局与 containment
 
-- 默认 root 生成固定的 `actors/v1/<hash>/store.sqlite3`；
+- 默认 root 生成固定的 `actrs/v1/<hash>/store.sqlite3`；
 - 自定义外置 `storage_root=/mnt/ssd/actr` 正常工作；
 - 配置仍含 `storage_path_template` 时返回明确迁移错误，不能静默忽略；
 - TOML 中的相对 `storage_root` 按 `actr.toml` 所在目录解析，builder 中的相对值按
@@ -878,7 +878,7 @@ Pack 层复用现有 `PackError::InvalidPackage`，不为本修复扩大公开�
 在 Unix 临时目录测试：
 
 - storage root 本身是 symlink：拒绝；
-- `actors` 是 symlink：拒绝；
+- `actrs` 是 symlink：拒绝；
 - hash 目录是 symlink：拒绝；
 - `store.sqlite3` 是 symlink：SQLite NOFOLLOW 拒绝；
 - 正常目录可创建数据库、WAL、SHM；
@@ -898,7 +898,7 @@ Windows 增加 symlink/junction/reparse-point 对应测试；无权限创建 sym
 - `StorageNamespace::opaque_key()` 输出 `actr-storage:v1:<hash>`，但 native provider
   不得把该字符串当路径；
 - native provider 将 opaque namespace 映射到自己的 root 下；
-- Hyper、platform-native 和 storage 测试都不再调用 public `ActorStore::open(path)`。
+- Hyper、platform-native 和 storage 测试都不再调用 public `ActrStore::open(path)`。
 
 ---
 
@@ -908,20 +908,20 @@ Windows 增加 symlink/junction/reparse-point 对应测试；无权限创建 sym
 
 | 方面 | 影响 |
 |---|---|
-| 旧 ActorStore | 不读取、不迁移；升级后使用全新 hashed-v1 路径 |
-| 默认存储路径 | 改为 `{storage_root}/actors/v1/<hash>/store.sqlite3` |
+| 旧 ActrStore | 不读取、不迁移；升级后使用全新 hashed-v1 路径 |
+| 默认存储路径 | 改为 `{storage_root}/actrs/v1/<hash>/store.sqlite3` |
 | 旧 `storage_path_template` 配置 | 启动时显式报错；外置存储必须改配 `storage_root` |
 | `HyperConfig` struct literal | 新增/移除公开字段可能导致外部 Rust 代码重新编译失败 |
 | package 身份规则 | publisher/name 必须满足 `Name`；version 必须满足新的 1–64 字节 ASCII allowlist；不合规的已有 `.actr` 包会被拒绝 |
 | 自定义 `PlatformProvider` | `secret_store(&str)` 改为 `secret_store(&StorageNamespace)`；实现方必须重新编译并显式适配 |
 | provider-backed 旧数据 | namespace key 改为 hashed-v1；本文不要求 provider 回读或迁移旧 key 下的数据 |
-| `ActorStore` 调用方 | public `ActorStore::open(path)` 被移除或降为 crate-private；外部代码改用 `open_under()` |
+| `ActrStore` 调用方 | public `ActrStore::open(path)` 被移除或降为 crate-private；外部代码改用 `open_under()` |
 | 手工读取旧数据库的程序 | 不再自动找到旧路径 |
 
 因此提交和发布说明应使用 breaking 标记，例如：
 
 ```text
-fix!(hyper): isolate actor storage with verified hashed namespaces
+fix!(hyper): isolate actr storage with verified hashed namespaces
 ```
 
 如果项目版本策略不允许安全修复使用 `fix!`，应拆成：
@@ -945,7 +945,7 @@ fix!(hyper): isolate actor storage with verified hashed namespaces
 - “已有 `.actr` 包只要签名有效就一定继续可用”；
 - “保留 public raw open 不影响安全边界”。
 
-Native host 加载的 WASM 包仍经过 Hyper 的 package verification 和 ActorStore 路径，
+Native host 加载的 WASM 包仍经过 Hyper 的 package verification 和 ActrStore 路径，
 因此属于本修复影响范围；只有编译目标本身为 `wasm32` 的 host 代码路径可能被 cfg 排除。
 
 ### 6.3 运行时升级行为
@@ -973,7 +973,7 @@ Native host 加载的 WASM 包仍经过 Hyper 的 package verification 和 Actor
 | 9 | 旧模板不能静默继续或被忽略 | 删除模板能力；旧配置通过 tombstone 显式报错 |
 | 10 | 自定义外置存储仍可配置 | 通过显式 `storage_root` |
 | 11 | PlatformProvider 语义变化不会静默发生 | trait 接收强类型 `StorageNamespace`，旧实现编译失败 |
-| 12 | raw ActorStore open 不能绕过 root-aware 入口 | public API 只提供 `open_under()` |
+| 12 | raw ActrStore open 不能绕过 root-aware 入口 | public API 只提供 `open_under()` |
 | 13 | symlink 在声明的 root 独占威胁模型内被拒绝 | secure root + ancestor check + SQLite NOFOLLOW |
 | 14 | 开库失败不产生 Issuer 注册状态 | 保持开库先于 Issuer |
 | 15 | 错误 API 不新增公开枚举分支 | 复用 `InvalidManifest` |
@@ -1007,7 +1007,7 @@ Hyper 的保证从 provider 返回边界开始。内置 `RegistryTrust` 则通�
 
 - [ ] 增加 `actr-protocol.workspace = true` 依赖并确认无 dependency cycle
 - [ ] 新增 `crates/actr-pack/src/identity.rs`
-- [ ] `ValidatedActorIdentity::from_manifest()` 委托 `ActrType::validate()`
+- [ ] `ValidatedActrIdentity::from_manifest()` 委托 `ActrType::validate()`
 - [ ] 实现 `StorageNamespaceId`、域分隔 hash、`into_bytes()` 和 `to_hex()`
 - [ ] 在 `crates/actr-pack/src/lib.rs` 导出所需类型
 - [ ] 在 `verify()`、`verify_bounded()`、`verify_with_limits()` 公共实现路径接入校验
@@ -1041,9 +1041,9 @@ Hyper 的保证从 provider 返回边界开始。内置 `RegistryTrust` 则通�
 - [ ] 更新示例配置和用户文档，确认生产代码无 `NamespaceResolver` 残留
 - [ ] Hyper 初始化创建、检查并 canonicalize storage root
 - [ ] canonical root 只保存于 `HyperInner`
-- [ ] `SecureStorageRoot::path_for()` 唯一实现 `actors/v1/<hash>/store.sqlite3`
+- [ ] `SecureStorageRoot::path_for()` 唯一实现 `actrs/v1/<hash>/store.sqlite3`
 - [ ] `resolve_storage_path()` 与 bootstrap 共用相同推导函数
-- [ ] 保持 ActorStore open 在 Issuer register 之前
+- [ ] 保持 ActrStore open 在 Issuer register 之前
 - [ ] 复用 `HyperError::InvalidManifest`
 
 ### platform/storage
@@ -1053,9 +1053,9 @@ Hyper 的保证从 provider 返回边界开始。内置 `RegistryTrust` 则通�
 - [ ] 更新所有 provider、mock、fixture 和下游实现；不提供裸字符串兼容适配器
 - [ ] Hyper platform 分支传强类型 namespace
 - [ ] NativePlatform 使用 digest 映射自己的 root，不把 opaque key 当路径
-- [ ] 新增 `SecureStorageRoot` / `ActorStore::open_under`
+- [ ] 新增 `SecureStorageRoot` / `ActrStore::open_under`
 - [ ] `prepare_database_path()` 逐级创建并检查祖先，禁止退回裸 `create_dir_all()`
-- [ ] 删除或降级 public `ActorStore::open(path)` 为 crate-private `open_unchecked()`
+- [ ] 删除或降级 public `ActrStore::open(path)` 为 crate-private `open_unchecked()`
 - [ ] 迁移 platform-native、`lib_tests.rs`、`storage/db_tests.rs` 的 raw open 调用
 - [ ] 检查 root、祖先 symlink 和 Windows reparse point
 - [ ] SQLite 使用 `SQLITE_OPEN_NOFOLLOW`
@@ -1073,10 +1073,10 @@ Hyper 的保证从 provider 返回边界开始。内置 `RegistryTrust` 则通�
 - [ ] 用 `rg` 确认没有生产 `NamespaceResolver`、旧模板 API 或 public raw open 残留
 - [ ] 发布前按**字节**扫描在用 `.actr` 的三段身份（`Name` 的 32 上限按 UTF-8 字节计，CJK 约 10 字即超限），列出不满足新规则的包并重新发布
 - [ ] 同时扫描配置文件与 CLI 中的 ActrType 字符串：`from_string_repr()` 现在会走 `validate_version()`，写法不规范的 version（含空格、非 ASCII 等）将从「能解析」变为「报错」
-- [ ] 盘点下游自定义 provider、`ActorStore::open(path)` 和模板配置调用方
-- [ ] 更新配置示例和 release notes，突出身份规则、provider trait 和 ActorStore API 变更
+- [ ] 盘点下游自定义 provider、`ActrStore::open(path)` 和模板配置调用方
+- [ ] 更新配置示例和 release notes，突出身份规则、provider trait 和 ActrStore API 变更
 - [ ] 在 Issue #350 同步修订 Issuer 拒绝验收项
-- [ ] 发布前确认部署方接受旧 ActorStore 和 provider-backed namespace 数据重置
+- [ ] 发布前确认部署方接受旧 ActrStore 和 provider-backed namespace 数据重置
 
 ---
 

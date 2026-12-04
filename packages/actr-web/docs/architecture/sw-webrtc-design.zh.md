@@ -97,7 +97,7 @@
 ### 阶段 2️⃣：消息发送
 
 ```
-SW: Actor 调用
+SW: Actr 调用
    │ ctx.call(peer_id, request)
    ↓
 SW: Gate.send_request()

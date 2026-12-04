@@ -4,7 +4,7 @@ use tracing::info;
 
 mod generated;
 use generated::greeter::{GreetRequest, GreetResponse};
-use generated::greeter_actor::{GreeterServiceHandler, GreeterServiceWorkload};
+use generated::greeter_actr::{GreeterServiceHandler, GreeterServiceWorkload};
 
 struct GreeterService;
 
@@ -14,7 +14,7 @@ impl GreeterServiceHandler for GreeterService {
         &self,
         request: GreetRequest,
         _ctx: &C,
-    ) -> actr_protocol::ActorResult<GreetResponse> {
+    ) -> actr_protocol::ActrResult<GreetResponse> {
         info!("✅ Server received greeting request from: {}", request.name);
         Ok(GreetResponse {
             message: format!("Hello, {}! (from ACL-protected server)", request.name),
@@ -53,7 +53,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _actr_ref = node.start().await?;
     info!("🚀 ActrNode started successfully!");
     info!("🎉 Greeter Server is running and registered with ACL protection");
-    info!("   ACL: Only allowing 'allowed-greeter-client' actor type");
+    info!("   ACL: Only allowing 'allowed-greeter-client' actr type");
 
     // Keep running
     tokio::signal::ctrl_c().await?;

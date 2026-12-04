@@ -1,6 +1,6 @@
 # E2E 测试
 
-Actor-RTC Web 的端到端测试套件。
+Actr Web 的端到端测试套件。
 
 ## 测试工具
 
@@ -15,7 +15,7 @@ tests/e2e/
 ├── puppeteer/          # Puppeteer 测试
 │   └── basic.test.ts   # 基础功能测试
 ├── browser/            # Playwright 测试
-│   └── actor-client.spec.ts  # ActorClient E2E 测试
+│   └── actr-client.spec.ts  # ActrClient E2E 测试
 ├── package.json
 ├── vitest.config.ts
 └── playwright.config.ts
@@ -70,12 +70,12 @@ npm run test:browser
 - ✅ 页面加载
 - ✅ WASM 模块加载
 - ✅ 浏览器 API 支持检查
-- ✅ ActorClient 初始化
+- ✅ ActrClient 初始化
 - ✅ IndexedDB 操作
 - ✅ 页面加载性能
 - ✅ WASM 文件大小检查
 
-### Playwright 测试 (browser/actor-client.spec.ts)
+### Playwright 测试 (browser/actr-client.spec.ts)
 
 - ✅ 页面标题
 - ✅ 连接状态显示

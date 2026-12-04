@@ -13,7 +13,7 @@ enum RealmProfileStore {
         let signingKeyId: String
     }
 
-    // Index the pinned digests by signer and exact Actor type so a revoked key
+    // Index the pinned digests by signer and exact Actr type so a revoked key
     // cannot keep a digest pinned after all evidence from that key is dropped.
     private typealias PackageDigestPins = [String: [String: String]]
 

@@ -114,7 +114,7 @@ fn assert_bind_ip(addresses: &[std::net::SocketAddr], expected: Ipv4Addr) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn p00_a_is_only_connect_initiator_and_pair_is_bidirectionally_usable() {
-    // Production Loran uses reverse ActorId ordering for the stable role
+    // Production Loran uses reverse ActrId ordering for the stable role
     // tie-break. Keep A above B when this scenario requires A to offer.
     let mut pair = MobileRtcPairHarness::new(51_002, 51_001).await;
     pair.establish(ConnectionInitiator::A).await;

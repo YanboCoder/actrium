@@ -22,7 +22,7 @@ import io.actrium.actr.actrErrorRequiresDlq
  * Call via RPC proxy with default PayloadType.RPC_RELIABLE and 30s timeout.
  *
  * This sends a request through the local workload's RPC proxy mechanism.
- * The workload's dispatch() method handles routing to the remote actor.
+ * The workload's dispatch() method handles routing to the remote actr.
  *
  * Example:
  * ```kotlin
@@ -40,7 +40,7 @@ suspend fun ActrRef.call(
  * Send a one-way message via RPC proxy with default PayloadType.RPC_RELIABLE.
  *
  * This sends a message through the local workload's RPC proxy mechanism.
- * The workload's dispatch() method handles routing to the remote actor.
+ * The workload's dispatch() method handles routing to the remote actr.
  *
  * Example:
  * ```kotlin
@@ -79,7 +79,7 @@ suspend fun ActrRef.callCatching(
     timeoutMs: Long = 30000L,
 ): Result<ByteArray> = runCatching { call(routeKey, requestPayload, payloadType, timeoutMs) }
 
-/** Discover actors and wrap the result. */
+/** Discover actrs and wrap the result. */
 suspend fun ActrRef.discoverCatching(
     typeString: String,
     count: UInt = 1u,

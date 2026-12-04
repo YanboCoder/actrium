@@ -75,42 +75,42 @@ impl RouteTable {
     // ========== ActrId Routes ==========
 
     /// Register a route for an ActrId.
-    pub fn register_id(&self, actor_id: ActrId, entry: RouteEntry) {
+    pub fn register_id(&self, actr_id: ActrId, entry: RouteEntry) {
         let mut routes = self.id_routes.write();
-        routes.entry(actor_id.clone()).or_default().push(entry);
+        routes.entry(actr_id.clone()).or_default().push(entry);
 
         // Sort by priority.
-        if let Some(entries) = routes.get_mut(&actor_id) {
+        if let Some(entries) = routes.get_mut(&actr_id) {
             entries.sort_by_key(|e| e.priority);
         }
 
-        log::debug!("[RouteTable] Registered route for ActrId: {:?}", actor_id);
+        log::debug!("[RouteTable] Registered route for ActrId: {:?}", actr_id);
     }
 
     /// Unregister all routes for an ActrId.
-    pub fn unregister_id(&self, actor_id: &ActrId) {
+    pub fn unregister_id(&self, actr_id: &ActrId) {
         let mut routes = self.id_routes.write();
-        routes.remove(actor_id);
+        routes.remove(actr_id);
         log::debug!(
             "[RouteTable] Unregistered all routes for ActrId: {:?}",
-            actor_id
+            actr_id
         );
     }
 
     /// Look up the best route for an ActrId.
-    pub fn lookup_id(&self, actor_id: &ActrId) -> Option<Dest> {
+    pub fn lookup_id(&self, actr_id: &ActrId) -> Option<Dest> {
         let routes = self.id_routes.read();
-        routes.get(actor_id).and_then(|entries| {
+        routes.get(actr_id).and_then(|entries| {
             // Return the first available route.
             entries.iter().find(|e| e.available).map(|e| e.dest.clone())
         })
     }
 
     /// Look up all available routes for an ActrId.
-    pub fn lookup_id_all(&self, actor_id: &ActrId) -> Vec<Dest> {
+    pub fn lookup_id_all(&self, actr_id: &ActrId) -> Vec<Dest> {
         let routes = self.id_routes.read();
         routes
-            .get(actor_id)
+            .get(actr_id)
             .map(|entries| {
                 entries
                     .iter()
@@ -271,16 +271,16 @@ mod tests {
     fn test_route_registration_and_lookup() {
         let table = RouteTable::new();
 
-        let actor_id = ActrId {
+        let actr_id = ActrId {
             realm: "test@example.com".to_string(),
             serial_number: 123,
         };
 
         let dest = Dest::Peer("node1".to_string());
 
-        table.register_id(actor_id.clone(), RouteEntry::new(dest.clone()));
+        table.register_id(actr_id.clone(), RouteEntry::new(dest.clone()));
 
-        let result = table.lookup_id(&actor_id);
+        let result = table.lookup_id(&actr_id);
         assert!(result.is_some());
         assert_eq!(result.unwrap(), dest);
     }

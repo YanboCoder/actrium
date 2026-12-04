@@ -191,7 +191,7 @@ fn spawn_large_request(
     request_id: &str,
     data: Vec<u8>,
     timeout_ms: i64,
-) -> tokio::task::JoinHandle<actr_protocol::ActorResult<Bytes>> {
+) -> tokio::task::JoinHandle<actr_protocol::ActrResult<Bytes>> {
     let gate = harness.peer(from_serial).gate.clone();
     let target_id = harness.peer(to_serial).id.clone();
     let request_id = request_id.to_string();
@@ -405,7 +405,7 @@ async fn wait_for_send_to_pause(
 }
 
 async fn expect_bounded_failure(
-    handle: tokio::task::JoinHandle<actr_protocol::ActorResult<Bytes>>,
+    handle: tokio::task::JoinHandle<actr_protocol::ActrResult<Bytes>>,
     label: &str,
     timeout: Duration,
 ) -> ActrError {
@@ -423,7 +423,7 @@ async fn expect_bounded_failure(
 }
 
 async fn expect_bounded_completion(
-    handle: tokio::task::JoinHandle<actr_protocol::ActorResult<Bytes>>,
+    handle: tokio::task::JoinHandle<actr_protocol::ActrResult<Bytes>>,
     label: &str,
     data: &[u8],
     expected_hash: &[u8; 32],

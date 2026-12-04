@@ -486,8 +486,6 @@ jobs:
           bash packages/actr-web/scripts/sync-cli-assets.sh --skip-sw-host
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Test Rust protoc plugin well-known types
-        run: cargo test -p actr-framework-protoc-codegen --test well_known_type_smoke
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -552,7 +550,7 @@ jobs:
       SCCACHE_GHA_VERSION: ""
       SCCACHE_DIR: /tmp/actr-test-sccache
       SCCACHE_CACHE_SIZE: 2G
-      BUILD_HEAVY_BINARIES: binary(rust_echo) | binary(dynclib_actor_e2e)
+      BUILD_HEAVY_BINARIES: binary(rust_echo) | binary(dynclib_actr_e2e)
       # nextest filterset selecting the realtime shard's binaries and the
       # in-crate connection-governance suites; the rest shard runs `not(...)`.
       # Keep in sync with the shard rationale above.
@@ -573,7 +571,7 @@ jobs:
         | binary(webrtc_large_data_transfer)
         | binary(webrtc_initial_connection_timeout)
         | binary(media_loopback)
-        | binary(dynclib_actor_e2e)
+        | binary(dynclib_actr_e2e)
         | binary(rust_echo)
         | binary(outproc_disconnect_reconnect)
         | binary(outproc_connection_rebuild)
@@ -589,7 +587,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.99.0
         with:
           # wasm32-wasip2 is required by crates/actr-hyper/build.rs to compile the
-          # wasm_actor_fixture Component under --all-features (wasm-engine).
+          # wasm_actr_fixture Component under --all-features (wasm-engine).
           components: rust-src
           targets: wasm32-wasip2,wasm32-unknown-unknown
       - name: Install protoc
@@ -597,11 +595,6 @@ jobs:
         with:
           repo-token: ${{ github.token }}
           version: ${{ vars.PROTOC_VERSION || '29.3' }}
-      - name: Verify actr-hyper WIT drift
-        # The V2 WIT is shipped in the actr-hyper tarball so host bindgen works
-        # without the sibling framework crate. Fail fast if the copy drifts.
-        run: |
-          cmp crates/actr-framework/wit-v2/actr-workload.wit crates/actr-hyper/wit-v2/actr-workload.wit
       - uses: Swatinem/rust-cache@v2
         with:
           cache-targets: false

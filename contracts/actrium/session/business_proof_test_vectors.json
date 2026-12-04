@@ -6,7 +6,7 @@
     {
       "name": "request",
       "session_id": "session-1",
-      "service_actor_id": "service:documents",
+      "service_actr_id": "service:documents",
       "channel_id": "channel-2",
       "route_key": "documents/read",
       "capability": "documents:read",
@@ -23,7 +23,7 @@
     {
       "name": "success_response",
       "session_id": "session-1",
-      "service_actor_id": "service:documents",
+      "service_actr_id": "service:documents",
       "channel_id": "channel-2",
       "route_key": "documents/read",
       "capability": "documents:read",
@@ -40,7 +40,7 @@
     {
       "name": "error_response",
       "session_id": "session-1",
-      "service_actor_id": "service:documents",
+      "service_actr_id": "service:documents",
       "channel_id": "channel-2",
       "route_key": "documents/read",
       "capability": "documents:read",

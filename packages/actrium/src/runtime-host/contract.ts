@@ -9,8 +9,8 @@ import type { TTSSpeakInput, TTSSpeakOutput, TTSVoice } from './guest-tts';
  * The contract defines Host-side boundary schemas. The effective capability
  * set only includes supported implementations (see `capability-model.ts`).
  *
- * The host fixes the Service target to the current Service ActorId; the Guest
- * never supplies an ActorId. Business routes stay opaque strings here and are
+ * The host fixes the Service target to the current Service ActrId; the Guest
+ * never supplies an ActrId. Business routes stay opaque strings here and are
  * checked against the package capability manifest once route gating lands.
  */
 

@@ -1,13 +1,13 @@
-//! Context for actor-internal execution.
+//! Context for actr-internal execution.
 //!
 //! Mirrors the `actr` `Context` trait and provides communication primitives
-//! used inside actors.
+//! used inside actrs.
 
 use std::rc::Rc;
 
 use actr_protocol::prost::Message as ProstMessage;
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, Direction, MetadataEntry, PayloadType, RpcEnvelope,
+    ActrError, ActrId, ActrResult, ActrType, Direction, MetadataEntry, PayloadType, RpcEnvelope,
     RpcRequest,
 };
 use bytes::Bytes;
@@ -17,14 +17,14 @@ use crate::WebContext;
 use crate::outbound::Gate;
 use crate::web_context::RuntimeBridge;
 
-/// Runtime context for actors in the Web runtime.
+/// Runtime context for actrs in the Web runtime.
 ///
 /// Mirrors `actr`'s `RuntimeContext`.
 pub struct RuntimeContext {
-    /// Current actor ID.
+    /// Current actr ID.
     self_id: ActrId,
 
-    /// Caller actor ID.
+    /// Caller actr ID.
     caller_id: Option<ActrId>,
 
     /// Trace identifiers.
@@ -76,7 +76,7 @@ impl RuntimeContext {
         payload_type: PayloadType,
         payload: &[u8],
         timeout_ms: i64,
-    ) -> ActorResult<Vec<u8>> {
+    ) -> ActrResult<Vec<u8>> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         let timeout_ms = crate::outbound::validate_rpc_timeout_ms(timeout_ms)?;
         let started_at = web_time::Instant::now();
@@ -146,7 +146,7 @@ impl RuntimeContext {
         route_key: &str,
         payload_type: PayloadType,
         payload: Vec<u8>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         crate::outbound::validate_rpc_payload_type(payload_type)?;
         if let Some(bridge) = &self.bridge
             && let Err(error) = bridge.ensure_connection(target).await
@@ -207,7 +207,7 @@ impl WebContext for RuntimeContext {
         route_key: &str,
         payload: &[u8],
         timeout_ms: i64,
-    ) -> ActorResult<Vec<u8>> {
+    ) -> ActrResult<Vec<u8>> {
         self.call_raw_with_type(
             target,
             route_key,
@@ -218,7 +218,7 @@ impl WebContext for RuntimeContext {
         .await
     }
 
-    async fn discover(&self, target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover(&self, target_type: &ActrType) -> ActrResult<ActrId> {
         match &self.bridge {
             Some(bridge) => bridge.discover_target(target_type).await,
             None => Err(actr_protocol::ActrError::Unavailable(
@@ -234,7 +234,7 @@ impl WebContext for RuntimeContext {
         target: &ActrId,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         let payload = request.encode_to_vec();
         let response_bytes = self
             .call_raw_with_type(
@@ -255,7 +255,7 @@ impl WebContext for RuntimeContext {
         })
     }
 
-    async fn tell<R: RpcRequest>(&self, target: &ActrId, message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, target: &ActrId, message: R) -> ActrResult<()> {
         // 1. Encode the message and delegate to the shared raw tell path.
         //    Passing the Vec by value lets tell_raw move it into Bytes with
         //    no extra copy (a &[u8] parameter would force a clone).
@@ -264,12 +264,7 @@ impl WebContext for RuntimeContext {
             .await
     }
 
-    async fn tell_raw(
-        &self,
-        target: &ActrId,
-        route_key: &str,
-        payload: Vec<u8>,
-    ) -> ActorResult<()> {
+    async fn tell_raw(&self, target: &ActrId, route_key: &str, payload: Vec<u8>) -> ActrResult<()> {
         self.tell_raw_with_type(target, route_key, PayloadType::RpcSignal, payload)
             .await
     }
@@ -283,7 +278,7 @@ impl WebContext for RuntimeContext {
         &self,
         stream_id: String,
         callback: Box<dyn FnMut(Bytes) + 'static>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::info!("[Context] register_stream: {}", stream_id);
 
         match &self.bridge {
@@ -294,7 +289,7 @@ impl WebContext for RuntimeContext {
         }
     }
 
-    async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         log::info!("[Context] unregister_stream: {}", stream_id);
 
         match &self.bridge {
@@ -309,7 +304,7 @@ impl WebContext for RuntimeContext {
         &self,
         _track_id: String,
         _callback: Box<dyn FnMut(Bytes) + 'static>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         // Media-track fast path is intentionally not wired on the web target
         // (see crates/actr-framework/src/web/context.rs §"DataChunk / MediaTrack
         // fast paths"). Returning Unavailable is consistent with the
@@ -320,7 +315,7 @@ impl WebContext for RuntimeContext {
         ))
     }
 
-    async fn unregister_media_track(&self, _track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _track_id: &str) -> ActrResult<()> {
         Err(actr_protocol::ActrError::Unavailable(
             "unregister_media_track is not supported in the web runtime".to_string(),
         ))
@@ -333,7 +328,7 @@ impl WebContext for RuntimeContext {
         target: &ActrId,
         track_id: &str,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::debug!(
             "[Context] send_media_sample: target={:?}, track_id={}, size={}",
             target,
@@ -364,7 +359,7 @@ impl WebContext for RuntimeContext {
         target: &ActrId,
         stream_id: &str,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         log::debug!(
             "[Context] send_data_chunk: target={:?}, stream_id={}, size={}",
             target,

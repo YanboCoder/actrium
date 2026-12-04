@@ -1,7 +1,7 @@
 use super::*;
 use crate::lifecycle::test_recovery_policy as tp;
 
-fn test_actor_id() -> ActrId {
+fn test_actr_id() -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number: 42,
@@ -10,10 +10,10 @@ fn test_actor_id() -> ActrId {
 
 #[tokio::test]
 async fn soft_renew_preserves_identity() {
-    let snap = SessionSnapshot::empty_with_id(test_actor_id(), 1);
+    let snap = SessionSnapshot::empty_with_id(test_actr_id(), 1);
     let state = SessionState::new(snap);
 
-    assert_eq!(state.actor_id().await.serial_number, 42);
+    assert_eq!(state.actr_id().await.serial_number, 42);
     assert_eq!(state.generation().await, 1);
     assert_eq!(state.phase().await, SessionPhase::Active);
 
@@ -42,7 +42,7 @@ async fn soft_renew_preserves_identity() {
         .await;
 
     // Identity unchanged.
-    assert_eq!(state.actor_id().await.serial_number, 42);
+    assert_eq!(state.actr_id().await.serial_number, 42);
     assert_eq!(state.generation().await, 1);
     // Credentials updated.
     assert_eq!(state.credential().await.key_id, 99);
@@ -51,17 +51,17 @@ async fn soft_renew_preserves_identity() {
 
 #[tokio::test]
 async fn hard_rebind_bumps_generation() {
-    let old = SessionSnapshot::empty_with_id(test_actor_id(), 1);
+    let old = SessionSnapshot::empty_with_id(test_actr_id(), 1);
     let state = SessionState::new(old);
 
     let new_id = ActrId {
         serial_number: 99,
-        ..test_actor_id()
+        ..test_actr_id()
     };
     let new_snap = SessionSnapshot::empty_with_id(new_id, 2);
     let _old_snap = state.commit_hard_rebind(new_snap).await;
 
-    assert_eq!(state.actor_id().await.serial_number, 99);
+    assert_eq!(state.actr_id().await.serial_number, 99);
     assert_eq!(state.generation().await, 2);
     assert_eq!(state.phase().await, SessionPhase::Active);
     assert!(!state.is_current_generation(1).await);
@@ -70,7 +70,7 @@ async fn hard_rebind_bumps_generation() {
 
 #[tokio::test]
 async fn phase_transitions_cover_all_states() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 1));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 1));
     assert_eq!(state.phase().await, SessionPhase::Active);
 
     state.enter_rebinding().await;
@@ -85,7 +85,7 @@ async fn phase_transitions_cover_all_states() {
 
 #[tokio::test]
 async fn readiness_subscription_tracks_phase_and_generation() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 1));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 1));
     let mut readiness = state.subscribe_readiness();
 
     assert_eq!(
@@ -110,7 +110,7 @@ async fn readiness_subscription_tracks_phase_and_generation() {
     );
 
     state
-        .commit_hard_rebind_unpublished(SessionSnapshot::empty_with_id(test_actor_id(), 2))
+        .commit_hard_rebind_unpublished(SessionSnapshot::empty_with_id(test_actr_id(), 2))
         .await;
     readiness
         .changed()
@@ -140,15 +140,15 @@ async fn readiness_subscription_tracks_phase_and_generation() {
 
 #[tokio::test]
 async fn sync_readers_return_some_when_unlocked() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 7));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 7));
     // No contending lock held → try_read succeeds.
-    assert_eq!(state.actor_id_sync().map(|i| i.serial_number), Some(42));
+    assert_eq!(state.actr_id_sync().map(|i| i.serial_number), Some(42));
     assert_eq!(state.generation_sync(), Some(7));
 }
 
 #[tokio::test]
 async fn snapshot_clone_and_credential_accessors_reflect_state() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 3));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 3));
 
     // Full snapshot clone carries the generation.
     assert_eq!(state.snapshot().await.generation, 3);
@@ -163,9 +163,9 @@ async fn snapshot_clone_and_credential_accessors_reflect_state() {
 
 #[tokio::test]
 async fn commit_hard_rebind_returns_previous_snapshot() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 1));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 1));
     let prev = state
-        .commit_hard_rebind(SessionSnapshot::empty_with_id(test_actor_id(), 5))
+        .commit_hard_rebind(SessionSnapshot::empty_with_id(test_actr_id(), 5))
         .await;
     // Returned snapshot is the pre-rebind one (generation 1).
     assert_eq!(prev.generation, 1);
@@ -176,12 +176,12 @@ async fn commit_hard_rebind_returns_previous_snapshot() {
 
 #[tokio::test]
 async fn commit_hard_rebind_emits_session_activated_for_new_generation() {
-    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actor_id(), 1));
+    let state = SessionState::new(SessionSnapshot::empty_with_id(test_actr_id(), 1));
     let (fact_tx, mut fact_rx) = tokio::sync::mpsc::unbounded_channel();
     state.set_fact_sink(SupervisorFactSink::new(fact_tx)).await;
 
     state
-        .commit_hard_rebind(SessionSnapshot::empty_with_id(test_actor_id(), 9))
+        .commit_hard_rebind(SessionSnapshot::empty_with_id(test_actr_id(), 9))
         .await;
 
     assert_eq!(state.generation().await, 9);
@@ -205,7 +205,7 @@ async fn phase_transition_is_visible_before_the_writer_returns() {
     // BEFORE the transition must already observe the new projection once
     // set_phase returns — no window where `inner.phase` has moved but the
     // watch still admits under the old value.
-    let snapshot = SessionSnapshot::empty_with_id(test_actor_id(), 4);
+    let snapshot = SessionSnapshot::empty_with_id(test_actr_id(), 4);
     let state = SessionState::new(snapshot);
     let mut readiness = state.subscribe_readiness();
 
@@ -225,11 +225,11 @@ async fn hard_rebind_generation_is_visible_before_the_writer_returns() {
     // Same contract for the generation bump: once the hard-rebind commit
     // returns, an old-generation receiver must already observe the new
     // generation, so a stale context cannot pass the readiness check.
-    let snapshot = SessionSnapshot::empty_with_id(test_actor_id(), 5);
+    let snapshot = SessionSnapshot::empty_with_id(test_actr_id(), 5);
     let state = SessionState::new(snapshot);
     let mut readiness = state.subscribe_readiness();
 
-    let replacement = SessionSnapshot::empty_with_id(test_actor_id(), 6);
+    let replacement = SessionSnapshot::empty_with_id(test_actr_id(), 6);
     state.commit_hard_rebind(replacement).await;
 
     assert_eq!(

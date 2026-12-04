@@ -148,7 +148,7 @@ async fn mobile_answerer_same_id_restart_bounds_old_call_then_new_operation_reco
 async fn mixed_role_mobile_keeps_healthy_peer_rpc_and_stream_during_other_link_fault() {
     use actr_hyper::lifecycle::{NetworkAvailability, NetworkTransportFlags};
     use actr_hyper::test_support::{
-        LinkDirection, LoranTestServices, MobileEventDriver, PacketRule, TestHarness, make_actor_id,
+        LinkDirection, LoranTestServices, MobileEventDriver, PacketRule, TestHarness, make_actr_id,
     };
     use actr_protocol::{DataChunk, PayloadType, prost::Message};
     const A: u64 = 67_002;
@@ -157,7 +157,7 @@ async fn mixed_role_mobile_keeps_healthy_peer_rpc_and_stream_during_other_link_f
     let services = LoranTestServices::start().await.unwrap();
     let mut h = TestHarness::with_external_signaling(services.signaling_url()).await;
     for serial in [A, B, C] {
-        let id = make_actor_id(serial);
+        let id = make_actr_id(serial);
         h.add_peer_with_rtc_configuration_and_credential(
             serial,
             services.rtc_configuration(&id, false),

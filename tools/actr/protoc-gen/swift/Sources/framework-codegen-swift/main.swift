@@ -301,7 +301,7 @@ struct ActrFrameworkGenerator {
                 }
             }
 
-            let suffix = hasLocal ? ".actor.swift" : ".client.swift"
+            let suffix = hasLocal ? ".actr.swift" : ".client.swift"
             var generatedFile = Google_Protobuf_Compiler_CodeGeneratorResponse.File()
             generatedFile.name = fileDescriptor.name.replacingOccurrences(of: ".proto", with: suffix)
             generatedFile.content = content

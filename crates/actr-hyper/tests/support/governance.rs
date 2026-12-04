@@ -8,10 +8,10 @@ use std::time::Duration;
 use actr_framework::{Bytes, Context, MessageDispatcher, Workload};
 use actr_hyper::lifecycle::{AppLifecycleState, NetworkEventHandle};
 use actr_hyper::test_support::{
-    LoranTestServices, TestRtcControl, TestRtcRole, make_actor_id, make_actor_type,
+    LoranTestServices, TestRtcControl, TestRtcRole, make_actr_id, make_actr_type,
 };
 use actr_hyper::{ActrRef, Attached, Hyper, HyperConfig, Node, StaticTrust};
-use actr_protocol::{ActorResult, DataChunk, PayloadType, RpcEnvelope, register_response};
+use actr_protocol::{ActrResult, DataChunk, PayloadType, RpcEnvelope, register_response};
 use async_trait::async_trait;
 use tempfile::TempDir;
 use tokio::sync::{Notify, Semaphore};
@@ -24,7 +24,7 @@ pub const WAIT: Duration = Duration::from_secs(20);
 async fn start_node_with_fixture_registration(
     mut node: Node<Attached>,
     registration: register_response::RegisterOk,
-) -> ActorResult<ActrRef> {
+) -> ActrResult<ActrRef> {
     let mut attachment = node.attachment.take().expect("attached fixture node");
     attachment.node.set_preregistered_credential(registration);
     let signaling = attachment.node.signaling_client.clone();
@@ -111,7 +111,7 @@ impl MessageDispatcher for RecordingDispatcher {
         w: &Self::Workload,
         e: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let payload = e.payload.clone().unwrap_or_default();
         w.0.record(e.route_key.clone(), payload.clone());
         match e.route_key.as_str() {
@@ -178,7 +178,7 @@ impl Nodes {
         let mut started = Vec::new();
         let mut events = Vec::new();
         for i in 0..2 {
-            let id = make_actor_id(serials[i]);
+            let id = make_actr_id(serials[i]);
             let hyper = Hyper::new(HyperConfig::new(
                 dirs[i].path(),
                 Arc::new(StaticTrust::dev_only()),
@@ -188,7 +188,7 @@ impl Nodes {
             let config = actr_config::RuntimeConfig {
                 package: actr_config::PackageInfo {
                     name: format!("governance-{i}"),
-                    actr_type: make_actor_type(),
+                    actr_type: make_actr_type(),
                     description: None,
                     authors: vec![],
                     license: None,
@@ -270,7 +270,7 @@ impl Nodes {
         pair.echo(0, "baseline").await;
         pair.echo(1, "baseline").await;
         assert_eq!(
-            pair.rtc[0].role(&pair.nodes[1].actor_id()).await,
+            pair.rtc[0].role(&pair.nodes[1].actr_id()).await,
             Some(mobile_role)
         );
         pair
@@ -282,12 +282,12 @@ impl Nodes {
         route: &str,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         self.nodes[from]
             .app_context()
             .await
             .call_raw(
-                &actr_framework::Dest::Peer(self.nodes[1 - from].actor_id()),
+                &actr_framework::Dest::Peer(self.nodes[1 - from].actr_id()),
                 route.into(),
                 PayloadType::RpcReliable,
                 payload,
@@ -311,7 +311,7 @@ impl Nodes {
             .await
             .unwrap();
         self.rtc[i]
-            .wait_state(&self.nodes[1 - i].actor_id(), WAIT, |s| !s.sendable)
+            .wait_state(&self.nodes[1 - i].actr_id(), WAIT, |s| !s.sendable)
             .await
             .expect("background revoke");
     }
@@ -326,8 +326,8 @@ impl Nodes {
     }
 
     pub async fn ready(&self) -> [actr_framework::WebRtcPeerState; 2] {
-        let a_id = self.nodes[0].actor_id();
-        let b_id = self.nodes[1].actor_id();
+        let a_id = self.nodes[0].actr_id();
+        let b_id = self.nodes[1].actr_id();
         let (a, b) = tokio::join!(
             self.rtc[0].wait_sendable(&b_id, WAIT),
             self.rtc[1].wait_sendable(&a_id, WAIT)
@@ -341,7 +341,7 @@ impl Nodes {
             .app_context()
             .await
             .send_data_chunk_with_type(
-                &actr_framework::Dest::Peer(self.nodes[1 - from].actor_id()),
+                &actr_framework::Dest::Peer(self.nodes[1 - from].actr_id()),
                 lane,
                 DataChunk {
                     stream_id: stream.into(),

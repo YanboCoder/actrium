@@ -2080,9 +2080,9 @@ extension BrowserViewModel {
     /// titles, not UI copy, so they cannot live in a locale resource.
     private static let blankTabTitles: Set<String> = [
         "New Tab",
-        // language-allow: retired Simplified/Traditional Chinese titles persisted tabs may still carry
+        // cjk-allow: retired Simplified/Traditional Chinese titles persisted tabs may still carry
         "新页签", "新分頁",
-        // language-allow: retired Japanese/Korean titles persisted tabs may still carry
+        // cjk-allow: retired Japanese/Korean titles persisted tabs may still carry
         "新規タブ", "새 탭",
         // language-allow: retired Spanish/Russian/French titles persisted tabs may still carry
         "Nueva pestaña", "Новая вкладка", "Nouvel onglet"

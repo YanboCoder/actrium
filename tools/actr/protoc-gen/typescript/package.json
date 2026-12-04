@@ -2,7 +2,7 @@
   "name": "framework-codegen-typescript",
   "version": "0.10.7",
   "private": true,
-  "description": "TypeScript protoc plugin for Actor-RTC framework",
+  "description": "TypeScript protoc plugin for Actr framework",
   "bin": {
     "protoc-gen-actrframework-typescript": "scripts/protoc-gen-actrframework-typescript"
   },

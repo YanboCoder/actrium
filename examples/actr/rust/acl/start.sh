@@ -10,8 +10,8 @@ NC='\033[0m' # No Color
 # Directories
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-ACTOR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
-LORAN_DIR="$ACTOR_RTC_DIR"
+ACTR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
+LORAN_DIR="$ACTR_RTC_DIR"
 # Try multiple config locations
 LORAN_CONFIG=""
 for candidate in "$SCRIPT_DIR/loran-config.toml" "$WORKSPACE_ROOT/loran-config.toml" "$LORAN_DIR/loran/config/loran.example.toml"; do
@@ -144,10 +144,10 @@ if [ -z "$REALM" ]; then REALM=acl-demo@example.com; fi
 
 sqlite3 "$LORAN_DB" <<EOF
 INSERT OR IGNORE INTO realm (name, status, enabled, created_at) VALUES ('$REALM', 'active', 1, strftime('%s','now'));
-DELETE FROM actoracl WHERE realm = '$REALM';
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+DELETE FROM actr_acl WHERE realm = '$REALM';
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'acme/allowed-greeter-client@1.0.0', 'acme/greeter.GreeterService@1.0.0', 1);
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'acme/greeter.GreeterService@1.0.0', 'acme/allowed-greeter-client@1.0.0', 1);
 EOF
 
@@ -168,10 +168,10 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 ACTR_GEN_CMD=""
 if command -v actr > /dev/null 2>&1; then
     ACTR_GEN_CMD="actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/debug/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/debug/actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/release/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/release/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/debug/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/debug/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/release/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/release/actr"
 else
     echo -e "${RED}❌ actr generator not found${NC}"
     exit 1
@@ -333,7 +333,7 @@ if [ "$ALLOWED_SUCCESS" = true ] && [ "$BLOCKED_FAILED" = true ]; then
     echo "   • ACL rules correctly allow 'allowed-greeter-client'"
     echo "   • ACL rules correctly block 'blocked-greeter-client'"
     echo "   • ACL configuration from actr.toml works"
-    echo "   • Real distributed Actor communication with ACL"
+    echo "   • Real distributed Actr communication with ACL"
     echo ""
 else
     echo -e "${RED}❌ ACL Demo Test FAILED${NC}"

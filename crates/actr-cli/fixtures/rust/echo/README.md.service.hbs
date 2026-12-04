@@ -1,6 +1,6 @@
 # {{PROJECT_NAME}}
 
-An Actor-RTC EchoService workload package with generated code isolated under `src/generated/`.
+An Actr EchoService workload package with generated code isolated under `src/generated/`.
 
 ## Quick start
 
@@ -28,7 +28,7 @@ actr build
 Implement your own echo logic by modifying `EchoServiceImpl::echo` in `src/echo_service.rs`:
 
 ```rust
-async fn echo(&self, request: EchoRequest) -> ActorResult<EchoResponse> {
+async fn echo(&self, request: EchoRequest) -> ActrResult<EchoResponse> {
     // Replace with your business logic
     Ok(EchoResponse { reply: request.message })
 }

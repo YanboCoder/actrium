@@ -46,4 +46,4 @@ pub use dispatch::ActrDispatch;
 pub use actr_framework::{Context, MessageDispatcher, Workload};
 
 // -- Re-export commonly used actr-protocol types --
-pub use actr_protocol::{Acl, ActorResult, ActrError, ActrId, ActrType, RpcEnvelope};
+pub use actr_protocol::{Acl, ActrError, ActrId, ActrResult, ActrType, RpcEnvelope};

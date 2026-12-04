@@ -12,13 +12,13 @@
          publish workflow verifies this before pushing. Bump both together. -->
     <PackageId>ActrSharp</PackageId>
     <Version>0.10.7</Version>
-    <Authors>Actor-RTC Contributors</Authors>
+    <Authors>Actr Contributors</Authors>
     <Company>Actrium</Company>
     <Description>C# wrapper over the actr-cabi C ABI — Rust core + .NET UI (WinUI 3 / WPF / Console).</Description>
     <PackageReleaseNotes>https://github.com/Actrium/actrium/releases/tag/v$(Version)</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-    <PackageTags>actr;webrtc;actor;rust;cabi;ffi;winui;wpf;dotnet</PackageTags>
+    <PackageTags>actr;webrtc;actr;rust;cabi;ffi;winui;wpf;dotnet</PackageTags>
     <PackageProjectUrl>https://github.com/Actrium/actrium</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Actrium/actrium</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

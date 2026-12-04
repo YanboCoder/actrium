@@ -186,6 +186,10 @@ async fn build_admin_ui_router(
         domain_management,
         provider,
         package_verifier: Default::default(),
+        package_uploads: super::admin_api::package_upload::PackageUploads::configured(config)?,
+        package_catalog: super::admin_api::packages::PackageCatalog::configured(config)
+            .await?
+            .map(Arc::new),
         access: super::admin_api::service_access(config, relay_endpoint.as_deref()),
         relay: json!({"enabled":config.is_relay_enabled(),"config":{
             "public_url":relay_endpoint, "path":"/relay/ws", "auth":config.relay.auth,

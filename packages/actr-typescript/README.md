@@ -33,9 +33,9 @@ import { ActrNode, PayloadType } from '@actrium/actr';
 
 async function main() {
   const node = await ActrNode.fromConfig('./manifest.toml');
-  const actorRef = await node.start();
+  const actrRef = await node.start();
 
-  const [serverId] = await actorRef.discover(
+  const [serverId] = await actrRef.discover(
     { publisher: 'actrium', name: 'EchoService', version: '0.2.1-beta' },
     1,
   );
@@ -44,7 +44,7 @@ async function main() {
     throw new Error('No EchoService target discovered');
   }
 
-  const response = await actorRef.call(
+  const response = await actrRef.call(
     serverId,
     'echo.EchoService.Echo',
     PayloadType.RpcReliable,
@@ -53,8 +53,8 @@ async function main() {
   );
 
   console.log(response.toString());
-  actorRef.shutdown();
-  await actorRef.waitForShutdown();
+  actrRef.shutdown();
+  await actrRef.waitForShutdown();
 }
 
 main().catch(console.error);
@@ -65,11 +65,11 @@ main().catch(console.error);
 - `ActrNode.fromConfig(configPath)` boots an `ActrNode` wrapper from
   `manifest.toml`
   and auto-loads `actr.toml` from the same directory.
-- `ActrRef.discover(targetType, count)` resolves remote actors.
+- `ActrRef.discover(targetType, count)` resolves remote actrs.
 - `ActrRef.resolveDependency(alias)` resolves a manifest alias before discovery.
 - `ActrRef.call(target, routeKey, payloadType, payload, timeoutMs)` sends a remote RPC.
 - `ActrRef.tell(target, routeKey, payloadType, payload)` sends a one-way remote message.
-- `ActrRef.shutdown()` and `waitForShutdown()` stop the actor.
+- `ActrRef.shutdown()` and `waitForShutdown()` stop the actr.
 
 ## Relationship to the Rust Node Typestate
 
@@ -100,12 +100,12 @@ edition = 1
 exports = []
 
 [package]
-name = "my-actor"
-description = "My Actor"
+name = "my-actr"
+description = "My Actr"
 
-[package.actor]
+[package.actr]
 publisher = "actr"
-name = "my-actor"
+name = "my-actr"
 
 ```
 
@@ -151,7 +151,7 @@ Notes:
   aliases come from `manifest.toml` and proto files are discovered recursively
   under the proto root. If a lock is present, it must use the v2 alias format.
 - Proto sources default to `examples/echo-client/protos/remote`.
-- Outputs include protobuf codecs, route helpers, and `local.actor.ts`.
+- Outputs include protobuf codecs, route helpers, and `local.actr.ts`.
 
 ## Build
 
@@ -173,7 +173,7 @@ GitHub Actions workflow `Publish TypeScript Package`.
 - Initial release requirement: publish `@actrium/actr` once manually before
   adding the npm trusted publisher for this workflow
 
-## Actor ID integer migration
+## Actr ID integer migration
 
 `ActrId.serialNumber` is a JavaScript `bigint` in both native results and
 `call`/`tell` inputs. This replaces the previous `number` field so the complete

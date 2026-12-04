@@ -146,7 +146,7 @@ export const ACTR_BRIDGE_CONTRACT = {
   },
   keys: {
     tabId: 'tabId',
-    actorType: 'actorType',
+    actrType: 'actrType',
     path: 'path',
     status: 'status',
     messageId: 'messageId',

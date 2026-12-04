@@ -17,11 +17,11 @@
 ```text
 data-stream-peer-concurrent/
 ├── client/
-│   ├── public/actor.sw.js
+│   ├── public/actr.sw.js
 │   ├── src/
 │   └── wasm/
 ├── server/
-│   ├── public/actor.sw.js
+│   ├── public/actr.sw.js
 │   ├── src/
 │   └── wasm/
 ├── package.json
@@ -94,7 +94,7 @@ node test-auto.js
 
 手动打开页面也可以验证，但需要保持环境干净：
 
-1. 重启 `mock-loran`，避免之前手动开关页面留下 unbound actor。
+1. 重启 `mock-loran`，避免之前手动开关页面留下 unbound actr。
 2. 统一使用 `127.0.0.1`，不要混用 `localhost` 和 `127.0.0.1`，否则浏览器会把它们当成不同 origin。
 3. 使用独立 Chrome profile，并关闭 WebRTC mDNS 本地地址隐藏：
 
@@ -107,7 +107,7 @@ node test-auto.js
   'http://127.0.0.1:4177/?autoStart=1&clientId=client-2&messageCount=3'
 ```
 
-如果用普通 Chrome profile 反复刷新或关闭页面，可能残留 Service Worker、IndexedDB 或旧 actor 状态；如果出现 `RPC timeout after 30000ms`，先重启 `mock-loran` 并换一个新的 `--user-data-dir` 再试。
+如果用普通 Chrome profile 反复刷新或关闭页面，可能残留 Service Worker、IndexedDB 或旧 actr 状态；如果出现 `RPC timeout after 30000ms`，先重启 `mock-loran` 并换一个新的 `--user-data-dir` 再试。
 
 ## 验证点
 

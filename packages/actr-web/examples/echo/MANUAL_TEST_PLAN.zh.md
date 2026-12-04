@@ -49,7 +49,7 @@
 | 3-1 | SW 空闲终止 | 双端正常后不操作，等待 30-60s（让浏览器杀死空闲 SW） | PING/PONG keep-alive（20s 间隔）应阻止 SW 被终止；确认 SW 仍 running | ☐ |
 | 3-2 | 手动停止 SW | DevTools → Application → Service Workers → 点击 Stop | SW 立即终止。再次操作触发 SW 重启，但内存状态（clientPorts、wasmReady）丢失 | ☐ |
 | 3-3 | 停止 SW 后发消息 | 停止 client SW，然后在 client 点击发送 | 发送失败（SW Bridge 无法送达）。页面日志显示错误，不崩溃 | ☐ |
-| 3-4 | SW 更新 | 修改 actor.sw.js 内容，重新部署后刷新页面 | SW 进入 waiting → 页面刷新后激活新 SW，正常工作 | ☐ |
+| 3-4 | SW 更新 | 修改 actr.sw.js 内容，重新部署后刷新页面 | SW 进入 waiting → 页面刷新后激活新 SW，正常工作 | ☐ |
 | 3-5 | SW Unregister | DevTools → Application → Service Workers → Unregister | SW 完全消失。刷新页面后应重新 register 新 SW 实例 | ☐ |
 | 3-6 | 禁用 PING keep-alive 模拟 | 临时注释 `setInterval PING` 代码，等待 >30s | 浏览器可能终止 SW；heartbeat 失败后应触发 signaling 重连 | ☐ |
 
@@ -61,7 +61,7 @@
 |---|--------|---------|---------|------|
 | 4-1 | Client 短暂断网 | 正常通信后，DevTools → Network → Offline 勾选，保持 5s，再取消 | Signaling WebSocket 断开 → heartbeat 失败 → 重连（最长 3×25s=75s 后触发）→ 重连后可正常发送 | ☐ |
 | 4-2 | Client 长时间断网 | 断网 2 分钟再恢复 | heartbeat 连续失败 ≥3 次 → `reconnect_signaling()` 触发 → 指数退避重连（最多 10 次，最长至 60s 间隔）→ 网络恢复后重连成功 | ☐ |
-| 4-3 | Server 短暂断网 | 对 server 页面断网 5s 再恢复 | Server signaling 重连成功，actor 重新注册，client 可重新发现 | ☐ |
+| 4-3 | Server 短暂断网 | 对 server 页面断网 5s 再恢复 | Server signaling 重连成功，actr 重新注册，client 可重新发现 | ☐ |
 | 4-4 | 双端同时断网 | 两端同时 Offline → 等待 10s → 同时恢复 | 双方各自重连 signaling，重新注册后 client 重新发现 server 并建立新 WebRTC 连接 | ☐ |
 | 4-5 | 断网时发消息 | 断网状态下在 client 点击发送 | 发送失败，显示错误信息（如 RPC 超时 30s 或 WebSocket closed），不崩溃 | ☐ |
 | 4-6 | 网络切换 (WiFi→有线) | 在真实设备上切换网络接口 | IP 变化导致所有连接重建，signaling 重连 + 新 WebRTC 连接建立 | ☐ |
@@ -110,8 +110,8 @@
 | # | 测试项 | 操作步骤 | 预期结果 | 通过 |
 |---|--------|---------|---------|------|
 | 7-1 | 正常关闭 client 标签页 | 点击标签页 ✕ 关闭 | `beforeunload` → `client.close()` 触发 → SW Bridge 关闭 → signaling WebSocket 关闭 | ☐ |
-| 7-2 | 正常关闭 server 标签页 | 点击标签页 ✕ 关闭 | `beforeunload` → `server.stop()` → 清理资源 → signaling server 移除 actor 注册 | ☐ |
-| 7-3 | 强杀浏览器 | Task Manager 杀死浏览器进程 | `beforeunload` 不触发。Signaling server 通过 heartbeat 超期（5 分钟）清理 actor 注册 | ☐ |
+| 7-2 | 正常关闭 server 标签页 | 点击标签页 ✕ 关闭 | `beforeunload` → `server.stop()` → 清理资源 → signaling server 移除 actr 注册 | ☐ |
+| 7-3 | 强杀浏览器 | Task Manager 杀死浏览器进程 | `beforeunload` 不触发。Signaling server 通过 heartbeat 超期（5 分钟）清理 actr 注册 | ☐ |
 | 7-4 | 关闭 server 后 client 发消息 | 关闭 server 后，client 点击发送 | 发送失败（RPC 超时或 "No candidates"），显示错误信息，不崩溃 | ☐ |
 | 7-5 | 关闭 server 后重开 server | 关闭 server → 等 5s → 重新打开 server | 新 server 注册成功。Client 旧路由失效，需重新 discover_target → 新 RPC 成功 | ☐ |
 
@@ -135,9 +135,9 @@
 |---|--------|---------|---------|------|
 | 9-1 | 短时空闲后操作 | 正常连接后，不操作 30s，然后发消息 | PING keep-alive 保持 SW 存活，直接发送成功 | ☐ |
 | 9-2 | 中等空闲后操作 | 正常连接后，不操作 2 分钟，然后发消息 | SW 可能被终止 → WASM 状态丢失 → 需要看 signaling 重连是否工作。可能需重新建立 WebRTC 连接 | ☐ |
-| 9-3 | 长时间空闲后操作 | 正常连接后不操作 5+ 分钟 | Signaling server heartbeat 过期（5 分钟），actor 注册被清理。发送消息失败 → 需要完全重新初始化 | ☐ |
+| 9-3 | 长时间空闲后操作 | 正常连接后不操作 5+ 分钟 | Signaling server heartbeat 过期（5 分钟），actr 注册被清理。发送消息失败 → 需要完全重新初始化 | ☐ |
 | 9-4 | 空闲后刷新 client | 不操作 1 分钟后按 F5 | 刷新触发新 SW 注册流程，清理旧 stale client → 新 client 正常工作 | ☐ |
-| 9-5 | 空闲后刷新 server | 不操作 1 分钟后刷新 server | Server 重新注册 actor → client 可重新发现 | ☐ |
+| 9-5 | 空闲后刷新 server | 不操作 1 分钟后刷新 server | Server 重新注册 actr → client 可重新发现 | ☐ |
 | 9-6 | 笔记本合盖再打开 | 合上笔记本盖子 30s → 打开 | 系统休眠会关闭所有网络连接。恢复后所有连接需重建。检查 signaling 重连 + WebRTC ICE restart | ☐ |
 
 ---
@@ -241,7 +241,7 @@
 
 | # | 测试项 | 操作步骤 | 预期结果 | 通过 |
 |---|--------|---------|---------|------|
-| 14-3-1 | Ctrl+C 停止 Server | 正常通信后，在 Rust Server 终端按 Ctrl+C | Server 优雅关闭，signaling 注销 actor。Web Client 后续发送失败（RPC 超时或 DataChannel closed） | ☐ |
+| 14-3-1 | Ctrl+C 停止 Server | 正常通信后，在 Rust Server 终端按 Ctrl+C | Server 优雅关闭，signaling 注销 actr。Web Client 后续发送失败（RPC 超时或 DataChannel closed） | ☐ |
 | 14-3-2 | kill -9 Server | `kill -9 <pid>` 强杀 Rust Server 进程 | 无优雅关闭，signaling server 5 分钟后 heartbeat 过期清理。Web Client 立即感知 WebRTC disconnected → ICE restart 失败 | ☐ |
 | 14-3-3 | 重启 Server | Ctrl+C 停止 → 等 3s → 重新 `cargo run` | 新 Server 注册新 actr_id。Web Client 旧路由失效，需重新 discover_target → 新 RPC 成功 | ☐ |
 | 14-3-4 | Server 重启后 Client 自动恢复 | 停止 Server → 重启 Server → Web Client 发消息 | Client 旧 peer 失效 → ICE restart 失败 → close_peer → 下次 RPC 触发 ensure_peer_with_retry → 重新 discover → 新连接 → 成功 | ☐ |
@@ -291,7 +291,7 @@
 | RPC 超时 | 30s | 默认 RPC 请求超时 |
 | P2P 连接重试 | 最多 3 次 | 退避 3s→6s→12s (max 15s) |
 | ICE restart | 最多 5 次 | 退避 5s→10s→20s→40s→60s |
-| Signaling server 清理 | ~5 min | Heartbeat 过期后移除 actor 注册 |
+| Signaling server 清理 | ~5 min | Heartbeat 过期后移除 actr 注册 |
 | SW 浏览器终止 | ~30s 空闲 | 无活动时浏览器可能终止 SW |
 
 ---

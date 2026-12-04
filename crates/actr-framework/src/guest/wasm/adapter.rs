@@ -13,7 +13,7 @@
 //!
 //! The generated `Guest` trait methods are **associated functions** on a
 //! ZST, not instance methods. actr models a workload as a single owned
-//! struct (`impl Workload for MyActor`), so we store a user-constructed
+//! struct (`impl Workload for MyActr`), so we store a user-constructed
 //! instance in a module-scoped `OnceLock`. The `entry!` macro initialises
 //! the cell lazily on first access — this matches the pre-Phase-1 semantics
 //! where `actr_init` is called once before the first `actr_handle`.
@@ -252,7 +252,7 @@ async fn guest_log(ctx_token: u64, level: &str, message: String) {
 /// Reads the singleton workload, builds a fresh [`WasmContext`] from
 /// the host's per-call context accessors, decodes the WIT envelope,
 /// and invokes `<W::Dispatcher as MessageDispatcher>::dispatch`. The
-/// handler's `ActorResult<Bytes>` is translated into the WIT
+/// handler's `ActrResult<Bytes>` is translated into the WIT
 /// `result<list<u8>, actr-error>` shape.
 ///
 /// Logs guest entry and outcome (info) so a single failed-run artifact

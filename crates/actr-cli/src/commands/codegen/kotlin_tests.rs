@@ -37,7 +37,7 @@ fn local_client_service() -> ServiceInfo {
 
 #[test]
 fn unified_infrastructure_is_empty_when_plugin_emits_dispatch() {
-    // The CLI no longer generates unified_actor.kt; the plugin emits
+    // The CLI no longer generates unified_actr.kt; the plugin emits
     // actr_dispatch.kt directly from the DispatchSpec.
     let generator = KotlinGenerator;
     let services = vec![local_client_service(), remote_echo_service()];

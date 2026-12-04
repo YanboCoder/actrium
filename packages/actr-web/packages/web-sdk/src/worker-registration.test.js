@@ -61,7 +61,7 @@ function worker(sourceUrl, register, restoredKeyId = 'key-a') {
     fixtureWasm: wasm,
     fixtureGuest: Object.assign(async () => {}, { dispatch: async () => ({ Ok: [] }) }),
     console: Object.fromEntries(['info', 'warn', 'error', 'log'].map((level) => [level, vi.fn()])),
-    location: { href: 'https://browser.example/actor.sw.js' },
+    location: { href: 'https://browser.example/actr.sw.js' },
     addEventListener: (type, listener) => listeners.set(type, listener),
     clients: { matchAll: async () => [...windows.values()] },
     setTimeout: () => 1,
@@ -125,10 +125,10 @@ async function expectMessage(client, type) {
 }
 
 describe.each([
-  ['SDK worker', new URL('./actor.sw.js', import.meta.url)],
+  ['SDK worker', new URL('./actr.sw.js', import.meta.url)],
   [
     'CLI embedded worker',
-    new URL('../../../../../crates/actr-cli/assets/web-runtime/actor.sw.js', import.meta.url),
+    new URL('../../../../../crates/actr-cli/assets/web-runtime/actr.sw.js', import.meta.url),
   ],
 ])('%s registration lifecycle', (_name, source) => {
   it('retries an authorized B after A is rejected and its failed client unregisters', async () => {

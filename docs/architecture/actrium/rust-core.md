@@ -386,7 +386,7 @@ keeping Swift/Kotlin workflow code readable and avoiding repeated tiny FFI hops.
   returning the shared compatibility-preflight plan.
   Rust also owns the first cloud device membership write planner:
   `browserStorageSyncCloudMembershipPlanJson` consumes provider-read
-  manifest/device bytes, provider revision tokens, actor/member device identity,
+  manifest/device bytes, provider revision tokens, actr/member device identity,
   and a join/revoke action, then returns ordered `writeDevice` and
   `writeManifest` operations with `writeReason` diagnostics plus the next
   manifest/device JSON. Provider adapters still own provider session UI, SDK
@@ -1110,7 +1110,7 @@ high-confidence shared logic:
   markers, stream status literals, prompt/attachment/local-service RPC route
   keys, platform-specific RPC timeout values, and promise error codes used by
   iOS native, Android native, and RN TypeScript bridge adapters
-- `parse_actr_actor_type`, the canonical `publisher/program@version` Actr actor type
+- `parse_actr_type`, the canonical `publisher/program@version` Actr type
   parser used by iOS and Android before constructing their platform SDK
   `ActrType` values
 - `email_bridge_contract` / `EMAIL_BRIDGE_CONTRACT` for the Email native module
@@ -1421,10 +1421,10 @@ bridge. Swift still owns Actr SDK service lifecycle, Protobuf request/response
 mapping, the legacy attachment upload path, prompt RPC timeout selection,
 promise handling, and React Native event emission.
 
-iOS `ActrBridge` also calls `ActriumCore.parseActrActorType(raw:)` to validate
-and split the RN `actorType` wire string before constructing the Swift SDK
+iOS `ActrBridge` also calls `ActriumCore.parseActrType(raw:)` to validate
+and split the RN `actrType` wire string before constructing the Swift SDK
 `ActrType`. Rust owns the exact `publisher/program@version` parsing rule and rejects
-ambiguous or empty values; Swift still owns actor system creation, discovery,
+ambiguous or empty values; Swift still owns actr system creation, discovery,
 and error mapping into the existing ActrBridge promise flow.
 
 macOS ViewBridge/XPC tab config and related bind/size payloads now also consume
@@ -1543,8 +1543,8 @@ dispatch, its current 300-second prompt timeout, protobuf forwarding, and
 `ContextBridge` stream IO.
 
 Android `ActrBridge.initializeService` now calls
-`ActriumCore.parseActrActorType()` and passes the resulting
-`ActrActorTypeInfo` into `ActrManager`. Rust owns the `publisher/program@version`
+`ActriumCore.parseActrType()` and passes the resulting
+`ActrTypeInfo` into `ActrManager`. Rust owns the `publisher/program@version`
 validation and trimming behavior, while Android still owns Actr system
 creation, network monitor setup, discovery, and platform SDK `ActrType`
 construction.
@@ -1698,8 +1698,8 @@ This keeps large binary blobs out of normal source commits.
      prompt/attachment/local-service RPC route keys, platform-specific RPC
      timeout values, and promise error codes are now Rust-owned through
      `actr_bridge_contract` and generated `ACTR_BRIDGE_CONTRACT`.
-     `parse_actr_actor_type` now also owns the shared `publisher/program@version`
-     actorType parsing rule consumed by iOS and Android. `openTab` is capped at
+     `parse_actr_type` now also owns the shared `publisher/program@version`
+     actrType parsing rule consumed by iOS and Android. `openTab` is capped at
      key/payload contracts plus local classifier adapters that remove duplicated
      bridge parsing; Apple still keeps its platform route policy, and future
      Windows code should not consume an existing classifier unless its shell

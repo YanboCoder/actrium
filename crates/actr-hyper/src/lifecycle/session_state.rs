@@ -1,4 +1,4 @@
-//! Unified session state — the single source of truth for actor identity,
+//! Unified session state — the single source of truth for actr identity,
 //! credentials, renewal tokens, and session phase.
 //!
 //! # Design
@@ -52,10 +52,10 @@ pub(crate) struct SessionReadiness {
 // Snapshot
 // ---------------------------------------------------------------------------
 
-/// One complete, consistent view of actor identity and credentials.
+/// One complete, consistent view of actr identity and credentials.
 #[derive(Clone)]
 pub struct SessionSnapshot {
-    pub actor_id: ActrId,
+    pub actr_id: ActrId,
     pub credential: AIdCredential,
     pub credential_expires_at: Timestamp,
     pub turn_credential: TurnCredential,
@@ -123,17 +123,17 @@ impl SessionState {
         self.inner.read().await.snapshot.clone()
     }
 
-    /// Current actor identity.
-    pub async fn actor_id(&self) -> ActrId {
-        self.inner.read().await.snapshot.actor_id.clone()
+    /// Current actr identity.
+    pub async fn actr_id(&self) -> ActrId {
+        self.inner.read().await.snapshot.actr_id.clone()
     }
 
-    /// Synchronous best-effort actor ID read for APIs that cannot be async.
-    pub fn actor_id_sync(&self) -> Option<ActrId> {
+    /// Synchronous best-effort actr ID read for APIs that cannot be async.
+    pub fn actr_id_sync(&self) -> Option<ActrId> {
         self.inner
             .try_read()
             .ok()
-            .map(|guard| guard.snapshot.actor_id.clone())
+            .map(|guard| guard.snapshot.actr_id.clone())
     }
 
     /// Current access credential.
@@ -212,7 +212,7 @@ impl SessionState {
 
     /// Atomically replace credentials (soft renew path).
     ///
-    /// Preserves `actor_id`, `generation`, and `phase`. Only credential,
+    /// Preserves `actr_id`, `generation`, and `phase`. Only credential,
     /// TURN credential, and renewal token are replaced.
     pub(crate) async fn update_credentials(
         &self,
@@ -308,9 +308,9 @@ impl SessionState {
 
 /// Build a default empty snapshot (used in tests / placeholder contexts).
 impl SessionSnapshot {
-    pub fn empty_with_id(actor_id: ActrId, generation: u64) -> Self {
+    pub fn empty_with_id(actr_id: ActrId, generation: u64) -> Self {
         Self {
-            actor_id,
+            actr_id,
             credential: AIdCredential::default(),
             credential_expires_at: Timestamp::default(),
             turn_credential: TurnCredential::default(),

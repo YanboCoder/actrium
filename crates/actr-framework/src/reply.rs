@@ -56,7 +56,7 @@
 //!
 //! **Deadlock rule (§5):** a `ReplyMode::Return` handler MUST NOT
 //! synchronously call back into itself (it would block on its own dispatch
-//! slot, which it still holds). Cross-actor call-backs and self-call-backs
+//! slot, which it still holds). Cross-actr call-backs and self-call-backs
 //! that can recurse require `ReplyMode::Explicit` so the handler can move the
 //! `Reply` aside and return the slot first.
 
@@ -67,7 +67,7 @@ use std::time::Duration;
 #[cfg(not(any(all(unix, not(target_arch = "wasm32")), windows)))]
 use std::time::Instant;
 
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use bytes::Bytes;
 
 /// Caller deadline for an EXPLICIT reply (RFC-0323): arrival time plus
@@ -215,7 +215,7 @@ pub struct ReplyOutcome {
     /// `Err(ActrError)` → an error RESPONSE.
     /// For the TELL empty-variant this is `Ok(empty)` and `emit_response` is
     /// `false`: dedup completes with empty bytes, no envelope goes out.
-    pub result: ActorResult<Bytes>,
+    pub result: ActrResult<Bytes>,
     /// Whether to emit a RESPONSE envelope on the wire. TELL into an EXPLICIT
     /// method sets this to `false` (fire-and-forget semantics chosen by the
     /// caller, the callee code is unaware).
@@ -351,8 +351,8 @@ impl<T: prost::Message> Reply<T> {
     /// makes this call a logged no-op. Calling `send` after `send` on the *same*
     /// instance is a compile error (`self` is consumed); the race only arises
     /// across distinct clones of the completer (spawned task vs. error path).
-    pub fn send(self, result: ActorResult<T>) {
-        let result_bytes: ActorResult<Bytes> = match result {
+    pub fn send(self, result: ActrResult<T>) {
+        let result_bytes: ActrResult<Bytes> = match result {
             Ok(msg) => Ok(msg.encode_to_vec().into()),
             Err(e) => Err(e),
         };

@@ -5,6 +5,7 @@
 //! already-deployed services.
 
 use anyhow::{Context, Result, bail};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread::sleep;
@@ -69,6 +70,104 @@ pub fn running_binary(service: &str) -> Result<PathBuf> {
     let pid = main_pid(service)?;
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .with_context(|| format!("failed to inspect running binary for service '{service}'"))
+}
+
+/// Check the staged binary against the database the managed unit will use.
+pub fn check_update_database(service: &str, active_binary: &Path, candidate: &Path) -> Result<()> {
+    // Inspect the loaded unit, which can differ from the running process after a daemon reload.
+    let unit = if service.ends_with(".service") {
+        service.to_owned()
+    } else {
+        format!("{service}.service")
+    };
+    let loaded = bus_data(&[
+        "call",
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+        "LoadUnit",
+        "s",
+        &unit,
+    ])?;
+    let unit_path = loaded[0]
+        .as_str()
+        .context("systemd returned no service path")?;
+    let entry = unit_property(unit_path, "ExecStart")?;
+    let (program, args) = exec_start_arguments(&entry)?;
+    anyhow::ensure!(
+        canonicalize_or_self(PathBuf::from(program))
+            == canonicalize_or_self(active_binary.to_owned()),
+        "ExecStart for service '{service}' does not point at the managed Loran binary"
+    );
+    // The deploy-generated unit has literal arguments. Do not validate a different database
+    // by running an unexpanded configuration argument outside systemd.
+    anyhow::ensure!(
+        args.iter().all(|arg| !arg.contains('$')),
+        "database preflight for '{service}' requires literal ExecStart arguments"
+    );
+    let directory = unit_property(unit_path, "WorkingDirectory")?;
+    let directory = directory
+        .as_str()
+        .context("systemd returned no working directory")?;
+    let cwd = if directory.is_empty() { "/" } else { directory };
+    let out = Command::new(candidate)
+        .current_dir(cwd)
+        .args(args)
+        .arg("check-database")
+        .output()
+        .with_context(|| {
+            format!("failed to run the staged Loran database check for '{service}'")
+        })?;
+    anyhow::ensure!(
+        out.status.success(),
+        "database preflight for '{service}' failed before switching the active binary: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    Ok(())
+}
+
+fn exec_start_arguments(data: &Value) -> Result<(&str, Vec<&str>)> {
+    let commands = data.as_array().context("invalid systemd ExecStart")?;
+    let [command] = commands.as_slice() else {
+        bail!("database preflight requires one ExecStart command");
+    };
+    let program = command[0].as_str().context("ExecStart has no executable")?;
+    let args = command[1]
+        .as_array()
+        .filter(|args| !args.is_empty())
+        .context("ExecStart has no argument vector")?
+        .iter()
+        .skip(1)
+        .map(|arg| arg.as_str().context("invalid ExecStart argument"))
+        .collect::<Result<Vec<_>>>()?;
+    Ok((program, args))
+}
+
+fn unit_property(path: &str, property: &str) -> Result<Value> {
+    bus_data(&[
+        "get-property",
+        "org.freedesktop.systemd1",
+        path,
+        "org.freedesktop.systemd1.Service",
+        property,
+    ])
+}
+
+fn bus_data(args: &[&str]) -> Result<Value> {
+    let out = Command::new("busctl")
+        .args(["--system", "--json=short"])
+        .args(args)
+        .output()
+        .context("failed to query systemd unit configuration using busctl")?;
+    anyhow::ensure!(
+        out.status.success(),
+        "failed to query systemd unit configuration: {}",
+        String::from_utf8_lossy(&out.stderr).trim()
+    );
+    serde_json::from_slice::<Value>(&out.stdout)?
+        .get("data")
+        .cloned()
+        .context("systemd query returned no data")
 }
 
 /// Verify that systemd restarted the service onto the expected release binary.
@@ -172,6 +271,26 @@ mod tests {
     fn rejects_zero_main_pid() {
         let err = parse_main_pid(b"0\n", "loran").unwrap_err();
         assert!(err.to_string().contains("no running MainPID"));
+    }
+
+    #[test]
+    fn preserves_the_units_config_argument() {
+        let data = serde_json::json!([[
+            "/opt/loran/bin/loran",
+            ["/opt/loran/bin/loran", "--config", "custom config.toml"],
+            false,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+        ]]);
+        let (program, args) = exec_start_arguments(&data).unwrap();
+        assert_eq!(program, "/opt/loran/bin/loran");
+        assert_eq!(args, ["--config", "custom config.toml"]);
+        assert!(exec_start_arguments(&serde_json::json!([])).is_err());
     }
 
     #[test]

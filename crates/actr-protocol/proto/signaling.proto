@@ -27,7 +27,7 @@ message SignalingEnvelope {
   }
 }
 
-// Signing key lookup (actor queries Issuer public key by key_id for offline verification)
+// Signing key lookup (actr queries Issuer public key by key_id for offline verification)
 message GetSigningKeyRequest  { required uint32 key_id = 1; }
 message GetSigningKeyResponse { required uint32 key_id = 1; required bytes pubkey = 2; }
 
@@ -88,7 +88,7 @@ message SignalingToActr {
 
     // Server-side disposition for an ActrRelay that requested delivery
     // feedback. This reports routing/egress acceptance only; it is not an
-    // end-to-end acknowledgement from the remote actor.
+    // end-to-end acknowledgement from the remote actr.
     RelayDeliveryResult relay_delivery_result = 23;
 
     // Error notification specific to the request
@@ -133,7 +133,7 @@ message ActrRelay {
   // server delivery disposition. Legacy senders omit it; legacy servers
   // safely ignore it.
   optional RelayDeliveryContext delivery_context = 4;
-  // Actor type of `source`. Signaling overwrites it from the verified
+  // Actr type of `source`. Signaling overwrites it from the verified
   // credential claims before forwarding; the sender's value is ignored.
   optional actr.ActrType source_type = 5;
 

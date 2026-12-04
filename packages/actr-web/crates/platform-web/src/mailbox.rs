@@ -5,7 +5,7 @@
 //!
 //! ## Design
 //!
-//! - Each Actor gets its own IndexedDB database: `actr_mailbox_{namespace}`
+//! - Each Actr gets its own IndexedDB database: `actr_mailbox_{namespace}`
 //! - Messages are stored in a `"messages"` object store keyed by UUID string
 //! - A compound index `"status_priority_time"` enables efficient dequeue ordering
 //! - `Vec<u8>` fields are stored as `Uint8Array` for zero-copy JS interop

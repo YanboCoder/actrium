@@ -60,7 +60,7 @@ bash tests/e2e/actr/package-runtime-echo/run.sh --backend v2-component
 The runner builds the existing Rust Echo Component against the current Workload
 ABI, packs and verifies its signed v2 archive, and launches it through
 `actr run`. It verifies that the Issuer records package-mode registration
-without a target before sending the Echo RPC from the separate client Actor.
+without a target before sending the Echo RPC from the separate client Actr.
 
 ## Signed Realm creation matrix (PR #305)
 
@@ -73,14 +73,14 @@ REALM_HTTPS=1 REALM_MODE=provider bash tests/e2e/actr/package-runtime-echo/run.s
 REALM_HTTPS=1 REALM_MODE=external bash tests/e2e/actr/package-runtime-echo/run.sh
 ```
 
-To exercise a Front upgrade and rollback against the same live Service Actor:
+To exercise a Front upgrade and rollback against the same live Service Actr:
 
 ```sh
 REALM_HTTPS=1 REALM_MODE=provider REALM_FRONT_RELEASE=1 \
   bash tests/e2e/actr/package-runtime-echo/run.sh --backend v2-component
 ```
 
-The log records the three Profile revisions and checks the Service type, digest, and ActorId at every Echo call.
+The log records the three Profile revisions and checks the Service type, digest, and ActrId at every Echo call.
 
 To switch from a Local Front to a different Echo Service program with a matching
 downloadable Front, then roll back both packages and check the original Service
@@ -93,7 +93,7 @@ REALM_HTTPS=1 REALM_MODE=provider REALM_SERVICE_SWITCH=1 \
 
 The matrix defaults to `MODE=runtime` and enables the Provider's authority. It builds
 the real package before creating the Realm, so the Profile pins its actual
-SHA-256 and Actor type. `REALM_MODE=provider` creates `echo-<run>@localhost`
+SHA-256 and Actr type. `REALM_MODE=provider` creates `echo-<run>@localhost`
 through the Admin API and verifies the Provider-signed Profile.
 `REALM_MODE=external` publishes a separate domain's self-signed Realm keys, uses
 the real CLI `create-request` / `sign-profile` commands, and checks the
@@ -117,7 +117,7 @@ rejection and the tunnel's destination allowlist. CI runs it before the matrix.
 `REALM_STAGE=profile bash tests/e2e/actr/package-runtime-echo/realm-matrix.sh`
 isolates discovery, download/verification, joining and retirement for diagnosis
 on machines without usable RTC networking. Its result explicitly excludes Echo,
-restart and live Actor revocation; CI retains the default full runtime matrix.
+restart and live Actr revocation; CI retains the default full runtime matrix.
 `REALM_HTTPS=0` retains the map-only diagnostic mode. Publisher rotation retains
 its separate dynamic signed-document fixture (`MODE=rotation` defaults to
 `REALM_HTTPS=0`), because it intentionally edits Registry key states directly.

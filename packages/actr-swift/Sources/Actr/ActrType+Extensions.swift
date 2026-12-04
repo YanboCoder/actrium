@@ -1,7 +1,7 @@
 import Foundation
 
 public extension ActrType {
-    /// Returns a string representation of the actor type in the format "publisher/program@version".
+    /// Returns a string representation of the actr type in the format "publisher/program@version".
     ///
     /// Example: `ActrType(publisher: "acme", name: "EchoService", version: "1.0.0").toStringRepr()` returns `"acme/EchoService@1.0.0"`
     func toStringRepr() -> String {

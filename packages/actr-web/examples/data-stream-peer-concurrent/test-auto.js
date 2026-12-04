@@ -2,7 +2,7 @@ import puppeteer from 'puppeteer';
 
 // Each client needs its OWN origin (port) so they get separate Service Workers.
 // Sharing the same origin causes signaling connection conflicts (the signaling
-// server closes the first WS when a second client connects with the same actor_id).
+// server closes the first WS when a second client connects with the same actr_id).
 const CLIENT_URLS = (process.env.CLIENT_URLS || 'http://127.0.0.1:4175,http://127.0.0.1:4177').split(',');
 const SERVER_URL = process.env.SERVER_URL || 'http://127.0.0.1:4176';
 const CLIENT_COUNT = CLIENT_URLS.length;

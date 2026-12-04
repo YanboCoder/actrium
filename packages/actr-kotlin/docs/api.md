@@ -29,16 +29,16 @@ premature garbage collection.
 | `suspend fun fromPackageFileWithMonitoring(configPath, packagePath, context, scope, onNetworkStatusLog, observers: RuntimeObservers? = null): ActrNode` | Create a package-backed node with retained `NetworkEventHandle` + started `NetworkMonitor`; pass `observers` for transport readiness |
 | `suspend fun fromPackageFile(configURL: URL, packageURL: URL, observers: RuntimeObservers? = null): ActrNode` | URL-based overload — validates file URLs; passes `observers` through |
 | `suspend fun fromPackageFileWithMonitoring(configURL, packageURL, context, scope, onNetworkStatusLog, observers: RuntimeObservers? = null): ActrNode` | URL-based monitored package-backed overload; passes `observers` through |
-| `suspend fun linked(configPath: String, actorType: ActrType, workload: DynamicWorkload): ActrNode` | Create a linked node with a Kotlin workload |
-| `suspend fun linkedWithMonitoring(configPath, actorType, workload, context, scope, onNetworkStatusLog): ActrNode` | Create a linked node with retained network monitoring |
-| `suspend fun linked(configURL: URL, actorType: ActrType, workload: DynamicWorkload): ActrNode` | URL-based linked overload |
-| `suspend fun linkedWithMonitoring(configURL, actorType, workload, context, scope, onNetworkStatusLog): ActrNode` | URL-based monitored linked overload |
+| `suspend fun linked(configPath: String, actrType: ActrType, workload: DynamicWorkload): ActrNode` | Create a linked node with a Kotlin workload |
+| `suspend fun linkedWithMonitoring(configPath, actrType, workload, context, scope, onNetworkStatusLog): ActrNode` | Create a linked node with retained network monitoring |
+| `suspend fun linked(configURL: URL, actrType: ActrType, workload: DynamicWorkload): ActrNode` | URL-based linked overload |
+| `suspend fun linkedWithMonitoring(configURL, actrType, workload, context, scope, onNetworkStatusLog): ActrNode` | URL-based monitored linked overload |
 
 **Instance methods:**
 
 | Method | Description |
 |--------|-------------|
-| `suspend fun start(): ActrRef` | Start the actor, returns a running reference retaining the workload |
+| `suspend fun start(): ActrRef` | Start the actr, returns a running reference retaining the workload |
 | `suspend fun createNetworkEventHandle(): NetworkEventHandle` | Create a handle for platform network event callbacks |
 | `fun onAppBackground()` | Forward background transition to retained monitor, if present |
 | `fun onAppForeground()` | Forward foreground transition to retained monitor, if present |
@@ -46,7 +46,7 @@ premature garbage collection.
 | `fun forceReconnect(reason = MANUAL_RECONNECT)` | Request forced reconnect through retained monitor, if present |
 | `fun triggerNetworkCheck()` | Force a network snapshot through retained monitor, if present |
 | `fun getCurrentNetworkStatus(): String?` | Return retained monitor status, if present |
-| `suspend fun <T> withStartedActor(block: suspend (ActrRef) -> T): T` | Execute a block with auto-shutdown on exit |
+| `suspend fun <T> withStartedActr(block: suspend (ActrRef) -> T): T` | Execute a block with auto-shutdown on exit |
 | `fun close()` | Release native resources (implements `AutoCloseable`) |
 
 **Top-level convenience functions:**
@@ -55,8 +55,8 @@ premature garbage collection.
 |----------|-------------|
 | `suspend fun createActrNode(configPath, packagePath, observers: RuntimeObservers? = null): ActrNode` | Alias for `ActrNode.fromPackageFile` |
 | `suspend fun createActrNodeWithMonitoring(configPath, packagePath, context, scope, onNetworkStatusLog, observers: RuntimeObservers? = null): ActrNode` | Alias for `ActrNode.fromPackageFileWithMonitoring` |
-| `suspend fun linked(configPath, actorType, workload): ActrNode` | Alias for `ActrNode.linked` |
-| `suspend fun linkedWithMonitoring(configPath, actorType, workload, context, scope, onNetworkStatusLog): ActrNode` | Alias for `ActrNode.linkedWithMonitoring` |
+| `suspend fun linked(configPath, actrType, workload): ActrNode` | Alias for `ActrNode.linked` |
+| `suspend fun linkedWithMonitoring(configPath, actrType, workload, context, scope, onNetworkStatusLog): ActrNode` | Alias for `ActrNode.linkedWithMonitoring` |
 
 ---
 
@@ -66,19 +66,19 @@ High-level wrapper around the generated `ActrRefWrapper`. Retains `DynamicWorklo
 
 | Method | Description |
 |--------|-------------|
-| `fun actorId(): ActrId` | Get the actor's unique identifier |
+| `fun actrId(): ActrId` | Get the actr's unique identifier |
 | `suspend fun call(routeKey: String, payloadType: PayloadType, requestPayload: ByteArray, timeoutMs: Long): ByteArray` | Raw RPC call with full parameters |
 | `suspend fun call(routeKey: String, requestPayload: ByteArray, payloadType = RPC_RELIABLE, timeoutMs = 30000L): ByteArray` | **Extension** — RPC with convenient parameter order and defaults |
 | `suspend fun <Req, Resp> call(rpc: RpcRequest<Req, Resp>, request: Req, ...): Resp` | **Extension** — Type-safe RPC via `RpcRequest` contract |
 | `suspend inline fun <Req, Resp> call(routeKey, request, serialize, deserialize, ...): Resp` | **Extension** — Inline type-safe RPC with lambdas |
 | `suspend fun tell(routeKey: String, payloadType: PayloadType, messagePayload: ByteArray)` | Send a one-way message (fire-and-forget) |
 | `suspend fun tell(routeKey: String, messagePayload: ByteArray, payloadType = RPC_RELIABLE)` | **Extension** — Tell with convenient parameter order and defaults |
-| `suspend fun discover(targetType: ActrType, count: UInt): List<ActrId>` | Discover actors by type |
+| `suspend fun discover(targetType: ActrType, count: UInt): List<ActrId>` | Discover actrs by type |
 | `suspend fun discover(typeString: String, count: UInt = 1u): List<ActrId>` | **Extension** — Discover by type string |
 | `suspend fun discoverOne(typeString: String): ActrId?` | **Extension** — Discover single by type string |
 | `suspend fun discoverOne(type: ActrType): ActrId?` | **Extension** — Discover single by ActrType |
-| `fun isShuttingDown(): Boolean` | Check if actor is shutting down |
-| `val isActive: Boolean` | Whether the actor reference is still valid |
+| `fun isShuttingDown(): Boolean` | Check if actr is shutting down |
+| `val isActive: Boolean` | Whether the actr reference is still valid |
 | `fun shutdown()` | Trigger shutdown |
 | `suspend fun waitForShutdown()` | Wait for shutdown to complete |
 | `suspend fun stop()` | Shutdown + wait + close retained network resources |
@@ -98,7 +98,7 @@ High-level wrapper around the generated `ActrRefWrapper`. Retains `DynamicWorklo
 ### RpcRequest<Req, Resp>
 
 Type-safe RPC contract interface. Implement once per RPC method for compile-time type safety.
-Generated Kotlin actor files emit one `RpcRequest` object per service method,
+Generated Kotlin actr files emit one `RpcRequest` object per service method,
 including route key, payload lane, and protobuf codecs.
 
 ```kotlin
@@ -135,7 +135,7 @@ suspend inline fun <Req, Resp> ActrRef.call(
 
 ### ActrContext
 
-Context passed to workload callbacks. Provides methods for inter-actor communication from within a workload.
+Context passed to workload callbacks. Provides methods for inter-actr communication from within a workload.
 
 **Generated methods (from UniFFI):**
 
@@ -143,7 +143,7 @@ Context passed to workload callbacks. Provides methods for inter-actor communica
 |--------|-------------|
 | `suspend fun callRaw(target, routeKey, payloadType, payload, timeoutMs): ByteArray` | Raw RPC call |
 | `suspend fun tellRaw(target, routeKey, payloadType, payload)` | Fire-and-forget message |
-| `suspend fun discover(targetType: ActrType): ActrId` | Discover remote actors |
+| `suspend fun discover(targetType: ActrType): ActrId` | Discover remote actrs |
 | `suspend fun sendDataChunk(target, chunk, payloadType)` | Send a data chunk |
 | `suspend fun registerStream(streamId, callback)` | Register a data stream callback |
 | `suspend fun unregisterStream(streamId)` | Unregister a data stream |
@@ -232,7 +232,7 @@ fun dynamicWorkload(
 Host-side observers for a package-backed runtime. Unlike [`DynamicWorkload`](#workload)
 observers (which belong to a Kotlin-owned linked workload), `RuntimeObservers` let a
 mobile shell observe transport readiness while the `.actr` package guest keeps owning
-actor dispatch.
+actr dispatch.
 
 **Application-facing types:**
 
@@ -271,7 +271,7 @@ TURN-relayed WebRTC, `false` for direct P2P, and `null` for WebSocket.
 
 #### ActrType
 
-Actor type identifier (publisher/program@version).
+Actr type identifier (publisher/program@version).
 
 ```kotlin
 // Factory functions
@@ -286,7 +286,7 @@ fun ActrType.matches(typeString: String): Boolean
 
 #### ActrId
 
-Actor identifier (Realm name + Actor serial).
+Actr identifier (Realm name + Actr serial).
 
 ```kotlin
 // Factory
@@ -410,7 +410,7 @@ handle and monitor for the node lifetime.
 // Recommended monitored factory
 val node = ActrNode.linkedWithMonitoring(
     configPath = "config.toml",
-    actorType = actorType,
+    actrType = actrType,
     workload = workload,
     context = this,
     scope = lifecycleScope,
@@ -466,7 +466,7 @@ plus the binding-local `Config` variant.
 |---------|-------------|
 | `Unavailable(msg)` | Peer or service unavailable |
 | `TimedOut` | Request timed out |
-| `NotFound(msg)` | Actor or route not found |
+| `NotFound(msg)` | Actr or route not found |
 | `PermissionDenied(msg)` | Access denied |
 | `InvalidArgument(msg)` | Invalid request parameters |
 | `UnknownRoute(msg)` | Route not recognized |
@@ -534,7 +534,7 @@ The low-level API is in `io.actrium.actr` and consists of UniFFI-generated bindi
 | Class | Description |
 |-------|-------------|
 | `ActrNode` (in `io.actrium.actr`) | Raw node — use `ActrNode` from DSL layer instead |
-| `ActrRefWrapper` | Raw actor reference — use `ActrRef` from DSL layer instead |
+| `ActrRefWrapper` | Raw actr reference — use `ActrRef` from DSL layer instead |
 | `ContextBridge` | Workload context (same class used in both layers) |
 | `DynamicWorkload` | Raw composite workload |
 | `NetworkEventHandleWrapper` | Raw network event handle |

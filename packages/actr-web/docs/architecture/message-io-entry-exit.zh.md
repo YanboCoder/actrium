@@ -118,7 +118,7 @@ SW ←──→ DOM
 ### 出口控制层：全在 SW
 
 ```
-SW: Actor 内部
+SW: Actr 内部
    │
    ↓
 SW: ctx.call(target_id, request)
@@ -292,7 +292,7 @@ DOM: RtcDataChannel.send()
 ### 为什么出口控制在 SW？
 
 1. **统一管理**：
-   - Actor 逻辑在 SW
+   - Actr 逻辑在 SW
    - Gate 在 SW
    - 路由决策在 SW
    - WirePool 优先级管理在 SW

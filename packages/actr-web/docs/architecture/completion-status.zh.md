@@ -1,12 +1,12 @@
-# Actor-RTC Web 相对于 Actor-RTC 的完成度评估
+# Actr Web 相对于 Actr 的完成度评估
 
 **评估日期**: 2025-11-11（最后更新: 2026-02-28）
-**评估范围**: `/mnt/sdb1/actor-rtc/actr/` vs `/mnt/sdb1/actor-rtc/actr-web/`
+**评估范围**: `/mnt/sdb1/actr/actr/` vs `/mnt/sdb1/actr/actr-web/`
 
-> **历史快照说明**：本文主体保留早期完成度评估，不作为当前事实入口。当前源码事实以 `packages/actr-web/packages/web-sdk/src/actor.sw.js`、`packages/actr-web/packages/actr-dom/src/fast-path-forwarder.ts`、`packages/actr-web/crates/sw-host/src/runtime.rs`、`crates/actr-cli/src/web_assets.rs`、`crates/actr-cli/src/commands/run.rs` 为准。
+> **历史快照说明**：本文主体保留早期完成度评估，不作为当前事实入口。当前源码事实以 `packages/actr-web/packages/web-sdk/src/actr.sw.js`、`packages/actr-web/packages/actr-dom/src/fast-path-forwarder.ts`、`packages/actr-web/crates/sw-host/src/runtime.rs`、`crates/actr-cli/src/web_assets.rs`、`crates/actr-cli/src/commands/run.rs` 为准。
 >
 > 当前修正摘要：
-> - 浏览器 guest 路径已经是 Option U / wasm-bindgen 唯一路径；`actor.sw.js` 验证 `.actr`，并从包内加载 wasm-bindgen binary 与签名资源 `resources/glue.js`。
+> - 浏览器 guest 路径已经是 Option U / wasm-bindgen 唯一路径；`actr.sw.js` 验证 `.actr`，并从包内加载 wasm-bindgen binary 与签名资源 `resources/glue.js`。
 > - `actr run --web` 已有嵌入式 host assets，并提供自包含的签名 `.actr`；当前执行链路不需要 sibling `.wbg` route。不要再把 CLI Web 平台支持描述为“未实现”。
 > - DOM Fast Path 不再是 DOM 本地 registry/callback；当前路径是 DOM `FastPathForwarder` → SW `handle_dom_fast_path` → SW runtime / stream handlers。
 > - 下方百分比矩阵是历史估算，只能用于理解当时判断，不能用于当前 roadmap 或验收。
@@ -90,7 +90,7 @@
 
 **关键差异**:
 - 功能对等，actr-web 依赖异步 Web API
-- PeerGate 完整实现：send_request/send_message/send_data_chunk/handle_response/register_actor
+- PeerGate 完整实现：send_request/send_message/send_data_chunk/handle_response/register_actr
 - DomBridge 过渡方案已移除，直接使用完整传输栈
 
 ---
@@ -117,7 +117,7 @@
 - ✅ InboundPacketDispatcher 完整分发逻辑
 - ✅ Fast Path (handle_dom_fast_path) 作为 wasm_bindgen 导出
 - ✅ 响应匹配：pending_rpcs → DOM
-- ✅ 请求入 Mailbox → MailboxProcessor → Scheduler → Actor
+- ✅ 请求入 Mailbox → MailboxProcessor → Scheduler → Actr
 
 ---
 
@@ -134,10 +134,10 @@
 | **MessageDispatcher** | ✅ | ❌ 未实现 | **0%** |
 
 **关键差异**:
-- **actr**: 完整的 Actor 编程模型 (Workload + Context)
+- **actr**: 完整的 Actr 编程模型 (Workload + Context)
 - **actr-web**:
-  - **统一 Actor API**: 通过 createActor (TS SDK) 调用远程服务
-  - **暂不支持运行 Actor 服务端**
+  - **统一 Actr API**: 通过 createActr (TS SDK) 调用远程服务
+  - **暂不支持运行 Actr 服务端**
   - Context 简化为 RuntimeContext (基础通信)
 
 ---
@@ -210,9 +210,9 @@
 | **背压控制** | ✅ | ⚠️ 基础实现 | 40% |
 
 **状态**:
-- ✅ Scheduler 已完整实现：串行调度，保证同一 Actor 消息顺序执行
+- ✅ Scheduler 已完整实现：串行调度，保证同一 Actr 消息顺序执行
 - ✅ MailboxProcessor 事件驱动：MailboxNotifier 通知机制（替代轮询）
-- ✅ 完整链路：InboundPacketDispatcher → Mailbox → MailboxProcessor → Scheduler → Actor
+- ✅ 完整链路：InboundPacketDispatcher → Mailbox → MailboxProcessor → Scheduler → Actr
 
 ---
 
@@ -251,7 +251,7 @@
 | **actr-cli 工具** | ✅ | ✅ `actr run --web` 嵌入 web assets 并提供自包含 `.actr` | 当前已接入 |
 | **protoc 插件** | ✅ `protoc-gen-actrframework` | ❌ | **0%** |
 | **MessageDispatcher 生成** | ✅ | ❌ | 0% |
-| **Service Actor 生成** | ✅ | ❌ | 0% |
+| **Service Actr 生成** | ✅ | ❌ | 0% |
 
 ---
 
@@ -327,7 +327,7 @@
 | **路由表** | ✅ | ✅ RouteTable (~300 行) | **90%** | ✅ 已完成 |
 | **DataChunk** | ✅ | ⚠️ 框架 | **40%** | 🟡 中 |
 | **MediaTrack** | ✅ | ⚠️ 框架 | **35%** | 🟢 低 |
-| **Actor 生命周期** | ✅ | ❌ | **10%** | 🟡 中 |
+| **Actr 生命周期** | ✅ | ❌ | **10%** | 🟡 中 |
 | **代码生成** | ✅ actr-cli | ✅ Option U WIT codegen + 自包含 `.actr` guest package | 当前已接入 | 🟡 中 |
 | **Service Worker** | N/A | ⚠️ 架构支持 | **20%** | 🟢 低 |
 
@@ -338,8 +338,8 @@
 | **IndexedDB 持久化** | ✅ | **100%** | 完整实现，生产就绪 |
 | **PostMessage 通信** | ✅ | **85%** | DOM ↔ SW 通信 |
 | **WASM 运行时** | ✅ | **75%** | 基础框架完成 |
-| **TypeScript SDK** | ✅ | **80%** | Actor + createActor |
-| **React Hooks** | ✅ | **85%** | useActor, useServiceCall |
+| **TypeScript SDK** | ✅ | **80%** | Actr + createActr |
+| **React Hooks** | ✅ | **85%** | useActr, useServiceCall |
 | **gRPC-Web 集成** | ✅ | **90%** | Echo 示例验证 |
 | **浏览器 WebRTC API** | ✅ | **70%** | 完整信令 + ICE restart + MessagePort 桥接 |
 | **Service Worker 集成** | ✅ | **75%** | 完整传输栈 + register_client + PeerGate |

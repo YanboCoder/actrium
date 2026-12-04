@@ -1,9 +1,9 @@
-# Actor-RTC Web API Layer 设计
+# Actr Web API Layer 设计
 
 **版本**：2025-11-11
 **状态**：已实现，已按当前 Option U 路径校准
 
-> 当前源码事实：API 层位于 Service Worker runtime；DOM 侧 `@actrium/actr-dom` 不承载用户 Fast Path callback，只通过 `FastPathForwarder` 把 `fast_path_data` 送入 SW。浏览器 guest 的 wasm-bindgen binary 与 `resources/glue.js` 均位于签名 `.actr` 内，由 `actor.sw.js` 验证、提取并通过 `actr-web-abi` / wasm-bindgen host imports 接入 `RuntimeContext`。
+> 当前源码事实：API 层位于 Service Worker runtime；DOM 侧 `@actrium/actr-dom` 不承载用户 Fast Path callback，只通过 `FastPathForwarder` 把 `fast_path_data` 送入 SW。浏览器 guest 的 wasm-bindgen binary 与 `resources/glue.js` 均位于签名 `.actr` 内，由 `actr.sw.js` 验证、提取并通过 `actr-web-abi` / wasm-bindgen host imports 接入 `RuntimeContext`。
 
 ## 1. 总览
 
@@ -43,7 +43,7 @@ pub enum Gate {
 
 ### 3.2 HostGate (SW 内部通信)
 
-**用途**：同一个 Service Worker 中的 Actor 之间的通信
+**用途**：同一个 Service Worker 中的 Actr 之间的通信
 
 **特点**：
 - 零序列化：直接传递 RpcEnvelope 对象
@@ -69,7 +69,7 @@ pub struct HostGate {
 
 ### 3.3 PeerGate (跨节点传输)
 
-**用途**：跨 Service Worker 或跨节点的 Actor 通信
+**用途**：跨 Service Worker 或跨节点的 Actr 通信
 
 **特点**：
 - 封装 PeerTransport
@@ -84,7 +84,7 @@ pub struct PeerGate {
     transport: Arc<PeerTransport>,
 
     /// ActrId → Dest 映射
-    actor_dest_map: Arc<Mutex<HashMap<ActrId, Dest>>>,
+    actr_dest_map: Arc<Mutex<HashMap<ActrId, Dest>>>,
 
     /// Pending requests: request_id → oneshot sender
     pending_requests: Arc<Mutex<HashMap<String, futures::channel::oneshot::Sender<Bytes>>>>,
@@ -92,7 +92,7 @@ pub struct PeerGate {
 ```
 
 **关键方法**：
-- `register_actor()`: 注册 ActrId → Dest 映射
+- `register_actr()`: 注册 ActrId → Dest 映射
 - `send_request()`: 发送请求并等待响应
 - `send_message()`: 发送单向消息
 - `send_data_chunk()`: 发送 DataChunk（Fast Path）
@@ -101,16 +101,16 @@ pub struct PeerGate {
 
 ### 4.1 设计
 
-Context 是 Actor 内部的执行上下文，实现 `actr_framework::Context` trait。
+Context 是 Actr 内部的执行上下文，实现 `actr_framework::Context` trait。
 
 **实现位置**：`actr-web/crates/sw-host/src/context.rs`
 
 ```rust
 pub struct RuntimeContext {
-    /// 当前 Actor ID
+    /// 当前 Actr ID
     self_id: ActrId,
 
-    /// 调用方 Actor ID
+    /// 调用方 Actr ID
     caller_id: Option<ActrId>,
 
     /// 追踪 ID
@@ -127,8 +127,8 @@ pub struct RuntimeContext {
 ### 4.2 实现的方法
 
 **数据访问**：
-- `self_id()`: 获取当前 Actor ID
-- `caller_id()`: 获取调用方 Actor ID
+- `self_id()`: 获取当前 Actr ID
+- `caller_id()`: 获取调用方 Actr ID
 - `trace_id()`: 获取分布式追踪 ID
 - `request_id()`: 获取请求唯一 ID
 
@@ -155,7 +155,7 @@ pub struct RuntimeContext {
 
 ### 5.1 设计
 
-ActrRef 是对运行中 Actor 的轻量级引用，提供从 DOM 侧调用 SW 侧 Actor 的能力。
+ActrRef 是对运行中 Actr 的轻量级引用，提供从 DOM 侧调用 SW 侧 Actr 的能力。
 
 **实现位置**：`actr-web/crates/sw-host/src/actr_ref.rs`
 
@@ -166,8 +166,8 @@ pub struct ActrRef<W: Workload> {
 }
 
 pub(crate) struct ActrRefShared {
-    /// Actor ID
-    pub(crate) actor_id: ActrId,
+    /// Actr ID
+    pub(crate) actr_id: ActrId,
 
     /// Inproc gate for DOM → SW RPC
     pub(crate) inproc_gate: Arc<HostGate>,
@@ -184,12 +184,12 @@ pub(crate) struct ActrRefShared {
 - `tell<R>(&self, message: R)`: 单向消息发送
 
 **生命周期**：
-- `shutdown()`: 触发 Actor 关闭
-- `wait_for_shutdown()`: 等待 Actor 完全关闭
+- `shutdown()`: 触发 Actr 关闭
+- `wait_for_shutdown()`: 等待 Actr 完全关闭
 - `is_shutting_down()`: 检查是否正在关闭
 
 **查询**：
-- `actor_id()`: 获取 Actor ID
+- `actr_id()`: 获取 Actr ID
 
 ### 5.3 与 actr 的差异
 
@@ -214,7 +214,7 @@ service EchoService {
 
 ```rust
 impl ActrRef<EchoServiceWorkload> {
-    pub async fn echo(&self, request: EchoRequest) -> ActorResult<EchoResponse> {
+    pub async fn echo(&self, request: EchoRequest) -> ActrResult<EchoResponse> {
         self.call(request).await
     }
 }
@@ -243,7 +243,7 @@ DOM 侧
         ↓
       Scheduler
         ↓
-      Actor.handle_xxx(request, ctx)
+      Actr.handle_xxx(request, ctx)
         ↓
       响应返回 (通过 request_id 匹配)
         ↓
@@ -254,7 +254,7 @@ DOM 侧
 SW 侧   ActrRef::call() 返回响应
 ```
 
-### 6.2 SW Actor → Remote Actor (通过 Context)
+### 6.2 SW Actr → Remote Actr (通过 Context)
 
 ```
 SW 侧
@@ -306,5 +306,5 @@ SW 侧
 ---
 
 **实现时间**：2025-11-11
-**代码位置**：`packages/actr-web/crates/sw-host/src/`、`packages/actr-web/packages/web-sdk/src/actor.sw.js`
+**代码位置**：`packages/actr-web/crates/sw-host/src/`、`packages/actr-web/packages/web-sdk/src/actr.sw.js`
 **编译状态**：✅ 通过

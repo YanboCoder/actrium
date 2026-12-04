@@ -29,8 +29,8 @@ fn u64_value(output: &mut Vec<u8>, value: u64) {
 fn attach_canonical(request: &AttachRequest) -> Vec<u8> {
     let mut output = Vec::new();
     string(&mut output, &request.attach_id);
-    string(&mut output, &request.front_actor_id);
-    string(&mut output, &request.service_actor_id);
+    string(&mut output, &request.front_actr_id);
+    string(&mut output, &request.service_actr_id);
     string(&mut output, &request.channel_id);
     bytes(&mut output, &request.channel_transcript_digest);
     string(&mut output, &request.program.publisher);
@@ -53,7 +53,7 @@ fn attach_canonical(request: &AttachRequest) -> Vec<u8> {
     output
 }
 
-/// Canonical, domain-separated bytes signed by the Front Actor.
+/// Canonical, domain-separated bytes signed by the Front Actr.
 pub fn attach_request_signing_bytes(request: &AttachRequest) -> Vec<u8> {
     let mut output = ATTACH_DOMAIN.to_vec();
     bytes(&mut output, &attach_canonical(request));
@@ -109,7 +109,7 @@ fn response_canonical(response: &AttachResponse) -> Vec<u8> {
     }
     u64_value(&mut output, response.lease.expires_at_epoch_secs);
     output.extend_from_slice(&response.lease.heartbeat_interval_ms.to_be_bytes());
-    string(&mut output, &response.service.actor_id);
+    string(&mut output, &response.service.actr_id);
     string(&mut output, &response.service.program);
     bytes(&mut output, &response.service.package_digest);
     bytes(&mut output, &response.service.protocol_fingerprint);
@@ -120,7 +120,7 @@ fn response_canonical(response: &AttachResponse) -> Vec<u8> {
     for capability in &response.session_capability_ceiling {
         string(&mut output, capability);
     }
-    bytes(&mut output, &response.privacy.actor_state_digest);
+    bytes(&mut output, &response.privacy.actr_state_digest);
     bytes(&mut output, &response.privacy.application_state_digest);
     bytes(&mut output, &response.privacy.assurance_digest);
     u64_value(&mut output, response.privacy.expires_at_epoch_secs);
@@ -174,7 +174,7 @@ pub(crate) fn takeover_signing_bytes_with_attach(
     let mut output = TAKEOVER_DOMAIN.to_vec();
     string(&mut output, &request.session_id);
     u64_value(&mut output, request.lease_epoch);
-    string(&mut output, &request.requesting_front_actor_id);
+    string(&mut output, &request.requesting_front_actr_id);
     bytes(&mut output, &attach_request_digest(attach));
     output
 }
@@ -240,7 +240,7 @@ pub fn request_signing_bytes(request: &BusinessRequest) -> Vec<u8> {
     let mut output = REQUEST_DOMAIN.to_vec();
     string(&mut output, &request.session_id);
     u64_value(&mut output, request.lease_epoch);
-    string(&mut output, &request.service_actor_id);
+    string(&mut output, &request.service_actr_id);
     string(&mut output, &request.channel_id);
     string(&mut output, &request.route);
     string(&mut output, &request.capability);

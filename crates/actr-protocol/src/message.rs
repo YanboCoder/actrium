@@ -87,7 +87,7 @@ use crate::generated::actr::{PayloadType, ReplyMode};
 ///     ctx: &C,
 ///     target: &Dest,
 ///     message: String
-/// ) -> ActorResult<String> {
+/// ) -> ActrResult<String> {
 ///     let request = EchoRequest { message };
 ///
 ///     // Type inference: compiler knows Response = EchoResponse

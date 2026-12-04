@@ -143,7 +143,7 @@ struct RendererLocalStorageTests {
         coordinator.tabId = tabId
         coordinator.allocatedServiceId = "test.storage"
         coordinator.tabConfig = XPCTabConfig(
-            tabId: tabId, appId: nil, legacyActorBridge: false, title: "Old", backgroundColor: "#ffffff",
+            tabId: tabId, appId: nil, legacyActrBridge: false, title: "Old", backgroundColor: "#ffffff",
             containerSize: CGSize(width: 800, height: 600), systemAppType: nil,
             unifiedScript: "old", capabilityManifestJSON: nil, capabilitySnapshotJSON: nil,
             leftPanelScript: nil, leftPanelVisible: true, rightPanelVisible: false,

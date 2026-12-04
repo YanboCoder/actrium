@@ -259,7 +259,7 @@ pub fn is_actr_project() -> bool {
 /// Warn if not in an actr project directory
 pub fn warn_if_not_actr_project() {
     if !is_actr_project() {
-        warn!("Not in an Actor-RTC workload project directory (no manifest.toml found)");
+        warn!("Not in an Actr workload project directory (no manifest.toml found)");
     }
 }
 

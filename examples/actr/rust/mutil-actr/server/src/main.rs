@@ -1,4 +1,4 @@
-//! Echo Real Server - real Actor server
+//! Echo Real Server - real Actr server
 //!
 //! using/use ActrNode start, via/through signaling server register
 
@@ -6,7 +6,7 @@ mod echo_service;
 mod generated;
 
 use echo_service::EchoService;
-use generated::echo_actor::EchoServiceWorkload;
+use generated::echo_actr::EchoServiceWorkload;
 
 use actr_hyper::prelude::*;
 use std::path::PathBuf;
@@ -63,7 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     info!("✅ ActrNode startsuccess!");
-    info!("🆔 Server ID: {:?}", actr_ref.actor_id());
+    info!("🆔 Server ID: {:?}", actr_ref.actr_id());
     info!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     info!("🎉 Echo Server alreadyfully/completelystart[...]register");
     info!("📡 waiting/wait forclientconnection...");

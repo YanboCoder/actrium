@@ -56,7 +56,7 @@ async fn main() -> Result<()> {
     info!("🔌 alreadyvia/throughsignalingdiscover WebSocket address, [...]willusing/use WebSocket direct connection");
     workload.set_server_id(server_id).await;
 
-    let local_id = actr_ref.actor_id().clone();
+    let local_id = actr_ref.actr_id().clone();
     info!("✅ ActrNode startsuccess, ID: {:?}", local_id);
 
     // [...]

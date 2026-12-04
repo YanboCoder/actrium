@@ -227,11 +227,11 @@ describe('verifyCapabilityManifest', () => {
     expect(result.code).toBe('unknown_capability');
   });
 
-  test('accepts the legacy actor.call declaration as service', () => {
+  test('accepts the legacy actr.call declaration as service', () => {
     expect(
       verifyCapabilityManifest(manifest, {
         ...options,
-        declaredCapabilities: ['actor.call'],
+        declaredCapabilities: ['actr.call'],
       }).ok
     ).toBe(true);
   });

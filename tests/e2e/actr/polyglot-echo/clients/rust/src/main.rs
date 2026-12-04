@@ -24,7 +24,7 @@ use actr_config::ConfigParser;
 use actr_framework::{Context as RtContext, MessageDispatcher, Workload as RtWorkload};
 use actr_hyper::Node;
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, DataChunk, PayloadType, RpcEnvelope, RpcRequest,
+    ActrResult, ActrError, ActrId, ActrType, DataChunk, PayloadType, RpcEnvelope, RpcRequest,
 };
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
@@ -96,7 +96,7 @@ impl MessageDispatcher for LinkOnlyDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         Err(ActrError::NotImplemented(
             "polyglot-echo Rust driver does not host inbound RPC".to_string(),
         ))
@@ -450,7 +450,7 @@ async fn main() -> Result<()> {
         .context("failed to register with Issuer")?;
     let actr_ref = registered.start().await.context("failed to start node")?;
 
-    info!(actor_id = ?actr_ref.actor_id(), "rust driver registered");
+    info!(actr_id = ?actr_ref.actr_id(), "rust driver registered");
 
     // Determine which service to discover (echo or stream).
     let target_type = match args.scenario {

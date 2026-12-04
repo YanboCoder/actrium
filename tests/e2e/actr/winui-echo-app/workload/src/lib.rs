@@ -5,7 +5,7 @@
 //! `actrium/EchoService@1.0.0` and forwards the raw payload to
 //! `echo.EchoService.Echo`, returning the raw `EchoResponse` bytes.
 //!
-//! The C# WinUI host cannot reach a remote actor directly — the actr-cabi C
+//! The C# WinUI host cannot reach a remote actr directly — the actr-cabi C
 //! ABI only exposes `Dest::Workload` (local) calls — so this Rust workload is
 //! the bridge: the C# app calls the local workload (route
 //! `cabi.EchoApp.Echo`), and this dispatcher forwards to the remote service.
@@ -23,7 +23,7 @@ use std::sync::Mutex;
 
 use actr_framework::{Context, MessageDispatcher, Workload};
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, DataChunk, MetadataEntry, RpcEnvelope,
+    ActrResult, ActrError, ActrId, ActrType, DataChunk, MetadataEntry, RpcEnvelope,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -80,7 +80,7 @@ impl MessageDispatcher for EchoAppDispatcher {
         _: &Self::Workload,
         env: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let target_type = ActrType::from_string_repr(ECHO_SERVICE_TYPE)
             .map_err(|e| ActrError::Unavailable(format!("invalid EchoService target type: {e}")))?;
         let target_id = ctx.discover_route_candidate(&target_type).await?;

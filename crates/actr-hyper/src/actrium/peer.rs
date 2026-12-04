@@ -1,4 +1,4 @@
-//! Peer-side Actrium session client: connect over the verified Actor
+//! Peer-side Actrium session client: connect over the verified Actr
 //! channel, Attach, sign business calls, and maintain the lease.
 //!
 //! In the P2P model every node that participates in Actrium sessions also
@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use actr_framework::{Context as _, Dest};
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, DataChunk, Direction, MetadataEntry, PayloadType, RpcEnvelope,
+    ActrError, ActrId, ActrResult, DataChunk, Direction, MetadataEntry, PayloadType, RpcEnvelope,
     prost::Message as _,
 };
 use actrium_runtime::{
@@ -54,7 +54,7 @@ fn now_secs() -> u64 {
 
 /// Everything the attaching peer declares for one Attach attempt.
 /// Authority-bearing identity fields come from the verified channel and the
-/// node's own Actor key, never from the Guest.
+/// node's own Actr key, never from the Guest.
 #[derive(Clone)]
 pub struct ActriumAttachParams {
     pub program: ProgramRelease,
@@ -87,7 +87,7 @@ impl PeerRuntime {
 
     /// Connect to the peer and return the verified channel view. Legacy wires
     /// never produce a context, so Attach cannot silently downgrade.
-    async fn verified_context(&self, service: &ActrId) -> ActorResult<Arc<VerifiedPeerContext>> {
+    async fn verified_context(&self, service: &ActrId) -> ActrResult<Arc<VerifiedPeerContext>> {
         let transport = self
             .transport
             .get_or_create_transport(&Dest::Peer(service.clone()))
@@ -97,7 +97,7 @@ impl PeerRuntime {
             })?;
         transport.verified_peer_context().await.ok_or_else(|| {
             ActrError::PermissionDenied(
-                "the peer has no verified Actor channel; Actrium Attach requires mutual authentication"
+                "the peer has no verified Actr channel; Actrium Attach requires mutual authentication"
                     .to_string(),
             )
         })
@@ -121,10 +121,10 @@ struct SessionState {
 pub struct ActriumPeerSession {
     runtime: Arc<PeerRuntime>,
     service: ActrId,
-    front_actor_id: String,
-    service_actor_id: String,
+    front_actr_id: String,
+    service_actr_id: String,
     params: ActriumAttachParams,
-    actor_signing_key: ed25519_dalek::SigningKey,
+    actr_signing_key: ed25519_dalek::SigningKey,
     state: Mutex<SessionState>,
     heartbeat: Mutex<Option<JoinHandle<()>>>,
 }
@@ -138,7 +138,7 @@ impl ActriumPeerSession {
         self.state.lock().await.lease_epoch
     }
 
-    fn envelope(method: &str, payload: Vec<u8>) -> ActorResult<RpcEnvelope> {
+    fn envelope(method: &str, payload: Vec<u8>) -> ActrResult<RpcEnvelope> {
         Ok(RpcEnvelope {
             request_id: Uuid::new_v4().to_string(),
             route_key: format!("actrium.session.v1.SessionRegistry.{method}"),
@@ -153,7 +153,7 @@ impl ActriumPeerSession {
         &self,
         method: &str,
         request: &Req,
-    ) -> ActorResult<Resp> {
+    ) -> ActrResult<Resp> {
         let payload = serde_json::to_vec(request)
             .map_err(|error| ActrError::Internal(format!("session encoding failed: {error}")))?;
         let response = self.session_rpc_bytes(method, payload).await?;
@@ -161,7 +161,7 @@ impl ActriumPeerSession {
             .map_err(|error| ActrError::Internal(format!("invalid session response: {error}")))
     }
 
-    async fn session_rpc_bytes(&self, method: &str, payload: Vec<u8>) -> ActorResult<Bytes> {
+    async fn session_rpc_bytes(&self, method: &str, payload: Vec<u8>) -> ActrResult<Bytes> {
         let envelope = Self::envelope(method, payload)?;
         let deadline = RpcDeadline::from_timeout_ms(envelope.timeout_ms)?;
         self.runtime
@@ -178,8 +178,8 @@ impl ActriumPeerSession {
     fn attach_request(&self, channel: &VerifiedPeerContext) -> AttachRequest {
         AttachRequest {
             attach_id: Uuid::new_v4().to_string(),
-            front_actor_id: self.front_actor_id.clone(),
-            service_actor_id: self.service_actor_id.clone(),
+            front_actr_id: self.front_actr_id.clone(),
+            service_actr_id: self.service_actr_id.clone(),
             channel_id: channel.channel_id.clone(),
             channel_transcript_digest: channel.transcript_digest.clone(),
             program: self.params.program.clone(),
@@ -199,10 +199,10 @@ impl ActriumPeerSession {
         response: &AttachResponse,
         request_digest: &[u8],
         channel: &VerifiedPeerContext,
-    ) -> ActorResult<SessionSecret> {
-        verify_attach_response(response, request_digest, &channel.peer_actor_public_key)
+    ) -> ActrResult<SessionSecret> {
+        verify_attach_response(response, request_digest, &channel.peer_actr_public_key)
             .map_err(|error| ActrError::PermissionDenied(error.to_string()))?;
-        if response.service.actor_id != self.service_actor_id {
+        if response.service.actr_id != self.service_actr_id {
             return Err(ActrError::PermissionDenied(
                 "AttachResponse names a different Service".to_string(),
             ));
@@ -228,7 +228,7 @@ impl ActriumPeerSession {
         )
     }
 
-    fn ensure_usable(state: &SessionState, now: u64) -> ActorResult<()> {
+    fn ensure_usable(state: &SessionState, now: u64) -> ActrResult<()> {
         if state.recovery_required || now >= state.expires_at_epoch_secs {
             Err(Self::expired_session_error())
         } else {
@@ -239,7 +239,7 @@ impl ActriumPeerSession {
     /// A rebuilt peer transport becomes usable asynchronously. Resume waits
     /// for that verified channel (bounded) so the request that triggered
     /// recovery is not rejected by the handshake still being in flight.
-    async fn channel_after_reconnect(&self) -> ActorResult<Arc<VerifiedPeerContext>> {
+    async fn channel_after_reconnect(&self) -> ActrResult<Arc<VerifiedPeerContext>> {
         let deadline = tokio::time::Instant::now() + CHANNEL_RECOVERY_TIMEOUT;
         loop {
             match self.runtime.verified_context(&self.service).await {
@@ -262,7 +262,7 @@ impl ActriumPeerSession {
     fn channel_is_recovering(error: &ActrError) -> bool {
         match error {
             ActrError::Unavailable(_) => true,
-            ActrError::PermissionDenied(message) => message.contains("no verified Actor channel"),
+            ActrError::PermissionDenied(message) => message.contains("no verified Actr channel"),
             _ => false,
         }
     }
@@ -331,14 +331,14 @@ impl ActriumPeerSession {
         kind: MessageKind,
         payload: Vec<u8>,
         timeout: Duration,
-    ) -> ActorResult<(RpcEnvelope, PendingCall)> {
+    ) -> ActrResult<(RpcEnvelope, PendingCall)> {
         let state = self.state.lock().await.clone();
         let now = now_secs();
         Self::ensure_usable(&state, now)?;
         let mut request = BusinessRequest {
             session_id: state.session_id,
             lease_epoch: state.lease_epoch,
-            service_actor_id: self.service_actor_id.clone(),
+            service_actr_id: self.service_actr_id.clone(),
             channel_id: state.channel.channel_id.clone(),
             route: route.to_string(),
             capability: capability.to_string(),
@@ -385,7 +385,7 @@ impl ActriumPeerSession {
         capability: &str,
         payload: Vec<u8>,
         timeout: Duration,
-    ) -> ActorResult<Vec<u8>> {
+    ) -> ActrResult<Vec<u8>> {
         let (envelope, pending) = self
             .business_envelope(route, capability, MessageKind::Request, payload, timeout)
             .await?;
@@ -406,7 +406,7 @@ impl ActriumPeerSession {
 
     /// Fire-and-forget tell with a session-signed request. No response proof
     /// exists for tells; the Service enforces the same Guard admission.
-    pub async fn tell(&self, route: &str, capability: &str, payload: Vec<u8>) -> ActorResult<()> {
+    pub async fn tell(&self, route: &str, capability: &str, payload: Vec<u8>) -> ActrResult<()> {
         let (envelope, _pending) = self
             .business_envelope(
                 route,
@@ -437,7 +437,7 @@ impl ActriumPeerSession {
         mut chunk: DataChunk,
         payload_type: PayloadType,
         timeout: Duration,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let state = self.state.lock().await.clone();
         let now = now_secs();
         Self::ensure_usable(&state, now)?;
@@ -445,7 +445,7 @@ impl ActriumPeerSession {
         let mut request = BusinessRequest {
             session_id: state.session_id,
             lease_epoch: state.lease_epoch,
-            service_actor_id: self.service_actor_id.clone(),
+            service_actr_id: self.service_actr_id.clone(),
             channel_id: state.channel.channel_id.clone(),
             route: route.to_string(),
             capability: capability.to_string(),
@@ -464,7 +464,7 @@ impl ActriumPeerSession {
                 entry.key.as_str(),
                 metadata::SESSION_ID
                     | metadata::LEASE_EPOCH
-                    | metadata::SERVICE_ACTOR_ID
+                    | metadata::SERVICE_ACTR_ID
                     | metadata::CHANNEL_ID
                     | metadata::CAPABILITY
                     | metadata::ROUTE
@@ -497,7 +497,7 @@ impl ActriumPeerSession {
 
     /// Resume the lease over a freshly authenticated channel after a
     /// reconnect. No-op when the current channel generation is unchanged.
-    pub async fn resume(&self) -> ActorResult<()> {
+    pub async fn resume(&self) -> ActrResult<()> {
         let previous = self.state.lock().await.clone();
         Self::ensure_usable(&previous, now_secs())?;
         let channel = self.channel_after_reconnect().await?;
@@ -528,20 +528,20 @@ impl ActriumPeerSession {
     /// Take over another peer's exclusive lease. The caller must be
     /// authorized by the Service's takeover policy; the proof binds the old
     /// lease to the complete new Attach request.
-    pub async fn takeover(self: &Arc<Self>, session_id: &str, lease_epoch: u64) -> ActorResult<()> {
+    pub async fn takeover(self: &Arc<Self>, session_id: &str, lease_epoch: u64) -> ActrResult<()> {
         let channel = self.runtime.verified_context(&self.service).await?;
         let mut attach = self.attach_request(&channel);
-        sign_attach_request(&mut attach, &self.actor_signing_key);
+        sign_attach_request(&mut attach, &self.actr_signing_key);
         let request_digest = attach_request_digest(&attach);
         let mut takeover = TakeoverRequest {
             session_id: session_id.to_string(),
             lease_epoch,
-            requesting_front_actor_id: self.front_actor_id.clone(),
+            requesting_front_actr_id: self.front_actr_id.clone(),
             takeover_proof: Vec::new(),
         };
         use ed25519_dalek::Signer as _;
         takeover.takeover_proof = self
-            .actor_signing_key
+            .actr_signing_key
             .sign(&takeover_signing_bytes(&takeover, &attach))
             .to_bytes()
             .to_vec();
@@ -570,7 +570,7 @@ impl ActriumPeerSession {
     }
 
     /// Release the lease immediately and stop the heartbeat.
-    pub async fn detach(&self) -> ActorResult<()> {
+    pub async fn detach(&self) -> ActrResult<()> {
         let request = {
             let state = self.state.lock().await;
             DetachRequest {
@@ -591,17 +591,17 @@ impl ActriumPeerSession {
 
 impl ActrRef {
     /// Unregister a local stream callback.
-    pub async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    pub async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         self.app_context().await.unregister_stream(stream_id).await
     }
 
-    /// Connect to a peer Service over the verified Actor channel and Attach.
+    /// Connect to a peer Service over the verified Actr channel and Attach.
     /// Requires `Node<Attached>::with_actrium_service` before registration.
     pub async fn attach_actrium(
         &self,
         service: &ActrId,
         params: ActriumAttachParams,
-    ) -> ActorResult<Arc<ActriumPeerSession>> {
+    ) -> ActrResult<Arc<ActriumPeerSession>> {
         let runtime = self.shared.peer_runtime.clone().ok_or_else(|| {
             ActrError::InvalidArgument(
                 "the node is not configured for Actrium sessions; call with_actrium_service before registration"
@@ -609,15 +609,15 @@ impl ActrRef {
             )
         })?;
         let channel = runtime.verified_context(service).await?;
-        let actor_signing_key =
-            ed25519_dalek::SigningKey::from_bytes(&self.shared.actor_signer.signing_key_bytes());
+        let actr_signing_key =
+            ed25519_dalek::SigningKey::from_bytes(&self.shared.actr_signer.signing_key_bytes());
         let session = Arc::new(ActriumPeerSession {
             runtime,
             service: service.clone(),
-            front_actor_id: self.actor_id().to_string_repr(),
-            service_actor_id: service.to_string_repr(),
+            front_actr_id: self.actr_id().to_string_repr(),
+            service_actr_id: service.to_string_repr(),
             params,
-            actor_signing_key,
+            actr_signing_key,
             state: Mutex::new(SessionState {
                 session_id: String::new(),
                 lease_epoch: 0,
@@ -629,7 +629,7 @@ impl ActrRef {
             heartbeat: Mutex::new(None),
         });
         let mut attach = session.attach_request(&channel);
-        sign_attach_request(&mut attach, &session.actor_signing_key);
+        sign_attach_request(&mut attach, &session.actr_signing_key);
         let response: AttachResponse = session.session_rpc("Attach", &attach).await?;
         let secret =
             session.verify_response(&response, &attach_request_digest(&attach), &channel)?;
@@ -652,7 +652,7 @@ pub(crate) fn business_metadata(request: &BusinessRequest) -> Vec<MetadataEntry>
     let mut entries = vec![
         (metadata::SESSION_ID, request.session_id.clone()),
         (metadata::LEASE_EPOCH, request.lease_epoch.to_string()),
-        (metadata::SERVICE_ACTOR_ID, request.service_actor_id.clone()),
+        (metadata::SERVICE_ACTR_ID, request.service_actr_id.clone()),
         (metadata::CHANNEL_ID, request.channel_id.clone()),
         (metadata::CAPABILITY, request.capability.clone()),
         (metadata::ISSUED_AT, request.issued_at.to_string()),

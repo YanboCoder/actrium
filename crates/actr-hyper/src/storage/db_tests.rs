@@ -2,10 +2,10 @@ use super::*;
 use actr_platform_traits::StorageNamespace;
 use tempfile::TempDir;
 
-async fn open_test_store(dir: &TempDir) -> ActorStore {
+async fn open_test_store(dir: &TempDir) -> ActrStore {
     let root = SecureStorageRoot::new(dir.path()).await.unwrap();
     let ns = StorageNamespace::actr_v1([0x01; 32]);
-    ActorStore::open_under(&root, &ns).await.unwrap()
+    ActrStore::open_under(&root, &ns).await.unwrap()
 }
 
 #[tokio::test]
@@ -122,7 +122,7 @@ async fn data_persists_across_reopen() {
     let ns = StorageNamespace::actr_v1([0x02; 32]);
 
     {
-        let store = ActorStore::open_under(&root, &ns).await.unwrap();
+        let store = ActrStore::open_under(&root, &ns).await.unwrap();
         store
             .kv_set("persistent_key", b"persistent_value")
             .await
@@ -130,7 +130,7 @@ async fn data_persists_across_reopen() {
     }
 
     // reopen the same namespace
-    let store2 = ActorStore::open_under(&root, &ns).await.unwrap();
+    let store2 = ActrStore::open_under(&root, &ns).await.unwrap();
     let val = store2.kv_get("persistent_key").await.unwrap();
     assert_eq!(
         val,

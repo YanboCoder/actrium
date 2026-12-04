@@ -22,7 +22,7 @@
 //! RETURN entries stay retained until `complete`.
 
 use actr_framework::Bytes;
-use actr_protocol::{ActorResult, ActrError, ActrId};
+use actr_protocol::{ActrError, ActrId, ActrResult};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -66,16 +66,16 @@ pub(crate) fn remaining_reply_budget(deadline: actr_framework::ReplyDeadline) ->
 /// sweep completes the waiter with `ActrError::TimedOut` and frees the slot.
 pub(crate) const INFLIGHT_TTL: Duration = Duration::from_secs(60);
 
-pub(crate) type DedupWaiter = watch::Receiver<Option<ActorResult<Bytes>>>;
+pub(crate) type DedupWaiter = watch::Receiver<Option<ActrResult<Bytes>>>;
 
 /// Cached outcome of a completed request.
 #[derive(Clone, Debug)]
 enum CachedResult {
     /// Request processed and response stored.
-    Done(ActorResult<Bytes>),
+    Done(ActrResult<Bytes>),
     /// Request is currently in-flight (guards against concurrent duplicates).
     InFlight {
-        completion_tx: watch::Sender<Option<ActorResult<Bytes>>>,
+        completion_tx: watch::Sender<Option<ActrResult<Bytes>>>,
     },
 }
 
@@ -124,7 +124,7 @@ pub(crate) enum DedupOutcome {
     /// Request is already being processed; wait for the original result.
     InFlight(DedupWaiter),
     /// Request was already processed; the cached response is returned.
-    Duplicate(ActorResult<Bytes>),
+    Duplicate(ActrResult<Bytes>),
 }
 
 impl DedupState {
@@ -174,7 +174,7 @@ impl DedupState {
     /// Record the completed response for `request_id`.
     ///
     /// Call this after the handler finishes (success or error).
-    pub(crate) fn complete(&mut self, key: &DedupKey, result: ActorResult<Bytes>) {
+    pub(crate) fn complete(&mut self, key: &DedupKey, result: ActrResult<Bytes>) {
         if let Some(entry) = self.entries.get_mut(key) {
             if let CachedResult::InFlight { completion_tx } = &entry.result {
                 let _ = completion_tx.send(Some(result.clone()));

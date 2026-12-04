@@ -4,14 +4,14 @@
  * Service capabilities are per-instance strings, not module ids:
  *   workspace:read-only | workspace:read-write   (v1 08 access values)
  *   net:https://api.notes.example                (no userinfo; ports allowed)
- *   actor:call:notes.example:index-worker:1      (v1 12 §4 notation)
+ *   actr:call:notes.example:index-worker:1      (v1 12 §4 notation)
  *   shell:bookmarks | shell:history | shell:settings   (prototype extension)
  *
- * v1 09 §6.4 uses a dot notation (`actor.call:...@1`) while 12 §4 uses the
+ * v1 09 §6.4 uses a dot notation (`actr.call:...@1`) while 12 §4 uses the
  * colon form above; this module follows 12 §4.
  */
 
-export type ServiceCapabilityKind = 'workspace' | 'net' | 'actor' | 'shell';
+export type ServiceCapabilityKind = 'workspace' | 'net' | 'actr' | 'shell';
 
 export type ServiceCapabilityRule = {
   kind: ServiceCapabilityKind;
@@ -28,8 +28,8 @@ export const SERVICE_CAPABILITY_RULES: readonly ServiceCapabilityRule[] = [
       /^net:https:\/\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::(?:[1-9]\d{0,3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5]))?(?:\/[^\s@#]*)?$/,
   },
   {
-    kind: 'actor',
-    pattern: /^actor:call:[A-Za-z0-9._-]+:[A-Za-z0-9._-]+:\d+$/,
+    kind: 'actr',
+    pattern: /^actr:call:[A-Za-z0-9._-]+:[A-Za-z0-9._-]+:\d+$/,
   },
   { kind: 'shell', pattern: /^shell:(bookmarks|history|settings)$/ },
 ];
@@ -52,7 +52,7 @@ export type InvalidServiceCapability = {
 
 const SERVICE_CAPABILITY_HINT =
   'expected workspace:read-only|read-write, net:https://<domain>[:port][/path], ' +
-  'actor:call:<publisher>:<name>:<version>, or shell:bookmarks|history|settings';
+  'actr:call:<publisher>:<name>:<version>, or shell:bookmarks|history|settings';
 
 function invalidReason(name: string): string {
   if (name.startsWith('workspace:')) {
@@ -61,8 +61,8 @@ function invalidReason(name: string): string {
   if (name.startsWith('net:')) {
     return 'net capability must be net:https://... without userinfo, whitespace or fragment';
   }
-  if (name.startsWith('actor:')) {
-    return 'actor capability must be actor:call:<publisher>:<name>:<version>';
+  if (name.startsWith('actr:')) {
+    return 'actr capability must be actr:call:<publisher>:<name>:<version>';
   }
   if (name.startsWith('shell:')) {
     return 'shell capability must be shell:bookmarks, shell:history or shell:settings';

@@ -23,5 +23,5 @@ generate_types = true
 types_output = "./src/generated/types"
 generate_react_hooks = false
 worker_type = "service-worker"
-service_worker_path = "./public/actor.sw.js"
+service_worker_path = "./public/actr.sw.js"
 generate_sw_entry = true

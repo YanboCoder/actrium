@@ -9,10 +9,10 @@
 
 ## 1. Module Overview
 
-The Actor-RTC runtime consists of two crates working together:
+The Actr runtime consists of two crates working together:
 
 - **actr-runtime**: Pure business dispatch layer (ACL + dispatch + lifecycle hooks), no IO dependencies, compilable on native and `wasm32-unknown-unknown` targets.
-- **actr-hyper**: Infrastructure layer + platform layer, carrying transport, Wire, signaling, WASM/Dynclib engines, and Actor sandbox management.
+- **actr-hyper**: Infrastructure layer + platform layer, carrying transport, Wire, signaling, WASM/Dynclib engines, and Actr sandbox management.
 
 ```
 actr-hyper   ← Infrastructure Layer (transport, wire, signaling, WASM engine, dynclib engine …)
@@ -34,7 +34,7 @@ actr-runtime/
 
 ```
 actr-hyper/
-├── lifecycle/          # Actor Lifecycle Management
+├── lifecycle/          # Actr Lifecycle Management
 │   ├── actr_node.rs    # ActrNode runtime infrastructure
 │   └── actr_node.rs    # ActrNode<W> (complete node)
 ├── inbound/            # Inbound Message Processing
@@ -42,7 +42,7 @@ actr-hyper/
 │   └── media_frame_registry.rs     # MediaFrame fast path registry
 ├── outbound/           # Outbound Message Processing
 │   ├── host_gate.rs    # In-process outbound gate (Shell ↔ Workload)
-│   └── peer_gate.rs    # Cross-process outbound gate (Actor ↔ Actor)
+│   └── peer_gate.rs    # Cross-process outbound gate (Actr ↔ Actr)
 ├── transport/          # Transport Layer Abstraction
 │   ├── lane.rs              # DataLane unified abstraction
 │   ├── route_table.rs       # PayloadType routing table
@@ -67,7 +67,7 @@ actr-hyper/
 ├── dynclib/            # Dynclib engine (feature: dynclib-engine)
 ├── context.rs          # Context implementation
 ├── context_factory.rs  # Context factory
-├── actr_ref.rs         # ActrRef (Actor reference)
+├── actr_ref.rs         # ActrRef (Actr reference)
 └── runtime_error.rs    # Error type definitions
 ```
 
@@ -87,7 +87,7 @@ canonical ABI; legacy core-module packages are no longer loadable.
 - **Scheduling**: Dynamic dispatch via `Workload` enum
 - **Feature Gate**: `wasm-engine`
 - **I/O Model**: Guest calls WIT host imports (`call`, `tell`, `call-raw`, `discover`) and awaits the generated Component Model async bindings
-- **Use Case**: Third-party Actor sandbox isolation, cross-platform distribution
+- **Use Case**: Third-party Actr sandbox isolation, cross-platform distribution
 
 ### 2.2 Dynclib Integration
 
@@ -97,7 +97,7 @@ canonical ABI; legacy core-module packages are no longer loadable.
 - **Scheduling**: Dynamic dispatch via `Workload` enum
 - **Feature Gate**: `dynclib-engine`
 - **Performance**: Close to Source mode (native code), but with FFI boundary overhead
-- **Use Case**: Actors requiring native performance while maintaining independent deployment
+- **Use Case**: Actrs requiring native performance while maintaining independent deployment
 
 ### Dispatch Path Summary
 
@@ -126,9 +126,9 @@ Transport strategies are orthogonal to integration modes — any integration mod
   - Shell → Workload (REQUEST)
   - Workload → Shell (RESPONSE)
 
-### 3.2 PeerGate + PeerTransport (Actor ↔ Actor)
+### 3.2 PeerGate + PeerTransport (Actr ↔ Actr)
 
-- **Responsibility**: Cross-process / Cross-network inter-Actor communication
+- **Responsibility**: Cross-process / Cross-network inter-Actr communication
 - **Implementation**: WebRTC DataChannel / WebSocket
 - **Serialization**: Protobuf
 - **Latency**: 1-50ms (network dependent)
@@ -177,7 +177,7 @@ The runtime adopts a 4-layer architecture design:
 ├─────────────────────────────────────────────┤
 │  Layer 2: Outbound Gate                     │  Outbound gate abstraction
 │    Gate::Host(Arc<HostGate>)                │  Shell ↔ Workload
-│    Gate::Peer(Arc<PeerGate>)                │  Actor ↔ Actor
+│    Gate::Peer(Arc<PeerGate>)                │  Actr ↔ Actr
 ├─────────────────────────────────────────────┤
 │  Layer 1: Transport (DataLane)              │  Transport channel abstraction
 │    HostTransport                            │  In-process mpsc
@@ -228,7 +228,7 @@ Design Advantage: enum dispatch provides static dispatch with zero virtual funct
 
 **ActrNode**:
 - Responsibility: Provides runtime infrastructure (Mailbox, SignalingClient, ContextFactory)
-- Lifecycle: Built directly from config, then started into a running actor reference
+- Lifecycle: Built directly from config, then started into a running actr reference
 - Key methods: `new()`, `new_client()`, `start()`
 
 **ActrNode**:
@@ -254,12 +254,12 @@ Design Advantage: enum dispatch provides static dispatch with zero virtual funct
 **DataChunkRegistry**:
 - Responsibility: Manage DataChunk callback registry (stream_id → callback)
 - Concurrency Safety: Use DashMap to support multi-threaded concurrent access
-- Callback Signature: `FnMut(DataChunk, ActrId) -> BoxFuture<ActorResult<()>>`
+- Callback Signature: `FnMut(DataChunk, ActrId) -> BoxFuture<ActrResult<()>>`
 
 **MediaFrameRegistry**:
 - Responsibility: Manage MediaTrack callback registry (track_id → callback)
 - Concurrency Safety: Use DashMap
-- Callback Signature: `FnMut(MediaSample, ActrId) -> BoxFuture<ActorResult<()>>`
+- Callback Signature: `FnMut(MediaSample, ActrId) -> BoxFuture<ActrResult<()>>`
 
 #### Semantic Decision Model (Current Constraints & Evolution Direction)
 
@@ -312,9 +312,9 @@ Recommended Default Mapping:
 
 | Semantic Combination | Default ExecutionPolicy | Remarks |
 | --- | --- | --- |
-| `RpcReliable + Request/Notify` | `Mailbox` | Normal priority, enters actor state path |
+| `RpcReliable + Request/Notify` | `Mailbox` | Normal priority, enters actr state path |
 | `RpcSignal + Request/Notify` | `Mailbox` | High priority control message |
-| `RpcReliable/RpcSignal + Response` | `PendingContinuation` | Defaults to serving `call().await`; if "handle later as actor event" needed, model as explicit split-phase API, not rewriting normal response semantics |
+| `RpcReliable/RpcSignal + Response` | `PendingContinuation` | Defaults to serving `call().await`; if "handle later as actr event" needed, model as explicit split-phase API, not rewriting normal response semantics |
 | `StreamReliable + Data` | `OrderedStreamQueue` | Current implementation approximates `DataChunkRegistry` fast path, can add bounded queue / batching later |
 | `StreamLatencyFirst + Data` | `CoalescingQueue` | Current implementation shares registry with `StreamReliable`, target semantics should be latest-first / coalescing |
 | `MediaRtp + Data` | `MediaPipeline` | Should follow WebRTC Track fast path; `websocket` usually not a valid carrier path |
@@ -424,7 +424,7 @@ Design Constraints:
 5. Invoke registered callback function
 ```
 
-### 7.3 WASM Actor Dispatch Flow
+### 7.3 WASM Actr Dispatch Flow
 
 ```rust
 1. handle_incoming(envelope)
@@ -491,7 +491,7 @@ RuntimeError
 
 ### 10.2 Integration Testing
 
-- `actr-hyper/tests/wasm_actor_e2e.rs`: WASM actor end-to-end tests
+- `actr-hyper/tests/wasm_actr_e2e.rs`: WASM actr end-to-end tests
 - `actr-hyper/tests/component_model_dispatch.rs`: Component Model dispatch verification
 - `actr-hyper/tests/wasm_host.rs`: WasmHost invalid-binary failure-path coverage
 

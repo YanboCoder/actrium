@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::server::SignalingServerHandle;
-use actr_protocol::actor_key_proof::{
-    ActorKeyProofOperation, sign_actor_key_proof, verify_actor_key_proof,
+use actr_protocol::actr_key_proof::{
+    ActrKeyProofOperation, sign_actr_key_proof, verify_actr_key_proof,
 };
 use actr_protocol::realm_membership::{Role, client_key_id};
 use actr_protocol::{
@@ -28,43 +28,43 @@ async fn fixture(serial: u64, signing: &SigningKey) -> (ActrId, AIdCredential, m
         .bind(REALM).bind(&member).execute(pool).await.unwrap();
     sqlx::query("INSERT INTO realm_client_key (realm, key_id, public_key, member_id, registered_at) VALUES (?, ?, ?, ?, unixepoch())")
         .bind(REALM).bind(&key_id).bind(device.verifying_key().to_bytes().to_vec()).bind(&member).execute(pool).await.unwrap();
-    let actor_type = ActrType {
+    let actr_type = ActrType {
         publisher: "review".into(),
         name: "client".into(),
         version: "1.0.0".into(),
     };
-    let actor = ActrId {
+    let actr = ActrId {
         realm: REALM.into(),
         serial_number: serial,
     };
-    sqlx::query("INSERT INTO issued_actor_identity (realm, serial_number, actor_type, member_id, client_key_id, issued_at) VALUES (?, ?, ?, ?, ?, unixepoch())")
-        .bind(REALM).bind(serial as i64).bind(actor_type.to_string_repr()).bind(&member).bind(&key_id).execute(pool).await.unwrap();
-    let actor_key = SigningKey::from_bytes(&[(serial as u8) ^ 0xa5; 32]);
+    sqlx::query("INSERT INTO issued_actr_identity (realm, serial_number, actr_type, member_id, client_key_id, issued_at) VALUES (?, ?, ?, ?, ?, unixepoch())")
+        .bind(REALM).bind(serial as i64).bind(actr_type.to_string_repr()).bind(&member).bind(&key_id).execute(pool).await.unwrap();
+    let actr_key = SigningKey::from_bytes(&[(serial as u8) ^ 0xa5; 32]);
     let mut registration = RegisterRequest {
         realm: REALM.into(),
-        actr_type: actor_type.clone(),
+        actr_type: actr_type.clone(),
         ..Default::default()
     };
-    sign_actor_key_proof(
+    sign_actr_key_proof(
         &mut registration,
-        ActorKeyProofOperation::Register,
-        &actor_key,
+        ActrKeyProofOperation::Register,
+        &actr_key,
     );
-    verify_actor_key_proof(&registration, ActorKeyProofOperation::Register).unwrap();
+    verify_actr_key_proof(&registration, ActrKeyProofOperation::Register).unwrap();
     let claims = IdentityClaims {
         realm: REALM.into(),
-        actor_id: actor.to_string_repr(),
+        actr_id: actr.to_string_repr(),
         expires_at: chrono::Utc::now().timestamp() as u64 + 3600,
         protocol_version: 1,
         issuer: REALM.into(),
         provider: "provider.example".into(),
         audience: "actr.signaling".into(),
-        actor_type,
+        actr_type,
         member: member.clone(),
         client_key: key_id.clone(),
         role: actr_protocol::MemberRole::Editor as i32,
         development: None,
-        actor_public_key: registration.actor_public_key.clone(),
+        actr_public_key: registration.actr_public_key.clone(),
     }
     .encode_to_vec();
     let credential = AIdCredential {
@@ -78,10 +78,10 @@ async fn fixture(serial: u64, signing: &SigningKey) -> (ActrId, AIdCredential, m
         member_id: member,
         role: Role::Editor,
     };
-    (actor, credential, signer)
+    (actr, credential, signer)
 }
 
-fn address(base: &str, actor: &ActrId, credential: &AIdCredential, pause: bool) -> String {
+fn address(base: &str, actr: &ActrId, credential: &AIdCredential, pause: bool) -> String {
     let b64 = base64::engine::general_purpose::STANDARD;
     // Encode the three characters in standard base64 that have URL semantics.
     let escape = |s: String| {
@@ -90,8 +90,8 @@ fn address(base: &str, actor: &ActrId, credential: &AIdCredential, pause: bool) 
             .replace('=', "%3D")
     };
     format!(
-        "{base}/ws?actor_id={}&key_id={}&claims={}&signature={}&pause={pause}",
-        actor.to_string_repr(),
+        "{base}/ws?actr_id={}&key_id={}&claims={}&signature={}&pause={pause}",
+        actr.to_string_repr(),
         credential.key_id,
         escape(b64.encode(&credential.claims)),
         escape(b64.encode(&credential.signature))
@@ -129,7 +129,7 @@ async fn initialize() -> SigningKey {
 #[serial_test::serial]
 async fn revocation_or_rebinding_during_upgrade_closes_connection() {
     let signing = initialize().await;
-    let (control_actor, control_credential, control_signer) = fixture(2, &signing).await;
+    let (control_actr, control_credential, control_signer) = fixture(2, &signing).await;
     let mut server = SignalingServer::new();
     server.provider_id = "provider.example".into();
     let server = Arc::new(server);
@@ -187,16 +187,15 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
     });
 
     // Control: a normally connected client is closed by the real revocation follower.
-    let (mut control, _) =
-        connect_async(address(&base, &control_actor, &control_credential, false))
-            .await
-            .unwrap();
+    let (mut control, _) = connect_async(address(&base, &control_actr, &control_credential, false))
+        .await
+        .unwrap();
     timeout(Duration::from_secs(3), async {
         while !handle
-            .actor_id_index
+            .actr_id_index
             .read()
             .await
-            .contains_key(&control_actor)
+            .contains_key(&control_actr)
         {
             tokio::task::yield_now().await;
         }
@@ -216,38 +215,32 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
     for (serial, rebind, replacement_first) in
         [(1, false, false), (3, true, false), (5, true, true)]
     {
-        let (actor, credential, signer) = fixture(serial, &signing).await;
+        let (actr, credential, signer) = fixture(serial, &signing).await;
         // A cached row makes completion of the real revocation subscriber observable.
-        let actor_type = IdentityClaims::decode(credential.claims.as_ref())
+        let actr_type = IdentityClaims::decode(credential.claims.as_ref())
             .unwrap()
-            .actor_type;
+            .actr_type;
         handle
-            .actor_registry
+            .actr_registry
             .write()
             .await
-            .register_service(
-                actor.clone(),
-                actor_type,
-                "upgrade-race".into(),
-                vec![],
-                None,
-            )
+            .register_service(actr.clone(), actr_type, "upgrade-race".into(), vec![], None)
             .unwrap();
-        let url = address(&base, &actor, &credential, true);
+        let url = address(&base, &actr, &credential, true);
         let connecting = tokio::spawn(async move { connect_async(url).await });
         timeout(Duration::from_secs(3), ready.notified())
             .await
             .unwrap();
-        assert!(!handle.actor_id_index.read().await.contains_key(&actor));
+        assert!(!handle.actr_id_index.read().await.contains_key(&actr));
         let replacement = if rebind {
-            // Persist the same Actor-to-key transition as a credential reissue.
+            // Persist the same Actr-to-key transition as a credential reissue.
             let device = SigningKey::from_bytes(&[44 + serial as u8; 32]);
             let key_id = client_key_id(&device.verifying_key().to_bytes());
             let pool = platform::storage::db::get_database().get_pool();
             sqlx::query("INSERT INTO realm_client_key (realm, key_id, public_key, member_id, registered_at) VALUES (?, ?, ?, ?, unixepoch())")
                 .bind(REALM).bind(&key_id).bind(device.verifying_key().to_bytes().to_vec())
                 .bind(&signer.member_id).execute(pool).await.unwrap();
-            sqlx::query("UPDATE issued_actor_identity SET client_key_id = ? WHERE realm = ? AND serial_number = ?")
+            sqlx::query("UPDATE issued_actr_identity SET client_key_id = ? WHERE realm = ? AND serial_number = ?")
                 .bind(&key_id).bind(REALM).bind(serial as i64).execute(pool).await.unwrap();
             let mut claims = IdentityClaims::decode(credential.claims.as_ref()).unwrap();
             claims.client_key = key_id;
@@ -263,10 +256,10 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
                 .unwrap();
             timeout(Duration::from_secs(3), async {
                 while handle
-                    .actor_registry
+                    .actr_registry
                     .read()
                     .await
-                    .get_actor_type(&actor)
+                    .get_actr_type(&actr)
                     .is_some()
                 {
                     tokio::task::yield_now().await;
@@ -277,7 +270,7 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
             None
         };
         assert!(
-            membership::credential_refused(&actor, &signer.key_id)
+            membership::credential_refused(&actr, &signer.key_id)
                 .await
                 .unwrap()
         );
@@ -289,7 +282,7 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
                 traceparent: None,
                 tracestate: None,
                 flow: Some(signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                    source: actor.clone(),
+                    source: actr.clone(),
                     credential,
                     payload: Some(actr_to_signaling::Payload::Ping(Ping::default())),
                 })),
@@ -298,7 +291,7 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
         };
         let mut incumbent = if replacement_first {
             let replacement = replacement.as_ref().unwrap();
-            let (mut ws, _) = connect_async(address(&base, &actor, replacement, false))
+            let (mut ws, _) = connect_async(address(&base, &actr, replacement, false))
                 .await
                 .unwrap();
             ws.send(Message::Binary(ping(replacement.clone()).into()))
@@ -326,12 +319,12 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
         } else {
             None
         };
-        let incumbent_id = handle.actor_id_index.read().await.get(&actor).cloned();
+        let incumbent_id = handle.actr_id_index.read().await.get(&actr).cloned();
         let registry_type_before = handle
-            .actor_registry
+            .actr_registry
             .read()
             .await
-            .get_actor_type(&actor)
+            .get_actr_type(&actr)
             .cloned();
         release.notify_one();
         let (mut ws, _) = timeout(Duration::from_secs(3), connecting)
@@ -354,7 +347,7 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
         );
         if replacement_first {
             assert_eq!(
-                handle.actor_id_index.read().await.get(&actor).cloned(),
+                handle.actr_id_index.read().await.get(&actr).cloned(),
                 incumbent_id,
                 "rejecting an obsolete handshake must preserve the incumbent's routing index"
             );
@@ -367,35 +360,35 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
             );
             assert!(
                 handle
-                    .actor_registry
+                    .actr_registry
                     .read()
                     .await
-                    .get_actor_type(&actor)
+                    .get_actr_type(&actr)
                     .is_some()
             );
         } else {
-            assert!(!handle.actor_id_index.read().await.contains_key(&actor));
+            assert!(!handle.actr_id_index.read().await.contains_key(&actr));
             assert!(
                 !handle
                     .clients
                     .read()
                     .await
                     .values()
-                    .any(|client| client.actor_id.as_ref() == Some(&actor))
+                    .any(|client| client.actr_id.as_ref() == Some(&actr))
             );
         }
         // A rejected candidate must not publish a row or remove the current
         // binding's existing discovery metadata (including a cached row).
         assert_eq!(
             handle
-                .actor_registry
+                .actr_registry
                 .read()
                 .await
-                .get_actor_type(&actor)
+                .get_actr_type(&actr)
                 .cloned(),
             registry_type_before
         );
-        let fresh = connect_async(address(&base, &actor, &credential, false))
+        let fresh = connect_async(address(&base, &actr, &credential, false))
             .await
             .unwrap_err();
         assert!(
@@ -407,7 +400,7 @@ async fn revocation_or_rebinding_during_upgrade_closes_connection() {
             let mut ws = if let Some(ws) = incumbent.take() {
                 ws
             } else {
-                connect_async(address(&base, &actor, &replacement, false))
+                connect_async(address(&base, &actr, &replacement, false))
                     .await
                     .unwrap()
                     .0
@@ -476,12 +469,12 @@ async fn live_server_with_shutdown(
 #[serial_test::serial]
 async fn removed_connection_during_registration_receives_policy_close() {
     let signing = initialize().await;
-    let (actor, credential, signer) = fixture(93, &signing).await;
+    let (actr, credential, signer) = fixture(93, &signing).await;
     let (base, handle, listener) = live_server().await;
 
     // Hold setup at index insertion while it owns the clients write lock.
-    let index = handle.actor_id_index.write().await;
-    let (mut ws, _) = connect_async(address(&base, &actor, &credential, false))
+    let index = handle.actr_id_index.write().await;
+    let (mut ws, _) = connect_async(address(&base, &actr, &credential, false))
         .await
         .unwrap();
     timeout(Duration::from_secs(3), async {
@@ -503,7 +496,7 @@ async fn removed_connection_during_registration_receives_policy_close() {
     membership::revoke_client(&signer, &signer.key_id)
         .await
         .unwrap();
-    let client_id = handle.actor_id_index.write().await.remove(&actor).unwrap();
+    let client_id = handle.actr_id_index.write().await.remove(&actr).unwrap();
     assert!(clients.remove(&client_id).is_some());
     drop(clients);
 
@@ -523,10 +516,10 @@ async fn removed_connection_during_registration_receives_policy_close() {
 #[serial_test::serial]
 async fn router_reload_closes_old_signaling_connections() {
     let signing = initialize().await;
-    let (actor, credential, _) = fixture(91, &signing).await;
+    let (actr, credential, _) = fixture(91, &signing).await;
     let shutdown = tokio_util::sync::CancellationToken::new();
     let (old_base, old, old_task) = live_server_with_shutdown(shutdown.clone()).await;
-    let (mut ws, _) = connect_async(address(&old_base, &actor, &credential, false))
+    let (mut ws, _) = connect_async(address(&old_base, &actr, &credential, false))
         .await
         .unwrap();
     shutdown.cancel();
@@ -541,13 +534,13 @@ async fn router_reload_closes_old_signaling_connections() {
             if frame.code == tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode::Restart
     ));
     let (new_base, new, new_task) = live_server().await;
-    let (mut replacement, _) = connect_async(address(&new_base, &actor, &credential, false))
+    let (mut replacement, _) = connect_async(address(&new_base, &actr, &credential, false))
         .await
         .unwrap();
     timeout(Duration::from_secs(3), async {
         loop {
-            if !old.actor_id_index.read().await.contains_key(&actor)
-                && new.actor_id_index.read().await.contains_key(&actor)
+            if !old.actr_id_index.read().await.contains_key(&actr)
+                && new.actr_id_index.read().await.contains_key(&actr)
             {
                 break;
             }
@@ -562,23 +555,23 @@ async fn router_reload_closes_old_signaling_connections() {
 }
 
 async fn rebind(
-    actor: &ActrId,
+    actr: &ActrId,
     credential: &AIdCredential,
     member: &membership::Signer,
     signing: &SigningKey,
 ) -> AIdCredential {
-    let device = SigningKey::from_bytes(&[120 + actor.serial_number as u8; 32]);
+    let device = SigningKey::from_bytes(&[120 + actr.serial_number as u8; 32]);
     let key_id = client_key_id(&device.verifying_key().to_bytes());
     let pool = platform::storage::db::get_database().get_pool();
     sqlx::query("INSERT INTO realm_client_key (realm, key_id, public_key, member_id, registered_at) VALUES (?, ?, ?, ?, unixepoch())")
-        .bind(&actor.realm).bind(&key_id).bind(device.verifying_key().to_bytes().to_vec())
+        .bind(&actr.realm).bind(&key_id).bind(device.verifying_key().to_bytes().to_vec())
         .bind(&member.member_id).execute(pool).await.unwrap();
     sqlx::query(
-        "UPDATE issued_actor_identity SET client_key_id = ? WHERE realm = ? AND serial_number = ?",
+        "UPDATE issued_actr_identity SET client_key_id = ? WHERE realm = ? AND serial_number = ?",
     )
     .bind(&key_id)
-    .bind(&actor.realm)
-    .bind(actor.serial_number as i64)
+    .bind(&actr.realm)
+    .bind(actr.serial_number as i64)
     .execute(pool)
     .await
     .unwrap();
@@ -592,12 +585,12 @@ async fn rebind(
     }
 }
 
-fn ping_frame(actor: &ActrId, credential: &AIdCredential) -> Vec<u8> {
+fn ping_frame(actr: &ActrId, credential: &AIdCredential) -> Vec<u8> {
     SignalingEnvelope {
         envelope_version: actr_protocol::SIGNALING_ENVELOPE_VERSION,
         envelope_id: "live-reissue-ping".into(),
         flow: Some(signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-            source: actor.clone(),
+            source: actr.clone(),
             credential: credential.clone(),
             payload: Some(actr_to_signaling::Payload::Ping(Ping::default())),
         })),
@@ -609,8 +602,8 @@ fn ping_frame(actor: &ActrId, credential: &AIdCredential) -> Vec<u8> {
 type TestSocket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-async fn expect_pong(ws: &mut TestSocket, actor: &ActrId, credential: &AIdCredential) {
-    ws.send(Message::Binary(ping_frame(actor, credential).into()))
+async fn expect_pong(ws: &mut TestSocket, actr: &ActrId, credential: &AIdCredential) {
+    ws.send(Message::Binary(ping_frame(actr, credential).into()))
         .await
         .unwrap();
     let message = timeout(Duration::from_secs(3), ws.next())
@@ -643,13 +636,13 @@ async fn live_reissue_closes_old_connection_and_preserves_replacement() {
         handle.clone(),
         cancel.clone(),
     ));
-    let (actor, old, member) = fixture(11, &signing).await;
-    let (mut ws, _) = connect_async(address(&base, &actor, &old, false))
+    let (actr, old, member) = fixture(11, &signing).await;
+    let (mut ws, _) = connect_async(address(&base, &actr, &old, false))
         .await
         .unwrap();
-    expect_pong(&mut ws, &actor, &old).await;
-    let new = rebind(&actor, &old, &member, &signing).await;
-    platform::realm::changes::announce_actor(&actor);
+    expect_pong(&mut ws, &actr, &old).await;
+    let new = rebind(&actr, &old, &member, &signing).await;
+    platform::realm::changes::announce_actr(&actr);
     let closed = timeout(Duration::from_secs(3), ws.next())
         .await
         .expect("reissued connection stayed authorized")
@@ -659,20 +652,20 @@ async fn live_reissue_closes_old_connection_and_preserves_replacement() {
     membership::revoke_client(&member, &member.key_id)
         .await
         .unwrap();
-    let (mut replacement, _) = connect_async(address(&base, &actor, &new, false))
+    let (mut replacement, _) = connect_async(address(&base, &actr, &new, false))
         .await
         .unwrap();
-    expect_pong(&mut replacement, &actor, &new).await;
-    // A delayed actor-change notification must preserve the new binding's state.
-    platform::realm::changes::announce_actor(&actor);
-    expect_pong(&mut replacement, &actor, &new).await;
-    let actor_type = IdentityClaims::decode(new.claims.as_ref())
+    expect_pong(&mut replacement, &actr, &new).await;
+    // A delayed actr-change notification must preserve the new binding's state.
+    platform::realm::changes::announce_actr(&actr);
+    expect_pong(&mut replacement, &actr, &new).await;
+    let actr_type = IdentityClaims::decode(new.claims.as_ref())
         .unwrap()
-        .actor_type;
+        .actr_type;
     handle.presence_manager.write().await.subscribe(
-        actor.clone(),
-        actor_type.clone(),
-        actor_type.clone(),
+        actr.clone(),
+        actr_type.clone(),
+        actr_type.clone(),
     );
     // Also exercise cleanup of an obsolete connection alongside an installed
     // replacement, as can happen to a change subscriber's earlier snapshot.
@@ -684,36 +677,36 @@ async fn live_reissue_closes_old_connection_and_preserves_replacement() {
         "obsolete-key-snapshot".into(),
         crate::server::ClientConnection {
             id: "obsolete-key-snapshot".into(),
-            actor_id: Some(actor.clone()),
+            actr_id: Some(actr.clone()),
             credential: Some(old),
             egress,
             client_ip: None,
             webrtc_role: None,
         },
     );
-    crate::server::disable_actor(&handle, &actor).await;
+    crate::server::disable_actr(&handle, &actr).await;
     assert!(matches!(
         control_rx.try_recv(),
         Ok(axum::extract::ws::Message::Close(_))
     ));
-    expect_pong(&mut replacement, &actor, &new).await;
+    expect_pong(&mut replacement, &actr, &new).await;
     assert_eq!(
         handle
             .presence_manager
             .read()
             .await
-            .get_subscribers(&actor.realm, &actor_type),
-        vec![&actor]
+            .get_subscribers(&actr.realm, &actr_type),
+        vec![&actr]
     );
     assert!(
         handle
-            .actor_registry
+            .actr_registry
             .read()
             .await
-            .get_actor_type(&actor)
+            .get_actr_type(&actr)
             .is_some()
     );
-    assert!(handle.actor_id_index.read().await.contains_key(&actor));
+    assert!(handle.actr_id_index.read().await.contains_key(&actr));
     replacement.close(None).await.unwrap();
     cancel.cancel();
     listener.abort();
@@ -722,21 +715,21 @@ async fn live_reissue_closes_old_connection_and_preserves_replacement() {
 
 #[tokio::test]
 #[serial_test::serial]
-async fn live_reissue_refuses_messages_before_actor_change_is_processed() {
+async fn live_reissue_refuses_messages_before_actr_change_is_processed() {
     let signing = initialize().await;
     // Deliberately omit the change follower: message authorization must stand alone.
     let (base, _handle, listener) = live_server().await;
     for (serial, kind) in [(12, "ping"), (13, "discovery"), (14, "relay")] {
-        let (actor, old, member) = fixture(serial, &signing).await;
-        let (mut ws, _) = connect_async(address(&base, &actor, &old, false))
+        let (actr, old, member) = fixture(serial, &signing).await;
+        let (mut ws, _) = connect_async(address(&base, &actr, &old, false))
             .await
             .unwrap();
-        expect_pong(&mut ws, &actor, &old).await;
-        let new = rebind(&actor, &old, &member, &signing).await;
+        expect_pong(&mut ws, &actr, &old).await;
+        let new = rebind(&actr, &old, &member, &signing).await;
         membership::revoke_client(&member, &member.key_id)
             .await
             .unwrap();
-        let mut envelope = SignalingEnvelope::decode(ping_frame(&actor, &old).as_slice()).unwrap();
+        let mut envelope = SignalingEnvelope::decode(ping_frame(&actr, &old).as_slice()).unwrap();
         if kind == "discovery" {
             let Some(signaling_envelope::Flow::ActrToServer(request)) = &mut envelope.flow else {
                 unreachable!()
@@ -747,8 +740,8 @@ async fn live_reissue_refuses_messages_before_actor_change_is_processed() {
         } else if kind == "relay" {
             envelope.flow = Some(signaling_envelope::Flow::ActrRelay(
                 actr_protocol::ActrRelay {
-                    source: actor.clone(),
-                    target: actor.clone(),
+                    source: actr.clone(),
+                    target: actr.clone(),
                     credential: old.clone(),
                     ..Default::default()
                 },
@@ -766,10 +759,10 @@ async fn live_reissue_refuses_messages_before_actor_change_is_processed() {
             matches!(&closed, Message::Close(Some(frame)) if u16::from(frame.code) == 1008),
             "{kind} used obsolete authorization: {closed:?}"
         );
-        let (mut replacement, _) = connect_async(address(&base, &actor, &new, false))
+        let (mut replacement, _) = connect_async(address(&base, &actr, &new, false))
             .await
             .unwrap();
-        expect_pong(&mut replacement, &actor, &new).await;
+        expect_pong(&mut replacement, &actr, &new).await;
         // A valid connection must not accept a message carrying the old key's credential either.
         replacement
             .send(Message::Binary(envelope.encode_to_vec().into()))
@@ -795,7 +788,7 @@ async fn live_reissue_refuses_messages_before_actor_change_is_processed() {
                 }
             ))
         ));
-        expect_pong(&mut replacement, &actor, &new).await;
+        expect_pong(&mut replacement, &actr, &new).await;
         replacement.close(None).await.unwrap();
     }
     listener.abort();

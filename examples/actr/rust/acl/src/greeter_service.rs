@@ -3,7 +3,7 @@
 //! [...] `actr gen` [...].
 //! [...].
 
-use crate::generated::{GreeterHandler, GreeterActor};
+use crate::generated::{GreeterHandler, GreeterActr};
 // [...], [...]need/require[...] sqlite
 // use actr_framework::prelude::*;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ impl MyGreeterService {
 // [...]:
 // #[async_trait]
 // impl GreeterHandler for MyGreeterService {
-//     async fn method_name(&self, req: RequestType) -> ActorResult<ResponseType> {
+//     async fn method_name(&self, req: RequestType) -> ActrResult<ResponseType> {
 //         // 1. [...]
 //         // 2. [...]
 //         // 3. [...]
@@ -86,7 +86,7 @@ mod tests {
 4. **startservice**:
    ```rust
    #[tokio::main]
-   async fn main() -> ActorResult<()> {
+   async fn main() -> ActrResult<()> {
        let service = MyGreeterService::new(/* [...] */);
        let workload = GreeterServiceWorkload::new(service);
        let node = unimplemented!(
@@ -106,7 +106,7 @@ mod tests {
 
 ## 📖 [...]
 
-- Actor-RTC [...]: [[...]]
+- Actr [...]: [[...]]
 - API [...]: [[...]]
 - [...]: [[...]]
 */

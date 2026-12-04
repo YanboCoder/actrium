@@ -1,6 +1,6 @@
 //! Regression tests for signaling reply waiters during connection rebuilds.
 
-use actr_hyper::test_support::{dummy_credential, make_actor_id};
+use actr_hyper::test_support::{dummy_credential, make_actr_id};
 use actr_hyper::wire::webrtc::{
     DisconnectReason, InboundQueueConfig, ReconnectConfig, SignalingClient, SignalingConfig,
     SignalingEvent, WebSocketSignalingClient,
@@ -118,12 +118,12 @@ fn route_candidates_success_response(reply_for: String) -> SignalingEnvelope {
         traceparent: None,
         tracestate: None,
         flow: Some(signaling_envelope::Flow::ServerToActr(SignalingToActr {
-            target: make_actor_id(43),
+            target: make_actr_id(43),
             payload: Some(signaling_to_actr::Payload::RouteCandidatesResponse(
                 RouteCandidatesResponse {
                     result: Some(route_candidates_response::Result::Success(
                         route_candidates_response::RouteCandidatesOk {
-                            candidates: vec![make_actor_id(99)],
+                            candidates: vec![make_actr_id(99)],
                             ws_address_map: Vec::new(),
                         },
                     )),
@@ -141,7 +141,7 @@ fn signing_key_success_response(reply_for: String) -> SignalingEnvelope {
         traceparent: None,
         tracestate: None,
         flow: Some(signaling_envelope::Flow::ServerToActr(SignalingToActr {
-            target: make_actor_id(43),
+            target: make_actr_id(43),
             payload: Some(signaling_to_actr::Payload::GetSigningKeyResponse(
                 GetSigningKeyResponse {
                     key_id: 7,
@@ -218,7 +218,7 @@ async fn pending_request_fails_promptly_on_stream_end_and_retries_after_reconnec
         tokio::spawn(async move {
             client
                 .send_route_candidates_request(
-                    make_actor_id(43),
+                    make_actr_id(43),
                     dummy_credential(),
                     route_candidates_request(),
                 )
@@ -264,7 +264,7 @@ async fn pending_request_fails_promptly_on_stream_end_and_retries_after_reconnec
         .expect("route request should succeed after spontaneous stream end");
     match response.result {
         Some(route_candidates_response::Result::Success(success)) => {
-            assert_eq!(success.candidates, vec![make_actor_id(99)]);
+            assert_eq!(success.candidates, vec![make_actr_id(99)]);
         }
         other => panic!("expected successful retried route response, got {other:?}"),
     }
@@ -300,7 +300,7 @@ async fn pending_request_retry_expires_without_reconnect() {
         tokio::spawn(async move {
             client
                 .send_route_candidates_request(
-                    make_actor_id(43),
+                    make_actr_id(43),
                     dummy_credential(),
                     route_candidates_request(),
                 )
@@ -398,7 +398,7 @@ async fn get_signing_key_retries_after_recovery_reconnect() {
         let client = Arc::clone(&client);
         tokio::spawn(async move {
             client
-                .get_signing_key(make_actor_id(43), dummy_credential(), 7)
+                .get_signing_key(make_actr_id(43), dummy_credential(), 7)
                 .await
         })
     };
@@ -514,7 +514,7 @@ async fn pending_route_candidates_request_retries_after_recovery_reconnect() {
         tokio::spawn(async move {
             client
                 .send_route_candidates_request(
-                    make_actor_id(43),
+                    make_actr_id(43),
                     dummy_credential(),
                     route_candidates_request(),
                 )
@@ -553,7 +553,7 @@ async fn pending_route_candidates_request_retries_after_recovery_reconnect() {
         .expect("route request should succeed after signaling reconnect");
     match response.result {
         Some(route_candidates_response::Result::Success(success)) => {
-            assert_eq!(success.candidates, vec![make_actor_id(99)]);
+            assert_eq!(success.candidates, vec![make_actr_id(99)]);
         }
         other => panic!("expected successful retried route response, got {other:?}"),
     }
@@ -619,7 +619,7 @@ async fn pending_route_candidates_request_retries_at_most_once() {
         tokio::spawn(async move {
             client
                 .send_route_candidates_request(
-                    make_actor_id(43),
+                    make_actr_id(43),
                     dummy_credential(),
                     route_candidates_request(),
                 )
@@ -688,13 +688,13 @@ async fn pending_route_candidates_waiter_uses_short_response_timeout() {
     let started = Instant::now();
     let request_task = {
         let client = client.clone();
-        let actor_id = make_actor_id(43);
+        let actr_id = make_actr_id(43);
         let credential = dummy_credential();
         let request = route_candidates_request();
 
         tokio::spawn(async move {
             client
-                .send_route_candidates_request(actor_id, credential, request)
+                .send_route_candidates_request(actr_id, credential, request)
                 .await
         })
     };
@@ -744,13 +744,13 @@ async fn pending_route_candidates_waiter_fails_promptly_on_disconnect() {
 
     let request_task = {
         let client = client.clone();
-        let actor_id = make_actor_id(42);
+        let actr_id = make_actr_id(42);
         let credential = dummy_credential();
         let request = route_candidates_request();
 
         tokio::spawn(async move {
             client
-                .send_route_candidates_request(actor_id, credential, request)
+                .send_route_candidates_request(actr_id, credential, request)
                 .await
         })
     };
@@ -863,7 +863,7 @@ async fn pending_request_replays_after_pong_watchdog_loss() {
         tokio::spawn(async move {
             client
                 .send_route_candidates_request(
-                    make_actor_id(43),
+                    make_actr_id(43),
                     dummy_credential(),
                     route_candidates_request(),
                 )
@@ -912,7 +912,7 @@ async fn pending_request_replays_after_pong_watchdog_loss() {
         .expect("route request should succeed after the watchdog loss");
     match response.result {
         Some(route_candidates_response::Result::Success(success)) => {
-            assert_eq!(success.candidates, vec![make_actor_id(99)]);
+            assert_eq!(success.candidates, vec![make_actr_id(99)]);
         }
         other => panic!("expected successful retried route response, got {other:?}"),
     }

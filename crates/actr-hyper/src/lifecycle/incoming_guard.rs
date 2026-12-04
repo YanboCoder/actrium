@@ -9,7 +9,7 @@
 //! [`SessionRegistry`]; unknown protocol routes never inherit that exemption.
 
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, DataChunk, MetadataEntry, RpcEnvelope,
+    ActrError, ActrId, ActrResult, ActrType, DataChunk, MetadataEntry, RpcEnvelope,
 };
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -75,7 +75,7 @@ pub trait SessionRegistry: Send + Sync + 'static {
         &self,
         method: SessionMethod,
         request: IncomingDispatchRequest<'_>,
-    ) -> ActorResult<Bytes>;
+    ) -> ActrResult<Bytes>;
 }
 
 /// Typed, read-only access to the metadata carried by an RPC envelope.

@@ -18,7 +18,7 @@
 //! back-pressure point that propagates up to the node entry loop.
 
 use super::conflict_key::ConflictKey;
-use actr_protocol::{ActorResult, ActrError};
+use actr_protocol::{ActrError, ActrResult};
 use bytes::Bytes;
 use futures_util::StreamExt as _;
 use futures_util::stream::FuturesUnordered;
@@ -34,7 +34,7 @@ use tracing::Instrument as _;
 /// Boxed, owned dispatch body produced lazily at start time (so nothing runs
 /// until the scheduler decides the key is startable).
 pub(crate) type DispatchFn =
-    Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = ActorResult<Bytes>> + Send>> + Send>;
+    Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = ActrResult<Bytes>> + Send>> + Send>;
 
 /// Error surfaced to a submitter when the scheduler is gone (all handles
 /// dropped, or explicit shutdown) before its job could complete.
@@ -45,7 +45,7 @@ fn scheduler_terminated() -> ActrError {
 struct DispatchJob {
     key: ConflictKey,
     run: DispatchFn,
-    reply: oneshot::Sender<ActorResult<Bytes>>,
+    reply: oneshot::Sender<ActrResult<Bytes>>,
     permit: OwnedSemaphorePermit,
     span: tracing::Span,
 }
@@ -109,7 +109,7 @@ impl SchedulerHandle {
         &self,
         key: ConflictKey,
         run: DispatchFn,
-    ) -> oneshot::Receiver<ActorResult<Bytes>> {
+    ) -> oneshot::Receiver<ActrResult<Bytes>> {
         let (reply, rx) = oneshot::channel();
         let intake = self.intake_open.read().await;
         if !*intake || self.cancel.is_cancelled() {
@@ -186,7 +186,7 @@ impl SchedulerHandle {
 impl Drop for SchedulerHandle {
     fn drop(&mut self) {
         // A dropped JoinHandle detaches its task. Abort explicitly so an
-        // abrupt node drop cannot leave a scheduler (and its captured actor
+        // abrupt node drop cannot leave a scheduler (and its captured actr
         // handles) resident forever.
         self.slots.close();
         self.cancel.cancel();

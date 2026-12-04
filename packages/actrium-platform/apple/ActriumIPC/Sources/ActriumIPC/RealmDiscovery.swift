@@ -57,14 +57,14 @@ public struct RealmDiscoverySnapshot: Codable, Equatable, Sendable {
 
 public struct RealmDiscoveryDependency: Codable, Equatable, Sendable {
     public let alias: String
-    public let actorType: String
-    public let actorId: String?
+    public let actrType: String
+    public let actrId: String?
     public let errorMessage: String?
 
-    public init(alias: String, actorType: String, actorId: String?, errorMessage: String?) {
+    public init(alias: String, actrType: String, actrId: String?, errorMessage: String?) {
         self.alias = alias
-        self.actorType = actorType
-        self.actorId = actorId
+        self.actrType = actrType
+        self.actrId = actrId
         self.errorMessage = errorMessage
     }
 }

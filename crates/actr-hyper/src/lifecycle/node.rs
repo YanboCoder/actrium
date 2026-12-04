@@ -30,7 +30,7 @@ use crate::wire::webrtc::trace::{inject_span_context_to_rpc, set_parent_from_rpc
 use actr_framework::{Bytes, Deliver};
 use actr_protocol::prost::Message as ProstMessage;
 use actr_protocol::{
-    AIdCredential, ActorResult, ActrError, ActrId, ActrType, ConnectionNotReadyInfo, Direction,
+    AIdCredential, ActrError, ActrId, ActrResult, ActrType, ConnectionNotReadyInfo, Direction,
     PayloadType, RegisterAuthMode, RegisterRequest, RpcEnvelope, TurnCredential, register_response,
 };
 use actr_runtime::check_acl_permission;
@@ -56,7 +56,7 @@ use tracing::Instrument as _;
 ///   nothing inline.
 #[derive(Debug)]
 pub(crate) enum IncomingOutcome {
-    Replied(ActorResult<Bytes>),
+    Replied(ActrResult<Bytes>),
     Deferred,
 }
 
@@ -102,10 +102,10 @@ async fn guard_finish(
     }
 }
 
-/// Verified Actor types of connected peers, keyed by `ActrId`.
+/// Verified Actr types of connected peers, keyed by `ActrId`.
 ///
 /// Filled from `ActrRelay.source_type` (written by Signaling from the
-/// sender's verified credential) and from `IdentityClaims.actor_type` on
+/// sender's verified credential) and from `IdentityClaims.actr_type` on
 /// locally verified WebSocket connections. An inbound message takes its
 /// sender's type from here when it is enqueued and keeps it in the mailbox
 /// row; the inbound ACL checks that recorded type. A peer with no known type
@@ -126,7 +126,7 @@ pub(crate) const PEER_TYPE_SETUP_SECS: u64 = 60;
 
 #[derive(Default)]
 struct PeerTypeEntry {
-    actor_type: Option<ActrType>,
+    actr_type: Option<ActrType>,
     connections: usize,
     recorded_at: Option<tokio::time::Instant>,
 }
@@ -149,11 +149,11 @@ impl PeerTypes {
     }
 
     /// Record the verified type of `peer`.
-    pub(crate) fn record(&self, peer: ActrId, actor_type: ActrType) {
+    pub(crate) fn record(&self, peer: ActrId, actr_type: ActrType) {
         let mut entries = self.entries();
         entries.retain(|_, entry| !entry.unused());
         let entry = entries.entry(peer).or_default();
-        entry.actor_type = Some(actor_type);
+        entry.actr_type = Some(actr_type);
         entry.recorded_at = Some(tokio::time::Instant::now());
     }
 
@@ -161,7 +161,7 @@ impl PeerTypes {
     pub(crate) fn get(&self, peer: &ActrId) -> Option<ActrType> {
         self.entries()
             .get(peer)
-            .and_then(|entry| entry.actor_type.clone())
+            .and_then(|entry| entry.actr_type.clone())
     }
 
     /// A connection to `peer` opened.
@@ -299,10 +299,10 @@ where
 /// state machines. Erasing that concrete layout here keeps it from propagating
 /// into every downstream caller of the public typestate API.
 pub(crate) type NodeStartFuture =
-    Pin<Box<dyn Future<Output = ActorResult<ActrRef>> + Send + 'static>>;
+    Pin<Box<dyn Future<Output = ActrResult<ActrRef>> + Send + 'static>>;
 
 /// Wrap an already-known result as an immediately-ready continuation.
-fn ready_continuation(result: ActorResult<Bytes>) -> IncomingContinuation {
+fn ready_continuation(result: ActrResult<Bytes>) -> IncomingContinuation {
     Box::pin(async move { IncomingOutcome::Replied(result) })
 }
 
@@ -323,7 +323,7 @@ pub(crate) async fn inproc_send_reply(
     incoming_guard: Option<Arc<dyn IncomingGuard>>,
     metadata: Vec<actr_protocol::MetadataEntry>,
     expects_response: bool,
-    result: ActorResult<Bytes>,
+    result: ActrResult<Bytes>,
     span: tracing::Span,
 ) {
     let finish_metadata = metadata.clone();
@@ -474,7 +474,7 @@ async fn send_envelope_to_caller(
         request_id = %request_id,
         route_key = %route_key,
         payload_type = "RpcReliable",
-        target_actor = %caller,
+        target_actr = %caller,
         response_len = response_envelope.payload.as_ref().map_or(0, |p| p.len()),
         error_code = ?response_envelope.error.as_ref().map(|e| e.code),
         "response send attempted: routing guest response back to caller"
@@ -555,7 +555,7 @@ async fn send_envelope_to_caller(
                                     request_id = %request_id,
                                     route_key = %route_key,
                                     payload_type = "RpcReliable",
-                                    target_actor = %caller,
+                                    target_actr = %caller,
                                     "response send succeeded via RTC reliable lane"
                                 );
                                 return;
@@ -566,7 +566,7 @@ async fn send_envelope_to_caller(
                                     error_category = "transport_error",
                                     request_id = request_id,
                                     route_key = %route_key,
-                                    target_actor = %caller,
+                                    target_actr = %caller,
                                     "❌ RTC response send failed: {e:?}"
                                 );
                                 return;
@@ -579,7 +579,7 @@ async fn send_envelope_to_caller(
                             error_category = "transport_error",
                             request_id = request_id,
                             route_key = %route_key,
-                            target_actor = %caller,
+                            target_actr = %caller,
                             "❌ RTC response encode failed: {e}"
                         );
                         return;
@@ -593,7 +593,7 @@ async fn send_envelope_to_caller(
                         target: "actr_response_send",
                         request_id = %request_id,
                         route_key = %route_key,
-                        target_actor = %caller,
+                        target_actr = %caller,
                         sendability_wait_elapsed = waited.is_err(),
                         peer_sendable = sendable,
                         recovery_hint_submitted = true,
@@ -604,7 +604,7 @@ async fn send_envelope_to_caller(
                         target: "actr_response_send",
                         request_id = %request_id,
                         route_key = %route_key,
-                        target_actor = %caller,
+                        target_actr = %caller,
                         sendability_wait_elapsed = waited.is_err(),
                         peer_sendable = sendable,
                         recovery_hint_submitted = false,
@@ -617,7 +617,7 @@ async fn send_envelope_to_caller(
                 error_category = "transport_error",
                 request_id = request_id,
                 route_key = %route_key,
-                target_actor = %caller,
+                target_actr = %caller,
                 "❌ RTC peer not sendable for response within the wait window"
             );
             return;
@@ -627,7 +627,7 @@ async fn send_envelope_to_caller(
             error_category = "transport_error",
             request_id = request_id,
             route_key = %route_key,
-            target_actor = %caller,
+            target_actr = %caller,
             "❌ no RTC controller for response caller"
         );
     }
@@ -653,7 +653,7 @@ where
                 tracing::info!(
                     target: "actr_response_send",
                     request_id = %request_id,
-                    target_actor = %caller,
+                    target_actr = %caller,
                     "response send succeeded via direct RTC reliable lane"
                 );
                 return true;
@@ -665,7 +665,7 @@ where
                 tracing::warn!(
                     target: "actr_response_send",
                     request_id = %request_id,
-                    target_actor = %caller,
+                    target_actr = %caller,
                     error = ?error,
                     "direct RTC response failed before submission; falling back to relay"
                 );
@@ -674,7 +674,7 @@ where
                 tracing::warn!(
                     target: "actr_response_send",
                     request_id = %request_id,
-                    target_actor = %caller,
+                    target_actr = %caller,
                     error = ?error,
                     "direct RTC response submission failed; delivery may be uncertain"
                 );
@@ -692,7 +692,7 @@ where
                     request_id = %request_id,
                     route_key = %route_key,
                     payload_type = "RpcReliable",
-                    target_actor = %caller,
+                    target_actr = %caller,
                     "response send succeeded via relay gate"
                 );
                 return true;
@@ -736,7 +736,7 @@ pub(crate) async fn mailbox_send_reply(
     incoming_guard: Option<Arc<dyn IncomingGuard>>,
     metadata: Vec<actr_protocol::MetadataEntry>,
     expects_response: bool,
-    result: ActorResult<Bytes>,
+    result: ActrResult<Bytes>,
     span: tracing::Span,
 ) {
     let finish_metadata = metadata.clone();
@@ -903,7 +903,7 @@ pub(crate) async fn mailbox_reply_and_ack(
     metadata: Vec<actr_protocol::MetadataEntry>,
     expects_response: bool,
     msg_id: uuid::Uuid,
-    result: ActorResult<Bytes>,
+    result: ActrResult<Bytes>,
     span: tracing::Span,
 ) {
     mailbox_send_reply(
@@ -953,7 +953,7 @@ impl Drop for DataChunkRegistryCleanupGuard {
 /// returned by `Node::start`.
 pub(crate) struct Inner {
     pub(crate) realm_client_key: Option<crate::issuer_client::RealmClientKey>,
-    pub(crate) actor_key_namespace: Option<String>,
+    pub(crate) actr_key_namespace: Option<String>,
     /// Runtime configuration
     pub(crate) config: actr_config::RuntimeConfig,
 
@@ -994,10 +994,10 @@ pub(crate) struct Inner {
     /// Signaling client
     pub(crate) signaling_client: Arc<dyn SignalingClient>,
 
-    /// Actor ID (obtained after startup)
-    pub(crate) actor_id: Option<ActrId>,
+    /// Actr ID (obtained after startup)
+    pub(crate) actr_id: Option<ActrId>,
 
-    /// Actor Credential (obtained after startup, used for subsequent authentication messages)
+    /// Actr Credential (obtained after startup, used for subsequent authentication messages)
     pub(crate) credential_state: Option<CredentialState>,
 
     /// Unified identity/credential snapshot for renewal and hard rebind.
@@ -1105,7 +1105,7 @@ pub(crate) struct Inner {
     /// hard rebind if renewal token is no longer usable.
     pub(crate) preregistered_registration_context: Option<RegistrationContext>,
 
-    /// Verified Actor types of peers, read by the inbound ACL.
+    /// Verified Actr types of peers, read by the inbound ACL.
     pub(crate) peer_types: PeerTypes,
 
     /// Optional current-policy authorization for inbound business RPC.
@@ -1120,7 +1120,7 @@ pub(crate) struct Inner {
     /// PeerGate exists, enabling outbound Attach and response verification.
     pub(crate) actrium_peer: Option<Arc<crate::actrium::service::Shared>>,
 
-    /// Handle to the per-actor serial command runner.
+    /// Handle to the per-actr serial command runner.
     ///
     /// `handle_incoming` dispatches through this handle. The runner owns the
     /// `Workload` (WASM `Store` / native guest ABI) and processes commands one
@@ -1131,7 +1131,7 @@ pub(crate) struct Inner {
     /// and lifecycle commands all travel the same channel (= the old single
     /// lock); transport and other observation hooks reach linked workloads
     /// through `hook_observer` without touching this handle.
-    pub(crate) workload_dispatch: Arc<crate::executor::ActorHandle>,
+    pub(crate) workload_dispatch: Arc<crate::executor::ActrHandle>,
 
     /// Clone of the linked workload handle, retained so the pump can query
     /// `reply_mode_for_route` before dispatch (RFC-0323). Foreign linked
@@ -1151,7 +1151,7 @@ pub(crate) struct Inner {
 
     /// In-memory conflict-key dispatch scheduler (B2). `None` = the scheduler is
     /// not engaged (gate off, **or** — under strategy A default-on — a keyless
-    /// actor), so dispatch goes straight to `workload_dispatch` exactly as B1
+    /// actr), so dispatch goes straight to `workload_dispatch` exactly as B1
     /// did. `Some(scheduler)` routes RPC dispatch through per-key serial +
     /// budgeted concurrent scheduling before it reaches the runner.
     pub(crate) dispatch_scheduler: Option<Arc<crate::dispatch::scheduler::SchedulerHandle>>,
@@ -1308,7 +1308,7 @@ fn guest_rpc_payload_type(raw: i32) -> actr_protocol::PayloadType {
 /// Called by the workload dispatch path in `handle_incoming`.
 async fn host_operation_handler(
     ctx: crate::context::RuntimeContext,
-    workload_dispatch: std::sync::Weak<crate::executor::ActorHandle>,
+    workload_dispatch: std::sync::Weak<crate::executor::ActrHandle>,
     pending: crate::workload::HostOperation,
 ) -> crate::workload::HostOperationResult {
     use crate::workload::{HostOperation, HostOperationResult, decode_dest};
@@ -1317,11 +1317,11 @@ async fn host_operation_handler(
     use actr_protocol::{DataChunk, PayloadType};
 
     match pending {
-        HostOperation::ScopedActorCall {
+        HostOperation::ScopedActrCall {
             request,
             deadline,
             dispatch_id,
-        } => scoped_actor_call(&ctx, request, deadline, &dispatch_id).await,
+        } => scoped_actr_call(&ctx, request, deadline, &dispatch_id).await,
         HostOperation::CallRaw(req) => {
             match ctx
                 .call_raw(
@@ -1448,7 +1448,7 @@ async fn host_operation_handler(
                     Box::pin(async move {
                         let Some(workload_dispatch) = workload_dispatch.upgrade() else {
                             return Err(ActrError::Unavailable(
-                                "actor runner terminated".to_string(),
+                                "actr runner terminated".to_string(),
                             ));
                         };
                         let invocation = crate::workload::InvocationContext {
@@ -1529,11 +1529,11 @@ async fn host_operation_handler(
 }
 
 fn lifecycle_invocation(
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     request_id: &'static str,
 ) -> crate::workload::InvocationContext {
     crate::workload::InvocationContext {
-        self_id: actor_id.clone(),
+        self_id: actr_id.clone(),
         caller_id: None,
         request_id: request_id.to_string(),
     }
@@ -1541,7 +1541,7 @@ fn lifecycle_invocation(
 
 pub(crate) fn lifecycle_host_abi(
     ctx: crate::context::RuntimeContext,
-    workload_dispatch: Arc<crate::executor::ActorHandle>,
+    workload_dispatch: Arc<crate::executor::ActrHandle>,
 ) -> crate::workload::HostAbiFn {
     let workload_dispatch = Arc::downgrade(&workload_dispatch);
     std::sync::Arc::new(move |pending| {
@@ -1551,7 +1551,7 @@ pub(crate) fn lifecycle_host_abi(
     })
 }
 
-async fn scoped_actor_call(
+async fn scoped_actr_call(
     ctx: &crate::context::RuntimeContext,
     request: actr_framework::guest::dynclib_abi::HostCallRawV1,
     deadline: tokio::time::Instant,
@@ -1585,11 +1585,11 @@ async fn stream_callback_host_operation_handler(
     use actr_protocol::PayloadType;
 
     match pending {
-        HostOperation::ScopedActorCall {
+        HostOperation::ScopedActrCall {
             request,
             deadline,
             dispatch_id,
-        } => scoped_actor_call(&ctx, request, deadline, &dispatch_id).await,
+        } => scoped_actr_call(&ctx, request, deadline, &dispatch_id).await,
         HostOperation::CallRaw(req) => {
             match ctx
                 .call_raw(
@@ -1859,10 +1859,10 @@ fn parse_connection_not_ready_retry_hint(message: &str) -> Option<u64> {
 }
 
 /// Strategy A gate: decide whether the resident concurrency machinery (the
-/// interleaved runner + conflict-key scheduler) should be engaged for an actor.
+/// interleaved runner + conflict-key scheduler) should be engaged for an actr.
 ///
-/// It is engaged **only** when the dispatch gate is on *and* the actor declares
-/// at least one conflict key. A keyless actor — even with the default-on gate —
+/// It is engaged **only** when the dispatch gate is on *and* the actr declares
+/// at least one conflict key. A keyless actr — even with the default-on gate —
 /// returns `false`, so the node keeps it on the serial `run_loop` with no
 /// scheduler: default-on is bit-for-bit the M4 path for anything unkeyed, at
 /// zero scheduling cost. This is a pure function so the routing promise is unit
@@ -1903,13 +1903,13 @@ impl MailboxBatchAdmission {
 /// Abort fallback armed for the complete shutdown sequence. `ActrRef` bounds
 /// background-task shutdown; if that outer task is aborted while a guest is
 /// stuck, dropping this guard aborts the detached owning runner as well.
-struct AbortActorRunnerOnDrop {
-    runner: Arc<crate::executor::ActorHandle>,
+struct AbortActrRunnerOnDrop {
+    runner: Arc<crate::executor::ActrHandle>,
     armed: bool,
 }
 
-impl AbortActorRunnerOnDrop {
-    fn new(runner: Arc<crate::executor::ActorHandle>) -> Self {
+impl AbortActrRunnerOnDrop {
+    fn new(runner: Arc<crate::executor::ActrHandle>) -> Self {
         Self {
             runner,
             armed: true,
@@ -1921,7 +1921,7 @@ impl AbortActorRunnerOnDrop {
     }
 }
 
-impl Drop for AbortActorRunnerOnDrop {
+impl Drop for AbortActrRunnerOnDrop {
     fn drop(&mut self) {
         if self.armed {
             self.runner.abort();
@@ -1931,7 +1931,7 @@ impl Drop for AbortActorRunnerOnDrop {
 
 type ShutdownStep = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 
-/// Ordered actor teardown:
+/// Ordered actr teardown:
 ///
 /// 1. run the cancellation-sensitive prelude (quiesce durable mailbox batches,
 ///    then stop stream workers);
@@ -1941,13 +1941,13 @@ type ShutdownStep = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 /// 5. stop and join the owning runner task.
 ///
 /// The abort guard makes cancellation of this coordinator deterministic too.
-async fn shutdown_actor_runner(
+async fn shutdown_actr_runner(
     scheduler: Option<Arc<crate::dispatch::scheduler::SchedulerHandle>>,
-    runner: Arc<crate::executor::ActorHandle>,
+    runner: Arc<crate::executor::ActrHandle>,
     pre_shutdown: ShutdownStep,
     on_stop: ShutdownStep,
 ) {
-    let mut abort_guard = AbortActorRunnerOnDrop::new(runner.clone());
+    let mut abort_guard = AbortActrRunnerOnDrop::new(runner.clone());
     pre_shutdown.await;
     if let Some(scheduler) = scheduler {
         scheduler.shutdown().await;
@@ -1965,7 +1965,7 @@ async fn shutdown_actor_runner(
 /// to lay out.
 fn spawn_workload_stop_task(
     node: Arc<Inner>,
-    actor_id: ActrId,
+    actr_id: ActrId,
     credential_state: CredentialState,
     shutdown: CancellationToken,
 ) -> tokio::task::JoinHandle<()> {
@@ -1982,15 +1982,15 @@ fn spawn_workload_stop_task(
             // admission before either intake is closed; otherwise the tail
             // would resolve as terminated and be permanently ACKed unhandled.
             mailbox_batch_admission.close().await;
-            // Once this returns, no stream callback can still enqueue actor
+            // Once this returns, no stream callback can still enqueue actr
             // work or retain its RuntimeContext ownership chain.
             data_chunk_registry.shutdown().await;
         };
         let stop = async move {
             let stop_ctx = node
                 .bootstrap_ctx_builder()
-                .build_bootstrap(&actor_id, &credential_state.credential().await);
-            let invocation = lifecycle_invocation(&actor_id, "lifecycle:on_stop");
+                .build_bootstrap(&actr_id, &credential_state.credential().await);
+            let invocation = lifecycle_invocation(&actr_id, "lifecycle:on_stop");
             let call_executor = lifecycle_host_abi(stop_ctx.clone(), runner_for_stop.clone());
             if let Err(e) = crate::lifecycle::hooks::call_lifecycle_hook(
                 "on_stop",
@@ -2001,7 +2001,7 @@ fn spawn_workload_stop_task(
                 tracing::warn!(error = %e, "workload on_stop returned Err");
             }
         };
-        shutdown_actor_runner(scheduler, runner, Box::pin(quiesce_ingress), Box::pin(stop)).await;
+        shutdown_actr_runner(scheduler, runner, Box::pin(quiesce_ingress), Box::pin(stop)).await;
     });
     tokio::spawn(task)
 }
@@ -2011,7 +2011,7 @@ fn spawn_workload_stop_task(
 /// `ice_udp_mux_port` has no upstream RTC equivalent; TURN over TLS/TCP is
 /// silently skipped by webrtc-rs (issue #848), so it is a hard error —
 /// the operator must fix the config, not discover a skipped server at runtime.
-fn validate_rtc_config(config: &actr_config::WebRtcConfig) -> ActorResult<()> {
+fn validate_rtc_config(config: &actr_config::WebRtcConfig) -> ActrResult<()> {
     if config.advanced.ice_udp_mux_port.is_some() {
         return Err(ActrError::Internal(
             "ice_udp_mux_port is not supported in the RTC implementation \
@@ -2134,7 +2134,7 @@ impl Inner {
     async fn wait_for_inflight_duplicate(
         mut waiter: DedupWaiter,
         timeout: Duration,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let wait_for_result = async {
             loop {
                 if let Some(result) = waiter.borrow().clone() {
@@ -2175,7 +2175,7 @@ impl Inner {
             skip_all,
             name = "ActrNode.handle_incoming",
             fields(
-                actr_id = %self.actor_id.as_ref().map(|id| id.to_string()).unwrap_or_default(),
+                actr_id = %self.actr_id.as_ref().map(|id| id.to_string()).unwrap_or_default(),
                 route_key = %envelope.route_key,
                 request_id = %envelope.request_id,
             )
@@ -2274,7 +2274,7 @@ impl Inner {
         let caller_id = caller.map(|(id, _)| id);
         if peer_context
             .as_ref()
-            .is_some_and(|context| caller_id != Some(&context.peer_actor_id))
+            .is_some_and(|context| caller_id != Some(&context.peer_actr_id))
         {
             return ready_continuation(Err(ActrError::PermissionDenied(
                 "caller identity does not match the verified channel context".to_string(),
@@ -2282,8 +2282,8 @@ impl Inner {
         }
         let caller_type = peer_context
             .as_ref()
-            .map(|context| &context.peer_actor_type)
-            .or_else(|| caller.and_then(|(_, actor_type)| actor_type));
+            .map(|context| &context.peer_actr_type)
+            .or_else(|| caller.and_then(|(_, actr_type)| actr_type));
         // Package-less routes emitted by older generators had one leading
         // dot (`.Service.Method`). Normalize it before every admission-stage
         // consumer (reply-mode lookup, scheduler, and all runner variants)
@@ -2307,32 +2307,28 @@ impl Inner {
             );
         }
 
-        // 0. Get actor_id early for ACL check
-        let actor_id = match self.actor_id.as_ref() {
+        // 0. Get actr_id early for ACL check
+        let actr_id = match self.actr_id.as_ref() {
             Some(id) => id,
             None => {
                 return ready_continuation(Err(ActrError::Internal(
-                    "Actor ID not set - node must be started before handling messages".to_string(),
+                    "Actr ID not set - node must be started before handling messages".to_string(),
                 )));
             }
         };
 
         // 0.1. ACL Permission Check (before processing message), against the
         // caller type recorded when the message arrived.
-        let acl_allowed = match check_acl_permission(
-            caller_id,
-            caller_type,
-            actor_id,
-            self.config.acl.as_ref(),
-        ) {
-            Ok(allowed) => allowed,
-            Err(err_msg) => {
-                return ready_continuation(Err(ActrError::Internal(format!(
-                    "ACL check failed: {}",
-                    err_msg
-                ))));
-            }
-        };
+        let acl_allowed =
+            match check_acl_permission(caller_id, caller_type, actr_id, self.config.acl.as_ref()) {
+                Ok(allowed) => allowed,
+                Err(err_msg) => {
+                    return ready_continuation(Err(ActrError::Internal(format!(
+                        "ACL check failed: {}",
+                        err_msg
+                    ))));
+                }
+            };
 
         if !acl_allowed {
             tracing::warn!(
@@ -2351,7 +2347,7 @@ impl Inner {
                 caller_id
                     .map(|c| c.to_string())
                     .unwrap_or_else(|| "<unknown>".to_string()),
-                actor_id
+                actr_id
             ));
             return ready_continuation(Err(denied));
         }
@@ -2452,7 +2448,7 @@ impl Inner {
         }
 
         let dispatch_ctx = crate::workload::InvocationContext {
-            self_id: actor_id.clone(),
+            self_id: actr_id.clone(),
             caller_id: caller_id.cloned(),
             request_id: envelope.request_id.clone(),
         };
@@ -2476,7 +2472,7 @@ impl Inner {
                 any(target_arch = "x86_64", target_arch = "aarch64")
             ))]
             let oci = self.workload_dispatch.oci_admission().cloned();
-            move || -> ActorResult<()> {
+            move || -> ActrResult<()> {
                 let _ = (&invocation, &route);
                 #[cfg(feature = "wasm-engine")]
                 if let Some(broker) = &broker {
@@ -2585,7 +2581,7 @@ impl Inner {
             }
         };
         let ctx = self.make_runtime_context(
-            actor_id,
+            actr_id,
             caller_id, // caller_id from transport layer (MessageRecord.from)
             &envelope.request_id,
             &credential_state.credential().await,
@@ -2743,7 +2739,7 @@ impl Inner {
         let expects_response_err = expects_response;
         let outstanding_replies_for_fallback = self.outstanding_replies.clone();
         let allow_component_return_fallback = self.package_uses_explicit_reply_boundary;
-        let finish = move |result: ActorResult<Bytes>| async move {
+        let finish = move |result: ActrResult<Bytes>| async move {
             let mut dedup = dedup_state.lock().await;
             let result = crate::request_scope::RequestScope::check_reply(scope.as_deref(), result);
             match &result {
@@ -2778,7 +2774,7 @@ impl Inner {
         // (Ok), ACKing the durable mailbox at dispatch-completion (RFC-0323
         // §4). RETURN continuation: dispatch → finish → Replied. Shared by
         // both gate-on and gate-off branches.
-        let wrap_outcome = move |result: ActorResult<Bytes>| async move {
+        let wrap_outcome = move |result: ActrResult<Bytes>| async move {
             if let Some(deliver) = &explicit_deliver {
                 if allow_component_return_fallback
                     && matches!(&result, Ok(bytes) if !bytes.is_empty())
@@ -2905,7 +2901,7 @@ impl Inner {
         dispatch_concurrency: crate::config::DispatchConcurrency,
         conflict_keys: Option<crate::dispatch::ConflictKeySpec>,
         membership_controller_enabled: bool,
-    ) -> ActorResult<Self> {
+    ) -> ActrResult<Self> {
         use crate::outbound::{Gate, HostGate};
         use crate::wire::webrtc::{ReconnectConfig, SignalingConfig, WebSocketSignalingClient};
 
@@ -3040,7 +3036,7 @@ impl Inner {
         // Strategy A (default-on, keyless zero-overhead): the gate now defaults
         // *on*, but the resident concurrency machinery (interleaved runner +
         // scheduler) is engaged **only when the gate is on AND at least one
-        // conflict key is declared** ([`scheduler_engaged`]). A keyless actor —
+        // conflict key is declared** ([`scheduler_engaged`]). A keyless actr —
         // even with the gate on — stays on the serial `run_loop` with no
         // scheduler spawned, bit-for-bit the M4 path: default-on costs it
         // nothing. When engaged, the runner mode is `Interleaved` regardless of
@@ -3135,7 +3131,7 @@ impl Inner {
             data_chunk_registry,
             media_frame_registry,
             signaling_client,
-            actor_id: None,
+            actr_id: None,
             credential_state: None,
             session_state: None,
             #[cfg(feature = "test-utils")]
@@ -3163,7 +3159,7 @@ impl Inner {
             max_pending_replies: 1024,
             package_manifest,
             realm_client_key: None,
-            actor_key_namespace: None,
+            actr_key_namespace: None,
             preregistered_credential: None,
             preregistered_registration_context: None,
             peer_types: PeerTypes::default(),
@@ -3346,10 +3342,10 @@ impl Inner {
         Box::pin(self.start_inner())
     }
 
-    async fn start_inner(mut self) -> ActorResult<ActrRef> {
-        if self.actrium_peer.is_some() && !crate::ACTOR_CHANNEL_AUTHENTICATION_ENABLED {
+    async fn start_inner(mut self) -> ActrResult<ActrRef> {
+        if self.actrium_peer.is_some() && !crate::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
             return Err(ActrError::InvalidArgument(
-                "Actrium sessions require Actor channel authentication, which is disabled in this build"
+                "Actrium sessions require Actr channel authentication, which is disabled in this build"
                     .to_string(),
             ));
         }
@@ -3362,7 +3358,7 @@ impl Inner {
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // Get ActrType from configuration
         let actr_type = self.config.actr_type().clone();
-        tracing::info!("📋 Actor type: {}", actr_type);
+        tracing::info!("📋 Actr type: {}", actr_type);
 
         // ServiceSpec is derived by the Hyper layer from the verified package
         // (see `service_spec::calculate_service_spec_from_package`). The raw
@@ -3371,19 +3367,19 @@ impl Inner {
         // through `Hyper::register()`.
         let service_spec = None;
 
-        let actor_storage_root = self
+        let actr_storage_root = self
             .config
             .storage_root
             .clone()
             .unwrap_or_else(|| self.config.config_dir.join("storage"));
-        let actor_signer = crate::issuer_client::actor_signer_for_scoped(
-            &actor_storage_root,
+        let actr_signer = crate::issuer_client::actr_signer_for_scoped(
+            &actr_storage_root,
             &self.config.realm,
             &actr_type,
-            self.actor_key_namespace.as_deref(),
+            self.actr_key_namespace.as_deref(),
         )
         .map_err(|error| ActrError::InvalidArgument(error.to_string()))?;
-        let register_request = crate::issuer_client::sign_actor_request(
+        let register_request = crate::issuer_client::sign_actr_request(
             RegisterRequest {
                 actr_type: actr_type.clone(),
                 realm: self.config.realm.clone(),
@@ -3394,8 +3390,8 @@ impl Inner {
                 auth_mode: Some(RegisterAuthMode::Linked as i32),
                 ..Default::default()
             },
-            actor_signer.as_ref(),
-            actr_protocol::actor_key_proof::ActorKeyProofOperation::Register,
+            actr_signer.as_ref(),
+            actr_protocol::actr_key_proof::ActrKeyProofOperation::Register,
         )
         .map_err(|error| ActrError::InvalidArgument(error.to_string()))?;
 
@@ -3414,7 +3410,7 @@ impl Inner {
             let issuer_endpoint = &self.config.issuer_endpoint;
             tracing::info!(
                 issuer_endpoint = %issuer_endpoint,
-                "Registering actor with Issuer via HTTP"
+                "Registering actr with Issuer via HTTP"
             );
             let mut issuer = IssuerClient::new(issuer_endpoint);
             if let Some(key) = client_key.clone() {
@@ -3460,16 +3456,16 @@ impl Inner {
         // 3. Set credential on signaling client, then connect signaling WS
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // The signaling server requires credential params in the WS URL for
-        // authentication. We must set actor_id + credential BEFORE connecting
+        // authentication. We must set actr_id + credential BEFORE connecting
         // so that the signaling handshake includes them in authenticated headers.
         let pre_connect_credential_state = {
-            let actor_id = register_ok.actr_id.clone();
+            let actr_id = register_ok.actr_id.clone();
             let credential_state = CredentialState::new(
                 register_ok.credential.clone(),
                 register_ok.credential_expires_at,
                 Some(register_ok.turn_credential.clone()),
             );
-            self.signaling_client.set_actor_id(actor_id).await;
+            self.signaling_client.set_actr_id(actr_id).await;
             self.signaling_client
                 .set_credential_state(credential_state.clone())
                 .await;
@@ -3482,7 +3478,7 @@ impl Inner {
         // user-installed observer. Done BEFORE connect() so the initial
         // attempt produces a SignalingConnectStart event.
         {
-            let actor_id = register_ok.actr_id.clone();
+            let actr_id = register_ok.actr_id.clone();
             let credential_state = pre_connect_credential_state.clone();
             // Snapshot at this point — outproc_gate is still None here, so
             // signaling-event contexts will carry None for outproc_gate
@@ -3490,10 +3486,10 @@ impl Inner {
             let ctx_builder_snapshot = self.bootstrap_ctx_builder();
             let ctx_builder: crate::lifecycle::hooks::HookContextBuilder = Arc::new(move || {
                 let snapshot = ctx_builder_snapshot.clone();
-                let actor_id = actor_id.clone();
+                let actr_id = actr_id.clone();
                 let credential_state = credential_state.clone();
                 Box::pin(async move {
-                    Some(snapshot.build_bootstrap(&actor_id, &credential_state.credential().await))
+                    Some(snapshot.build_bootstrap(&actr_id, &credential_state.credential().await))
                 })
             });
             let cb = crate::lifecycle::hooks::build_hook_callback(
@@ -3554,11 +3550,11 @@ impl Inner {
         > = None;
 
         {
-            let actor_id = register_ok.actr_id;
+            let actr_id = register_ok.actr_id;
             let credential = register_ok.credential;
             let credential_expires_at = register_ok.credential_expires_at;
 
-            tracing::info!("🆔 Assigned ActrId: {}", actor_id);
+            tracing::info!("🆔 Assigned ActrId: {}", actr_id);
             tracing::info!("🔐 Received credential (key_id: {})", credential.key_id);
             tracing::info!(
                 "💓 Signaling heartbeat interval: {} seconds",
@@ -3589,11 +3585,11 @@ impl Inner {
             // credential and loop on 401. Sharing one instance makes a
             // successful soft renewal visible to the very next handshake.
             // Do NOT reintroduce a second `CredentialState::new` on this path.
-            self.actor_id = Some(actor_id.clone());
+            self.actr_id = Some(actr_id.clone());
             let credential_state = pre_connect_credential_state.clone();
             self.credential_state = Some(credential_state.clone());
             session_state = SessionState::new(SessionSnapshot {
-                actor_id: actor_id.clone(),
+                actr_id: actr_id.clone(),
                 credential,
                 credential_expires_at: credential_expires_at.unwrap_or_default(),
                 turn_credential: register_ok.turn_credential.clone(),
@@ -3612,7 +3608,7 @@ impl Inner {
                 .take()
                 .unwrap_or_else(|| RegistrationContext::Linked {
                     request: register_request.clone(),
-                    signer: actor_signer.clone(),
+                    signer: actr_signer.clone(),
                 });
             credential_manager = CredentialManager::new(
                 session_state.clone(),
@@ -3633,7 +3629,7 @@ impl Inner {
             // signaling-event plumbing.
             node_hook_callback =
                 {
-                    let actor_id_for_hook = actor_id.clone();
+                    let actr_id_for_hook = actr_id.clone();
                     let credential_state_for_hook = credential_state.clone();
                     // Snapshot at this point — outproc_gate is still None
                     // here; credential / mailbox hook contexts inherit that
@@ -3643,11 +3639,11 @@ impl Inner {
                     let ctx_builder: crate::lifecycle::hooks::HookContextBuilder =
                         Arc::new(move || {
                             let snapshot = ctx_builder_snapshot.clone();
-                            let actor_id = actor_id_for_hook.clone();
+                            let actr_id = actr_id_for_hook.clone();
                             let credential_state = credential_state_for_hook.clone();
                             Box::pin(async move {
                                 Some(snapshot.build_bootstrap(
-                                    &actor_id,
+                                    &actr_id,
                                     &credential_state.credential().await,
                                 ))
                             })
@@ -3684,7 +3680,7 @@ impl Inner {
                 }
             }
 
-            // Note: actor_id and credential_state were already set on signaling_client
+            // Note: actr_id and credential_state were already set on signaling_client
             // before connect (step 3 above), so reconnect URLs already carry correct auth.
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3739,7 +3735,7 @@ impl Inner {
                 buffer_config.validate().map_err(|error| {
                     ActrError::Internal(format!("invalid RTC resource configuration: {error}"))
                 })?;
-                let rtc_local_id = rtc::signaling::SharedLocalId::new(actor_id.clone());
+                let rtc_local_id = rtc::signaling::SharedLocalId::new(actr_id.clone());
                 let runtime_config = rtc::runtime::RtcRuntimeConfig::desktop_default()
                     .with_buffer_config(buffer_config.clone());
                 let ice_servers: Vec<webrtc::peer_connection::RTCIceServer> = self
@@ -3846,7 +3842,7 @@ impl Inner {
                     )
                     .with_media_registry(media_frame_registry.clone()),
                 );
-                // Issuer rotates the HMAC TURN credential together with the actor
+                // Issuer rotates the HMAC TURN credential together with the actr
                 // credential. Apply the new value to live RTC sessions via
                 // set_configuration(); every future Factory build also reads
                 // the same shared provider, so idle/new generations cannot
@@ -3932,17 +3928,17 @@ impl Inner {
                 // Without this the cutover silently drops business-visible hooks.
                 {
                     let hook_observer = self.hook_observer.clone();
-                    let actor_id_for_hook = actor_id.clone();
+                    let actr_id_for_hook = actr_id.clone();
                     let credential_state_for_hook = credential_state.clone();
                     let ctx_builder_snapshot = self.bootstrap_ctx_builder();
                     let ctx_builder: crate::lifecycle::hooks::HookContextBuilder =
                         Arc::new(move || {
                             let snapshot = ctx_builder_snapshot.clone();
-                            let actor_id = actor_id_for_hook.clone();
+                            let actr_id = actr_id_for_hook.clone();
                             let credential_state = credential_state_for_hook.clone();
                             Box::pin(async move {
                                 Some(snapshot.build_bootstrap(
-                                    &actor_id,
+                                    &actr_id,
                                     &credential_state.credential().await,
                                 ))
                             })
@@ -3984,8 +3980,8 @@ impl Inner {
                 session_state.clone(),
                 relay_gate.clone(),
                 self.shutdown_token.clone(),
-                crate::ACTOR_CHANNEL_AUTHENTICATION_ENABLED.then(|| actor_storage_root.clone()),
-                self.actor_key_namespace.clone(),
+                crate::ACTR_CHANNEL_AUTHENTICATION_ENABLED.then(|| actr_storage_root.clone()),
+                self.actr_key_namespace.clone(),
                 Some(credential_manager.clone()),
             );
             relay_gate.set_handover(handover.clone());
@@ -3999,7 +3995,7 @@ impl Inner {
             // Create PeerTransport
             use crate::transport::PeerTransport;
             let transport_manager = Arc::new(
-                PeerTransport::new(actor_id.clone(), wire_builder).with_handover(handover.clone()),
+                PeerTransport::new(actr_id.clone(), wire_builder).with_handover(handover.clone()),
             );
             handover.bind(&transport_manager);
             relay_client.set_transport(&transport_manager);
@@ -4040,18 +4036,18 @@ impl Inner {
             // `DeliveryProgress::Unknown`, so the hook must be installed in
             // all of them.
             {
-                let actor_id_for_hook = actor_id.clone();
+                let actr_id_for_hook = actr_id.clone();
                 let credential_state_for_hook = credential_state.clone();
                 let ctx_builder_snapshot = self.bootstrap_ctx_builder();
                 let ctx_builder: crate::lifecycle::hooks::HookContextBuilder =
                     Arc::new(move || {
                         let snapshot = ctx_builder_snapshot.clone();
-                        let actor_id = actor_id_for_hook.clone();
+                        let actr_id = actr_id_for_hook.clone();
                         let credential_state = credential_state_for_hook.clone();
                         Box::pin(async move {
                             Some(
                                 snapshot.build_bootstrap(
-                                    &actor_id,
+                                    &actr_id,
                                     &credential_state.credential().await,
                                 ),
                             )
@@ -4135,8 +4131,8 @@ impl Inner {
             {
                 let startup_ctx = self
                     .bootstrap_ctx_builder()
-                    .build_bootstrap(&actor_id, &credential_state.credential().await);
-                let invocation = lifecycle_invocation(&actor_id, "lifecycle:on_start");
+                    .build_bootstrap(&actr_id, &credential_state.credential().await);
+                let invocation = lifecycle_invocation(&actr_id, "lifecycle:on_start");
                 let call_executor =
                     lifecycle_host_abi(startup_ctx.clone(), self.workload_dispatch.clone());
                 crate::lifecycle::hooks::call_lifecycle_hook(
@@ -4176,18 +4172,18 @@ impl Inner {
             // 1.7.6. Outbound WSS relay (no application-side listener).
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             {
-                let actor_id_for_hook = actor_id.clone();
+                let actr_id_for_hook = actr_id.clone();
                 let credential_state_for_hook = credential_state.clone();
                 let ctx_builder_snapshot = self.bootstrap_ctx_builder();
                 let ctx_builder: crate::lifecycle::hooks::HookContextBuilder =
                     Arc::new(move || {
                         let snapshot = ctx_builder_snapshot.clone();
-                        let actor_id = actor_id_for_hook.clone();
+                        let actr_id = actr_id_for_hook.clone();
                         let credential_state = credential_state_for_hook.clone();
                         Box::pin(async move {
                             Some(
                                 snapshot.build_bootstrap(
-                                    &actor_id,
+                                    &actr_id,
                                     &credential_state.credential().await,
                                 ),
                             )
@@ -4214,7 +4210,7 @@ impl Inner {
             {
                 let shutdown = self.shutdown_token.clone();
                 let client = self.signaling_client.clone();
-                let actor_id_for_heartbeat = actor_id.clone();
+                let actr_id_for_heartbeat = actr_id.clone();
                 let credential_state_for_heartbeat = credential_state.clone();
                 let mailbox_for_heartbeat = self.mailbox.clone();
                 let register_request_for_heartbeat = register_request.clone();
@@ -4233,7 +4229,7 @@ impl Inner {
                 let heartbeat_handle = tokio::spawn(crate::lifecycle::heartbeat::heartbeat_task(
                     shutdown,
                     client,
-                    actor_id_for_heartbeat,
+                    actr_id_for_heartbeat,
                     credential_state_for_heartbeat,
                     mailbox_for_heartbeat,
                     heartbeat_interval,
@@ -4321,7 +4317,7 @@ impl Inner {
                 // by ActrRefShared::Drop if needed.
                 let shutdown = self.shutdown_token.clone();
                 let client = self.signaling_client.clone();
-                let actor_id_for_unreg = actor_id.clone();
+                let actr_id_for_unreg = actr_id.clone();
                 let credential_state_for_unreg = credential_state.clone();
                 let rtc_manager_for_unreg = self.rtc_manager.clone();
 
@@ -4329,8 +4325,8 @@ impl Inner {
                     // Wait for shutdown signal
                     shutdown.cancelled().await;
                     tracing::info!(
-                        "📡 Shutdown signal received, sending UnregisterRequest for Actor {}",
-                        actor_id_for_unreg
+                        "📡 Shutdown signal received, sending UnregisterRequest for Actr {}",
+                        actr_id_for_unreg
                     );
 
                     // 1. Close all WebRTC peer connections first (if any).
@@ -4346,7 +4342,7 @@ impl Inner {
                         crate::timer::ids::NODE_UNREGISTER,
                         Duration::from_secs(5),
                         client.send_unregister_request(
-                            actor_id_for_unreg.clone(),
+                            actr_id_for_unreg.clone(),
                             credential_state_for_unreg.credential().await,
                             Some("Graceful shutdown".to_string()),
                         ),
@@ -4356,21 +4352,21 @@ impl Inner {
                     match result {
                         Ok(Ok(_)) => {
                             tracing::info!(
-                                "✅ UnregisterRequest sent to signaling server for Actor {}",
-                                actor_id_for_unreg
+                                "✅ UnregisterRequest sent to signaling server for Actr {}",
+                                actr_id_for_unreg
                             );
                         }
                         Ok(Err(e)) => {
                             tracing::warn!(
-                                "⚠️ Failed to send UnregisterRequest for Actor {}: {}",
-                                actor_id_for_unreg,
+                                "⚠️ Failed to send UnregisterRequest for Actr {}: {}",
+                                actr_id_for_unreg,
                                 e
                             );
                         }
                         Err(_) => {
                             tracing::warn!(
-                                "⚠️ UnregisterRequest timeout (5s) for Actor {}",
-                                actor_id_for_unreg
+                                "⚠️ UnregisterRequest timeout (5s) for Actr {}",
+                                actr_id_for_unreg
                             );
                         }
                     }
@@ -4388,11 +4384,11 @@ impl Inner {
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // 3.1 Convert to Arc (before starting background loops)
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-        // Clone actor_id before moving self into Arc
-        let actor_id = self
-            .actor_id
+        // Clone actr_id before moving self into Arc
+        let actr_id = self
+            .actr_id
             .as_ref()
-            .ok_or_else(|| ActrError::Internal("Actor ID not set".to_string()))?
+            .ok_or_else(|| ActrError::Internal("Actr ID not set".to_string()))?
             .clone();
         // Snapshot now that outproc_gate has been wired above; this builder
         // is shared between on_start / on_stop hooks and the ActrRefShared
@@ -4417,7 +4413,7 @@ impl Inner {
         {
             let on_stop_handle = spawn_workload_stop_task(
                 node_ref.clone(),
-                actor_id.clone(),
+                actr_id.clone(),
                 credential_state.clone(),
                 shutdown_token.clone(),
             );
@@ -4511,7 +4507,7 @@ impl Inner {
                     use std::sync::atomic::{AtomicBool, Ordering};
 
                     // Concurrency gate: only when the dispatch scheduler is on do
-                    // we overlap messages. No scheduler (a keyless actor, or the
+                    // we overlap messages. No scheduler (a keyless actr, or the
                     // gate forced off) = one message at a time, bit-for-bit the
                     // pre-B2 loop.
                     let scheduler_on = node.dispatch_scheduler.is_some();
@@ -4646,7 +4642,7 @@ impl Inner {
                                         // Extract and set tracing context from envelope
                                         #[cfg(feature = "opentelemetry")]
                                         let span = {
-                                            let actr_id_str = node.actor_id.as_ref().map(|id| id.to_string()).unwrap_or_default();
+                                            let actr_id_str = node.actr_id.as_ref().map(|id| id.to_string()).unwrap_or_default();
                                             let span = tracing::info_span!("ActrNode.lane_receive", actr_id = %actr_id_str, request_id = %request_id);
                                             set_parent_from_rpc_envelope(&span, &envelope);
                                             span
@@ -4996,7 +4992,7 @@ impl Inner {
                 use std::sync::atomic::{AtomicBool, Ordering};
 
                 // Concurrency gate: only overlap messages when the dispatch
-                // scheduler is on. No scheduler (a keyless actor, or the gate
+                // scheduler is on. No scheduler (a keyless actr, or the gate
                 // forced off) = one message at a time, bit-for-bit the pre-B2
                 // loop.
                 let scheduler_on = node.dispatch_scheduler.is_some();
@@ -5147,7 +5143,7 @@ impl Inner {
 
                                                 #[cfg(feature = "opentelemetry")]
                                                 let span = {
-                                                    let actr_id_str = node.actor_id.as_ref().map(|id| id.to_string()).unwrap_or_default();
+                                                    let actr_id_str = node.actr_id.as_ref().map(|id| id.to_string()).unwrap_or_default();
                                                     let span = tracing::info_span!("ActrNode.mailbox_receive", actr_id = %actr_id_str, request_id = %request_id, queue_wait_ms = queue_latency_ms);
                                                     set_parent_from_rpc_envelope(&span, &envelope);
                                                     span
@@ -5277,7 +5273,7 @@ impl Inner {
                                                     id: Uuid::new_v4(),
                                                     original_message_id: Some(msg_record.id.to_string()),
                                                     from: Some(msg_record.from.clone()),
-                                                    to: node.actor_id.as_ref().map(|id| {
+                                                    to: node.actr_id.as_ref().map(|id| {
                                                         let mut buf = Vec::new();
                                                         id.encode(&mut buf).unwrap();
                                                         buf
@@ -5360,8 +5356,8 @@ impl Inner {
 
         {
             let ready_ctx = bootstrap_ctx_builder
-                .build_bootstrap(&actor_id, &credential_state.credential().await);
-            let invocation = lifecycle_invocation(&actor_id, "lifecycle:on_ready");
+                .build_bootstrap(&actr_id, &credential_state.credential().await);
+            let invocation = lifecycle_invocation(&actr_id, "lifecycle:on_ready");
             let call_executor =
                 lifecycle_host_abi(ready_ctx.clone(), node_ref.workload_dispatch.clone());
             if let Err(e) = crate::lifecycle::hooks::call_lifecycle_hook(
@@ -5438,7 +5434,7 @@ impl Inner {
             _ => None,
         };
         let shared = Arc::new(ActrRefShared {
-            actor_id,
+            actr_id,
             bootstrap_ctx_builder,
             credential_state,
             session_state: Some(session_state),
@@ -5451,7 +5447,7 @@ impl Inner {
             oci: node_ref.workload_dispatch.oci_admission().cloned(),
             task_handles: Mutex::new(task_handles),
             rtc_manager: rtc_manager.clone(),
-            actor_signer,
+            actr_signer,
             peer_runtime,
         });
 

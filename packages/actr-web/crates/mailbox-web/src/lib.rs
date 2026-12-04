@@ -1,4 +1,4 @@
-//! IndexedDB-based Mailbox for Actor-RTC Web
+//! IndexedDB-based Mailbox for Actr Web
 //!
 //! # Components
 //!

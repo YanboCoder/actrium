@@ -262,9 +262,9 @@ capture_diagnostics() {
             echo "=== signaling_cache.db ==="
             echo "--- Tables ---"
             sqlite3 "$db_path" ".tables" 2>/dev/null || true
-            echo "--- Actor registry ---"
+            echo "--- Actr registry ---"
             sqlite3 "$db_path" \
-                "SELECT actor_realm, actor_publisher, actor_device_name, service_name, status, last_heartbeat_at FROM actor_registry;" \
+                "SELECT actr_realm, actr_publisher, actr_device_name, service_name, status, last_heartbeat_at FROM actr_registry;" \
                 2>/dev/null || true
         } >"$diag_dir/signaling-cache.txt" 2>/dev/null || true
     fi
@@ -696,9 +696,9 @@ pub mod generated_stub {
         }
     }
 
-    pub mod duplex_stream_actor {
+    pub mod duplex_stream_actr {
         use actr_framework::{Context, MessageDispatcher, Workload};
-        use actr_protocol::{ActorResult, PayloadType, RpcEnvelope, RpcRequest};
+        use actr_protocol::{ActrResult, PayloadType, RpcEnvelope, RpcRequest};
         use async_trait::async_trait;
         use bytes::Bytes;
         use prost::Message as ProstMessage;
@@ -739,13 +739,13 @@ pub mod generated_stub {
                 &self,
                 req: StartDuplexStreamRequest,
                 ctx: &C,
-            ) -> ActorResult<StartDuplexStreamResponse>;
+            ) -> ActrResult<StartDuplexStreamResponse>;
 
             async fn finish_duplex_stream<C: Context>(
                 &self,
                 req: FinishDuplexStreamRequest,
                 ctx: &C,
-            ) -> ActorResult<FinishDuplexStreamResponse>;
+            ) -> ActrResult<FinishDuplexStreamResponse>;
         }
 
         pub struct DuplexStreamServiceWorkload<T: DuplexStreamServiceHandler>(pub T);
@@ -769,7 +769,7 @@ pub mod generated_stub {
                 workload: &Self::Workload,
                 envelope: RpcEnvelope,
                 ctx: &C,
-            ) -> ActorResult<Bytes> {
+            ) -> ActrResult<Bytes> {
                 match envelope.route_key.as_str() {
                     "local.DuplexStreamService.StartDuplexStream" => {
                         let payload = envelope.payload.as_ref().ok_or_else(|| {
@@ -822,7 +822,7 @@ pub use generated_stub as generated;
 pub mod duplex_stream_service;
 
 use actr_framework::entry;
-use generated::duplex_stream_actor::DuplexStreamServiceWorkload;
+use generated::duplex_stream_actr::DuplexStreamServiceWorkload;
 
 pub use crate::duplex_stream_service::DuplexStreamServiceImpl;
 
@@ -839,9 +839,9 @@ use crate::generated::local::{
     FinishDuplexStreamRequest, FinishDuplexStreamResponse, StartDuplexStreamRequest,
     StartDuplexStreamResponse, StreamPayloadMode,
 };
-use crate::generated::duplex_stream_actor::DuplexStreamServiceHandler;
+use crate::generated::duplex_stream_actr::DuplexStreamServiceHandler;
 use actr_framework::{Context, Dest};
-use actr_protocol::{ActorResult, DataChunk, MetadataEntry, PayloadType};
+use actr_protocol::{ActrResult, DataChunk, MetadataEntry, PayloadType};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
@@ -880,7 +880,7 @@ impl DuplexStreamServiceHandler for DuplexStreamServiceImpl {
         &self,
         req: StartDuplexStreamRequest,
         ctx: &C,
-    ) -> ActorResult<StartDuplexStreamResponse> {
+    ) -> ActrResult<StartDuplexStreamResponse> {
         let session_id = req.session_id.clone();
         let c2s_id = req.client_to_service_stream_id.clone();
         let s2c_id = format!("s2c-{session_id}");
@@ -984,7 +984,7 @@ impl DuplexStreamServiceHandler for DuplexStreamServiceImpl {
         &self,
         req: FinishDuplexStreamRequest,
         ctx: &C,
-    ) -> ActorResult<FinishDuplexStreamResponse> {
+    ) -> ActrResult<FinishDuplexStreamResponse> {
         let session_id = req.session_id.clone();
 
         ctx.unregister_stream(&req.client_to_service_stream_id).await?;
@@ -1428,7 +1428,7 @@ check_service_ready() {
         echo "Service registrations observed before timeout:" >&2
         if [ -f "$db_path" ]; then
             sqlite3 "$db_path" \
-                "SELECT actor_realm, actor_publisher, actor_device_name, service_name, status, last_heartbeat_at FROM actor_registry;" \
+                "SELECT actr_realm, actr_publisher, actr_device_name, service_name, status, last_heartbeat_at FROM actr_registry;" \
                 >&2 2>/dev/null || true
         else
             echo "  signaling_cache.db not found at $db_path" >&2
@@ -1438,11 +1438,11 @@ check_service_ready() {
     fi
 
     sqlite3 "$db_path" "
-        SELECT actor_realm, actor_publisher, actor_device_name, service_name, status
-        FROM actor_registry
-        WHERE actor_realm = '${REALM}'
-          AND actor_publisher = '${PUBLISHER}'
-          AND actor_device_name = 'DuplexStreamService'
+        SELECT actr_realm, actr_publisher, actr_device_name, service_name, status
+        FROM actr_registry
+        WHERE actr_realm = '${REALM}'
+          AND actr_publisher = '${PUBLISHER}'
+          AND actr_device_name = 'DuplexStreamService'
           AND service_name = '${PUBLISHER}:DuplexStreamService'
           AND status = 'Available';
     " 2>/dev/null | while read -r line; do

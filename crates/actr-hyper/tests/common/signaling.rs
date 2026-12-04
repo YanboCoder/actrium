@@ -53,8 +53,8 @@ impl TestSignalingServer {
         self.controlled().pause_relay_enrollment();
     }
 
-    pub fn enable_actor_certificates(&self) {
-        self.controlled().enable_actor_certificates();
+    pub fn enable_actr_certificates(&self) {
+        self.controlled().enable_actr_certificates();
     }
 
     /// Start the test server on the specified port.

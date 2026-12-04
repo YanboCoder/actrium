@@ -48,12 +48,12 @@ describe('service capability grammar', () => {
     expect(classifyServiceCapability('net:https://')).toBeUndefined();
   });
 
-  test('classifies actor calls with a pinned version', () => {
+  test('classifies actr calls with a pinned version', () => {
     expect(
-      classifyServiceCapability('actor:call:notes.example:index-worker:1')
-    ).toBe('actor');
+      classifyServiceCapability('actr:call:notes.example:index-worker:1')
+    ).toBe('actr');
     expect(
-      classifyServiceCapability('actor:call:notes.example:index-worker')
+      classifyServiceCapability('actr:call:notes.example:index-worker')
     ).toBeUndefined();
   });
 
@@ -75,7 +75,7 @@ describe('service capability grammar', () => {
       'workspace:read-write',
       'workspace:write',
       'net:http://insecure.example',
-      'actor:call:notes.example:index-worker',
+      'actr:call:notes.example:index-worker',
       'shell:unknown',
       'mystery:capability',
     ]);
@@ -84,13 +84,13 @@ describe('service capability grammar', () => {
     expect(result.invalid.map((entry) => entry.capability)).toEqual([
       'workspace:write',
       'net:http://insecure.example',
-      'actor:call:notes.example:index-worker',
+      'actr:call:notes.example:index-worker',
       'shell:unknown',
       'mystery:capability',
     ]);
     expect(result.invalid[0].reason).toContain('workspace:read-only');
     expect(result.invalid[1].reason).toContain('net:https://');
-    expect(result.invalid[2].reason).toContain('actor:call:');
+    expect(result.invalid[2].reason).toContain('actr:call:');
     expect(result.invalid[3].reason).toContain('shell:bookmarks');
     expect(result.invalid[4].reason).toContain('unknown service capability');
   });

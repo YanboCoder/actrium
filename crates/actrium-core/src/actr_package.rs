@@ -7,7 +7,7 @@ pub const SUPPORTED_CONTRACT_VERSION: u32 = 1;
 pub const ASSET_EXTENSIONS: [&str; 6] = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"];
 pub const SUPPORTED_INTEGRITY_ALGORITHM: &str = "sha256";
 
-pub type ActrPackageManifest = actr_pack::ActorPackageManifest;
+pub type ActrPackageManifest = actr_pack::ActrPackageManifest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestIntegrityFilePlan {
@@ -176,7 +176,7 @@ mod tests {
     const MANIFEST: &str = r##"
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "actrium"
 name = "echo-ui"
 version = "0.1.0"

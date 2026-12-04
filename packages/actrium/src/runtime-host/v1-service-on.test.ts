@@ -30,7 +30,7 @@ function makeHostModules() {
   const hostModules = createHostModules({
     hasServiceCapability: true,
     hasServiceOnCapability: true,
-    callActor: async () => ({ success: true, payloadBase64: 'AAEC' }),
+    callActr: async () => ({ success: true, payloadBase64: 'AAEC' }),
     serviceEventSource: source,
     authorizeCapability: (capability) => authorizer.authorize(capability),
     onCapabilityRevoked: (capability, listener) => authorizer.onRevoked(capability, listener),

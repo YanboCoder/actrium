@@ -66,12 +66,12 @@ function SignalingDiagram() {
       <line x1={bX - 4} y1={96} x2={sX + 4} y2={96} stroke="#10b981" strokeWidth="1.5" markerEnd="url(#sig-ag)" />
       <text x={(sX + bX) / 2} y={90} textAnchor="middle" fontSize="9" fontWeight="600" fill="#047857">WS upgrade with credential</text>
 
-      {/* ── 2. Find an eligible Actor for a known type ─ */}
+      {/* ── 2. Find an eligible Actr for a known type ─ */}
       <line x1={aX + 4} y1={120} x2={sX - 4} y2={120} stroke="#d97706" strokeWidth="1.5" markerEnd="url(#sig-ao)" />
       <text x={(aX + sX) / 2} y={114} textAnchor="middle" fontSize="9" fontWeight="600" fill="#92400e">RouteCandidates (service type)</text>
 
       <line x1={sX - 4} y1={140} x2={aX + 4} y2={140} stroke="#d97706" strokeWidth="1.5" markerEnd="url(#sig-ao)" />
-      <text x={(aX + sX) / 2} y={134} textAnchor="middle" fontSize="8" fill="#92400e">Eligible Actor IDs</text>
+      <text x={(aX + sX) / 2} y={134} textAnchor="middle" fontSize="8" fill="#92400e">Eligible Actr IDs</text>
 
       {/* ── 3. SDP Offer/Answer ────────────────────── */}
       <line x1={aX + 4} y1={162} x2={sX - 4} y2={162} stroke="#8b5cf6" strokeWidth="1.5" markerEnd="url(#sig-ap)" />
@@ -149,7 +149,7 @@ export function SignalingService() {
       {data.config && (
         <HowItWorks storageKey="signaling">
           <p className="text-xs text-gray-500 mb-4">
-            Each peer first registers over HTTP(S) at <code>/issuer/register</code>. Signaling verifies the Actor
+            Each peer first registers over HTTP(S) at <code>/issuer/register</code>. Signaling verifies the Actr
             credential and the active identity binding before upgrading <code>/signaling/ws</code> to a WebSocket.
             It then registers the live connection for discovery and routing.
           </p>
@@ -157,7 +157,7 @@ export function SignalingService() {
           <div className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-xs text-gray-500">
             <p>
               <strong className="text-gray-600">Discovery</strong> lists service types the caller may access in
-              its Realm. <strong className="text-gray-600">RouteCandidates</strong> finds and ranks eligible online Actors
+              its Realm. <strong className="text-gray-600">RouteCandidates</strong> finds and ranks eligible online Actrs
               of a requested type. Signaling forwards authorized role negotiation, SDP and ICE messages between the peers.
             </p>
             <p>

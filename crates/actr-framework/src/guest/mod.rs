@@ -1,12 +1,12 @@
 //! Guest-side runtime module.
 //!
 //! Provides the unified [`entry!`] macro and platform-specific runtime
-//! glue. Actor developers write one `entry!(MyActor)`; the macro selects
+//! glue. Actr developers write one `entry!(MyActr)`; the macro selects
 //! the correct ABI at compile time based on the target.
 //!
 //! # Execution contract
 //!
-//! - One loaded guest instance corresponds to one logical actor instance.
+//! - One loaded guest instance corresponds to one logical actr instance.
 //! - The retired 0.1.0 WASM world is rejected at load. DynClib remains serial.
 //!   The sole supported 0.2.0 async WASM world may cooperatively interleave
 //!   distinct-conflict-key dispatches at host-import await points; same-key
@@ -468,7 +468,7 @@ macro_rules! entry {
             static mut __ACTR_WORKLOAD: Option<$workload_type> = None;
             static mut __ACTR_VTABLE: Option<*const $crate::guest::vtable::HostVTable> = None;
 
-            /// Initialize actor
+            /// Initialize actr
             ///
             /// Host calls this after dlopen, passing HostVTable and init payload.
             /// Returns 0 on success, negative on error.
@@ -518,7 +518,7 @@ macro_rules! entry {
                 $crate::guest::dynclib_abi::code::SUCCESS
             }
 
-            /// Look up the generated reply mode without accessing an actor instance.
+            /// Look up the generated reply mode without accessing an actr instance.
             ///
             /// # Safety
             /// The host must supply a readable route key buffer for the call.

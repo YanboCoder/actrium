@@ -22,7 +22,7 @@ use actr_framework::Bytes;
 use actr_framework::MediaSample;
 use actr_protocol::prost::Message as ProstMessage;
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, Classify, ConnectionNotReadyInfo, Direction, PayloadType,
+    ActrError, ActrId, ActrResult, Classify, ConnectionNotReadyInfo, Direction, PayloadType,
     RpcEnvelope,
 };
 // The bounded readiness-waiter accounting uses HashMap unconditionally; the
@@ -87,7 +87,7 @@ enum SendAdmission {
 
 /// One peer-gate attempt with the route's delivery-progress fact preserved.
 struct GateSendAttempt {
-    result: ActorResult<Option<DestTransportRef>>,
+    result: ActrResult<Option<DestTransportRef>>,
     progress: DeliveryProgress,
     /// Adapter-provided proof that no byte could have reached the transport.
     /// This is independent of `DeliveryProgress::NotAttempted`, so a lane
@@ -314,7 +314,7 @@ pub struct PeerGate {
     /// PeerTransport instance
     transport_manager: Arc<PeerTransport>,
 
-    /// Pending requests: request_id -> (target_actor_id, response sender).
+    /// Pending requests: request_id -> (target_actr_id, response sender).
     /// RAII registration - a dropped caller future removes its own entry.
     pending_requests: PendingRequestsMap,
 
@@ -806,7 +806,7 @@ impl PeerGate {
         ActrError::ConnectionNotReady(ConnectionNotReadyInfo::without_retry_hint())
     }
 
-    fn current_send_admission(&self) -> ActorResult<SendAdmission> {
+    fn current_send_admission(&self) -> ActrResult<SendAdmission> {
         match *self.send_projection_rx.borrow() {
             SendProjection::Blocked => Err(Self::send_projection_not_ready_error()),
             SendProjection::ExistingOnly => Ok(SendAdmission::ExistingOnly),
@@ -817,7 +817,7 @@ impl PeerGate {
     fn tighten_with_current_projection(
         &self,
         admission: SendAdmission,
-    ) -> ActorResult<SendAdmission> {
+    ) -> ActrResult<SendAdmission> {
         Ok(admission.tighten(self.current_send_admission()?))
     }
 
@@ -862,8 +862,8 @@ impl PeerGate {
     pub async fn handle_response(
         &self,
         request_id: &str,
-        result: actr_protocol::ActorResult<Bytes>,
-    ) -> ActorResult<bool> {
+        result: actr_protocol::ActrResult<Bytes>,
+    ) -> ActrResult<bool> {
         Ok(matches!(
             self.pending_requests.complete(request_id, result),
             CompleteOutcome::Completed
@@ -882,7 +882,7 @@ impl PeerGate {
         &self,
         request_id: &str,
         target: ActrId,
-    ) -> oneshot::Receiver<ActorResult<Bytes>> {
+    ) -> oneshot::Receiver<ActrResult<Bytes>> {
         self.pending_requests
             .register(request_id.to_string(), target)
             .into_receiver()
@@ -895,8 +895,8 @@ impl PeerGate {
     }
 
     /// Convert ActrId to Dest
-    fn actr_id_to_dest(actor_id: &ActrId) -> Dest {
-        Dest::peer(actor_id.clone())
+    fn actr_id_to_dest(actr_id: &ActrId) -> Dest {
+        Dest::peer(actr_id.clone())
     }
 
     /// Serialize RpcEnvelope to bytes
@@ -933,7 +933,7 @@ impl PeerGate {
         target: &ActrId,
         dest: &Dest,
         payload_type: PayloadType,
-    ) -> ActorResult<SendAdmission> {
+    ) -> ActrResult<SendAdmission> {
         let admission = self.current_send_admission()?;
 
         {
@@ -977,7 +977,7 @@ impl PeerGate {
         payload_type: PayloadType,
         deadline: RpcDeadline,
         payload_bytes: usize,
-    ) -> ActorResult<SendAdmission> {
+    ) -> ActrResult<SendAdmission> {
         let waitable = matches!(
             payload_type,
             PayloadType::RpcReliable | PayloadType::StreamReliable
@@ -1191,7 +1191,7 @@ impl PeerGate {
         payload_type: PayloadType,
         data: &[u8],
         admission: SendAdmission,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let policy = payload_type.retry_policy();
         self.send_with_retry_policy(dest, payload_type, data, policy, admission, None)
             .await
@@ -1207,7 +1207,7 @@ impl PeerGate {
         record: Option<&SentTransportSlot>,
         operation_id: &str,
         progress_sink: Option<&DeliveryProgressCell>,
-    ) -> ActorResult<DestTransportRef> {
+    ) -> ActrResult<DestTransportRef> {
         let policy = payload_type.retry_policy();
         self.send_with_retry_policy_record_identity(
             dest,
@@ -1232,7 +1232,7 @@ impl PeerGate {
         policy: crate::transport::RetryPolicy,
         admission: SendAdmission,
         operation_id: Option<&str>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_with_retry_policy_record_identity(
             dest,
             payload_type,
@@ -1307,7 +1307,7 @@ impl PeerGate {
         record: Option<&SentTransportSlot>,
         operation_id: Option<&str>,
         progress_sink: Option<&DeliveryProgressCell>,
-    ) -> ActorResult<DestTransportRef> {
+    ) -> ActrResult<DestTransportRef> {
         // Re-attempting a proven `NotAttempted` failure cannot duplicate
         // delivery (nothing entered a transport), so a single immediate
         // re-attempt is safe even for one-shot sends: it recovers pre-send
@@ -1362,7 +1362,7 @@ impl PeerGate {
         operation_id: Option<&str>,
         progress_sink: Option<&DeliveryProgressCell>,
         mut on_first_attempt_resolved: Option<impl FnMut(Option<WireIdentity>) + Send>,
-    ) -> ActorResult<DestTransportRef> {
+    ) -> ActrResult<DestTransportRef> {
         let mut delay = policy.initial_delay;
         let mut attempt_count = 0u32;
 
@@ -1431,7 +1431,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         data: &[u8],
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let dest = Self::actr_id_to_dest(target);
         let admission = self.preflight_send(target, &dest, payload_type).await?;
 
@@ -1463,7 +1463,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let deadline = RpcDeadline::from_timeout_ms(envelope.timeout_ms)?;
         self.send_request_with_type_until(target, payload_type, envelope, deadline)
             .await
@@ -1473,7 +1473,7 @@ impl PeerGate {
         &self,
         target: &ActrId,
         deadline: RpcDeadline,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let dest = Self::actr_id_to_dest(target);
         crate::timer::timeout_at(
             crate::timer::ids::PEER_RPC_CHANNEL_DEADLINE,
@@ -1512,7 +1512,7 @@ impl PeerGate {
         payload_type: PayloadType,
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         deadline.ensure_remaining()?;
         let envelope = Self::stamp_envelope_direction(envelope, Direction::Request);
         let dest = Self::actr_id_to_dest(target);
@@ -1599,14 +1599,14 @@ impl PeerGate {
 
     /// Send request and wait for response (bidirectional communication)
     #[cfg(feature = "test-utils")]
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         self.send_request_with_type(target, PayloadType::RpcReliable, envelope)
             .await
     }
 
     /// Send one-way message (no response expected)
     #[cfg(feature = "test-utils")]
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.send_message_with_type(target, PayloadType::RpcReliable, envelope)
             .await
     }
@@ -1620,7 +1620,7 @@ impl PeerGate {
     /// negotiation: it is already-committed work and therefore uses the
     /// `ExistingOnly` transport path while bypassing request preflight.
     #[cfg(feature = "test-utils")]
-    pub async fn send_response(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_response(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         let envelope = Self::stamp_envelope_direction(envelope, Direction::Response);
         let data = Self::serialize_envelope(&envelope);
         let dest = Self::actr_id_to_dest(target);
@@ -1659,7 +1659,7 @@ impl PeerGate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_message_with_type_inner(target, payload_type, envelope, None)
             .await
     }
@@ -1673,7 +1673,7 @@ impl PeerGate {
         payload_type: PayloadType,
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_scoped_tell_with_type_until(target, payload_type, envelope, deadline, None)
             .await
     }
@@ -1685,7 +1685,7 @@ impl PeerGate {
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
         dispatch_id: Option<&std::sync::OnceLock<String>>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         deadline.ensure_remaining()?;
         let envelope = Self::stamp_envelope_direction(envelope, Direction::Tell);
         let dest = Self::actr_id_to_dest(target);
@@ -1755,7 +1755,7 @@ impl PeerGate {
         payload_type: PayloadType,
         envelope: RpcEnvelope,
         send_timeout: Option<Duration>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         // Explicit caller deadlines use the one-shot, progress-aware Tell
         // path so cancellation after local submission is terminal
         // `DeliveryUncertain`, never a retryable `TimedOut`. The no-deadline
@@ -1791,7 +1791,7 @@ impl PeerGate {
         target: &ActrId,
         track_id: &str,
         sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let dest = Self::actr_id_to_dest(target);
         let admission = self
             .preflight_send(target, &dest, PayloadType::MediaRtp)
@@ -1816,7 +1816,7 @@ impl PeerGate {
         track_id: &str,
         codec: &str,
         media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let dest = Self::actr_id_to_dest(target);
         let admission = self
             .preflight_send(target, &dest, PayloadType::MediaRtp)
@@ -1860,7 +1860,7 @@ impl PeerGate {
     }
 
     /// Remove a media track from the peer connection and renegotiate it.
-    pub async fn remove_media_track(&self, target: &ActrId, track_id: &str) -> ActorResult<()> {
+    pub async fn remove_media_track(&self, target: &ActrId, track_id: &str) -> ActrResult<()> {
         let dest = Self::actr_id_to_dest(target);
         let admission = self
             .preflight_send(target, &dest, PayloadType::MediaRtp)
@@ -1883,7 +1883,7 @@ impl PeerGate {
     /// Send DataChunk (Fast Path)
     ///
     /// # Parameters
-    /// - `target`: Target Actor ID
+    /// - `target`: Target Actr ID
     /// - `payload_type`: PayloadType (StreamReliable or StreamLatencyFirst)
     /// - `stream_id`: DataChunk identifier already known before serialization
     /// - `data`: Serialized DataChunk bytes
@@ -1902,7 +1902,7 @@ impl PeerGate {
         stream_id: &str,
         data: Bytes,
         operation_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_data_chunk_with_timeout(
             target,
             payload_type,
@@ -1923,7 +1923,7 @@ impl PeerGate {
         data: Bytes,
         send_timeout: Duration,
         operation_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let deadline = RpcDeadline::from_duration(send_timeout);
         self.send_data_chunk_until(
             target,
@@ -1944,7 +1944,7 @@ impl PeerGate {
         data: Bytes,
         deadline: RpcDeadline,
         operation_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_data_chunk_scoped_until(
             target,
             payload_type,
@@ -1967,7 +1967,7 @@ impl PeerGate {
         deadline: RpcDeadline,
         operation_id: &str,
         scope: Option<&RequestScope>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         tracing::debug!(
             "PeerGate::send_data_chunk to {:?}, stream_id={}, payload_type={:?}, size={} bytes",
             target,
@@ -2066,7 +2066,7 @@ mod tests {
     use async_trait::async_trait;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn test_actor_id(serial_number: u64) -> ActrId {
+    fn test_actr_id(serial_number: u64) -> ActrId {
         ActrId {
             realm: "test@example.com".to_string(),
             serial_number,
@@ -2401,7 +2401,7 @@ mod tests {
         let builds = Arc::new(AtomicUsize::new(0));
         let sends = Arc::new(AtomicUsize::new(0));
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(CountingSuccessfulWireBuilder {
                 builds: builds.clone(),
                 sends: sends.clone(),
@@ -2422,7 +2422,7 @@ mod tests {
     async fn blocked_projection_times_out_before_pending_registration_or_build() {
         let (gate, _transport, _projection_tx, builds, _sends) =
             gate_with_projection(SendProjection::Blocked);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let envelope = RpcEnvelope {
             request_id: "blocked-request".to_string(),
             timeout_ms: 1_000,
@@ -2444,7 +2444,7 @@ mod tests {
         let (gate, transport, _projection_tx, builds, sends) =
             gate_with_projection(SendProjection::Normal);
         let gate = Arc::new(gate);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         // Keep a healthy committed transport in the map. Expiring before the
         // send phase must not run the transport-reclaim path against it.
@@ -2502,7 +2502,7 @@ mod tests {
     async fn call_deadline_after_submission_is_delivery_uncertain() {
         let (gate, transport, _projection_tx, builds, sends) =
             gate_with_projection(SendProjection::Normal);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let request_id = "call-response-deadline";
 
         // The lane accepts the request, but no response is injected.
@@ -2544,7 +2544,7 @@ mod tests {
 
         let error = gate
             .send_message_with_type(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::RpcReliable,
                 RpcEnvelope::default(),
             )
@@ -2557,7 +2557,7 @@ mod tests {
 
         let chunk_error = gate
             .send_data_chunk_with_timeout(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::StreamReliable,
                 "existing-only-stream",
                 Bytes::from_static(b"chunk"),
@@ -2584,7 +2584,7 @@ mod tests {
     async fn blocked_projection_rejects_media_operations_before_coordinator_access() {
         let (gate, _transport, _projection_tx, builds, sends) =
             gate_with_projection(SendProjection::Blocked);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         let sample_error = gate
             .send_media_sample(&target, "audio", test_media_sample())
@@ -2615,7 +2615,7 @@ mod tests {
     async fn existing_only_media_ops_fail_fast_without_a_session() {
         let (gate, _transport, _projection_tx, builds, sends) =
             gate_with_projection(SendProjection::ExistingOnly);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         let sample_error = gate
             .send_media_sample(&target, "audio", test_media_sample())
@@ -2642,7 +2642,7 @@ mod tests {
     async fn normal_projection_builds_but_existing_only_reuses_the_commit() {
         let (gate, _transport, projection_tx, builds, sends) =
             gate_with_projection(SendProjection::Normal);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         gate.send_message_with_type(&target, PayloadType::RpcReliable, RpcEnvelope::default())
             .await
@@ -2661,7 +2661,7 @@ mod tests {
 
     #[tokio::test]
     async fn recovery_exhaustion_event_retires_cached_transport_and_pending_rpc() {
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let lifecycle = crate::transport::WebRtcTransportLifecycle {
             peer_id: target.clone(),
             controller_lifecycle_id: 11,
@@ -2670,7 +2670,7 @@ mod tests {
         let close_count = Arc::new(AtomicUsize::new(0));
         let builds = Arc::new(AtomicUsize::new(0));
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(LifecycleWireBuilder {
                 wire: Arc::new(LifecycleWebRtcWire {
                     lifecycle: lifecycle.clone(),
@@ -2767,7 +2767,7 @@ mod tests {
     async fn policy_tightening_between_preflight_and_send_prevents_build() {
         let (gate, _transport, projection_tx, builds, sends) =
             gate_with_projection(SendProjection::Normal);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let dest = PeerGate::actr_id_to_dest(&target);
         let admission = gate
             .preflight_send(&target, &dest, PayloadType::RpcReliable)
@@ -2789,7 +2789,7 @@ mod tests {
     async fn admitted_existing_only_operation_cannot_upgrade_after_policy_relaxes() {
         let (gate, _transport, projection_tx, builds, sends) =
             gate_with_projection(SendProjection::ExistingOnly);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let dest = PeerGate::actr_id_to_dest(&target);
         let admission = gate
             .preflight_send(&target, &dest, PayloadType::RpcReliable)
@@ -2816,7 +2816,7 @@ mod tests {
         // mid-write expiry would surface as terminal DeliveryUncertain.
         let (gate, _transport, projection_tx, _builds, sends) =
             gate_with_projection(SendProjection::Blocked);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         // Deterministic below-floor flip: instead of racing a wall-clock
         // 190ms sleep against the 200ms budget (scheduling jitter could move
@@ -2856,7 +2856,7 @@ mod tests {
     async fn request_admits_usable_residual_budget_after_route_wait() {
         let (gate, _transport, projection_tx, _builds, sends) =
             gate_with_projection(SendProjection::Blocked);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         // The projection clears only after most of the 200ms budget is gone.
         // There is deliberately no proportional admission floor for requests:
@@ -2909,7 +2909,7 @@ mod tests {
         let (gate, _transport, projection_tx, _builds, _sends) =
             gate_with_projection(SendProjection::Blocked);
         let gate = Arc::new(gate);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let dest = PeerGate::actr_id_to_dest(&target);
         let waiter = {
             let gate = Arc::clone(&gate);
@@ -2941,7 +2941,7 @@ mod tests {
         ));
         manager.supervisor().set_signaling_generation(Some(0));
 
-        let target = test_actor_id(3);
+        let target = test_actr_id(3);
         let handle = manager.ensure_controller(target.clone()).await;
         handle.connect().await.expect("connect command");
         tokio::task::yield_now().await;
@@ -2951,7 +2951,7 @@ mod tests {
         );
 
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(CountingSuccessfulWireBuilder {
                 builds: Arc::new(AtomicUsize::new(0)),
                 sends: Arc::new(AtomicUsize::new(0)),
@@ -2999,7 +2999,7 @@ mod tests {
         drop(projection_tx);
         let result = gate
             .send_request_with_type(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::RpcReliable,
                 RpcEnvelope {
                     request_id: "closed-supervisor".to_owned(),
@@ -3018,7 +3018,7 @@ mod tests {
     async fn generation_invalidation_keeps_unsubmitted_rpc_and_fails_matching_submitted_rpc() {
         let (gate, _transport, _projection_tx, _builds, _sends) =
             gate_with_projection(SendProjection::Normal);
-        let peer = test_actor_id(2);
+        let peer = test_actr_id(2);
         let manager = gate.rtc_manager.clone();
 
         let awaiting = gate
@@ -3061,11 +3061,11 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn submitted_call_without_response_is_delivery_uncertain() {
-        let peer = test_actor_id(2);
+        let peer = test_actr_id(2);
         let sends = Arc::new(AtomicUsize::new(0));
         let session_id = 17;
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(ReadyWebRtcCallWireBuilder {
                 wire: Arc::new(ReadyWebRtcCallWire {
                     lane: Arc::new(SuccessfulLane {
@@ -3150,7 +3150,7 @@ mod tests {
     #[test]
     fn waiter_budget_enforces_peer_cap_and_releases_raii() {
         let budget = Arc::new(WaiterBudget::default());
-        let peer = test_actor_id(7);
+        let peer = test_actr_id(7);
         let mut guards = Vec::new();
         for _ in 0..MAX_PEER_WAITERS {
             guards.push(
@@ -3174,7 +3174,7 @@ mod tests {
         // Mix classes so neither per-class cap fires before the global one:
         // 224 Rpc (the class cap) + 32 Stream = 256 = the global cap.
         for serial in 0..MAX_RPC_WAITERS {
-            let peer = test_actor_id(serial as u64);
+            let peer = test_actr_id(serial as u64);
             guards.push(
                 budget
                     .try_acquire(&peer, WaiterClass::Rpc, 1)
@@ -3182,7 +3182,7 @@ mod tests {
             );
         }
         for serial in 0..MIN_STREAM_WAITERS {
-            let peer = test_actor_id((serial + 10_000) as u64);
+            let peer = test_actr_id((serial + 10_000) as u64);
             guards.push(
                 budget
                     .try_acquire(&peer, WaiterClass::Stream, 1)
@@ -3191,7 +3191,7 @@ mod tests {
         }
         assert!(
             budget
-                .try_acquire(&test_actor_id(9_999), WaiterClass::Stream, 1)
+                .try_acquire(&test_actr_id(9_999), WaiterClass::Stream, 1)
                 .is_none(),
             "the 257th waiter must be rejected by the global cap"
         );
@@ -3208,18 +3208,18 @@ mod tests {
         for serial in 0..MAX_RPC_WAITERS {
             rpc_guards.push(
                 budget
-                    .try_acquire(&test_actor_id(serial as u64), WaiterClass::Rpc, 1)
+                    .try_acquire(&test_actr_id(serial as u64), WaiterClass::Rpc, 1)
                     .unwrap_or_else(|| panic!("rpc class cap should admit waiter {serial}")),
             );
         }
         assert!(
             budget
-                .try_acquire(&test_actor_id(9_999), WaiterClass::Rpc, 1)
+                .try_acquire(&test_actr_id(9_999), WaiterClass::Rpc, 1)
                 .is_none(),
             "an exhausted Rpc class must reject a further Rpc waiter"
         );
         let reserved_stream = budget
-            .try_acquire(&test_actor_id(8_888), WaiterClass::Stream, 1)
+            .try_acquire(&test_actr_id(8_888), WaiterClass::Stream, 1)
             .expect("the reserved Stream capacity must remain available");
         drop(rpc_guards);
         drop(reserved_stream);
@@ -3229,7 +3229,7 @@ mod tests {
     #[test]
     fn waiter_budget_enforces_byte_ceilings() {
         let budget = Arc::new(WaiterBudget::default());
-        let peer = test_actor_id(7);
+        let peer = test_actr_id(7);
 
         // A single payload larger than the per-peer ceiling is refused.
         assert!(
@@ -3252,7 +3252,7 @@ mod tests {
         // Distinct peers sharing the global byte ceiling.
         let mut guards = Vec::new();
         for serial in 0..(MAX_GLOBAL_WAITER_BYTES / MAX_PEER_WAITER_BYTES) {
-            let peer = test_actor_id(serial as u64);
+            let peer = test_actr_id(serial as u64);
             guards.push(
                 budget
                     .try_acquire(&peer, WaiterClass::Stream, MAX_PEER_WAITER_BYTES)
@@ -3261,7 +3261,7 @@ mod tests {
         }
         assert!(
             budget
-                .try_acquire(&test_actor_id(9_999), WaiterClass::Stream, 1)
+                .try_acquire(&test_actr_id(9_999), WaiterClass::Stream, 1)
                 .is_none(),
             "the global byte ceiling must reject further retained payloads"
         );
@@ -3274,7 +3274,7 @@ mod tests {
         let (gate, _transport, projection_tx, _builds, sends) =
             gate_with_projection(SendProjection::Blocked);
         let gate = Arc::new(gate);
-        let target = test_actor_id(3);
+        let target = test_actr_id(3);
 
         let mut requests = Vec::new();
         for _ in 0..MAX_PEER_WAITERS {
@@ -3348,7 +3348,7 @@ mod tests {
     async fn route_waiter_wakes_on_destination_materialization_signal() {
         let (gate, transport, _projection_tx, _builds, _sends) =
             gate_with_projection(SendProjection::Normal);
-        let target = test_actor_id(4);
+        let target = test_actr_id(4);
         let dest = PeerGate::actr_id_to_dest(&target);
         let _gate = gate;
 
@@ -3379,7 +3379,7 @@ mod tests {
         let (gate, _transport, projection_tx, _builds, _sends) =
             gate_with_projection(SendProjection::Blocked);
         let gate = Arc::new(gate);
-        let target = test_actor_id(6);
+        let target = test_actr_id(6);
 
         let request = {
             let gate = Arc::clone(&gate);
@@ -3439,7 +3439,7 @@ mod tests {
         let (gate, _transport, projection_tx, _builds, sends) =
             gate_with_projection(SendProjection::Blocked);
         let gate = Arc::new(gate);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let dispatch_id = Arc::new(std::sync::OnceLock::new());
         let request = {
             let gate = Arc::clone(&gate);
@@ -3480,7 +3480,7 @@ mod tests {
         let (gate, _transport, projection_tx, _builds, sends) =
             gate_with_projection(SendProjection::Blocked);
         let gate = Arc::new(gate);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let request = {
             let gate = Arc::clone(&gate);
             tokio::spawn(async move {
@@ -3514,13 +3514,13 @@ mod tests {
     async fn send_message_with_type_reports_uncertain_before_reliable_retry_backoff() {
         let attempts = Arc::new(AtomicUsize::new(0));
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(RetryFailingWireBuilder {
                 attempts: attempts.clone(),
             }),
         ));
         let gate = PeerGate::for_test(transport);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         let err = gate
             .send_message_with_type_inner(
@@ -3544,13 +3544,13 @@ mod tests {
     async fn tell_submits_at_most_once_when_delivery_is_uncertain() {
         let attempts = Arc::new(AtomicUsize::new(0));
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(RetryFailingWireBuilder {
                 attempts: attempts.clone(),
             }),
         ));
         let gate = PeerGate::for_test(transport);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let envelope = RpcEnvelope {
             request_id: "tell-once".to_string(),
             ..envelope_with_direction(None)
@@ -3632,14 +3632,14 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn call_deadline_mid_write_is_delivery_uncertain() {
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(PendingWireBuilder),
         ));
         let gate = PeerGate::for_test(transport.clone());
         let request_id = "call-write-deadline";
         let error = gate
             .send_request_with_type(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::RpcReliable,
                 RpcEnvelope {
                     request_id: request_id.to_string(),
@@ -3663,13 +3663,13 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn call_deadline_before_write_is_timed_out() {
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(LanelessPendingWireBuilder),
         ));
         let gate = PeerGate::for_test(transport.clone());
         let error = gate
             .send_request_with_type(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::RpcReliable,
                 RpcEnvelope {
                     request_id: "call-lane-deadline".to_string(),
@@ -3689,11 +3689,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn tell_timeout_mid_write_is_delivery_uncertain() {
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(PendingWireBuilder),
         ));
         let gate = PeerGate::for_test(transport);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let envelope = RpcEnvelope {
             request_id: "tell-timeout".to_string(),
             ..envelope_with_direction(None)
@@ -3731,11 +3731,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn send_data_chunk_timeout_mid_write_is_delivery_uncertain() {
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(PendingWireBuilder),
         ));
         let gate = PeerGate::for_test(transport);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let chunk = actr_protocol::DataChunk {
             stream_id: "stream-1".to_string(),
             sequence: 4,
@@ -3816,11 +3816,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn send_data_chunk_timeout_before_write_is_timed_out() {
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(LanelessPendingWireBuilder),
         ));
         let gate = PeerGate::for_test(transport);
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         let err = gate
             .send_data_chunk_with_timeout(
@@ -3844,9 +3844,9 @@ mod tests {
     /// of leaking it until the timeout deadline.
     #[tokio::test]
     async fn dropping_send_request_future_removes_pending_entry() {
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(CountingSuccessfulWireBuilder {
                 builds: Arc::new(AtomicUsize::new(0)),
                 sends: Arc::new(AtomicUsize::new(0)),
@@ -3924,7 +3924,7 @@ mod tests {
         // still admit a reliable send — the peer is reachable through the
         // fallback wire, so the send is delivered instead of rejected.
         let ws_sends = Arc::new(AtomicUsize::new(0));
-        let target = test_actor_id(2);
+        let target = test_actr_id(2);
 
         #[derive(Debug)]
         struct ReadyWsLane {
@@ -3991,7 +3991,7 @@ mod tests {
         }
 
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(ReadyWsWireBuilder {
                 wire: Arc::new(ReadyWsWire {
                     lane: Arc::new(ReadyWsLane {
@@ -4099,7 +4099,7 @@ mod tests {
         }
 
         let transport = Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(RevWsWireBuilder),
         ));
         let mut revision = transport.watch_transports_revision();
@@ -4107,7 +4107,7 @@ mod tests {
 
         // Materialize: inserting the Connecting flight and committing the
         // Connected DestTransport each bump the revision.
-        let dest = Dest::peer(test_actor_id(2));
+        let dest = Dest::peer(test_actr_id(2));
         let committed = transport
             .get_or_create_transport(&dest)
             .await
@@ -4223,7 +4223,7 @@ mod tests {
         ]);
 
         let gate = PeerGate::for_test(Arc::new(PeerTransport::new(
-            test_actor_id(1),
+            test_actr_id(1),
             Arc::new(AdversarialWireBuilder {
                 wire: Arc::new(AdversarialWire {
                     lane: Arc::new(AdversarialLane {
@@ -4236,7 +4236,7 @@ mod tests {
 
         let err = gate
             .send_tell_with_type_until(
-                &test_actor_id(2),
+                &test_actr_id(2),
                 PayloadType::RpcReliable,
                 RpcEnvelope {
                     request_id: "at-most-once-tell".to_string(),

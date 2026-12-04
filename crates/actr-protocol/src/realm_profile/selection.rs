@@ -102,7 +102,7 @@ impl RealmPackageSelection {
         let front = lookup(&self.front_package)?;
         if primary.r#type == front.r#type {
             return Err(
-                "Service and Front must select distinct entries with different Actor types".into(),
+                "Service and Front must select distinct entries with different Actr types".into(),
             );
         }
         Ok((primary, front))

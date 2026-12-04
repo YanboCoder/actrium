@@ -11,7 +11,7 @@ Loran 暴露两类互补观测数据：
 ## 访问控制
 
 生产环境应在 `[monitoring]` 配置 CIDR allowlist、htpasswd，或在受信反向代理后
-限制访问。指标可能泄露 Actor 数量、连接量、错误模式和服务拓扑，不应默认公网开放。
+限制访问。指标可能泄露 Actr 数量、连接量、错误模式和服务拓扑，不应默认公网开放。
 
 ```bash
 curl --fail --cacert /etc/loran/pki/ca.pem \
@@ -25,7 +25,7 @@ Registry 目前没有独立 ring series；其 HTTP/安全事件仍进入全局�
 
 - 新指标沿用代码中的 `loran_` 前缀；
 - Issuer Signer 的 label 统一为 `signer`；
-- Realm、ActorId、Publisher、Actor credential、nonce 或 secret 不得成为高基数/敏感 label；
+- Realm、ActrId、Publisher、Actr credential、nonce 或 secret 不得成为高基数/敏感 label；
   一个实例承载多个 Realm，Realm 名与域名尤其不得作为 label，按 Realm 的状态、配额与
   挂起情况只以聚合计数暴露；
 - path label 必须模板化，不能包含用户输入或 ID；

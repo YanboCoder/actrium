@@ -19,7 +19,7 @@ Realm 在整个生命周期内只由一个 Actr Facility Provider 服务。Actr 
 部署，为 Realm 提供 signaling、TURN 与 Issuer。把应用迁到另一个运营方，意味着在那里新建
 Realm 并迁移应用数据，旧 Realm 退役。
 
-本文不定义 Actr Facility Provider 提供的 signaling、identity 或 ICE 协议，不定义 Actor credential
+本文不定义 Actr Facility Provider 提供的 signaling、identity 或 ICE 协议，不定义 Actr credential
 格式，也不定义应用实例内部的应用权限。Realm membership（成员、Realm 邀请与 Realm 客户端 key）见
 [Actr Realm Membership](realm-membership.zh.md)。
 
@@ -99,10 +99,10 @@ Realm Profile 是 UTF-8 JSON object，member 名使用 snake_case。
 | `packages[ref].href` | 该归档的 HTTPS 下载地址。声明 `local_path` 时填写本地绝对路径，兼容已有的文件名提示。 |
 | `packages[ref].sha256` | 该归档全部字节的 SHA-256（64 位小写十六进制）。仅 `allow_rebuild: true` 的本地 Front 省略。 |
 | `packages[ref].local_path` | 所选 Front 的可选签名字段，包含 `signing_key_id` 和 `allow_rebuild`。 |
-| `packages[ref].type` | 该归档 manifest 声明的精确 Actor 类型 `publisher/program@version`。 |
+| `packages[ref].type` | 该归档 manifest 声明的精确 Actr 类型 `publisher/program@version`。 |
 | `packages[ref].dependencies` | 可选映射：该包 manifest 中的依赖 alias → `packages` 中选定的目标包引用。见 §4.3。 |
 | `issuer.url` | Issuer 的注册与验证端点。 |
-| `issuer.keys` | 用于验证 Actor credential 的 Realm issuer 公钥，1 至 3 项（第 6.1 节）。 |
+| `issuer.keys` | 用于验证 Actr credential 的 Realm issuer 公钥，1 至 3 项（第 6.1 节）。 |
 | `provider.id` | Actr Facility Provider ID：Actr Facility Provider 的规范化 DNS authority，在 Realm 生命周期内不变。 |
 | `provider.signaling` | signaling 端点。共享同一 `control_plane_id` 的条目是同一 Actr Facility Provider control plane 的副本或故障切换入口，不是 federation。 |
 | `provider.ice` | STUN 与 TURN 端点。TURN 条目标明短期 TURN credential 的 `credential_audience`。 |
@@ -123,13 +123,13 @@ Actr Host **MUST** 忽略未知 member。
 
 ### 4.1 应用实例的包选择配置
 
-Realm 从 `packages` 中选定本实例的 Service 和 Front。其余条目供获授权的部署按需选用。成员权限、Actor 身份、路由和启动由各自的配置决定。
+Realm 从 `packages` 中选定本实例的 Service 和 Front。其余条目供获授权的部署按需选用。成员权限、Actr 身份、路由和启动由各自的配置决定。
 
 ### 4.2 包选择校验
 
 1. `active` Profile **MUST** 同时提供 `primary_package`、`front_package` 和 `packages`。`retired` Profile 可整体省略包选择。字段不齐时拒绝。
 2. `packages` 是包含 2–32 项的 JSON 对象。键为 1–63 个 ASCII 小写字母、数字或连字符，首尾须为字母或数字。
-3. 提供包选择时，`primary_package` 与 `front_package` **MUST** 精确匹配两个不同的键，且条目的 Actor 类型不同。
+3. 提供包选择时，`primary_package` 与 `front_package` **MUST** 精确匹配两个不同的键，且条目的 Actr 类型不同。
 4. 每项 **MUST** 包含精确 `type`（`publisher/program@version`）。下载包须提供 HTTPS `href` 和固定摘要。仅所选 Front 可声明 `local_path`，其 `href` 为本地 `.actr` 绝对路径或已有的文件名提示，`service` 依赖必须绑定 `primary_package`。固定包的精确类型和摘要绑定保持不可变。接收方 **MUST** 拒绝版本范围和 `latest`。
 5. 完整签名 Profile 最多 64 KiB。接收方 **MUST** 拒绝超限文档和重复的 JSON member。
 6. 提供 `packages[ref].dependencies` 时，它 **MUST** 是 JSON 对象；键是非空且首尾无空白的依赖 alias，值 **MUST** 精确匹配 `packages` 中的一个键。不存在的目标引用必须拒绝。
@@ -150,10 +150,10 @@ Realm 从 `packages` 中选定本实例的 Service 和 Front。其余条目供�
 
 该片段表示 `ui` 的 `service` 依赖选用 `notes` 包，`notes` 的 `index` 依赖选用 `index` 包。完整包选择示例见 [realm-package-dependencies.json](examples/realm-package-dependencies.json)。
 
-- Alias 区分大小写，**MUST** 与来源包已验签 manifest 中的依赖 alias 一致。使用该映射的消费者 **MUST** 校验目标包精确类型满足 manifest 的 `actor` 和 `version`，并继续校验 contract 与依赖锁；Profile 不能覆盖包发布者签名的约束。
+- Alias 区分大小写，**MUST** 与来源包已验签 manifest 中的依赖 alias 一致。使用该映射的消费者 **MUST** 校验目标包精确类型满足 manifest 的 `actr` 和 `version`，并继续校验 contract 与依赖锁；Profile 不能覆盖包发布者签名的约束。
 - 选定 Front 若映射了 `service` alias，目标 **MUST** 是 `primary_package`；加载 Front 前必须拒绝不一致的选择。
 - 字段可省略或只列出部分 alias。省略的 alias 沿用包自身的依赖解析；省略字段或提供空对象不表示该包没有依赖。`required` 仍由包 manifest 定义。
-- 映射可以形成环，包括自引用。它描述包选择关系，不定义启动顺序、Actor 实例、副本数或 ActorId 路由绑定，也不授予创建实例或调用实例的权限。
+- 映射可以形成环，包括自引用。它描述包选择关系，不定义启动顺序、Actr 实例、副本数或 ActrId 路由绑定，也不授予创建实例或调用实例的权限。
 - 映射属于签名的包选择配置。更新时 **MUST** 增加 Profile `sequence`，并与两个包引用及完整 `packages` 一起原子替换。
 
 旧 Profile 无需增加该字段；忽略未知 member 的旧消费者不会解释它。部署不能仅凭此描述假定某个 Host 已实现依赖启动或绑定。
@@ -185,38 +185,38 @@ Provider 不是信任根。
 ## 6. 使用 Realm
 
 从 `packages[primary_package]` 解析 Service 引用，从 `packages[front_package]` 解析 Front 引用。
-打开使用下载 Front 的 Realm 时，客户端获取 Front 归档。客户端按 Service 引用中的精确 Actor 类型检查 Front
+打开使用下载 Front 的 Realm 时，客户端获取 Front 归档。客户端按 Service 引用中的精确 Actr 类型检查 Front
 的必需依赖，并在 Attach 时与通过身份验证的 Service 核对 RPC 契约，通过后才运行 Guest。
 Service Host 验证 Service 归档，并在接受 Front 前核对所选 Front 的依赖和 RPC 契约。
 
 下载时 **MUST** 以不带凭据的 HTTPS GET 获取 `href`。固定归档须核对整包 `sha256`。加载任何归档前，用
 `type` 所属 Publisher 的受信公钥验证包内 `manifest.sig` 对原始 `manifest.toml` 的签名。再核对清单中
-的精确 Actor 类型、签名覆盖的载荷、Workload、Host 要求、平台策略和依赖锁。见 [Actor Package](actor-package.zh.md)。
+的精确 Actr 类型、签名覆盖的载荷、Workload、Host 要求、平台策略和依赖锁。见 [Actr Package](actr-package.zh.md)。
 
 声明 `local_path` 的 Front 若使用绝对路径，Host 必须先向本机用户展示该路径并获得授权，才能访问文件。
 绝对路径须避开受保护的系统目录。在 macOS 上，主目录下的文件使用 `/Users/…` 路径。
 只有文件名提示的已有 Profile 仍通过本机选包授权。两种方式都只接受本地卷上的普通文件，
 并拒绝文件符号链接。读取已授权的绝对路径时，Host 也拒绝目录符号链接。
-Host 从同一次读取的字节验证固定的 Publisher 签名 key、精确 Front Actor 类型和签名覆盖的 RPC 声明，
+Host 从同一次读取的字节验证固定的 Publisher 签名 key、精确 Front Actr 类型和签名覆盖的 RPC 声明，
 并核对依赖是否匹配所选 Service 类型。
 固定包核对整包摘要，可以用已退役的包签名 key 验证。`allow_rebuild` 开启时须使用 active key。
 每次加载重新计算构建摘要，刷新可重新读取获准位置的同名文件，
 并重新验证 Realm 与 Publisher。管理工具校验本地包声明和可下载归档。
 
-主包的 Actor 类型标识实例的 Service。Realm 中该类型的 Actor 数量必须恰好为一。
-授权部署配置决定还要运行哪些包、由哪个 Host 启动，以及每个 Actor 的身份和状态。
-停止 Actor、删除状态和撤销凭据均须单独执行。
+主包的 Actr 类型标识实例的 Service。Realm 中该类型的 Actr 数量必须恰好为一。
+授权部署配置决定还要运行哪些包、由哪个 Host 启动，以及每个 Actr 的身份和状态。
+停止 Actr、删除状态和撤销凭据均须单独执行。
 
 Actr Host 只通过已接受 Realm Profile 指定的 Issuer 和 Actr Facility Provider 访问 Realm。该 Realm
-的 Actor credential 以该 Realm 名为 issuer，用 `issuer.keys` 中的 Realm issuer key 验证（第 6.1 节）。
+的 Actr credential 以该 Realm 名为 issuer，用 `issuer.keys` 中的 Realm issuer key 验证（第 6.1 节）。
 Realm membership 指客户端已在该 Realm 注册其 Realm 客户端 key 且未被撤销；它决定客户端能否
-进入该实例的网络，Issuer 只向已注册且未撤销的 Realm 客户端 key 签发 Actor credential（[Actr Realm
+进入该实例的网络，Issuer 只向已注册且未撤销的 Realm 客户端 key 签发 Actr credential（[Actr Realm
 Membership](realm-membership.zh.md)）。实例内的应用权限由应用决定，不属于本文范围。
 
 Actr Host **SHOULD** 在与 Realm 建立会话时刷新该域名的 `realm_signing_keys` member，并从
 `realms` 位置刷新 Realm Profile，保持连接期间至少每 24 小时刷新一次。Actr Facility Provider
 **SHOULD** 以同样间隔为其服务的 Realm 刷新这两者；最新 Realm Profile 已退役或不再列出自己
-用于签发的 Realm issuer key 时，停止为该 Realm 签发 Actor credential。
+用于签发的 Realm issuer key 时，停止为该 Realm 签发 Actr credential。
 
 若签署已接受 Realm Profile 的 key 已从该域名的 `keys` 中移除（即吊销，见 Actr Authority
 Discovery 第 4.4 节），Actr Host 或 Actr Facility Provider 丢弃该 Realm Profile 及其 Realm Profile
@@ -232,18 +232,18 @@ Realm Profile 指定之外的任何 Actr Facility Provider，包括 authority de
 ### 6.1 Realm issuer key
 
 `issuer.keys` 列出 1 至 3 把 Realm issuer key，每把有 `id`、`algorithm`（`Ed25519`）、base64
-`public_key` 与 `status`。Actor credential 头部带 32 位无符号整数 `key_id`，`id` **MUST** 是该
+`public_key` 与 `status`。Actr credential 头部带 32 位无符号整数 `key_id`，`id` **MUST** 是该
 整数的十进制形式，不带前导零，例如 `"7"`。`id` 在该 Realm 的全部历史中只对应一个公钥，
 **MUST NOT** 复用。
 
-验证 Actor credential 时，验证者取 credential 所属 Realm 的已接受 Realm Profile，在其
+验证 Actr credential 时，验证者取 credential 所属 Realm 的已接受 Realm Profile，在其
 `issuer.keys` 中找 `id` 与 `key_id` 相符的 key（`active` 或 `retired` 均可），用它验签并检查
 有效期；**MUST NOT** 使用其他 Realm 的 key。找不到时，验证者 **SHOULD** 刷新该 Realm Profile
 后再判，同一 Realm 每 60 秒至多刷新一次；仍找不到即拒绝。
 
 Issuer 只用 `active` key 签发，同一时刻只用一把。`retired` key 不再签发，它签发且未过期的
 credential 仍然有效。从 `issuer.keys` 移除某把 key 即吊销它：它签发的 credential 立即失效，
-Actor 需重新取得 credential。
+Actr 需重新取得 credential。
 
 轮换按「先发布、再使用、后移除」进行，每一步都是一份 sequence 更高的 Realm Profile：
 
@@ -280,8 +280,8 @@ Actr Facility Provider 由 Actr Host、用户或 key 持有方的策略选定。
 变更包选择 **MUST** 同时提交两个引用与完整的 `packages`，整体替换。
 任何变更（含更换下载地址）都须递增 `sequence` 并重新签名。
 `provider.id` 固定。更换主 Service 的 Publisher 或程序名时，同一份 Profile 须选中
-精确 Actor 类型不同的 Front。旧的单包 Profile 须先在保持 Service 身份的情况下补齐选包。
-使用固定摘要的精确 Actor 类型保留原归档摘要。
+精确 Actr 类型不同的 Front。旧的单包 Profile 须先在保持 Service 身份的情况下补齐选包。
+使用固定摘要的精确 Actr 类型保留原归档摘要。
 
 由 Provider 签名的 Realm 通过受保护的 Service 发布更换主程序或依赖链。
 签名清单、依赖锁和 RPC 契约都允许时，可以沿用原 Service 包并更换依赖。
@@ -293,7 +293,7 @@ Service 发版和回滚都可以选用本地 Front。发版时验证可下载归
 
 外部签名的 Realm 通过 `publish_profile` 发布时须保留当前 Service 程序。Provider
 也可以从 Realm 域名配置的 `realms` 位置接受有效的签名后继 Profile。切换主程序时，
-包括回滚和刷新，Provider 会核对新程序已有的 Actor 注册。活跃成员持有的未撤销 Actor
+包括回滚和刷新，Provider 会核对新程序已有的 Actr 注册。活跃成员持有的未撤销 Actr
 须归 Realm owner 所有。即使原签名 key 已被移除，刷新时仍会对照已保存的选包执行切换校验。
 
 Issuer key、端点、`display_name` 和 `policy` 也可在更高序号更新。
@@ -411,7 +411,7 @@ Authority Discovery 第 4.5 节用它登记 publisher，Actr Realm Membership �
   Actr Host 导向未经授权的 Actr Facility Provider。
 - authority descriptor 不列出 Realm，但 Realm 名在分享时会暴露 Realm 域名与 RealmId。
   Actr Host **SHOULD** 默认生成随机 RealmId，把可读名称放在 `display_name`。
-- Realm 名与 ActorId 形似邮件地址。Actr Host **MUST NOT** 把它们渲染为 `mailto:` 链接，应
+- Realm 名与 ActrId 形似邮件地址。Actr Host **MUST NOT** 把它们渲染为 `mailto:` 链接，应
   显示为实例地址（[Actr URI](uri.zh.md) 第 5.1 节）。
 - Actr Host 看不到域名所有者已委托 Actr Facility Provider 代持 Realm 签名 key；对这类 Realm，信任根
   显示为 Realm 域名。这是已接受的限制。

@@ -13,7 +13,7 @@
 //!
 //! * This **dispatch scheduler** is a purely *in-memory* layer that sits between
 //!   the node entry loops (which dequeue from the durable mailbox) and the
-//!   per-actor serial command runner ([`crate::executor`]). It never persists
+//!   per-actr serial command runner ([`crate::executor`]). It never persists
 //!   anything. Its only jobs are:
 //!     1. project each inbound RPC to a [`conflict_key::ConflictKey`],
 //!     2. keep same-key messages strictly FIFO / one-in-flight,
@@ -33,7 +33,7 @@
 //!
 //! 1. **keyless zero-overhead** — the node engages this scheduler *only* when
 //!    the gate is on **and** at least one conflict key is declared. A keyless
-//!    actor (no declared key) is kept on the serial `run_loop` with no scheduler
+//!    actr (no declared key) is kept on the serial `run_loop` with no scheduler
 //!    spawned at all — bit-for-bit the B1 serial runner, at zero cost, even with
 //!    the gate on.
 //! 2. **undeclared = global barrier** — when a scheduler *is* running (some

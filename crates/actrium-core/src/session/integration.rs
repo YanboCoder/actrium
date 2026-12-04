@@ -59,7 +59,7 @@
 //! # What this crate does NOT do
 //!
 //! - Does not drive the handshake state machine (Actr Host does).
-//! - Does not create or destroy Front Actors (Shell/FrontHost does).
+//! - Does not create or destroy Front Actrs (Shell/FrontHost does).
 //! - Does not load or execute Guest code (FrontHost does after Attach).
 //! - Does not call Workload lifecycle hooks (ServiceHost does).
 //!
@@ -75,10 +75,10 @@
 //!
 //! ```ignore
 //! // Shell calls when user opens an instance link:
-//! let front = FrontHost::new(tab_id, package, service_actor_id);
+//! let front = FrontHost::new(tab_id, package, service_actr_id);
 //!
 //! // Front Host drives handshake (via Actr Host):
-//! let channel = front.connect(service_actor_id).await?; // → VerifiedChannel
+//! let channel = front.connect(service_actr_id).await?; // → VerifiedChannel
 //!
 //! // Front Host calls Attach:
 //! let response = front.attach(&channel).await?;
@@ -93,7 +93,7 @@
 //! ```ignore
 //! // Shell calls when user closes a Tab:
 //! front.detach().await?; // → SessionRegistry::detach()
-//! front.destroy().await?; // → Front Actor destroyed, Guest Engine stopped
+//! front.destroy().await?; // → Front Actr destroyed, Guest Engine stopped
 //! // Service continues running. Workspace unchanged.
 //! ```
 //!
@@ -106,8 +106,8 @@
 //! //   Grace → Idle  (grace period expired)
 //!
 //! // User reopens the Tab:
-//! let front = FrontHost::new(tab_id, package, service_actor_id);
-//! let channel = front.connect(service_actor_id).await?;
+//! let front = FrontHost::new(tab_id, package, service_actr_id);
+//! let channel = front.connect(service_actr_id).await?;
 //! let response = front.attach(&channel).await?; // fresh Attach
 //! front.load_guest().await?;
 //! ```
@@ -146,8 +146,7 @@ pub trait FrontSessionClient: Send {
     ///
     /// This drives the four-step handshake and returns a VerifiedChannel.
     /// The Actr Host performs the actual protocol; this method orchestrates it.
-    async fn connect(&mut self, service_actor_id: &str)
-    -> Result<VerifiedChannel, AttachErrorCode>;
+    async fn connect(&mut self, service_actr_id: &str) -> Result<VerifiedChannel, AttachErrorCode>;
 
     /// Attach to the Service over an already-verified channel.
     ///
@@ -269,9 +268,9 @@ pub trait ServiceSessionHandler: Send + Sync {
 /// ```text
 /// Shell::open_instance(realm_link)
 ///   → Shell::verify_profile_and_package()
-///   → Shell::resolve_service_actor_id()
-///   → FrontHost::new(tab_id, package, service_actor_id)
-///   → FrontHost::connect(service_actor_id)     // drives handshake
+///   → Shell::resolve_service_actr_id()
+///   → FrontHost::new(tab_id, package, service_actr_id)
+///   → FrontHost::connect(service_actr_id)     // drives handshake
 ///   → FrontHost::attach(&channel)               // calls ServiceSessionHandler::attach()
 ///   → FrontHost::install_capabilities()
 ///   → FrontHost::load_guest()                   // Keel Engine starts
@@ -282,7 +281,7 @@ pub trait ServiceSessionHandler: Send + Sync {
 /// ```text
 /// Shell::close_tab(tab_id)
 ///   → FrontHost::detach()                       // calls ServiceSessionHandler::detach()
-///   → FrontHost::destroy()                      // Front Actor + Guest Engine destroyed
+///   → FrontHost::destroy()                      // Front Actr + Guest Engine destroyed
 ///   // Service continues running. Workspace unchanged.
 /// ```
 ///
@@ -329,7 +328,7 @@ pub trait ServiceSessionHandler: Send + Sync {
 /// ```text
 /// ServiceHost::restart()
 ///   → SessionRegistry::invalidate_all()          // old sessions closed
-///   → ServiceHost::start()                       // same ActorId
+///   → ServiceHost::start()                       // same ActrId
 ///   // Fronts re-attach via Tab open/refresh
 /// ```
 pub struct TabLifecycleIntegration;

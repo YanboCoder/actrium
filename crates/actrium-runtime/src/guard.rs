@@ -17,7 +17,7 @@ pub enum MessageKind {
 pub struct BusinessRequest {
     pub session_id: String,
     pub lease_epoch: u64,
-    pub service_actor_id: String,
+    pub service_actr_id: String,
     pub channel_id: String,
     pub route: String,
     pub capability: String,
@@ -124,12 +124,12 @@ impl SessionGuard {
 pub(crate) fn same_channel_generation(left: &VerifiedChannel, right: &VerifiedChannel) -> bool {
     left.channel_id == right.channel_id
         && left.channel_transcript_digest == right.channel_transcript_digest
-        && left.peer_actor_id == right.peer_actor_id
-        && left.peer_actor_type == right.peer_actor_type
+        && left.peer_actr_id == right.peer_actr_id
+        && left.peer_actr_type == right.peer_actr_type
         && left.peer_member == right.peer_member
         && left.peer_client_key == right.peer_client_key
         && left.peer_role == right.peer_role
-        && left.peer_actor_public_key == right.peer_actor_public_key
+        && left.peer_actr_public_key == right.peer_actr_public_key
         && left.peer_credential_expires_at_epoch_secs == right.peer_credential_expires_at_epoch_secs
         && left.local_runtime_instance_id == right.local_runtime_instance_id
         && left.peer_runtime_instance_id == right.peer_runtime_instance_id

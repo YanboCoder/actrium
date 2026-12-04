@@ -17,7 +17,7 @@ function IssuerDiagram() {
     <svg
       viewBox="0 0 720 288"
       role="img"
-      aria-label="Initial Actor registration, signing and Signaling connection"
+      aria-label="Initial Actr registration, signing and Signaling connection"
       className="max-w-3xl mx-auto"
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -61,10 +61,10 @@ function IssuerDiagram() {
 
       <line x1={aX + 4} y1="219" x2={cX - 4} y2="219" stroke="#10b981" strokeWidth="1.5" markerEnd="url(#issuer-ag)" />
       <text x={(aX + cX) / 2} y="213" textAnchor="middle" fontSize="9" fontWeight="600" fill="#065f46">Registration response</text>
-      <text x={(aX + cX) / 2} y="232" textAnchor="middle" fontSize="8" fill="#475569">ActrId, Actor/TURN credentials, renewal token</text>
+      <text x={(aX + cX) / 2} y="232" textAnchor="middle" fontSize="8" fill="#475569">ActrId, Actr/TURN credentials, renewal token</text>
 
       <line x1={cX + 4} y1="258" x2={sX - 4} y2="258" stroke="#10b981" strokeWidth="1.5" markerEnd="url(#issuer-ag)" />
-      <text x={(cX + sX) / 2} y="252" textAnchor="middle" fontSize="9" fontWeight="600" fill="#065f46">Connect with Actor credential</text>
+      <text x={(cX + sX) / 2} y="252" textAnchor="middle" fontSize="9" fontWeight="600" fill="#065f46">Connect with Actr credential</text>
     </svg>
   );
 }
@@ -103,7 +103,7 @@ export function IssuerService() {
   return (
     <ServicePageLayout
       title="Issuer Service"
-      description="Checks app membership and issues Actor credentials, TURN credentials and relay identities."
+      description="Checks app membership and issues Actr credentials, TURN credentials and relay identities."
     >
       <StatusSection
         enabled={data.enabled}
@@ -123,7 +123,7 @@ export function IssuerService() {
             App’s selected Service. Package registration checks package provenance. Linked registration uses
             its own checks and does not claim a publisher identity.
             Issuer reserves an <code>ActrId</code> and requests a signature for the <code>AIdCredential</code> from Signer using the
-            current issuer key for that Realm. It returns the Actor credential, a short-lived TURN credential,
+            current issuer key for that Realm. It returns the Actr credential, a short-lived TURN credential,
             a renewal token and connection settings.
           </p>
           <IssuerDiagram />
@@ -135,16 +135,16 @@ export function IssuerService() {
                 <strong className="text-gray-600">Renew or recover.</strong> <code>/issuer/renew</code> uses signed
                 client proof and a valid renewal token to refresh credentials for the same <code>ActrId</code>.
                 <code className="ml-1">/issuer/reissue</code> can recover credentials for that identity by
-                reauthenticating and proving the binding to the existing Actor.
+                reauthenticating and proving the binding to the existing Actr.
               </li>
               <li>
                 <strong className="text-gray-600">Relay identity.</strong> <code>/issuer/relay-identity</code> is
-                a separate request with Actor proof and a valid renewal token. Its signed relay identity is used
+                a separate request with Actr proof and a valid renewal token. Its signed relay identity is used
                 to authenticate to WSS Relay.
               </li>
               <li>
                 <strong className="text-gray-600">Lifetimes.</strong> <code>token_ttl_secs</code> sets the lifetime
-                for the Actor and TURN credentials issued here. The renewal token has its own expiry.
+                for the Actr and TURN credentials issued here. The renewal token has its own expiry.
                 <code className="ml-1">signaling_heartbeat_interval_secs</code> tells the client how often to send
                 a heartbeat to Signaling.
               </li>

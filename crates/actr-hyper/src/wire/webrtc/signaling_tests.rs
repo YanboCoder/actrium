@@ -9,7 +9,7 @@ struct FakeSignalingClient {
     event_tx: broadcast::Sender<SignalingEvent>,
     connected: AtomicBool,
     connect_calls: Arc<AtomicUsize>,
-    actor_id: tokio::sync::Mutex<Option<ActrId>>,
+    actr_id: tokio::sync::Mutex<Option<ActrId>>,
     credential_state: tokio::sync::Mutex<Option<CredentialState>>,
 }
 
@@ -33,7 +33,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -42,7 +42,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -53,7 +53,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -62,7 +62,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -89,8 +89,8 @@ impl SignalingClient for FakeSignalingClient {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, actor_id: ActrId) {
-        *self.actor_id.lock().await = Some(actor_id);
+    async fn set_actr_id(&self, actr_id: ActrId) {
+        *self.actr_id.lock().await = Some(actr_id);
     }
 
     async fn set_credential_state(&self, credential_state: CredentialState) {
@@ -98,7 +98,7 @@ impl SignalingClient for FakeSignalingClient {
     }
 
     async fn clear_identity(&self) {
-        *self.actor_id.lock().await = None;
+        *self.actr_id.lock().await = None;
         *self.credential_state.lock().await = None;
     }
 }
@@ -109,7 +109,7 @@ fn make_fake_client() -> Arc<FakeSignalingClient> {
         event_tx,
         connected: AtomicBool::new(false),
         connect_calls: Arc::new(AtomicUsize::new(0)),
-        actor_id: tokio::sync::Mutex::new(None),
+        actr_id: tokio::sync::Mutex::new(None),
         credential_state: tokio::sync::Mutex::new(None),
     })
 }
@@ -1131,13 +1131,13 @@ fn test_initial_stats_are_zero() {
 #[test]
 fn test_signaling_url_log_redacts_credential_query_params() {
     let url = Url::parse(
-            "wss://example.com/signaling?actor_id=abc&key_id=7&claims=claims-value&signature=signature-value&token=token-value",
+            "wss://example.com/signaling?actr_id=abc&key_id=7&claims=claims-value&signature=signature-value&token=token-value",
         )
         .unwrap();
 
     let redacted = WebSocketSignalingClient::redact_signaling_url_for_log(&url);
 
-    assert!(redacted.contains("actor_id=abc"));
+    assert!(redacted.contains("actr_id=abc"));
     assert!(redacted.contains("key_id=7"));
     assert!(redacted.contains("claims=REDACTED"));
     assert!(redacted.contains("signature=REDACTED"));
@@ -1675,7 +1675,7 @@ async fn test_build_url_without_identity() {
     assert_eq!(
         url.to_string(),
         expected_base,
-        "URL should not contain identity parameters when actor_id is not set"
+        "URL should not contain identity parameters when actr_id is not set"
     );
 }
 

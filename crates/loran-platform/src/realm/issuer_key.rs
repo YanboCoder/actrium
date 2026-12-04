@@ -1,7 +1,7 @@
 //! Realm issuer keys this Actr Facility Provider holds in the Signer
 //! (`actr/protocols/realm-profile.md` section 6.1).
 //!
-//! A Realm has one `current` key that signs Actor credentials. Rotation adds
+//! A Realm has one `current` key that signs Actr credentials. Rotation adds
 //! a `next` key, listed as `active` in the Realm Profile while the current
 //! key keeps signing; once a Profile listing it has been accepted for the
 //! pre-publish period, `next` becomes `current` and the old key `retired`,

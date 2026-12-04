@@ -109,7 +109,7 @@ public enum AppleActrPackageManifestReader {
 
     /// Verifies manifest.sig (64-byte Ed25519 over the raw manifest.toml bytes,
     /// actr-package/2) against a set of trusted raw public keys. Mirrors
-    /// actr_pack::verify_actor_package: the verifying key is bound to the
+    /// actr_pack::verify_actr_package: the verifying key is bound to the
     /// manifest's `signature.key_id` and the `signature.algorithm` must be
     /// ed25519; fail-closed on a signed package.
     ///
@@ -141,7 +141,7 @@ public enum AppleActrPackageManifestReader {
 
         let manifestBytes = try Data(contentsOf: manifestURL)
         // Bind the verifying key to signature.key-id and require the declared
-        // algorithm (actr_pack::verify_actor_package).
+        // algorithm (actr_pack::verify_actr_package).
         let manifestToml = String(data: manifestBytes, encoding: .utf8) ?? ""
         let signatureFields = manifestSignatureFields(manifestToml)
         guard signatureFields.algorithm?.lowercased() == "ed25519",

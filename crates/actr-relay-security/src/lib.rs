@@ -9,13 +9,13 @@ use snow::{HandshakeState, TransportState};
 use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
 
-pub mod actor;
+pub mod actr;
 mod noise_crypto;
-pub use actor::{
-    ACTOR_CHANNEL_AUDIENCE, ACTOR_CHANNEL_CERTIFICATE_DOMAIN, ActorChannelCertificate,
-    ActorChannelClaims, ActorChannelEnrollment, ActorChannelIdentity, ActorChannelSession,
-    ActorIdentityKey, VerifiedActorChannel, actor_channel_signing_bytes, actor_credential_digest,
-    verify_actor_channel_certificate,
+pub use actr::{
+    ACTR_CHANNEL_AUDIENCE, ACTR_CHANNEL_CERTIFICATE_DOMAIN, ActrChannelCertificate,
+    ActrChannelClaims, ActrChannelEnrollment, ActrChannelIdentity, ActrChannelSession,
+    ActrIdentityKey, VerifiedActrChannel, actr_channel_signing_bytes, actr_credential_digest,
+    verify_actr_channel_certificate,
 };
 
 pub const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
@@ -23,8 +23,8 @@ pub const CERTIFICATE_DOMAIN: &str = "ACTR-RELAY-IDENTITY-V2";
 pub const CERTIFICATE_TTL: u64 = 300;
 pub const MAX_APPLICATION_BYTES: usize = 8 * 1024 * 1024 + 5;
 pub const MAX_RECORD_BYTES: usize = 65535 + 13;
-/// Enables the additional mutual Actor proof for Relay channels.
-pub const ACTOR_CHANNEL_AUTHENTICATION_ENABLED: bool = false;
+/// Enables the additional mutual Actr proof for Relay channels.
+pub const ACTR_CHANNEL_AUTHENTICATION_ENABLED: bool = false;
 const MAGIC: &[u8; 8] = b"ACTRE2E1";
 const HEADER: usize = 13;
 #[cfg(not(test))]
@@ -60,9 +60,9 @@ pub struct IdentityRequest {
     pub public_key: [u8; 32],
     /// A commitment to a private relay admission secret, not the secret itself.
     pub admission_commitment: [u8; 32],
-    /// Optional Actor channel enrollment. Legacy relay-only clients omit it.
+    /// Optional Actr channel enrollment. Legacy relay-only clients omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub actor: Option<actor::ActorChannelEnrollment>,
+    pub actr: Option<actr::ActrChannelEnrollment>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -70,7 +70,7 @@ pub struct IdentityRequest {
 pub struct IdentityClaims {
     pub domain: String,
     pub endpoint: String,
-    pub actor_type: String,
+    pub actr_type: String,
     pub client_key: String,
     pub public_key: [u8; 32],
     pub admission_commitment: [u8; 32],
@@ -133,9 +133,9 @@ pub struct IssuerKey {
 pub struct IssuedIdentity {
     pub certificate: Certificate,
     pub issuer: IssuerKey,
-    /// Present only when the enrollment requested an Actor channel certificate.
+    /// Present only when the enrollment requested an Actr channel certificate.
     #[serde(default)]
-    pub actor_certificate: Option<actor::ActorChannelCertificate>,
+    pub actr_certificate: Option<actr::ActrChannelCertificate>,
 }
 
 /// Exact bytes signed by AIS, with domain separation from all other AIS uses.
@@ -169,7 +169,7 @@ pub fn verify_certificate(
         .map_err(|_| SecurityError("invalid certificate claims"))?;
     if claims.domain != CERTIFICATE_DOMAIN
         || claims.endpoint != endpoint
-        || claims.actor_type.is_empty()
+        || claims.actr_type.is_empty()
         || claims.client_key.is_empty()
         || claims.public_key.as_slice() != public_key
         || claims.public_key == [0; 32]
@@ -278,11 +278,11 @@ pub struct Received {
 
 pub struct SecureSession {
     state: Option<State>,
-    actor: Option<actor::ActorSessionState>,
+    actr: Option<actr::ActrSessionState>,
     local_certificate: Vec<u8>,
     local_key_id: u32,
     peer: String,
-    peer_actor_type: Option<String>,
+    peer_actr_type: Option<String>,
     initiator: bool,
     started: bool,
     ready: bool,
@@ -368,11 +368,11 @@ impl SecureSession {
         };
         Ok(Self {
             state: Some(State::Handshake(Box::new(state))),
-            actor: None,
+            actr: None,
             local_certificate,
             local_key_id,
             peer: peer.into(),
-            peer_actor_type: None,
+            peer_actr_type: None,
             initiator,
             started: false,
             ready: false,
@@ -384,16 +384,16 @@ impl SecureSession {
     pub fn is_ready(&self) -> bool {
         self.ready && self.state.is_some()
     }
-    pub fn peer_actor_type(&self) -> Option<&str> {
-        self.peer_actor_type.as_deref()
+    pub fn peer_actr_type(&self) -> Option<&str> {
+        self.peer_actr_type.as_deref()
     }
-    /// Authenticated Actor context, available only after both the Actor proof
+    /// Authenticated Actr context, available only after both the Actr proof
     /// and bidirectional Noise key confirmation have completed.
-    pub fn verified_actor(&self) -> Option<&actor::VerifiedActorChannel> {
+    pub fn verified_actr(&self) -> Option<&actr::VerifiedActrChannel> {
         if !self.is_ready() {
             return None;
         }
-        self.actor.as_ref()?.verified_context()
+        self.actr.as_ref()?.verified_context()
     }
     pub fn expires_at(&self) -> u64 {
         self.expires_at
@@ -457,28 +457,28 @@ impl SecureSession {
                 let len = noise(handshake.read_message(&frame[HEADER..], &mut plain))?;
                 let remote = handshake.get_remote_static();
                 if let Some(remote) = remote {
-                    let (actor_type, certificate_expiry) = if let Some(actor_state) =
-                        self.actor.as_mut()
+                    let (actr_type, certificate_expiry) = if let Some(actr_state) =
+                        self.actr.as_mut()
                     {
-                        let certificate: actor::ActorChannelCertificate =
+                        let certificate: actr::ActrChannelCertificate =
                             serde_json::from_slice(&plain[..len])
-                                .map_err(|_| SecurityError("missing peer Actor certificate"))?;
+                                .map_err(|_| SecurityError("missing peer Actr certificate"))?;
                         if id != Some(certificate.key_id) {
                             return Err(SecurityError("issuer identifier mismatch"));
                         }
-                        let issuer = issuer.ok_or(SecurityError("missing trusted Actor issuer"))?;
-                        let claims = actor::verify_actor_channel_certificate(
+                        let issuer = issuer.ok_or(SecurityError("missing trusted Actr issuer"))?;
+                        let claims = actr::verify_actr_channel_certificate(
                             &certificate,
                             issuer,
-                            actor_state.realm(),
+                            actr_state.realm(),
                             &self.peer,
                             remote,
                             now,
                         )?;
-                        let actor_type = claims.actor_type.clone();
+                        let actr_type = claims.actr_type.clone();
                         let expires_at = claims.expires_at;
-                        actor_state.set_peer_claims(claims);
-                        (actor_type, expires_at)
+                        actr_state.set_peer_claims(claims);
+                        (actr_type, expires_at)
                     } else {
                         let certificate: Certificate = serde_json::from_slice(&plain[..len])
                             .map_err(|_| SecurityError("missing peer certificate"))?;
@@ -488,9 +488,9 @@ impl SecureSession {
                         let issuer = issuer.ok_or(SecurityError("missing trusted issuer"))?;
                         let claims =
                             verify_certificate(&certificate, issuer, &self.peer, remote, now)?;
-                        (claims.actor_type, claims.expires_at)
+                        (claims.actr_type, claims.expires_at)
                     };
-                    self.peer_actor_type = Some(actor_type);
+                    self.peer_actr_type = Some(actr_type);
                     // A certificate may outlive a locally cached verification
                     // lease, but the session must not outlive either one.
                     self.expires_at = self
@@ -508,15 +508,15 @@ impl SecureSession {
                         .push(wrap(1, self.local_key_id, &out[..len]));
                 }
                 if handshake.is_handshake_finished() {
-                    if let Some(actor) = self.actor.as_mut() {
-                        actor.finish_handshake(handshake.get_handshake_hash())?;
+                    if let Some(actr) = self.actr.as_mut() {
+                        actr.finish_handshake(handshake.get_handshake_hash())?;
                     }
                     let mut transport = Box::new(noise(handshake.into_transport_mode())?);
                     if !self.initiator {
-                        if self.actor.is_some() {
+                        if self.actr.is_some() {
                             received
                                 .outbound
-                                .push(self.actor_local_proof(&mut transport)?);
+                                .push(self.actr_local_proof(&mut transport)?);
                         }
                         received
                             .outbound
@@ -537,9 +537,9 @@ impl SecureSession {
                 }
                 let plain = &plain[..len];
                 if !self.ready {
-                    if let Some(actor) = self.actor.as_mut() {
-                        if !actor.has_peer_proof() {
-                            actor.verify_peer_proof(plain)?;
+                    if let Some(actr) = self.actr.as_mut() {
+                        if !actr.has_peer_proof() {
+                            actr.verify_peer_proof(plain)?;
                             return Ok((State::Transport(transport), received));
                         }
                     }
@@ -552,25 +552,25 @@ impl SecureSession {
                         return Err(SecurityError("missing mutual key confirmation"));
                     }
                     if self.initiator {
-                        if self.actor.is_some() {
-                            // The initiator's Actor proof is the final handshake
+                        if self.actr.is_some() {
+                            // The initiator's Actr proof is the final handshake
                             // flight; there is no later acknowledgement message.
                             // Local readiness therefore follows sending, while a
                             // responder verification failure still closes the
                             // channel before any accepted application traffic.
                             received
                                 .outbound
-                                .push(self.actor_local_proof(&mut transport)?);
+                                .push(self.actr_local_proof(&mut transport)?);
                         }
                         received
                             .outbound
                             .push(encrypt(&mut transport, CONFIRM_INITIATOR)?);
                     }
-                    if let Some(actor) = self.actor.as_mut() {
-                        if !actor.can_be_ready() {
-                            return Err(SecurityError("incomplete Actor channel authentication"));
+                    if let Some(actr) = self.actr.as_mut() {
+                        if !actr.can_be_ready() {
+                            return Err(SecurityError("incomplete Actr channel authentication"));
                         }
-                        actor.mark_ready(self.expires_at)?;
+                        actr.mark_ready(self.expires_at)?;
                     }
                     self.ready = true;
                     received.became_ready = true;

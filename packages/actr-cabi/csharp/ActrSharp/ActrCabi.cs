@@ -188,8 +188,8 @@ delegate void ActrCallCallback(
 [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 delegate void ActrDiscoverCallback(
     int status,
-    nint actorIdPtr,
-    nuint actorIdLen,
+    nint actrIdPtr,
+    nuint actrIdLen,
     nint errorPtr,
     nuint errorLen,
     nint userData);
@@ -337,8 +337,8 @@ static unsafe class Trampolines
 
     static void DiscoverImpl(
         int status,
-        nint actorIdPtr,
-        nuint actorIdLen,
+        nint actrIdPtr,
+        nuint actrIdLen,
         nint errorPtr,
         nuint errorLen,
         nint userData)
@@ -351,13 +351,13 @@ static unsafe class Trampolines
             {
                 completion.TrySetException(ActrCabiException.FromCallback(status, errorPtr, errorLen));
             }
-            else if (actorIdPtr == nint.Zero || actorIdLen == 0)
+            else if (actrIdPtr == nint.Zero || actrIdLen == 0)
             {
-                completion.TrySetException(new ActrCabiException(ActrCabiException.CodeNullPointer, "null or empty actor ID"));
+                completion.TrySetException(new ActrCabiException(ActrCabiException.CodeNullPointer, "null or empty actr ID"));
             }
             else
             {
-                completion.TrySetResult(ActrCabiException.PtrToUtf8(actorIdPtr, actorIdLen));
+                completion.TrySetResult(ActrCabiException.PtrToUtf8(actrIdPtr, actrIdLen));
             }
         }
         catch (Exception error)
@@ -523,16 +523,16 @@ static unsafe partial class Native
             return NodeFromConfigImport(pathPtr, (nuint)path.Length, callback, userData);
     }
 
-    [LibraryImport("actr_cabi", EntryPoint = "actr_node_with_actor_type")]
-    private static partial nint NodeWithActorTypeImport(
+    [LibraryImport("actr_cabi", EntryPoint = "actr_node_with_actr_type")]
+    private static partial nint NodeWithActrTypeImport(
         nint initHandle,
-        byte* actorType,
-        nuint actorTypeLen);
+        byte* actrType,
+        nuint actrTypeLen);
 
-    internal static nint NodeWithActorType(nint initHandle, byte[] actorType)
+    internal static nint NodeWithActrType(nint initHandle, byte[] actrType)
     {
-        fixed (byte* actorTypePtr = actorType)
-            return NodeWithActorTypeImport(initHandle, actorTypePtr, (nuint)actorType.Length);
+        fixed (byte* actrTypePtr = actrType)
+            return NodeWithActrTypeImport(initHandle, actrTypePtr, (nuint)actrType.Length);
     }
 
     [LibraryImport("actr_cabi", EntryPoint = "actr_workload_create")]
@@ -1120,24 +1120,24 @@ public sealed class ActrCabiNode : IDisposable
     /// <see cref="LinkWorkload"/> using
     /// <c>publisher/program@version</c>.
     /// </summary>
-    public void WithActorType(string actorType)
+    public void WithActrType(string actrType)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(actorType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actrType);
 
         ActrCabiHandle initHandle = BeginWithHandle(NodeState.Initialized, NodeState.Initializing);
         using (initHandle)
         {
             try
             {
-                byte[] actorTypeBytes = Encoding.UTF8.GetBytes(actorType);
+                byte[] actrTypeBytes = Encoding.UTF8.GetBytes(actrType);
                 nint result = SafeNative(
-                    () => Native.NodeWithActorType(initHandle.Ptr, actorTypeBytes),
-                    "actr_node_with_actor_type");
+                    () => Native.NodeWithActrType(initHandle.Ptr, actrTypeBytes),
+                    "actr_node_with_actr_type");
                 if (result == nint.Zero)
                 {
                     throw new ActrCabiException(
                         ActrCabiException.CodeGenericError,
-                        $"invalid actor type or init handle: {actorType}");
+                        $"invalid actr type or init handle: {actrType}");
                 }
                 Complete(NodeState.Initialized, new ActrCabiHandle(result));
             }

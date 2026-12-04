@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard as StdMutexGuard};
 
 use actr_protocol::{
-    ActorResult, ActrError, DataChunk, Direction, MetadataEntry, RpcEnvelope, prost::Message as _,
+    ActrError, ActrResult, DataChunk, Direction, MetadataEntry, RpcEnvelope, prost::Message as _,
 };
 use actrium_runtime::{
     AttachRequest, BusinessRequest, DetachRequest, GetStatusRequest, GuardedRequest,
@@ -85,7 +85,7 @@ impl Drop for PendingCallGuard {
 struct ResponseContext {
     session_id: String,
     lease_epoch: u64,
-    service_actor_id: String,
+    service_actr_id: String,
     channel_id: String,
     route: String,
     capability: String,
@@ -100,7 +100,7 @@ impl ResponseContext {
         Self {
             session_id: request.session_id.clone(),
             lease_epoch: request.lease_epoch,
-            service_actor_id: request.service_actor_id.clone(),
+            service_actr_id: request.service_actr_id.clone(),
             channel_id: request.channel_id.clone(),
             route: request.route.clone(),
             capability: request.capability.clone(),
@@ -115,7 +115,7 @@ impl ResponseContext {
         BusinessRequest {
             session_id: self.session_id,
             lease_epoch: self.lease_epoch,
-            service_actor_id: self.service_actor_id,
+            service_actr_id: self.service_actr_id,
             channel_id: self.channel_id,
             route: self.route,
             capability: self.capability,
@@ -184,13 +184,13 @@ impl ActriumServiceRegistry {
     }
 }
 
-fn decode_payload<T: serde::de::DeserializeOwned>(envelope: &RpcEnvelope) -> ActorResult<T> {
+fn decode_payload<T: serde::de::DeserializeOwned>(envelope: &RpcEnvelope) -> ActrResult<T> {
     let payload = envelope.payload.as_deref().unwrap_or_default();
     serde_json::from_slice(payload)
         .map_err(|error| ActrError::InvalidArgument(format!("invalid session payload: {error}")))
 }
 
-fn encode_payload<T: serde::Serialize>(value: &T) -> ActorResult<Bytes> {
+fn encode_payload<T: serde::Serialize>(value: &T) -> ActrResult<Bytes> {
     serde_json::to_vec(value)
         .map(Bytes::from)
         .map_err(|error| ActrError::Internal(format!("session response encoding failed: {error}")))
@@ -202,7 +202,7 @@ impl SessionRegistry for ActriumServiceRegistry {
         &self,
         method: SessionMethod,
         request: IncomingDispatchRequest<'_>,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let context = request
             .peer_context
             .as_deref()
@@ -293,7 +293,7 @@ impl ActriumServiceGuard {
 struct ProofFields {
     session_id: String,
     lease_epoch: u64,
-    service_actor_id: String,
+    service_actr_id: String,
     channel_id: String,
     capability: String,
     issued_at: u64,
@@ -330,7 +330,7 @@ fn proof_fields(metadata: IncomingMetadata<'_>) -> Result<ProofFields, IncomingG
     Ok(ProofFields {
         session_id: required(metadata, metadata::SESSION_ID)?,
         lease_epoch: required_u64(metadata, metadata::LEASE_EPOCH)?,
-        service_actor_id: required(metadata, metadata::SERVICE_ACTOR_ID)?,
+        service_actr_id: required(metadata, metadata::SERVICE_ACTR_ID)?,
         channel_id: required(metadata, metadata::CHANNEL_ID)?,
         capability: required(metadata, metadata::CAPABILITY)?,
         issued_at: required_u64(metadata, metadata::ISSUED_AT)?,
@@ -354,7 +354,7 @@ impl ProofFields {
         BusinessRequest {
             session_id: self.session_id,
             lease_epoch: self.lease_epoch,
-            service_actor_id: self.service_actor_id,
+            service_actr_id: self.service_actr_id,
             channel_id: self.channel_id,
             route,
             capability: self.capability,
@@ -473,9 +473,9 @@ impl IncomingGuard for ActriumServiceGuard {
             .as_deref()
             .ok_or_else(missing_verified_channel)?;
         let channel = verified_channel(context)?;
-        let caller = request.caller.map(|(actor_id, _)| actor_id);
+        let caller = request.caller.map(|(actr_id, _)| actr_id);
         if let Some(events) = &self.front_events
-            && caller == Some(&context.peer_actor_id)
+            && caller == Some(&context.peer_actr_id)
             && events.admits(envelope, caller)
         {
             // Front events are reliable Tells, not session-proved business RPCs.
@@ -630,7 +630,7 @@ impl IncomingGuard for ActriumServiceGuard {
                 .as_deref()
                 .ok_or_else(missing_verified_channel)?;
             verified_channel(context)?;
-            if request.sender == &context.peer_actor_id {
+            if request.sender == &context.peer_actr_id {
                 return Ok(());
             }
         }

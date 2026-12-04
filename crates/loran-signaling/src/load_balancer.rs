@@ -12,7 +12,7 @@
 //! # Usage example
 //! ```ignore
 //! use signaling::load_balancer::LoadBalancer;
-//! use signaling::actor_registry::ServiceInfo;
+//! use signaling::actr_registry::ServiceInfo;
 //! use actr_protocol::route_candidates_request::node_selection_criteria::NodeRankingFactor;
 //!
 //! let mut candidates: Vec<ServiceInfo> = vec![]; // get candidate list
@@ -30,7 +30,7 @@
 //! // Returns a ranked list of candidate ActrIds
 //! ```
 
-use crate::actor_registry::ServiceInfo;
+use crate::actr_registry::ServiceInfo;
 use actr_protocol::{
     ActrId, ServiceAvailabilityState, ServiceDependencyState,
     route_candidates_request::{NodeSelectionCriteria, node_selection_criteria::NodeRankingFactor},
@@ -77,7 +77,7 @@ impl LoadBalancer {
                 platform::recording::info!(
                     "No selection criteria specified, returning all candidates"
                 );
-                return candidates.iter().map(|s| s.actor_id.clone()).collect();
+                return candidates.iter().map(|s| s.actr_id.clone()).collect();
             }
         };
 
@@ -150,7 +150,7 @@ impl LoadBalancer {
         candidates
             .into_iter()
             .take(limit)
-            .map(|s| s.actor_id)
+            .map(|s| s.actr_id)
             .collect()
     }
 
@@ -376,11 +376,11 @@ mod tests {
 
     fn create_test_service(serial: u64, name: &str) -> ServiceInfo {
         ServiceInfo {
-            actor_id: ActrId {
+            actr_id: ActrId {
                 serial_number: serial,
                 realm: "test@example.com".to_string(),
             },
-            actor_type: ActrType {
+            actr_type: ActrType {
                 publisher: "test".to_string(),
                 name: name.to_string(),
                 version: "1.0.0".to_string(),
@@ -388,7 +388,7 @@ mod tests {
             service_name: name.to_string(),
             message_types: vec![],
             capabilities: None,
-            status: crate::actor_registry::ServiceStatus::Available,
+            status: crate::actr_registry::ServiceStatus::Available,
             last_heartbeat_time_secs: 0,
             service_spec: None,
             acl: None,
@@ -459,7 +459,7 @@ mod tests {
             LoadBalancer::filter_by_health(&candidates, ServiceAvailabilityState::Full as i32);
 
         assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].actor_id.serial_number, 1);
+        assert_eq!(filtered[0].actr_id.serial_number, 1);
     }
 
     #[test]
@@ -478,8 +478,8 @@ mod tests {
         assert_eq!(filtered.len(), 2); // s1(FULL) and s2(None)
 
         // Sort order should be FULL < None
-        assert_eq!(filtered[0].actor_id.serial_number, 1); // FULL ranks first
-        assert_eq!(filtered[1].actor_id.serial_number, 2); // None ranks second
+        assert_eq!(filtered[0].actr_id.serial_number, 1); // FULL ranks first
+        assert_eq!(filtered[1].actr_id.serial_number, 2); // None ranks second
     }
 
     #[test]
@@ -496,7 +496,7 @@ mod tests {
             LoadBalancer::filter_by_dependency(&candidates, ServiceDependencyState::Healthy as i32);
 
         assert_eq!(filtered.len(), 1);
-        assert_eq!(filtered[0].actor_id.serial_number, 1);
+        assert_eq!(filtered[0].actr_id.serial_number, 1);
     }
 
     // ========================================================================
@@ -517,10 +517,10 @@ mod tests {
         LoadBalancer::sort_by_power_reserve(&mut candidates);
 
         // Should be descending: 0.9 > 0.5 > 0.3, None last
-        assert_eq!(candidates[0].actor_id.serial_number, 2); // 0.9
-        assert_eq!(candidates[1].actor_id.serial_number, 3); // 0.5
-        assert_eq!(candidates[2].actor_id.serial_number, 1); // 0.3
-        assert_eq!(candidates[3].actor_id.serial_number, 4); // None
+        assert_eq!(candidates[0].actr_id.serial_number, 2); // 0.9
+        assert_eq!(candidates[1].actr_id.serial_number, 3); // 0.5
+        assert_eq!(candidates[2].actr_id.serial_number, 1); // 0.3
+        assert_eq!(candidates[3].actr_id.serial_number, 4); // None
     }
 
     #[test]
@@ -537,10 +537,10 @@ mod tests {
         LoadBalancer::sort_by_mailbox_backlog(&mut candidates);
 
         // Should be ascending: 0.2 < 0.5 < 0.7, None last
-        assert_eq!(candidates[0].actor_id.serial_number, 2); // 0.2
-        assert_eq!(candidates[1].actor_id.serial_number, 3); // 0.5
-        assert_eq!(candidates[2].actor_id.serial_number, 1); // 0.7
-        assert_eq!(candidates[3].actor_id.serial_number, 4); // None
+        assert_eq!(candidates[0].actr_id.serial_number, 2); // 0.2
+        assert_eq!(candidates[1].actr_id.serial_number, 3); // 0.5
+        assert_eq!(candidates[2].actr_id.serial_number, 1); // 0.7
+        assert_eq!(candidates[3].actr_id.serial_number, 4); // None
     }
 
     #[test]
@@ -555,18 +555,18 @@ mod tests {
 
         // Test: client-C should route to s2
         LoadBalancer::sort_by_affinity(&mut candidates, Some("client-C"));
-        assert_eq!(candidates[0].actor_id.serial_number, 2); // s2 sticky match
+        assert_eq!(candidates[0].actr_id.serial_number, 2); // s2 sticky match
 
         // Test: client-A should route to s1
         let mut candidates = vec![s1.clone(), s2.clone(), s3.clone()];
         LoadBalancer::sort_by_affinity(&mut candidates, Some("client-A"));
-        assert_eq!(candidates[0].actor_id.serial_number, 1); // s1 sticky match
+        assert_eq!(candidates[0].actr_id.serial_number, 1); // s1 sticky match
 
         // Test: client-X (not in any sticky list) — all candidates equally prioritized
         let mut candidates = vec![s1, s2, s3];
         LoadBalancer::sort_by_affinity(&mut candidates, Some("client-X"));
         // No sticky match, original order preserved
-        assert_eq!(candidates[0].actor_id.serial_number, 1);
+        assert_eq!(candidates[0].actr_id.serial_number, 1);
     }
 
     // ========================================================================
@@ -647,9 +647,9 @@ mod tests {
         LoadBalancer::sort_by_power_reserve(&mut candidates);
 
         // All values equal, should maintain stable sort order
-        assert_eq!(candidates[0].actor_id.serial_number, 1);
-        assert_eq!(candidates[1].actor_id.serial_number, 2);
-        assert_eq!(candidates[2].actor_id.serial_number, 3);
+        assert_eq!(candidates[0].actr_id.serial_number, 1);
+        assert_eq!(candidates[1].actr_id.serial_number, 2);
+        assert_eq!(candidates[2].actr_id.serial_number, 3);
     }
 
     #[test]
@@ -673,7 +673,7 @@ mod tests {
 
     #[test]
     fn test_sort_by_distance_with_client_location() {
-        use crate::actor_registry::ServiceLocation;
+        use crate::actr_registry::ServiceLocation;
 
         // Client location: Beijing (39.9042, 116.4074)
         let client_location = Some((39.9042, 116.4074));

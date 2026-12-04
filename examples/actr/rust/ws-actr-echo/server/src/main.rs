@@ -5,7 +5,7 @@ mod echo_service;
 mod generated;
 
 use echo_service::EchoService;
-use generated::echo_service_actor::EchoServiceWorkload;
+use generated::echo_service_actr::EchoServiceWorkload;
 
 use actr_runtime::prelude::*;
 use std::path::PathBuf;
@@ -62,7 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     info!("✅ ActrNode startsuccess!");
-    info!("🆔 Server ID: {:?}", actr_ref.actor_id());
+    info!("🆔 Server ID: {:?}", actr_ref.actr_id());
     info!("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
     info!("🎉 WS Echo Server alreadyfully/completelystart[...]register");
     info!("Outbound relay discovery enabled");

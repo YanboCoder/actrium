@@ -7,7 +7,7 @@ use wasmparser::{
     component_types::{ComponentAnyTypeId, ComponentEntityType},
 };
 
-use crate::{ActorPackageManifest, KEEL_GUEST_PROFILE_V1, KeelGuestDescriptor, PackError};
+use crate::{ActrPackageManifest, KEEL_GUEST_PROFILE_V1, KeelGuestDescriptor, PackError};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,7 +19,7 @@ struct KeelCapabilityManifest {
 }
 
 pub(crate) fn validate_workload(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     read: impl Fn(&str) -> Result<Vec<u8>, PackError>,
 ) -> Result<(), PackError> {
     let workload = &manifest.workload;
@@ -44,7 +44,7 @@ pub(crate) fn validate_workload(
     }
 }
 
-fn validate_single_entry(manifest: &ActorPackageManifest) -> Result<(), PackError> {
+fn validate_single_entry(manifest: &ActrPackageManifest) -> Result<(), PackError> {
     require(
         manifest
             .files
@@ -60,7 +60,7 @@ fn validate_single_entry(manifest: &ActorPackageManifest) -> Result<(), PackErro
 }
 
 fn validate_js_guest(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     keel: &KeelGuestDescriptor,
     read: impl Fn(&str) -> Result<Vec<u8>, PackError>,
 ) -> Result<(), PackError> {
@@ -78,7 +78,7 @@ fn validate_js_guest(
         })?;
         require(
             dependency.required
-                && !dependency.actor.trim().is_empty()
+                && !dependency.actr.trim().is_empty()
                 && contract_path.ends_with(".proto"),
             "[dependencies.service] must identify a required Service and its Proto contract",
         )?;

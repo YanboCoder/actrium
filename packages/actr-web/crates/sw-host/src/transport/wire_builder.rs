@@ -26,7 +26,7 @@ pub trait WireBuilder {
 ///
 /// Stateless: WebSocket destinations are turned into a `WebSocketConnection`,
 /// while peer destinations are owned by the DOM-side JS WebRTC coordinator
-/// (see `actor.sw.js` + `actr-dom`); the resulting `WireHandle` is injected
+/// (see `actr.sw.js` + `actr-dom`); the resulting `WireHandle` is injected
 /// separately once the DataChannel is ready.
 pub struct WebWireBuilder;
 
@@ -60,7 +60,7 @@ impl WireBuilder for WebWireBuilder {
                 // Peer connections are created only through WebRTC DataChannel on the DOM side.
                 // No WebSocket fallback is created here; relay behavior is handled via signaling.
                 //
-                // The DOM-side WebRTC coordinator runs in JS (see actor.sw.js + actr-dom);
+                // The DOM-side WebRTC coordinator runs in JS (see actr.sw.js + actr-dom);
                 // Rust does not currently dispatch a P2P creation request — the JS layer
                 // observes the peer destination and arranges the DataChannel out of band.
                 log::debug!(

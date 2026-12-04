@@ -6,7 +6,7 @@ rust-version.workspace = true
 license = "Apache-2.0"
 repository = "https://github.com/Actrium/echo-actr"
 authors = ["Actrium Contributors"]
-description = "Signed Echo guest actor packages for Actrium"
+description = "Signed Echo guest actr packages for Actrium"
 
 [lib]
 name = "echo_guest"

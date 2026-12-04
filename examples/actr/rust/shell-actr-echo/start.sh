@@ -25,10 +25,10 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # SCRIPT_DIR       = .../Actrium/actrium/examples/actr/rust/shell-actr-echo
 # WORKSPACE_ROOT   = .../Actrium/actr/examples/rust  (the Cargo workspace)
-# ACTOR_RTC_DIR    = .../Actrium                     (repo root, parent of both actr/ and loran/)
+# ACTR_RTC_DIR    = .../Actrium                     (repo root, parent of both actr/ and loran/)
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-ACTOR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
-LORAN_DIR="$ACTOR_RTC_DIR"
+ACTR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
+LORAN_DIR="$ACTR_RTC_DIR"
 LORAN_CONFIG="$WORKSPACE_ROOT/loran-config.toml"
 ECHO_SERVER_DIR="$SCRIPT_DIR/server"
 ECHO_CLIENT_DIR="$SCRIPT_DIR/client"
@@ -115,12 +115,12 @@ ACTR_GEN_CMD=""
 
 if command -v actr > /dev/null 2>&1; then
     ACTR_GEN_CMD="actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/debug/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/debug/actr"
-elif [ -x "$ACTOR_RTC_DIR/actr/target/release/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr/target/release/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/debug/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/debug/actr"
+elif [ -x "$ACTR_RTC_DIR/actr/target/release/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr/target/release/actr"
 else
-    echo -e "${RED}❌ actr CLI not found (expected 'actr' in PATH or built at $ACTOR_RTC_DIR/actr)${NC}"
+    echo -e "${RED}❌ actr CLI not found (expected 'actr' in PATH or built at $ACTR_RTC_DIR/actr)${NC}"
     exit 1
 fi
 
@@ -269,14 +269,14 @@ echo "   realm        = $REALM"
 # Insert realm record (OR IGNORE to avoid duplicates)
 sqlite3 "$LORAN_DB" "INSERT OR IGNORE INTO realm (name, status, enabled, created_at) VALUES ('$REALM', 'active', 1, strftime('%s','now'));"
 
-# Parse ACL rules from actr.toml files and insert into actoracl table
+# Parse ACL rules from actr.toml files and insert into actr_acl table
 # Server allows: acme/echo-client-app@1.0.0
 # Client allows: acme/EchoService@1.0.0
 # Note: access=1 means allow
 sqlite3 "$LORAN_DB" <<EOF
-INSERT OR IGNORE INTO actoracl (realm, from_type, to_type, access)
+INSERT OR IGNORE INTO actr_acl (realm, from_type, to_type, access)
 VALUES ('$REALM', 'acme/EchoService@1.0.0', 'acme/echo-client-app@1.0.0', 1);
-INSERT OR IGNORE INTO actoracl (realm, from_type, to_type, access)
+INSERT OR IGNORE INTO actr_acl (realm, from_type, to_type, access)
 VALUES ('$REALM', 'acme/echo-client-app@1.0.0', 'acme/EchoService@1.0.0', 1);
 EOF
 
@@ -430,7 +430,7 @@ if grep -q "\[Received reply\].*Echo: $TEST_INPUT" "$LOG_DIR/shell-actr-echo-cli
     echo ""
     echo "✅ Validated:"
     echo "   • Shell → Workload RPC via ActrRef"
-    echo "   • Real distributed Actor communication"
+    echo "   • Real distributed Actr communication"
     echo "   • Using loran as signaling server"
     echo ""
     echo "Client app output:"

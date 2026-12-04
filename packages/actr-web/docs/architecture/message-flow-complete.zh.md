@@ -1,4 +1,4 @@
-# Actor-RTC Web 完整消息流图
+# Actr Web 完整消息流图
 
 > **历史/已被取代的详细图**：本文早期把 Fast Path 描述为 DOM 本地 `DomSystem` / Registry callback。当前源码已经走 Option U + wasm-bindgen：DOM 侧通过 `FastPathForwarder` 发送 `fast_path_data`，SW 侧 `handle_dom_fast_path` 调用 runtime fast path 并派发 stream handlers。若本文下方细节与 [架构总览](./overview.zh.md) 冲突，以架构总览和源码为准。
 
@@ -67,7 +67,7 @@
 │         │         │                              │           │
 │         │         ↓                              │           │
 │         │  ┌─────────────────────┐              │           │
-│         │  │ Actor 实例          │              │           │
+│         │  │ Actr 实例          │              │           │
 │         │  │   - handle_call()   │              │           │
 │         │  │   - WebContext      │              │           │
 │         │  └─────────────────────┘              │           │
@@ -227,7 +227,7 @@ SW: MailboxProcessor.dequeue()
 SW: Scheduler (串行调度)
    │
    ↓
-SW: Actor.handle_call(ctx: &WebContext)
+SW: Actr.handle_call(ctx: &WebContext)
    │ (业务逻辑处理)
    ↓
 SW: Gate.send_request()
@@ -256,7 +256,7 @@ DOM: FastPathForwarder.forward(stream_id, data)
    ↓
 DOM: ServiceWorkerBridge.sendToSW({ type: "fast_path_data" }, [buffer])
    ↓
-SW: actor.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
+SW: actr.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
    ↓
 SW: runtime.handle_fast_path()
    ↓
@@ -315,10 +315,10 @@ DOM: callback(data)
 延迟: 当前需实测（包含 PostMessage/MessagePort 开销）
 ```
 
-### 流程 5️⃣：发送消息（Actor → 远程）
+### 流程 5️⃣：发送消息（Actr → 远程）
 
 ```
-SW: Actor 内部
+SW: Actr 内部
    │
    ↓
 SW: ctx.call(target_id, request)
@@ -355,7 +355,7 @@ SW: WireHandle::send()
 
 | 消息类型 | 路径 | 延迟 | 用途 |
 |---------|------|------|------|
-| RPC_REQUEST | WebSocket → SW → Mailbox → Actor | 需当前 benchmark 确认 | 业务逻辑、状态变更 |
+| RPC_REQUEST | WebSocket → SW → Mailbox → Actr | 需当前 benchmark 确认 | 业务逻辑、状态变更 |
 | RPC_RESPONSE | 同上 | 需当前 benchmark 确认 | RPC 响应 |
 | STREAM_RELIABLE (WebSocket) | WebSocket → SW fast path / handlers | 需实测 | 文件传输、可靠流 |
 | STREAM_RELIABLE (WebRTC) | WebRTC DC → DOM FastPathForwarder → SW handlers | 需实测 | 低延迟流 |

@@ -15,7 +15,7 @@ use crate::storage::db::get_database;
 
 /// Realm lifecycle status.
 ///
-/// `pending` waits for its first Realm Profile, `active` serves Actors, and
+/// `pending` waits for its first Realm Profile, `active` serves Actrs, and
 /// `retired` is final: the row stays as the Actr Facility Provider tombstone so the
 /// name is never reused. The operator's local suspend switch is `enabled`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Display, EnumString)]
@@ -35,7 +35,7 @@ pub struct Realm {
     /// Realm name `<realm_id>@<domain>`, the primary key; never changes
     pub name: String,
     pub status: RealmStatus,
-    /// Operator suspend switch; a suspended Realm serves no Actor
+    /// Operator suspend switch; a suspended Realm serves no Actr
     pub enabled: bool,
     #[serde(default)]
     pub policy: RealmPolicy,
@@ -473,11 +473,11 @@ pub(crate) async fn retire_in(
         });
     }
 
-    sqlx::query("DELETE FROM actoracl WHERE realm = ?1 OR source_realm = ?1")
+    sqlx::query("DELETE FROM actr_acl WHERE realm = ?1 OR source_realm = ?1")
         .bind(name)
         .execute(&mut **tx)
         .await?;
-    sqlx::query("DELETE FROM actor_instance_acl WHERE realm = ?")
+    sqlx::query("DELETE FROM actr_instance_acl WHERE realm = ?")
         .bind(name)
         .execute(&mut **tx)
         .await?;
@@ -489,10 +489,10 @@ pub(crate) async fn retire_in(
         .bind(name)
         .execute(&mut **tx)
         .await?;
-    // ActorId text is `<serial_hex>.<realm>`; the serial has no dot.
+    // ActrId text is `<serial_hex>.<realm>`; the serial has no dot.
     for statement in [
-        "DELETE FROM issuer_renewal_token WHERE substr(actor_id, instr(actor_id, '.') + 1) = ?",
-        "DELETE FROM issuer_control_attempt WHERE substr(actor_id, instr(actor_id, '.') + 1) = ?",
+        "DELETE FROM issuer_renewal_token WHERE substr(actr_id, instr(actr_id, '.') + 1) = ?",
+        "DELETE FROM issuer_control_attempt WHERE substr(actr_id, instr(actr_id, '.') + 1) = ?",
     ] {
         sqlx::query(statement).bind(name).execute(&mut **tx).await?;
     }
@@ -665,7 +665,7 @@ mod tests {
         for name in ["old@example.com", "keep@example.com"] {
             Realm::create(name.to_string()).await?;
             sqlx::query(
-                "INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+                "INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
                  VALUES (?1, ?1, 'acme/a@1', 'acme/b@1', 1)",
             )
             .bind(name)
@@ -679,15 +679,15 @@ mod tests {
             .execute(pool)
             .await?;
             sqlx::query(
-                "INSERT INTO issued_actor_identity
-                    (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+                "INSERT INTO issued_actr_identity
+                    (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
                  VALUES (?, 1, 'acme/a@1', 'm', 'k', 1)",
             )
             .bind(name)
             .execute(pool)
             .await?;
             sqlx::query(
-                "INSERT INTO issuer_renewal_token (actor_id, token_hash, expires_at, created_at)
+                "INSERT INTO issuer_renewal_token (actr_id, token_hash, expires_at, created_at)
                  VALUES (?, ?, 9999999999, 1)",
             )
             .bind(format!("1a.{name}"))
@@ -695,7 +695,7 @@ mod tests {
             .execute(pool)
             .await?;
             sqlx::query(
-                "INSERT INTO issuer_control_attempt (operation, attempt_id, actor_id,
+                "INSERT INTO issuer_control_attempt (operation, attempt_id, actr_id,
                     request_hash, state, tombstone_expires_at, created_at, updated_at)
                  VALUES ('renew', ?, ?, x'00', 1, 9999999999, 1, 1)",
             )
@@ -708,30 +708,30 @@ mod tests {
         Realm::retire("old@example.com").await?;
 
         for (table, statement) in [
-            ("actoracl", "SELECT realm FROM actoracl ORDER BY 1"),
+            ("actr_acl", "SELECT realm FROM actr_acl ORDER BY 1"),
             (
                 "pending_registration",
                 "SELECT realm FROM pending_registration ORDER BY 1",
             ),
             (
-                "issued_actor_identity",
-                "SELECT realm FROM issued_actor_identity ORDER BY 1",
+                "issued_actr_identity",
+                "SELECT realm FROM issued_actr_identity ORDER BY 1",
             ),
         ] {
             let rows: Vec<String> = sqlx::query_scalar(statement).fetch_all(pool).await?;
-            let expected: &[&str] = if table == "issued_actor_identity" {
+            let expected: &[&str] = if table == "issued_actr_identity" {
                 &["keep@example.com", "old@example.com"]
             } else {
                 &["keep@example.com"]
             };
             assert_eq!(rows, expected, "{table}");
         }
-        let tokens: Vec<String> = sqlx::query_scalar("SELECT actor_id FROM issuer_renewal_token")
+        let tokens: Vec<String> = sqlx::query_scalar("SELECT actr_id FROM issuer_renewal_token")
             .fetch_all(pool)
             .await?;
         assert_eq!(tokens, ["1a.keep@example.com"]);
         let attempts: Vec<String> =
-            sqlx::query_scalar("SELECT actor_id FROM issuer_control_attempt")
+            sqlx::query_scalar("SELECT actr_id FROM issuer_control_attempt")
                 .fetch_all(pool)
                 .await?;
         assert_eq!(attempts, ["1a.keep@example.com"]);

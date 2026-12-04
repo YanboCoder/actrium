@@ -10,13 +10,13 @@ Actrium must guarantee:
 2. A Publisher's Guest cannot replace or extend the trusted Front Host;
 3. The Guest can only use capabilities it has declared and been authorized for;
 4. The Front can only send business requests to its bound Service;
-5. The ActorId is proven by a cryptographic credential, not asserted verbally by a signaling server;
-6. Workspace secrets, Actor keys and session secrets never enter a URI;
+5. The ActrId is proven by a cryptographic credential, not asserted verbally by a signaling server;
+6. Workspace secrets, Actr keys and session secrets never enter a URI;
 7. Signaling/TURN are treated as infrastructure with metadata and availability power;
 8. The failure or overreach of one Program/Tab/Service should, as far as possible, not affect other instances;
 9. Security limits and the real strength of isolation are represented truthfully to the user.
 10. Green is shown only when, on the current ready facet, the whole graph is `Ready` and every node is `CONTROLLED`. Green is not a simultaneous whole-graph state, and it does not negate historical leaks.
-11. Every network Actor edge's payload is kept confidential from signaling, TURN and ordinary relays, and is bound to the real Actor/runtime.
+11. Every network Actr edge's payload is kept confidential from signaling, TURN and ordinary relays, and is bound to the real Actr/runtime.
 12. Private/secret plaintext enters only the execution, storage and compute boundary that the current policy accepts and for which the evidence is fresh.
 
 ### 1.1 Package-selection trust boundaries
@@ -55,7 +55,7 @@ A trusted Actr Host can still have vulnerabilities; "trusted" means it sits insi
 ### High value
 
 - Workspace content;
-- Actor long-term private keys;
+- Actr long-term private keys;
 - Realm client keys, unused Realm invitations and renewal tokens;
 - Service state and snapshots;
 - Workspace Provider credentials;
@@ -65,7 +65,7 @@ A trusted Actr Host can still have vulnerabilities; "trusted" means it sits insi
 
 ### Sensitive metadata
 
-- ActorId;
+- ActrId;
 - Program/Service usage records;
 - Realm membership;
 - Realm name (exposes the domain and instance name);
@@ -93,13 +93,13 @@ A trusted Actr Host can still have vulnerabilities; "trusted" means it sits insi
 
 | Threat | Control |
 |---|---|
-| Different package content under the same version | Reject any archive that differs from the digest pinned for its exact Actor type or from the Realm selection. |
+| Different package content under the same version | Reject any archive that differs from the digest pinned for its exact Actr type or from the Realm selection. |
 | CDN/cache tampering | HTTPS + package digest + Ed25519 |
 | Zip slip/zip bomb | Path rejection, limits on file count/total size/compression ratio, atomic extraction |
 | Guest requiring an arbitrary module | Dual allowlist at build and install time, fail-closed runtime resolver |
 | Guest connecting to the network directly | No default fetch/socket; `host:net` capability + allowlist |
 | Image implicitly reaching the network/carrying its own headers | ActriumSafeImage uses only an asset id or a controlled URL |
-| Guest calling an arbitrary Actor | Only a fixed Service capability is exposed |
+| Guest calling an arbitrary Actr | Only a fixed Service capability is exposed |
 | Guest forging the user/permissions | Actr Host attaches non-overridable session metadata |
 | Guest infinite loop | QuickJS interrupt timeout, destroyable runtime |
 | Guest memory exhaustion | per-Guest heap cap, payload/render limits |
@@ -108,30 +108,30 @@ A trusted Actr Host can still have vulnerabilities; "trusted" means it sits insi
 | Workspace path traversal | brokered root handle, path canonicalization, symlink policy |
 | Multiple Services writing at once | exclusive writer lease |
 | Bulk instance creation | User confirmation, idempotent creation intent, source rate limiting and quota |
-| A link leaking permissions | Neither the Realm link nor the ActorId is a credential; the URI contains no token |
-| Actor impersonation | Actor credential, Actor key proof, challenge |
+| A link leaking permissions | Neither the Realm link nor the ActrId is a credential; the URI contains no token |
+| Actr impersonation | Actr credential, Actr key proof, challenge |
 | Realm invitation leak | One-time, expiring, redeemed only with a signature by a new Realm client key and consumed atomically; the issuer can revoke an unused invitation and the owner can remove anyone who got in by mistake; invitations never enter URIs |
-| Lost or stolen client | A separate Realm client key per client, revocable on its own by the member or the owner; revocation immediately refuses new Actor credentials and disconnects its signaling/TURN; an owner who lost all clients recovers through an owner invite issued by the Realm signing key holder or the Actr Facility Provider's operator |
-| Low-privilege member impersonating the Service or rewriting its connection ACL | Actors of the instance's program (the publisher and program name of the Realm Profile's `packages[primary_package].type`, in any version) are registered only from the owner's clients; the connection ACL carried by a registration applies only to the registering Actor's own type |
+| Lost or stolen client | A separate Realm client key per client, revocable on its own by the member or the owner; revocation immediately refuses new Actr credentials and disconnects its signaling/TURN; an owner who lost all clients recovers through an owner invite issued by the Realm signing key holder or the Actr Facility Provider's operator |
+| Low-privilege member impersonating the Service or rewriting its connection ACL | Actrs of the instance's program (the publisher and program name of the Realm Profile's `packages[primary_package].type`, in any version) are registered only from the owner's clients; the connection ACL carried by a registration applies only to the registering Actr's own type |
 | Forging or rolling back the Realm Profile | The Realm Profile must be signed by the pinned Realm signing key; first trust goes through Web PKI or an enterprise pin; a Realm signing key change requires a valid rotation chain; `sequence` is monotonic, `provider.id` is immutable, a retired Realm is rejected; the Realm Profile never expires and the client refreshes it periodically; when the Realm Profile cannot be fetched, fails verification, or is retired, no Actr Facility Provider other than the one it specifies may be used |
-| A client impersonating the official Actrium Front | The Actor credential does not prove the peer's code; the platform offers optional platform/runtime attestation |
-| A malicious Actor self-reporting "no leak" | The subject being assessed must not self-sign the final `ActorAssurance`; the effective declaration is closed by the Actr Host |
-| A Service concealing other Actors in the Realm | The rootless graph must discover inbound edges; a missed assessment must not be green |
+| A client impersonating the official Actrium Front | The Actr credential does not prove the peer's code; the platform offers optional platform/runtime attestation |
+| A malicious Actr self-reporting "no leak" | The subject being assessed must not self-sign the final `ActrAssurance`; the effective declaration is closed by the Actr Host |
+| A Service concealing other Actrs in the Realm | The rootless graph must discover inbound edges; a missed assessment must not be green |
 | WASM's declaration differing from its actual exports | Compare the manifest, imports, effective declaration and actual edges; a confirmed undeclared export is `UNCONTROLLED` |
 | Same-process Native bypassing the broker | A third-party NativeCdylib stays `UNKNOWN`, or becomes `UNCONTROLLED` once confirmed; it must not be laundered to green |
-| Signaling/TURN observing or tampering with the payload | Actor Secure Envelope, bidirectional identity and transcript binding; the relay does not hold the payload key |
-| A legitimate TLS termination landing at the wrong workload | Channel binding across ActorId/runtime/credential/ephemeral key/attestation result |
+| Signaling/TURN observing or tampering with the payload | Actr Secure Envelope, bidirectional identity and transcript binding; the relay does not hold the payload key |
+| A legitimate TLS termination landing at the wrong workload | Channel binding across ActrId/runtime/credential/ephemeral key/attestation result |
 | A cloud admin or hypervisor reading Agent plaintext | The secret policy requires a TEE/CC; the data key is released only after remote attestation |
-| A legitimate TEE attestation forwarded to a malicious instance | The Evidence is bound to a nonce, the Actor/runtime, workload digest, policy, audience and an ephemeral key |
+| A legitimate TEE attestation forwarded to a malicious instance | The Evidence is bound to a nonce, the Actr/runtime, workload digest, policy, audience and an ephemeral key |
 | A CPU-only TEE while the GPU/NPU still exposes plaintext | Composite attestation across CPU+Guest+driver+IOMMU/link+device firmware/memory |
 | A vendor self-reporting "confidential computing supported" | A versioned Verifier adapter, vendor trust root, Reference Values, Endorsements, TCB revocation and negative testing |
 | A malicious workload inside CC actively exfiltrating | CC does not replace WASM/Native confinement, egress closure and output control |
-| A legitimate Actor smuggling a secret in its response | data-class schema, declassification capability, gating on output size/destination/purpose |
-| A new Actor receiving data before it is verified | A synchronous gate on the pending edge; no business payload is sent before Mark passes |
-| A downstream ActorAssurance expiring while the whole stays green | `Ready` requires the current pointer; an expired one must not show green |
+| A legitimate Actr smuggling a secret in its response | data-class schema, declassification capability, gating on output size/destination/purpose |
+| A new Actr receiving data before it is verified | A synchronous gate on the pending edge; no business payload is sent before Mark passes |
+| A downstream ActrAssurance expiring while the whole stays green | `Ready` requires the current pointer; an expired one must not show green |
 | Misjudging privacy after truncating a large graph | Exceeding the limit must not be truncated and then shown green |
-| A configuration rollback reviving a retired old Actor Grant / old conclusion | `ActorState.revision` increases monotonically and enters the state root; a rollback gets a new `ActorStateDigest`, so the old binding never matches again |
-| Disguising a peer Actor as an HTTPS sink to bypass cross-Principal scoring | An endpoint that can present an Actr identity must be assessed as an Actor target; an undecidable category stays `UNKNOWN` |
+| A configuration rollback reviving a retired old Actr Grant / old conclusion | `ActrState.revision` increases monotonically and enters the state root; a rollback gets a new `ActrStateDigest`, so the old binding never matches again |
+| Disguising a peer Actr as an HTTPS sink to bypass cross-Principal scoring | An endpoint that can present an Actr identity must be assessed as an Actr target; an undecidable category stays `UNKNOWN` |
 | Turning back the local clock to revive expired evidence, conclusions or credentials | Neither the enforcer's nor the assessor's clock, used for deadline/validity checks, may be turned back |
 | Signaling replay | one-time ticket, nonce, short validity |
 | Signaling candidate injection | signed negotiation data, peer identity handshake |
@@ -199,7 +199,7 @@ Front:
 Service:
   workspace.read-write
   net:https://api.example.com
-  actor.call:example.com:indexer@1
+  actr.call:example.com:indexer@1
 ```
 
 The user can see which capability runs on the local Front and which runs on the Service host.
@@ -266,7 +266,7 @@ Third-party WASM Service:
 - No ambient filesystem/network;
 - The Workspace grants only a preopened capability;
 - Outbound domain, method, port policy;
-- Actor dependency allowlist;
+- Actr dependency allowlist;
 - fuel/epoch/wall timeout;
 - memory/table/instance limits;
 - mailbox/backpressure;
@@ -293,10 +293,10 @@ Every URL produced by a package, Realm Profile or user input must:
 
 A Publisher's package endpoint may use a CDN, but a CDN URL does not automatically become part of the Guest network allowlist.
 
-## 11. Actor/Session security
+## 11. Actr/Session security
 
-- The ActorId must be bound to a public key and an Actor credential;
-- The `ActorState` revision number increases monotonically; a configuration rollback does not reproduce an old `ActorStateDigest`, and old credentials/Actor Grants do not revive;
+- The ActrId must be bound to a public key and an Actr credential;
+- The `ActrState` revision number increases monotonically; a configuration rollback does not reproduce an old `ActrStateDigest`, and old credentials/Actr Grants do not revive;
 - Credentials are short-lived and revocable;
 - The Service's long-term key never leaves secure storage;
 - The signaling ticket is one-time use;
@@ -305,10 +305,10 @@ A Publisher's package endpoint may use a CDN, but a CDN URL does not automatical
 - Session metadata is added by the Actr Host;
 - Messages are rejected once the lease expires;
 - The replay/idempotency-key window is well defined;
-- If a Service's Actor type does not match the package the Realm Profile points to, it fails outright;
+- If a Service's Actr type does not match the package the Realm Profile points to, it fails outright;
 - A Service being offline does not fall back to anything else.
 
-Platform boundary of fact: an Actor credential proves the Actor key, identity and claims, not that the peer actually runs that code; a client's declared Actor type, Actr Host version and package digest likewise do not constitute runtime attestation. For how applications should respond, see [App development guidance](app-development-guidance.md).
+Platform boundary of fact: an Actr credential proves the Actr key, identity and claims, not that the peer actually runs that code; a client's declared Actr type, Actr Host version and package digest likewise do not constitute runtime attestation. For how applications should respond, see [App development guidance](app-development-guidance.md).
 
 ## 12. Workspace security
 
@@ -333,7 +333,7 @@ Secret classification:
 |---|---|---|
 | Realm client key (generated independently per Realm; how Actrium generates it internally is not externally specified) | OS secure storage | Identity Manager |
 | Service key | OS secure storage | Service runtime bootstrap |
-| renewal token (renews Actor credentials, bound to the Realm client key) | OS secure storage | Realm Manager |
+| renewal token (renews Actr credentials, bound to the Realm client key) | OS secure storage | Realm Manager |
 | signaling ticket | Memory | signaling client, one-time |
 | TURN credential | Memory | ICE stack, short-lived |
 | Workspace credential | OS secure storage | Workspace broker |
@@ -357,7 +357,7 @@ Forbidden:
 May include:
 
 - Standard error codes;
-- ActorId;
+- ActrId;
 - package digest;
 - route name;
 - timing/size;
@@ -377,7 +377,7 @@ Excluded by default:
 ### Uploaded telemetry
 
 - Off by default; uploaded only after the user or an organization admin explicitly enables it;
-- The ActorId is salted and hashed per installation;
+- The ActrId is salted and hashed per installation;
 - A publisher's private development URI is not uploaded;
 - Guest route/query content is not uploaded;
 - The Workspace name is not uploaded;
@@ -389,7 +389,7 @@ Excluded by default:
 - An Actrium Host security update may require restarting the Front;
 - Package revocation is handled by level;
 - Revoking a Realm issuer key or Realm signing key immediately affects new connections;
-- Revoking a Realm client key or removing a member immediately refuses new Actor credentials and closes its Actors' signaling connections and TURN allocations;
+- Revoking a Realm client key or removing a member immediately refuses new Actr credentials and closes its Actrs' signaling connections and TURN allocations;
 - An established session terminates at the latest when its credential/lease expires;
 - A compromised Publisher key's historically trusted versions are judged by signing time and revocation scope;
 - An emergency blocklist must be signed, expirable and auditable;
@@ -408,11 +408,11 @@ Actrium should not establish a centralized account or sync service by default. W
 
 The install page and the Security Center must provide a layered explanation of "where the data goes", rather than a single overall privacy switch.
 
-The Realm name appearing in a shared Realm link exposes the Realm domain and RealmId (`realm_id`). Actrium generates a fully random RealmId for an instance by default (containing no program name or user input), with the readable name placed in `display_name`, never entering the ActorId; when a user explicitly chooses a readable RealmId, the confirmation page and the pre-share UI should warn that it will be exposed in the link. A Realm name and an ActorId resemble an email address (`k7m2q9xh@acme.com`); Actrium must not render them as a `mailto:` link, and should clearly label them as an instance address. Each Realm uses a separate Realm client key, never reused across Realms, so different instances cannot correlate the same client through it. An Actr Facility Provider and a holder's signing service know which instances they created for whom (they are the signers anyway), but the instance's members cannot see this; client names are chosen by the client and contain no personal information by default.
+The Realm name appearing in a shared Realm link exposes the Realm domain and RealmId (`realm_id`). Actrium generates a fully random RealmId for an instance by default (containing no program name or user input), with the readable name placed in `display_name`, never entering the ActrId; when a user explicitly chooses a readable RealmId, the confirmation page and the pre-share UI should warn that it will be exposed in the link. A Realm name and an ActrId resemble an email address (`k7m2q9xh@acme.com`); Actrium must not render them as a `mailto:` link, and should clearly label them as an instance address. Each Realm uses a separate Realm client key, never reused across Realms, so different instances cannot correlate the same client through it. An Actr Facility Provider and a holder's signing service know which instances they created for whom (they are the signers anyway), but the instance's members cannot see this; client names are chosen by the client and contain no personal information by default.
 
 ## 17. Security development requirements
 
-- URI/package/manifest/ActorId parser fuzzing;
+- URI/package/manifest/ActrId parser fuzzing;
 - Keel Bridge and Safe Components fuzzing;
 - WASM import validation;
 - archive extraction property tests;
@@ -429,13 +429,13 @@ The Realm name appearing in a shared Realm link exposes the Realm domain and Rea
 
 Application privacy is not a boolean field the Publisher self-reports. Actrium must handle it per [13](13-privacy-state-and-aggregation.md) and [docs/security](../../architecture/security/actrium/README.zh.md):
 
-- The graph is rootless, formed by effective Actor `Transfer`s; the Front only locates it;
+- The graph is rootless, formed by effective Actr `Transfer`s; the Front only locates it;
 - WASM is measured by declaration + import / effective capability / egress closure;
 - A third-party same-process Native must not be green; an independent Native Capsule can be promoted only if it satisfies an OS sandbox closure;
 - An invalid channel blocks and does not enter the score;
 - Showing green/yellow/red also requires `Ready`; a suspended state must not show green;
 - A new configuration applies only to new data;
 - The same assessment takes the weakest item; self-signing the final conclusion is forbidden;
-- Minimal disclosure is applied to the full Actor graph; the topology is not uploaded to signaling or to default telemetry.
+- Minimal disclosure is applied to the full Actr graph; the topology is not uploaded to signaling or to default telemetry.
 
 Green means only that the export may be controlled on the current ready facet; it does not mean the code is absolutely free of vulnerabilities.

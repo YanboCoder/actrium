@@ -18,7 +18,7 @@
 
 use actr_framework::{MediaSample, MediaType};
 use actr_hyper::inbound::{MediaFrameRegistry, MediaTrackCallback};
-use actr_hyper::test_support::{TestHarness, make_actor_id};
+use actr_hyper::test_support::{TestHarness, make_actr_id};
 use actr_protocol::ActrId;
 use futures_util::future::BoxFuture;
 use std::sync::Arc;
@@ -75,7 +75,7 @@ async fn test_registry_audio_callback_invoked() {
     tracing::info!("═══ test_registry_audio_callback_invoked ═══");
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let sender_id = make_actor_id(1);
+    let sender_id = make_actr_id(1);
     let sample = make_audio_sample(1000, 160);
 
     // Capture: count + first received payload
@@ -87,7 +87,7 @@ async fn test_registry_audio_callback_invoked() {
     let cb: MediaTrackCallback = Arc::new(
         move |s: MediaSample,
               _sender: ActrId|
-              -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+              -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
             let count = count.clone();
             let tx = result_tx.clone();
             Box::pin(async move {
@@ -144,14 +144,14 @@ async fn test_registry_video_callback_invoked() {
     tracing::info!("═══ test_registry_video_callback_invoked ═══");
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let sender_id = make_actor_id(2);
+    let sender_id = make_actr_id(2);
     let sample = make_video_sample(9000, 512);
 
     let (tx, rx) = oneshot::channel::<(bytes::Bytes, MediaType, String)>();
     let tx = Arc::new(tokio::sync::Mutex::new(Some(tx)));
 
     let cb: MediaTrackCallback = Arc::new(
-        move |s: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+        move |s: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
             let tx = tx.clone();
             Box::pin(async move {
                 if let Some(tx) = tx.lock().await.take() {
@@ -192,14 +192,14 @@ async fn test_registry_unregister_silences_dispatch() {
     tracing::info!("═══ test_registry_unregister_silences_dispatch ═══");
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let sender_id = make_actor_id(3);
+    let sender_id = make_actr_id(3);
     let sample = make_audio_sample(2000, 80);
 
     let call_count = Arc::new(AtomicUsize::new(0));
     let count = call_count.clone();
 
     let cb: MediaTrackCallback = Arc::new(
-        move |_: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+        move |_: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
             let count = count.clone();
             Box::pin(async move {
                 count.fetch_add(1, Ordering::SeqCst);
@@ -250,7 +250,7 @@ async fn test_registry_concurrent_multi_track_dispatch() {
     const N: usize = 8;
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let sender_id = make_actor_id(10);
+    let sender_id = make_actr_id(10);
     let notify = Arc::new(Notify::new());
     let call_count = Arc::new(AtomicUsize::new(0));
 
@@ -259,9 +259,7 @@ async fn test_registry_concurrent_multi_track_dispatch() {
         let notify = notify.clone();
         let count = call_count.clone();
         let cb: MediaTrackCallback = Arc::new(
-            move |_: MediaSample,
-                  _: ActrId|
-                  -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+            move |_: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
                 let notify = notify.clone();
                 let count = count.clone();
                 Box::pin(async move {
@@ -325,7 +323,7 @@ async fn test_registry_sequential_frames_same_track() {
     const M: usize = 20;
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let sender_id = make_actor_id(5);
+    let sender_id = make_actr_id(5);
 
     let notify = Arc::new(Notify::new());
     let call_count = Arc::new(AtomicUsize::new(0));
@@ -334,9 +332,7 @@ async fn test_registry_sequential_frames_same_track() {
         let notify = notify.clone();
         let count = call_count.clone();
         let cb: MediaTrackCallback = Arc::new(
-            move |_: MediaSample,
-                  _: ActrId|
-                  -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+            move |_: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
                 let notify = notify.clone();
                 let count = count.clone();
                 Box::pin(async move {
@@ -387,14 +383,14 @@ async fn test_registry_sender_id_forwarded() {
     tracing::info!("═══ test_registry_sender_id_forwarded ═══");
 
     let registry = Arc::new(MediaFrameRegistry::new());
-    let expected_id = make_actor_id(42);
+    let expected_id = make_actr_id(42);
     let (tx, rx) = oneshot::channel::<ActrId>();
     let tx = Arc::new(tokio::sync::Mutex::new(Some(tx)));
 
     let cb: MediaTrackCallback = Arc::new(
         move |_: MediaSample,
               sender: ActrId|
-              -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+              -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
             let tx = tx.clone();
             Box::pin(async move {
                 if let Some(tx) = tx.lock().await.take() {
@@ -458,8 +454,8 @@ async fn test_media_rtp_audio_loopback() {
     tracing::info!("═══ test_media_rtp_audio_loopback ═══");
 
     // ── Build both production RTC peers, B owns a testable registry ───────
-    let id_a = make_actor_id(701);
-    let id_b = make_actor_id(702);
+    let id_a = make_actr_id(701);
+    let id_b = make_actr_id(702);
     let registry_b = Arc::new(MediaFrameRegistry::new());
     let mut harness = TestHarness::new().await;
     harness.add_peer(id_a.serial_number).await;
@@ -479,9 +475,7 @@ async fn test_media_rtp_audio_loopback() {
         let notify = notify.clone();
         let count = frame_count.clone();
         let cb: MediaTrackCallback = Arc::new(
-            move |s: MediaSample,
-                  _: ActrId|
-                  -> BoxFuture<'static, actr_protocol::ActorResult<()>> {
+            move |s: MediaSample, _: ActrId| -> BoxFuture<'static, actr_protocol::ActrResult<()>> {
                 let notify = notify.clone();
                 let count = count.clone();
                 Box::pin(async move {

@@ -7,7 +7,7 @@ use actr_protocol::{
     AIdCredential, ActrId, ActrToSignaling, ActrType, DiscoveryRequest, ErrorResponse,
     GetServiceSpecRequest, IdentityClaims, RegisterAuthMode, RegisterRequest,
     SIGNALING_ENVELOPE_VERSION, SignalingEnvelope,
-    actor_key_proof::{ActorKeyProofOperation, sign_actor_key_proof, verify_actor_key_proof},
+    actr_key_proof::{ActrKeyProofOperation, sign_actr_key_proof, verify_actr_key_proof},
     actr_to_signaling, discovery_response, get_service_spec_response, register_response,
     signaling_envelope, signaling_to_actr,
 };
@@ -46,7 +46,7 @@ struct SignalingState {
 /// separate from runtime configuration (actr.toml).
 #[derive(Debug, Clone)]
 pub struct DiscoveryContext {
-    /// Package actor type (from manifest.toml)
+    /// Package actr type (from manifest.toml)
     pub package_actr_type: ActrType,
 
     /// Signaling server URL
@@ -55,11 +55,11 @@ pub struct DiscoveryContext {
     /// Issuer endpoint URL
     pub issuer_endpoint: String,
 
-    /// Realm name for temporary actor registration
+    /// Realm name for temporary actr registration
     pub realm: Option<String>,
 
     /// Realm client key file (`actr realm join`) that signs the temporary
-    /// actor's registration
+    /// actr's registration
     pub realm_client_key: Option<std::path::PathBuf>,
 }
 
@@ -69,61 +69,61 @@ pub struct NetworkServiceDiscovery {
 }
 
 #[derive(Serialize, Deserialize)]
-struct ActorKeyFile {
+struct ActrKeyFile {
     identity: String,
     public_key: String,
     private_key: String,
 }
 
-fn actor_key_identity(realm: &str, actr_type: &ActrType) -> String {
+fn actr_key_identity(realm: &str, actr_type: &ActrType) -> String {
     format!(
         "actr-cli.service-discovery\0{realm}\0{}\0{}\0{}",
         actr_type.publisher, actr_type.name, actr_type.version
     )
 }
 
-fn actor_key_path(storage_root: &Path, identity: &str) -> PathBuf {
+fn actr_key_path(storage_root: &Path, identity: &str) -> PathBuf {
     storage_root.join(format!(
         "{}.json",
         hex::encode(Sha256::digest(identity.as_bytes()))
     ))
 }
 
-fn load_actor_key(path: &Path, identity: &str) -> Result<SigningKey> {
-    let text = actr_protocol::realm_membership::read_private_key_file(path, "CLI Actor key")
+fn load_actr_key(path: &Path, identity: &str) -> Result<SigningKey> {
+    let text = actr_protocol::realm_membership::read_private_key_file(path, "CLI Actr key")
         .map_err(anyhow::Error::msg)?;
-    let file: ActorKeyFile = serde_json::from_str(&text)
-        .with_context(|| format!("Invalid CLI Actor key file: {}", path.display()))?;
+    let file: ActrKeyFile = serde_json::from_str(&text)
+        .with_context(|| format!("Invalid CLI Actr key file: {}", path.display()))?;
     let private = base64::engine::general_purpose::STANDARD
         .decode(&file.private_key)
-        .context("Invalid CLI Actor private key encoding")?;
+        .context("Invalid CLI Actr private key encoding")?;
     let private: [u8; 32] = private
         .try_into()
-        .map_err(|_| anyhow!("CLI Actor private key must be 32 bytes"))?;
+        .map_err(|_| anyhow!("CLI Actr private key must be 32 bytes"))?;
     let key = SigningKey::from_bytes(&private);
     if file.identity != identity
         || file.public_key
             != base64::engine::general_purpose::STANDARD.encode(key.verifying_key().to_bytes())
     {
         anyhow::bail!(
-            "CLI Actor key identity or public key mismatch: {}",
+            "CLI Actr key identity or public key mismatch: {}",
             path.display()
         );
     }
     Ok(key)
 }
 
-fn create_actor_key(path: &Path, identity: &str) -> Result<SigningKey> {
+fn create_actr_key(path: &Path, identity: &str) -> Result<SigningKey> {
     use std::io::Write as _;
 
     let key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut rand::rngs::OsRng));
-    let file = ActorKeyFile {
+    let file = ActrKeyFile {
         identity: identity.to_string(),
         public_key: base64::engine::general_purpose::STANDARD
             .encode(key.verifying_key().to_bytes()),
         private_key: base64::engine::general_purpose::STANDARD.encode(key.to_bytes()),
     };
-    let bytes = serde_json::to_vec(&file).context("Failed to encode CLI Actor key")?;
+    let bytes = serde_json::to_vec(&file).context("Failed to encode CLI Actr key")?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
@@ -133,51 +133,51 @@ fn create_actor_key(path: &Path, identity: &str) -> Result<SigningKey> {
     }
     let mut output = options
         .open(path)
-        .with_context(|| format!("Failed to create CLI Actor key: {}", path.display()))?;
+        .with_context(|| format!("Failed to create CLI Actr key: {}", path.display()))?;
     output
         .write_all(&bytes)
         .and_then(|_| output.sync_all())
-        .with_context(|| format!("Failed to persist CLI Actor key: {}", path.display()))?;
+        .with_context(|| format!("Failed to persist CLI Actr key: {}", path.display()))?;
     Ok(key)
 }
 
-fn load_or_create_actor_key(
+fn load_or_create_actr_key(
     storage_root: &Path,
     realm: &str,
     actr_type: &ActrType,
 ) -> Result<SigningKey> {
-    let identity = actor_key_identity(realm, actr_type);
+    let identity = actr_key_identity(realm, actr_type);
     std::fs::create_dir_all(storage_root).with_context(|| {
         format!(
-            "Failed to create CLI Actor key directory: {}",
+            "Failed to create CLI Actr key directory: {}",
             storage_root.display()
         )
     })?;
-    let path = actor_key_path(storage_root, &identity);
+    let path = actr_key_path(storage_root, &identity);
     if path.exists() {
-        return load_actor_key(&path, &identity);
+        return load_actr_key(&path, &identity);
     }
-    match create_actor_key(&path, &identity) {
+    match create_actr_key(&path, &identity) {
         Ok(key) => Ok(key),
-        Err(_) if path.exists() => load_actor_key(&path, &identity),
+        Err(_) if path.exists() => load_actr_key(&path, &identity),
         Err(error) => Err(error),
     }
 }
 
-fn default_actor_key_root() -> Result<PathBuf> {
+fn default_actr_key_root() -> Result<PathBuf> {
     Ok(dirs::home_dir()
-        .context("Unable to determine home directory for CLI Actor key storage")?
+        .context("Unable to determine home directory for CLI Actr key storage")?
         .join(".actr")
-        .join("actor-keys")
+        .join("actr-keys")
         .join("service-discovery"))
 }
 
-fn verify_credential_actor_key(credential: &AIdCredential, actor_key: &SigningKey) -> Result<()> {
+fn verify_credential_actr_key(credential: &AIdCredential, actr_key: &SigningKey) -> Result<()> {
     let claims = IdentityClaims::decode(credential.claims.as_ref())
-        .context("Issuer returned malformed Actor identity claims")?;
-    let expected = actor_key.verifying_key();
-    if claims.actor_public_key.as_deref() != Some(expected.as_bytes().as_slice()) {
-        anyhow::bail!("Issuer credential is not bound to the persistent CLI Actor key");
+        .context("Issuer returned malformed Actr identity claims")?;
+    let expected = actr_key.verifying_key();
+    if claims.actr_public_key.as_deref() != Some(expected.as_bytes().as_slice()) {
+        anyhow::bail!("Issuer credential is not bound to the persistent CLI Actr key");
     }
     Ok(())
 }
@@ -274,12 +274,12 @@ impl NetworkServiceDiscovery {
     async fn connect_and_register(&self) -> Result<SignalingState> {
         let realm = self.required_realm()?;
         let client_key = self.required_client_key(realm)?;
-        let actor_key = load_or_create_actor_key(
-            &default_actor_key_root()?,
+        let actr_key = load_or_create_actr_key(
+            &default_actr_key_root()?,
             realm,
             &self.context.package_actr_type,
         )?;
-        let register_request = self.build_linked_register_request(realm, &actor_key)?;
+        let register_request = self.build_linked_register_request(realm, &actr_key)?;
 
         let issuer_client =
             IssuerClient::new(&self.context.issuer_endpoint).with_client_key(client_key);
@@ -298,7 +298,7 @@ impl NetworkServiceDiscovery {
             }
             None => return Err(anyhow!("Issuer registration response is missing result")),
         };
-        verify_credential_actor_key(&credential, &actor_key)?;
+        verify_credential_actr_key(&credential, &actr_key)?;
 
         let signaling_request = Self::build_signaling_request_with_identity(
             &self.context.signaling_url,
@@ -335,7 +335,7 @@ impl NetworkServiceDiscovery {
         let mut url = signaling_url.clone();
         {
             let mut pairs = url.query_pairs_mut();
-            pairs.append_pair("actor_id", &actr_id.to_string_repr());
+            pairs.append_pair("actr_id", &actr_id.to_string_repr());
             pairs.append_pair("key_id", &credential.key_id.to_string());
             pairs.append_pair(
                 "claims",
@@ -552,7 +552,7 @@ impl NetworkServiceDiscovery {
     fn build_linked_register_request(
         &self,
         realm: &str,
-        actor_key: &SigningKey,
+        actr_key: &SigningKey,
     ) -> Result<RegisterRequest> {
         let mut request = RegisterRequest {
             actr_type: self.context.package_actr_type.clone(),
@@ -568,9 +568,9 @@ impl NetworkServiceDiscovery {
             signing_public_key: None,
             ..Default::default()
         };
-        sign_actor_key_proof(&mut request, ActorKeyProofOperation::Register, actor_key);
-        verify_actor_key_proof(&request, ActorKeyProofOperation::Register)
-            .map_err(|error| anyhow!("CLI Actor key proof self-verification failed: {error}"))?;
+        sign_actr_key_proof(&mut request, ActrKeyProofOperation::Register, actr_key);
+        verify_actr_key_proof(&request, ActrKeyProofOperation::Register)
+            .map_err(|error| anyhow!("CLI Actr key proof self-verification failed: {error}"))?;
         Ok(request)
     }
 }

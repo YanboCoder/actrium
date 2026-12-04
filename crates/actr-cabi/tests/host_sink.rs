@@ -145,7 +145,7 @@ fn lock_bridge() -> std::sync::MutexGuard<'static, ()> {
 
 /// A valid ActrId (ActrId::default() has an empty Realm name).
 fn sender_id() -> ActrId {
-    ActrId::from_string_repr("1a2b3c.test@example.com").expect("valid test actor id")
+    ActrId::from_string_repr("1a2b3c.test@example.com").expect("valid test actr id")
 }
 
 // ── stream sink ────────────────────────────────────────────────────────────

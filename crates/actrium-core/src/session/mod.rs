@@ -16,7 +16,7 @@
 //! | Tab background    | Pause / Suspend   | (unchanged)       |
 //! | Tab close         | Detach + Destroy  | (unchanged)       |
 //! | Front crash       | Destroy/recreate  | (unchanged)       |
-//! | Actrium restart   | Recreate + Attach | Recover same ActorId |
+//! | Actrium restart   | Recreate + Attach | Recover same ActrId |
 //! | Service stop      | Detach            | Stopped           |
 //! | Service trash     | Detach            | Trashed           |
 //! | Service purge     | Detach            | Deleted           |
@@ -45,7 +45,7 @@ pub mod integration;
 
 // Re-export channel types for convenience.
 pub use channel::{
-    ACTOR_CHANNEL_AUDIENCE, ActorChannelCertificate, ChannelState, HandshakeStep1, HandshakeStep2,
+    ACTR_CHANNEL_AUDIENCE, ActrChannelCertificate, ChannelState, HandshakeStep1, HandshakeStep2,
     HandshakeStep3, HandshakeStep4, HandshakeTranscript, NegotiationParams, PeerBinding,
     TransportKind, VerifiedChannel,
 };
@@ -131,8 +131,8 @@ pub struct FrontServiceSession {
     pub lease_epoch: u64,
 
     // --- Identity bindings ---
-    pub front_actor_id: String,
-    pub service_actor_id: String,
+    pub front_actr_id: String,
+    pub service_actr_id: String,
     pub channel_id: String,
     pub channel_transcript_digest: Vec<u8>,
 
@@ -180,8 +180,8 @@ pub enum MemberRole {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AttachRequest {
     pub attach_id: String,
-    pub front_actor_id: String,
-    pub service_actor_id: String,
+    pub front_actr_id: String,
+    pub service_actr_id: String,
     pub channel_id: String,
     pub channel_transcript_digest: Vec<u8>,
 
@@ -197,7 +197,7 @@ pub struct AttachRequest {
     /// Optional least-privilege request; not proof of authorization.
     pub requested_capabilities: Vec<String>,
 
-    /// Actor signature over canonical request + channel transcript.
+    /// Actr signature over canonical request + channel transcript.
     pub challenge_response: Vec<u8>,
 }
 
@@ -224,7 +224,7 @@ pub struct AttachResponse {
     pub privacy: PrivacyState,
     pub service_challenge: Vec<u8>,
     /// Host-to-Host session secret for business request proofs. It travels
-    /// only inside the authenticated, encrypted Actor channel of an Attach,
+    /// only inside the authenticated, encrypted Actr channel of an Attach,
     /// Resume, or Takeover exchange and is covered by `service_challenge`.
     /// The Guest MUST never see this value; it stays in Host memory.
     pub session_secret: Vec<u8>,
@@ -232,7 +232,7 @@ pub struct AttachResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceInfo {
-    pub actor_id: String,
+    pub actr_id: String,
     pub program: String,
     pub package_digest: Vec<u8>,
     pub protocol_fingerprint: Vec<u8>,
@@ -240,7 +240,7 @@ pub struct ServiceInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrivacyState {
-    pub actor_state_digest: Vec<u8>,
+    pub actr_state_digest: Vec<u8>,
     pub application_state_digest: Vec<u8>,
     pub assurance_digest: Vec<u8>,
     pub expires_at_epoch_secs: u64,
@@ -278,7 +278,7 @@ pub struct DetachRequest {
 pub struct TakeoverRequest {
     pub session_id: String,
     pub lease_epoch: u64,
-    pub requesting_front_actor_id: String,
+    pub requesting_front_actr_id: String,
     pub takeover_proof: Vec<u8>,
 }
 
@@ -296,7 +296,7 @@ pub struct TakeoverRequest {
 /// It can fire many times during one Service lifetime (one per Attach).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthorizeAttach {
-    pub front_actor_id: String,
+    pub front_actr_id: String,
     pub member: String,
     pub client_key: String,
     pub role: MemberRole,
@@ -326,7 +326,7 @@ pub enum AttachErrorCode {
     ChannelTargetMismatch,
     ChannelTranscriptMismatch,
     ChannelExpired,
-    ServiceActorTypeMismatch,
+    ServiceActrTypeMismatch,
     ProgramReleaseMismatch,
     PackageDigestMismatch,
     ProtocolMismatch,
@@ -360,8 +360,8 @@ pub enum AttachErrorCode {
 // }
 //
 // trait VerifiedChannelContext {
-//     fn peer_actor_id(&self)            -> &str;
-//     fn peer_actor_type(&self)          -> &str;
+//     fn peer_actr_id(&self)            -> &str;
+//     fn peer_actr_type(&self)          -> &str;
 //     fn peer_member(&self)              -> &str;
 //     fn peer_client_key(&self)          -> &str;
 //     fn peer_role(&self)                -> MemberRole;

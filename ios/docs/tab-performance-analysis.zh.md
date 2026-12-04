@@ -446,12 +446,12 @@ var props: [String: Any] = [
 **链路 A：Actr 实时消息（AI 对话流式响应）**
 
 ```
-ActrBridge.actorInstances[tabId] → StreamPrintCallback.onStream()
+ActrBridge.actrInstances[tabId] → StreamPrintCallback.onStream()
   → bridge.sendStreamEventToRN("ActrStreamMessage")
   → 当前全屏标签的 RN 组件接收并渲染
 ```
 
-关键点：**ActrBridge 是独立的 Native Module，不依赖 RCTRootView**。`actorInstances` 按 `tabId` 管理连接，通过 `RCTEventEmitter` 广播事件。即使某个 Tab 的 RootView 被释放，只要 Bridge 存在，事件仍会发送——只是没有组件在监听。
+关键点：**ActrBridge 是独立的 Native Module，不依赖 RCTRootView**。`actrInstances` 按 `tabId` 管理连接，通过 `RCTEventEmitter` 广播事件。即使某个 Tab 的 RootView 被释放，只要 Bridge 存在，事件仍会发送——只是没有组件在监听。
 
 **链路 B：Tab 未读红点通知**
 
@@ -493,7 +493,7 @@ iPhone 端的交互模型比 iPad 端更简单——**同一时间最多只有 1
 │                  Native Layer                    │
 │                                                  │
 │  ActrBridge (独立于 RootView，始终存活)           │
-│    ├─ actorInstances[tabId] → 连接维持           │
+│    ├─ actrInstances[tabId] → 连接维持           │
 │    ├─ 收到流式消息 → 判断是否全屏标签              │
 │    │     ├─ 全屏：forwardToRN(msg) 正常推送       │
 │    │     └─ 非全屏：存入消息队列 + 触发红点        │
@@ -526,7 +526,7 @@ iPhone 端的交互模型比 iPad 端更简单——**同一时间最多只有 1
    - RN 组件根据 `sessionId` 等字段去重，恢复对话上下文
 
 3. **ActrBridge 生命周期与 RootView 解耦**：
-   - `actorInstances` 不随 RootView 释放而清理
+   - `actrInstances` 不随 RootView 释放而清理
    - 仅在 `closeTab` 时调用 `shutdown(tabId:)`
    - 退出全屏时不调用 `shutdown`，保持连接活跃
 
@@ -556,7 +556,7 @@ RN 侧：
 ### 6.4 需要确认的问题
 
 1. **RN 侧对话状态存储在哪里？** 如果在组件内部 state，RootView 释放后会丢失。如果在全局 Store（Redux/Zustand），则可以恢复。
-2. **ActrBridge 的 `actorInstances` 是否可以跨 RootView 生命周期存活？** 当前 `shutdown` 只在 RN 侧主动调用时触发，理论上可以。
+2. **ActrBridge 的 `actrInstances` 是否可以跨 RootView 生命周期存活？** 当前 `shutdown` 只在 RN 侧主动调用时触发，理论上可以。
 3. **流式消息中间帧丢失是否可接受？** AI 对话场景下最终文本可通过 Store 恢复；实时协作场景下中间帧不可丢失，需要方案 A 的消息代理。
 
 ---

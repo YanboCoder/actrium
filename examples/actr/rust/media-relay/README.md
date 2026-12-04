@@ -2,7 +2,7 @@
 
 **Status**: ✅ **Fully Functional - Production-Ready Pattern**
 
-This example demonstrates **real Actor-RTC distributed communication** using:
+This example demonstrates **real Actr distributed communication** using:
 - Real `ActrNode` lifecycle
 - Real WebRTC P2P connections
 - Real RPC with protobuf
@@ -30,7 +30,7 @@ Notes:
 2. ✅ Actr A starts, connects to Actr B via WebRTC P2P
 3. ✅ Actr A generates and sends 10 media frames via RPC
 4. ✅ Actr B receives and logs each frame
-5. ✅ Both actors complete successfully
+5. ✅ Both actrs complete successfully
 
 ## Architecture
 
@@ -48,7 +48,7 @@ Actr A (Relay)          WebRTC P2P          Actr B (Receiver)
 
 ## Implementation Status
 
-- ✅ **actr-b**: 100% Real Actor server
+- ✅ **actr-b**: 100% Real Actr server
 - ✅ **actr-a**: 100% Real Shell client with ActrRef
 - ✅ **WebRTC P2P**: Real connection establishment
 - ✅ **RPC**: Real protobuf message passing

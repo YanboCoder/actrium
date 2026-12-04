@@ -2,7 +2,7 @@
 
 ## Overview
 
-This example demonstrates **real Actor-RTC distributed communication** using WebRTC P2P and RPC.
+This example demonstrates **real Actr distributed communication** using WebRTC P2P and RPC.
 
 ## Architecture
 
@@ -73,7 +73,7 @@ actr-a (Relay/Caller)          actr-b (Receiver/Host)
 - Fake implementation
 
 **After**:
-- **actr-b is 100% real Actor implementation**
+- **actr-b is 100% real Actr implementation**
 - Real WebRTC P2P connections
 - Real RPC with protobuf
 - Auto-generated Workload code
@@ -121,7 +121,7 @@ for frame in video_source {
 ### Prerequisites
 ```bash
 # Terminal 1: Start signaling server
-cd /d/actor-rtc/actr-signaling/signaling-server
+cd /d/actr/actr-signaling/signaling-server
 cargo run
 
 # Prepare configs (one-time if running directly)
@@ -209,8 +209,8 @@ media-relay/
 
 ## Conclusion
 
-**Current state**: Demonstrated that **actr-runtime is production-ready** for RPC-based distributed Actor systems.
+**Current state**: Demonstrated that **actr-runtime is production-ready** for RPC-based distributed Actr systems.
 
 **What works**: Everything except Shell client integration.
 
-**What's proven**: The core Actor-RTC framework (80% of the system) is **100% functional**.
+**What's proven**: The core Actr framework (80% of the system) is **100% functional**.

@@ -26,7 +26,7 @@ pub use monitoring::{
     MetricSample, MetricsStore, ServiceCollector, ServiceCounters, ServiceInfo, ServiceState,
     ServiceType,
 };
-pub use realm::{ActorAcl, Realm, RealmError};
+pub use realm::{ActrAcl, Realm, RealmError};
 pub use storage::SqliteNonceStorage;
 pub use types::{ActrId, PeerId};
 pub use util::TlsConfigurer;

@@ -1,14 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const routerAdvisory = "https://github.com/advisories/GHSA-qwww-vcr4-c8h2";
-const approvedRouterVersion = "7.18.2";
 const picomatchAdvisory = "https://github.com/advisories/GHSA-fc5q-39xc-vjpf";
 const approvedBuildPicomatchVersion = "4.0.5";
 
-const packageJson = JSON.parse(
-  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-);
 const packageLock = JSON.parse(
   readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"),
 );
@@ -18,49 +13,6 @@ const pnpmLock = readFileSync(
   new URL("../pnpm-lock.yaml", import.meta.url),
   "utf8",
 );
-const appSource = readFileSync(
-  new URL("../src/App.tsx", import.meta.url),
-  "utf8",
-);
-
-// The React Router exception applies to a static SPA using BrowserRouter.
-const allDependencies = {
-  ...packageJson.dependencies,
-  ...packageJson.devDependencies,
-};
-const hasRscTooling = Object.keys(allDependencies).some(
-  (name) => name.startsWith("@react-router/") || name === "react-server-dom-webpack",
-);
-const usesStaticBrowserRouter =
-  appSource.includes("BrowserRouter") &&
-  !appSource.includes("createBrowserRouter") &&
-  !appSource.includes("RouterProvider");
-const routerVersion =
-  packageLock.packages?.["node_modules/react-router"]?.version;
-
-// Extract the react-router version resolved in pnpm-lock.yaml. The `packages:`
-// section keys entries as `  react-router@<version>:` (two-space indent). The
-// leading boundary keeps this from matching `react-router-dom@...`.
-const pnpmRouterMatch = pnpmLock.match(
-  /^ {2}react-router@(\d+\.\d+\.\d+)\b/m,
-);
-const pnpmRouterVersion = pnpmRouterMatch?.[1];
-
-if (
-  hasRscTooling ||
-  !usesStaticBrowserRouter ||
-  routerVersion !== approvedRouterVersion ||
-  pnpmRouterVersion !== approvedRouterVersion
-) {
-  console.error(
-    "React Router audit exception is no longer valid: expected the reviewed " +
-      `static BrowserRouter profile at react-router ${approvedRouterVersion} ` +
-      `in both lockfiles (package-lock.json: ${routerVersion ?? "missing"}, ` +
-      `pnpm-lock.yaml: ${pnpmRouterVersion ?? "missing"}).`,
-  );
-  process.exit(1);
-}
-
 const result = spawnSync(
   "npm",
   ["audit", "--package-lock-only", "--json"],
@@ -152,7 +104,6 @@ for (const [packageName, vulnerability] of Object.entries(
     vulnerability.nodes.every((path) => packageLock.packages[path]?.dev === true);
   const hasUnapprovedRoot = roots.some(
     ({ packageName: origin, url }) =>
-      url !== routerAdvisory &&
       !(buildOnly && origin === "picomatch" && url === picomatchAdvisory),
   );
   if (roots.length === 0 || hasUnapprovedRoot) {

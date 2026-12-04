@@ -84,7 +84,7 @@ message User {
     let codegen = WebCodegen::new(config);
     let files = codegen.generate_typescript_only().expect("typescript gen");
 
-    // The generator must emit one types file and one actor-ref file for
+    // The generator must emit one types file and one actr-ref file for
     // the service, plus an index.
     let names: Vec<String> = files
         .iter()
@@ -95,8 +95,8 @@ message User {
         "missing types.ts; got {names:?}"
     );
     assert!(
-        names.iter().any(|n| n == "user-service.actor-ref.ts"),
-        "missing actor-ref.ts; got {names:?}"
+        names.iter().any(|n| n == "user-service.actr-ref.ts"),
+        "missing actr-ref.ts; got {names:?}"
     );
 
     let types_ts = files
@@ -118,10 +118,10 @@ message User {
     // confused the descriptor-based parser.
     assert!(!types_ts.content.contains("User service description"));
 
-    // Actor-ref must include the streaming RPC as a `subscribe*` method.
+    // Actr-ref must include the streaming RPC as a `subscribe*` method.
     let ref_ts = files
         .iter()
-        .find(|f| f.path.file_name().unwrap() == "user-service.actor-ref.ts")
+        .find(|f| f.path.file_name().unwrap() == "user-service.actr-ref.ts")
         .unwrap();
     assert!(
         ref_ts.content.contains("subscribeListUsers"),
@@ -178,9 +178,9 @@ service RealService {
 
     let ref_ts = files
         .iter()
-        .find(|f| f.path.file_name().unwrap() == "real-service.actor-ref.ts")
-        .expect("real-service.actor-ref.ts must be generated");
-    assert!(ref_ts.content.contains("RealServiceActorRef"));
+        .find(|f| f.path.file_name().unwrap() == "real-service.actr-ref.ts")
+        .expect("real-service.actr-ref.ts must be generated");
+    assert!(ref_ts.content.contains("RealServiceActrRef"));
     assert!(ref_ts.content.contains("async echo(request: A)"));
     // Fake service names must not leak into output.
     assert!(!ref_ts.content.contains("Fake"));

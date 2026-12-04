@@ -2,9 +2,9 @@
 
 ## 文档说明
 
-本文档记录 Actor-RTC Web 适配过程中的关键技术决策、背景、考虑因素和最终选择。
+本文档记录 Actr Web 适配过程中的关键技术决策、背景、考虑因素和最终选择。
 
-> 当前实现校准：浏览器主路径已经固定为 Service Worker + Option U / wasm-bindgen guest bridge。旧文中关于 Web Worker 双模式、泛化 wasm-bindgen 类型生成、`.actr` + `.wbg` sibling 或未来 actr-cli Web 支持的描述应按当前源码修正：`actor.sw.js` 是唯一 SW 入口；wasm-bindgen `*_bg.wasm` 是签名 package binary，JS glue 是签名资源 `resources/glue.js`；WIT → `tools/actr/wit-compile-web` → `actr-web-abi` 是当前浏览器 ABI 生成路径。
+> 当前实现校准：浏览器主路径已经固定为 Service Worker + Option U / wasm-bindgen guest bridge。旧文中关于 Web Worker 双模式、泛化 wasm-bindgen 类型生成、`.actr` + `.wbg` sibling 或未来 actr-cli Web 支持的描述应按当前源码修正：`actr.sw.js` 是唯一 SW 入口；wasm-bindgen `*_bg.wasm` 是签名 package binary，JS glue 是签名资源 `resources/glue.js`；WIT → `tools/actr/wit-compile-web` → `actr-web-abi` 是当前浏览器 ABI 生成路径。
 
 ---
 
@@ -16,7 +16,7 @@
 
 ### 背景
 
-Actor-RTC 原生版本使用 tokio 作为异步运行时。在 Web 环境中，需要决定是继续使用 tokio (编译为 WASM) 还是替换为 JS 原生运行时。
+Actr 原生版本使用 tokio 作为异步运行时。在 Web 环境中，需要决定是继续使用 tokio (编译为 WASM) 还是替换为 JS 原生运行时。
 
 ### 考虑因素
 
@@ -204,20 +204,20 @@ WASM 运行时需要在 Worker 中运行，以避免阻塞主线程。需要选�
 **当前实现采用 Service Worker 主路径**
 
 ```typescript
-// Current browser host registers /actor.sw.js.
+// Current browser host registers /actr.sw.js.
 // Web Worker mode is not the current runtime path.
 ```
 
 ### 理由
 
 1. **生产环境**: Service Worker 提供持久化和后台能力
-2. **实现聚焦**: `actor.sw.js` 承载 sw-host runtime 和 guest bridge
+2. **实现聚焦**: `actr.sw.js` 承载 sw-host runtime 和 guest bridge
 3. **CLI 一致性**: `actr run --web` 嵌入并挂载同一套 Service Worker assets
 
 ### 实现策略
 
 ```typescript
-const registration = await navigator.serviceWorker.register('/actor.sw.js');
+const registration = await navigator.serviceWorker.register('/actr.sw.js');
 ```
 
 ### 后果
@@ -284,8 +284,8 @@ export namespace echo.v1 {
 }
 
 // actr-bindings.d.ts (wasm-bindgen 生成)
-export class ActorSystem {
-    constructor(config: ActorSystemConfig): Promise<ActorSystem>;
+export class ActrSystem {
+    constructor(config: ActrSystemConfig): Promise<ActrSystem>;
     call(service: string, method: string, request: Uint8Array): Promise<Uint8Array>;
 }
 
@@ -312,20 +312,20 @@ export interface EchoServiceClient {
 
 ### 背景
 
-Web Actor 可以作为客户端连接后端服务，也可以作为服务端接受其他 Actor 的连接。
+Web Actr 可以作为客户端连接后端服务，也可以作为服务端接受其他 Actr 的连接。
 
 ### 决策
 
 **双角色支持，客户端优先**
 
 **Phase 1**: 专注客户端模式 (90% 场景)
-- 连接后端 Actor 服务
+- 连接后端 Actr 服务
 - 调用远程服务
 - 订阅数据流
 
 **Phase 2**: 支持服务端模式 (10% 场景)
 - 通过信令服务器注册服务
-- 接受其他 Actor 连接
+- 接受其他 Actr 连接
 - 实现真正的 P2P 应用
 
 ### 理由
@@ -338,14 +338,14 @@ Web Actor 可以作为客户端连接后端服务，也可以作为服务端接�
 ### 实现策略
 
 ```typescript
-// 统一 API：每个 Actor 同时具备客户端和服务端能力
-const actor = await createActor({
+// 统一 API：每个 Actr 同时具备客户端和服务端能力
+const actr = await createActr({
     signalingUrl: 'wss://signal.example.com',
     realm: 'demo',
 });
 
-// 带 WASM handler 的 Actor（可处理本地和远程请求）
-const serverActor = await createActor({
+// 带 WASM handler 的 Actr（可处理本地和远程请求）
+const serverActr = await createActr({
     signalingUrl: 'wss://signal.example.com',
     realm: 'demo',
     wasmUrl: '/echo_server_bg.wasm',
@@ -397,7 +397,7 @@ const serverActor = await createActor({
 ### React Hooks 示例
 
 ```typescript
-export function useActor(config: ActorConfig);
+export function useActr(config: ActrConfig);
 export function useServiceCall<TReq, TRes>(...);
 export function useSubscription<T>(...);
 ```
@@ -477,9 +477,9 @@ export default defineConfig({
 
 **分层错误处理**
 
-**Rust 层**: 使用 `Result<T, ActorError>`
+**Rust 层**: 使用 `Result<T, ActrError>`
 ```rust
-pub enum ActorError {
+pub enum ActrError {
     NetworkError(String),
     SerializationError(String),
     TimeoutError,
@@ -498,7 +498,7 @@ pub async fn call(...) -> Result<Vec<u8>, JsValue> {
 
 **TypeScript 层**: 转换为强类型错误
 ```typescript
-export class ActorError extends Error {
+export class ActrError extends Error {
     constructor(
         message: string,
         public code: ErrorCode,
@@ -520,7 +520,7 @@ export class ActorError extends Error {
 try {
     await client.echo.sendEcho({ message: 'test' });
 } catch (error) {
-    if (error instanceof ActorError) {
+    if (error instanceof ActrError) {
         switch (error.code) {
             case ErrorCode.NetworkError:
                 console.error('网络错误:', error.message);

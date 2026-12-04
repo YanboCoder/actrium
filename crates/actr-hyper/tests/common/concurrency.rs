@@ -271,7 +271,7 @@ pub fn spawn_dispatch<D: ConcurrentDispatch + 'static>(
     payload: Vec<u8>,
     caller_id: Option<ActrId>,
     bridge: &HostAbiFn,
-) -> JoinHandle<actr_protocol::ActorResult<Bytes>> {
+) -> JoinHandle<actr_protocol::ActrResult<Bytes>> {
     let dispatcher = dispatcher.clone();
     let bridge = bridge.clone();
     let route = route.to_string();
@@ -287,9 +287,9 @@ pub fn spawn_dispatch<D: ConcurrentDispatch + 'static>(
 /// fails the test fast rather than hanging CI forever. The timeout is a generous
 /// upper bound a correct run never approaches.
 pub async fn await_dispatch(
-    h: JoinHandle<actr_protocol::ActorResult<Bytes>>,
+    h: JoinHandle<actr_protocol::ActrResult<Bytes>>,
     label: &str,
-) -> actr_protocol::ActorResult<Bytes> {
+) -> actr_protocol::ActrResult<Bytes> {
     tokio::time::timeout(Duration::from_secs(20), h)
         .await
         .unwrap_or_else(|_| {

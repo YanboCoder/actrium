@@ -203,23 +203,23 @@ impl ActrCliError {
     pub fn documentation_links(&self) -> Vec<(&str, &str)> {
         match self {
             ActrCliError::Config { .. } => vec![
-                ("Config Docs", "https://docs.actor-rtc.example/config"),
+                ("Config Docs", "https://docs.actr.example/config"),
                 (
                     "manifest.toml Reference",
-                    "https://docs.actor-rtc.example/manifest-toml",
+                    "https://docs.actr.example/manifest-toml",
                 ),
             ],
             ActrCliError::Dependency { .. } => vec![
                 (
                     "Dependency Management",
-                    "https://docs.actor-rtc.example/dependencies",
+                    "https://docs.actr.example/dependencies",
                 ),
                 (
                     "Troubleshooting",
-                    "https://docs.actor-rtc.example/troubleshooting",
+                    "https://docs.actr.example/troubleshooting",
                 ),
             ],
-            _ => vec![("User Guide", "https://docs.actor-rtc.example/guide")],
+            _ => vec![("User Guide", "https://docs.actr.example/guide")],
         }
     }
 }

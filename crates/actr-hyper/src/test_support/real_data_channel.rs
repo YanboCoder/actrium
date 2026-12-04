@@ -39,12 +39,12 @@ impl RealDataChannelPair {
         let (offer_events, _) = broadcast::channel(16);
         let (answer_events, _) = broadcast::channel(16);
         let offer = WebRtcConnection::new(
-            super::make_actor_id(901),
+            super::make_actr_id(901),
             offer_pc.clone(),
             offer_events.clone(),
         );
         let answer =
-            WebRtcConnection::new(super::make_actor_id(902), answer_pc.clone(), answer_events);
+            WebRtcConnection::new(super::make_actr_id(902), answer_pc.clone(), answer_events);
 
         let (inbound_tx, inbound) = mpsc::channel(512);
         let answer_for_channel = answer.clone();

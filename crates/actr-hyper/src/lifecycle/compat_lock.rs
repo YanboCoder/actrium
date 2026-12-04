@@ -15,7 +15,7 @@
 //! - Windows: `%TEMP%\actr\<project_hash>\compat.lock.toml`
 //!
 //! `project_hash` is a unique hash computed from the project root absolute path,
-//! ensuring each Actor instance on the same machine has its own independent cache.
+//! ensuring each Actr instance on the same machine has its own independent cache.
 //!
 //! ## Note
 //! This file should not be committed to version control as it reflects runtime state.

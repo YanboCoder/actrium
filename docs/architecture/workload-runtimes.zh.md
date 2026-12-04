@@ -4,13 +4,13 @@
 
 ## 1. 目的
 
-本文定义 Actor Package 的 Workload Profile、Hyper Profile Runtime、具体执行引擎和 Host
+本文定义 Actr Package 的 Workload Profile、Hyper Profile Runtime、具体执行引擎和 Host
 产品之间的层次与命名。目标是让以下概念保持独立：
 
 - Package 声明自己遵循哪项稳定规范；
 - Hyper 使用哪种 Runtime 装载该 Workload；
 - Runtime 内部使用哪个执行引擎；
-- 最终由哪个 Host 产品承载 Actor。
+- 最终由哪个 Host 产品承载 Actr。
 
 本文不定义各 Workload Profile 的完整 ABI。ABI、capability 和安全要求仍由对应 Profile
 规范定义。
@@ -23,7 +23,7 @@ Workload Profile 是 Package 与 Host 之间带 major version 的规范契约。
 
 - entry 的文件形态；
 - Workload 与 Host 的 ABI；
-- Actor message 和 lifecycle 的映射方式；
+- Actr message 和 lifecycle 的映射方式；
 - Workload 可以调用的 Host capability；
 - target、资源限制和安全要求。
 
@@ -44,23 +44,23 @@ Profile Runtime 是 Hyper 中负责实现一个或多个 Workload Profile 的装
 1. 判断是否支持给定 Profile major version；
 2. 验证 Profile-specific manifest 和 entry；
 3. 实例化 Workload；
-4. 映射 Actor RPC、lifecycle 和 Host capability；
+4. 映射 Actr RPC、lifecycle 和 Host capability；
 5. 执行资源限制；
-6. 在 Actor 停止时可靠地释放 Workload。
+6. 在 Actr 停止时可靠地释放 Workload。
 
 Profile Runtime 是 Hyper 的一级扩展点。
 
 ### 2.3 Execution Engine
 
 Execution Engine 是 Profile Runtime 内部真正执行代码的机制，例如 Wasmtime、Hermes、JSC
-或 QuickJS。Engine 通常是 Host 的实现选择，不属于 Actor Package 的可移植身份。
+或 QuickJS。Engine 通常是 Host 的实现选择，不属于 Actr Package 的可移植身份。
 
 同一个 Profile 可以存在多个兼容 Runtime 实现。例如 `actr.component/1` 可以由 Wasmtime
 实现，也可以由未来另一个完全兼容 WebAssembly Component Model 和 Actr ABI 的引擎实现。
 
 ### 2.4 Host
 
-Host 是最终承载 Actor 的可信产品或进程。它组合：
+Host 是最终承载 Actr 的可信产品或进程。它组合：
 
 - Hyper Core；
 - 一个或多个 Profile Runtime；
@@ -80,7 +80,7 @@ Host
         │   └── Wasmtime Engine
         ├── Actr Native Runtime                 actr.native/1
         │   └── Dynamic Library Engine
-        ├── Actr OCI Runtime                    actr.oci/1
+        ├── Actr OCI Runtime                    actr.container/1
         │   └── Syd OCI Engine
         ├── Actr Linked Runtime                 actr.linked/1
         │   └── In-Process Engine
@@ -121,7 +121,7 @@ Keel Guest Runtime 与其他 Profile Runtime 在 Hyper 层平级。Keel 内部�
 | --- | --- | --- | --- |
 | `actr.component/1` | Actr Component Runtime | Wasmtime Component Runtime | `actr-hyper-component-wasmtime` |
 | `actr.native/1` | Actr Native Runtime | Dylib Native Runtime | `actr-hyper-native-dylib` |
-| `actr.oci/1` | Actr OCI Runtime | Syd OCI Runtime | `actr-hyper` 的 `oci-engine` feature |
+| `actr.container/1` | Actr OCI Runtime | Syd OCI Runtime | `actr-hyper` 的 `oci-engine` feature |
 | `actr.linked/1` | Actr Linked Runtime | In-Process Linked Runtime | `actr-hyper-linked-inproc` |
 | `keel.guest/1` | Keel Guest Runtime | Keel Guest Runtime for Hyper | `actr-hyper-keel` |
 
@@ -172,9 +172,9 @@ Host 必须根据此声明和 Profile compatibility rules 选择 Runtime。未�
 
 - 编译及实例化 Component；
 - 提供规定的 WIT Host imports；
-- 映射 Actor RPC 和 lifecycle；
+- 映射 Actr RPC 和 lifecycle；
 - 应用内存、并发、时间及其他资源限制；
-- 关闭 Store 并清理 Actor execution。
+- 关闭 Store 并清理 Actr execution。
 
 Package 只依赖 `actr.component/1`，不应仅因当前实现使用 Wasmtime 就声明 Wasmtime 私有依赖。
 
@@ -190,7 +190,7 @@ Actr native ABI。它具有比 sandboxed Component 更高的本地权限，Host 
 ### 7.3 Actr Linked Runtime
 
 `actr.linked/1` 面向构建时链接进 Host 的 Workload。首个实现是 In-Process Linked Runtime，
-不需要从 Package 动态装入 executable entry，但仍必须遵循 Actor lifecycle、identity、RPC
+不需要从 Package 动态装入 executable entry，但仍必须遵循 Actr lifecycle、identity、RPC
 和 capability 边界。
 
 若该实现始终是 Hyper Core 的内置能力，可以不单独发布 crate；其正式实现名和 Profile
@@ -202,21 +202,21 @@ Actr native ABI。它具有比 sandboxed Component 更高的本地权限，Host 
 Keel 的适配层，不代表整个 Keel 项目。它负责：
 
 1. 验证并装载 Keel Guest entry；
-2. 将 Actor message 和 lifecycle 映射到 Keel Guest；
-3. 将 Guest 的 Actor 调用映射到受控 Hyper capability；
+2. 将 Actr message 和 lifecycle 映射到 Keel Guest；
+3. 将 Guest 的 Actr 调用映射到受控 Hyper capability；
 4. 提供并约束 `ui.render` 等交互能力；
-5. 在 Actor 终止时销毁对应 Keel execution。
+5. 在 Actr 终止时销毁对应 Keel execution。
 
 Keel 自身还包含 Host UI、Guest SDK、renderer、contracts、devtools 和 bundler。Hermes、JSC、
 QuickJS、Keel WASM 等属于 Keel Sandbox Engine，是 Keel Guest Runtime 的内部下一级。
 
 ### 7.5 Actr OCI Runtime
 
-`actr.oci/1` 定义内含完整单平台 OCI 镜像的包执行契约。包内
+`actr.container/1` 定义内含完整单平台 OCI 镜像的包执行契约。包内
 `workload.entry` 指向 `bin/<name>.oci.tar`，其中包含 OCI Image Layout。
 签名的 `[workload.oci]` 固定镜像
 digest、平台、IPC 版本及 Guest 参数。rootless Syd OCI 支持 Linux x86_64
-和 aarch64，镜像必须匹配宿主架构。文件、HTTPS 和 Actor RPC 按包声明与宿主授权加载。
+和 aarch64，镜像必须匹配宿主架构。文件、HTTPS 和 Actr RPC 按包声明与宿主授权加载。
 完整配置见[英文 OCI 工作负载指南](oci-workloads.md)。
 
 ## 8. Package 声明
@@ -231,7 +231,7 @@ entry = "workload/echo.wasm"
 [host]
 profile = "actr.host/1"
 api = "^1.0.0"
-required-capabilities = ["actor.call", "actor.tell"]
+required-capabilities = ["actr.call", "actr.tell"]
 ```
 
 Host 可以选择 Wasmtime Component Runtime。Package 不需要知道这一选择。
@@ -251,7 +251,7 @@ capabilities = "workload/capabilities.json"
 [host]
 profile = "actr.host/1"
 api = "^1.0.0"
-required-capabilities = ["actor.call", "actor.tell", "ui.render"]
+required-capabilities = ["actr.call", "actr.tell", "ui.render"]
 ```
 
 `runtime = "js"` 描述 Keel Guest 的语言/runtime family，不强制指定 Hermes、JSC 或 QuickJS。
@@ -313,11 +313,11 @@ Actrium Host
 └── echo-client.actr                  keel.guest/1
 ```
 
-两端都是普通 Actor。Loran 提供 authority discovery、信令和 ICE 基础设施，不参与选择
+两端都是普通 Actr。Loran 提供 authority discovery、信令和 ICE 基础设施，不参与选择
 Workload Runtime。
 
-## 12. 与 Actor Package 规范的关系
+## 12. 与 Actr Package 规范的关系
 
-Actor Package 格式及 `[workload]`、`[host]` 字段由
-[`actor-package.zh.md`](../../actr/protocols/actor-package.zh.md) 定义。本文只固定其运行时层次、
+Actr Package 格式及 `[workload]`、`[host]` 字段由
+[`actr-package.zh.md`](../../actr/protocols/actr-package.zh.md) 定义。本文只固定其运行时层次、
 正式类型名和首批实现命名；各 Profile 的完整 ABI 仍需分别形成下级规范。

@@ -16,7 +16,7 @@
 //! against a live test signaling server.
 
 use actr_hyper::lifecycle::CredentialState;
-use actr_hyper::test_support::{TestSignalingServer, install_test_crypto_provider, make_actor_id};
+use actr_hyper::test_support::{TestSignalingServer, install_test_crypto_provider, make_actr_id};
 use actr_hyper::wire::webrtc::{
     InboundQueueConfig, ReconnectConfig, SignalingClient, SignalingConfig, WebSocketSignalingClient,
 };
@@ -100,9 +100,9 @@ async fn soft_renewal_visible_to_next_signaling_handshake() {
     let mut server = TestSignalingServer::start().await.expect("server starts");
     let client = Arc::new(WebSocketSignalingClient::new(make_config(&server.url())));
 
-    let actor_id = make_actor_id(423);
+    let actr_id = make_actr_id(423);
 
-    // Initial registration: install actor_id + the shared credential state on
+    // Initial registration: install actr_id + the shared credential state on
     // the signaling client BEFORE connecting (mirrors `Node::start` step 3).
     let cred_a = make_credential(b"claims-initial");
     let shared_state = CredentialState::new(
@@ -113,7 +113,7 @@ async fn soft_renewal_visible_to_next_signaling_handshake() {
         }),
         Some(TurnCredential::default()),
     );
-    client.set_actor_id(actor_id.clone()).await;
+    client.set_actr_id(actr_id.clone()).await;
     client.set_credential_state(shared_state.clone()).await;
 
     // ── Step 1: initial connect — handshake carries the initial credential.
@@ -181,7 +181,7 @@ async fn separate_credential_state_does_not_propagate_to_handshake() {
     let mut server = TestSignalingServer::start().await.expect("server starts");
     let client = Arc::new(WebSocketSignalingClient::new(make_config(&server.url())));
 
-    let actor_id = make_actor_id(424);
+    let actr_id = make_actr_id(424);
 
     // The signaling client holds its OWN credential state (clone of state_client).
     let cred_a = make_credential(b"claims-initial");
@@ -193,7 +193,7 @@ async fn separate_credential_state_does_not_propagate_to_handshake() {
         }),
         Some(TurnCredential::default()),
     );
-    client.set_actor_id(actor_id).await;
+    client.set_actr_id(actr_id).await;
     client.set_credential_state(state_client.clone()).await;
     client.connect().await.expect("connect succeeds");
     assert_url_carries_claims(&client.test_handshake_url().await, cred_a.claims.as_ref());

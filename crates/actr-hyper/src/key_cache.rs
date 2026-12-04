@@ -1,6 +1,6 @@
 //! IssuerKeyCache - local cache for Issuer signing public keys
 //!
-//! During actor registration, the current Issuer signing public key is obtained from RegisterOk
+//! During actr registration, the current Issuer signing public key is obtained from RegisterOk
 //! and cached here. Signature verification looks up by key_id; on miss, the `KeyFetcher`
 //! fetches and writes into the cache.
 //! Public keys need no secrecy; caching strategy is simple: retain permanently by key_id

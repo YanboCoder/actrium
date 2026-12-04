@@ -303,7 +303,7 @@ function EchoAtActrium() {
   var [isSending, setIsSending] = import_react2.useState(false);
   var [error, setError] = import_react2.useState("");
   var [history, setHistory] = import_react2.useState([]);
-  var { request: callActor } = useEventBridge("ACTR_CALL", "ACTR_CALL_RESULT", { timeoutMs: 35000 });
+  var { request: callActr } = useEventBridge("ACTR_CALL", "ACTR_CALL_RESULT", { timeoutMs: 35000 });
   var send = import_react2.useCallback(async function() {
     var trimmed = message.trim();
     if (!trimmed || isSending)
@@ -311,15 +311,15 @@ function EchoAtActrium() {
     setIsSending(true);
     setError("");
     try {
-      console.log("[EchoAtActrium] sending ACTR_CALL", typeof callActor);
-      var result = await callActor({
+      console.log("[EchoAtActrium] sending ACTR_CALL", typeof callActr);
+      var result = await callActr({
         requestId: `echo-${Date.now()}`,
         routeKey: "echo.EchoService.Echo",
         payloadBase64: encodeEchoRequest(trimmed),
         timeoutMs: 30000
       });
       if (!result.success || !result.payloadBase64) {
-        throw new Error(result.error || "Actor call failed");
+        throw new Error(result.error || "Actr call failed");
       }
       var response = decodeEchoResponse(result.payloadBase64);
       console.log("[EchoAtActrium] received echo response");
@@ -335,7 +335,7 @@ function EchoAtActrium() {
     } finally {
       setIsSending(false);
     }
-  }, [callActor, isSending, message]);
+  }, [callActr, isSending, message]);
   import_react2.useEffect(function() {
     if (initialProbeSent.current)
       return;
@@ -354,7 +354,7 @@ function EchoAtActrium() {
         }),
         /* @__PURE__ */ jsx_runtime.jsx(import_guest2.Text, {
           style: { color: "#94a3b8", fontSize: 15, marginTop: 8 },
-          children: "Keel Guest → Actrium Host → Loran → Echo Actor"
+          children: "Keel Guest → Actrium Host → Loran → Echo Actr"
         }),
         /* @__PURE__ */ jsx_runtime.jsxs(import_guest2.View, {
           style: {
@@ -385,7 +385,7 @@ function EchoAtActrium() {
             /* @__PURE__ */ jsx_runtime.jsx(import_guest2.View, {
               style: { marginTop: 14 },
               children: /* @__PURE__ */ jsx_runtime.jsx(import_guest2.Button, {
-                title: isSending ? "Sending…" : "Send to Actor",
+                title: isSending ? "Sending…" : "Send to Actr",
                 onPress: send,
                 disabled: isSending || !message.trim(),
                 color: "#2563eb"
@@ -409,7 +409,7 @@ function EchoAtActrium() {
         }),
         history.length === 0 ? /* @__PURE__ */ jsx_runtime.jsx(import_guest2.Text, {
           style: { color: "#64748b", fontSize: 14 },
-          children: "Send a message to exercise the complete Actor path."
+          children: "Send a message to exercise the complete Actr path."
         }) : history.map(function(item, index) {
           return /* @__PURE__ */ jsx_runtime.jsxs(import_guest2.View, {
             style: {

@@ -50,10 +50,10 @@ pub enum StorageError {
 /// Storage layer result type
 pub type StorageResult<T> = Result<T, StorageError>;
 
-/// Convert actor error to storage error
+/// Convert actr error to storage error
 impl From<actr_protocol::ActrError> for StorageError {
     fn from(err: actr_protocol::ActrError) -> Self {
-        StorageError::Other(anyhow::anyhow!("Actor error: {err}"))
+        StorageError::Other(anyhow::anyhow!("Actr error: {err}"))
     }
 }
 

@@ -202,6 +202,6 @@ jobs:
       - name: Run dynclib tests
         run: |
           set -euo pipefail
-          # dynclib_actor_e2e tests serialise themselves via DYNCLIB_SERIAL,
+          # dynclib_actr_e2e tests serialise themselves via DYNCLIB_SERIAL,
           # so a single invocation is safe.
-          cargo test -p actr-hyper --features dynclib-engine,test-utils --test dynclib_actor_e2e -- --nocapture
+          cargo test -p actr-hyper --features dynclib-engine,test-utils --test dynclib_actr_e2e -- --nocapture

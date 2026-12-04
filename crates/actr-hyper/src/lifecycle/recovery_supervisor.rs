@@ -10,7 +10,7 @@
 //! impossible transition is a defensive `ERROR` log, never a panic.
 //!
 //! Asynchronous execution, timers, and effect completion delivery live in the
-//! surrounding actor shell ([`super::network_event`]); this module stays
+//! surrounding actr shell ([`super::network_event`]); this module stays
 //! synchronous and clock-free (it is handed `now`), so it is exhaustively
 //! testable without a runtime.
 

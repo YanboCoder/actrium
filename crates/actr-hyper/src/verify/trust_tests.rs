@@ -7,32 +7,16 @@ fn make_minimal_package(signing_key: &SigningKey) -> Vec<u8> {
 }
 
 fn make_package_with_binary(signing_key: &SigningKey, binary: &[u8]) -> Vec<u8> {
-    let manifest = actr_pack::PackageManifest {
-        publisher: "test-publisher".to_string(),
-        name: "Test".to_string(),
-        version: "1.0.0".to_string(),
-        binary: actr_pack::BinaryEntry {
-            path: "bin/actor.wasm".to_string(),
-            target: "wasm32-wasip1".to_string(),
-            hash: String::new(),
-            size: None,
-            kind: None,
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: Some(actr_pack::compute_key_id(
-            &signing_key.verifying_key().to_bytes(),
-        )),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    };
-    actr_pack::pack(&actr_pack::PackOptions {
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = "test-publisher".into();
+    manifest.actr.name = "Test".into();
+    let path = manifest.workload.entry.clone();
+    actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
         manifest,
-        binary_bytes: binary.to_vec(),
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
+        payloads: [(path, binary.to_vec())].into(),
         signing_key: signing_key.clone(),
     })
     .unwrap()
@@ -46,7 +30,7 @@ async fn static_trust_accepts_valid_package() {
 
     let trust = StaticTrust::new(vk.to_bytes()).unwrap();
     let verified = trust.verify_package(&pkg).await.unwrap();
-    assert_eq!(verified.manifest.actor_type().publisher, "test-publisher");
+    assert_eq!(verified.manifest.actr_type().publisher, "test-publisher");
 }
 
 #[tokio::test]
@@ -71,7 +55,7 @@ async fn static_trust_enforces_bounded_verification_limit() {
     let error = trust.verify_package_bounded(&pkg, 1024).await.unwrap_err();
     assert!(
         matches!(&error, HyperError::InvalidManifest(message) if
-            message.contains("bin/actor.wasm") && message.contains("exceeds limit 1024")),
+            message.contains("workload/echo.wasm") && message.contains("exceeds limit 1024")),
         "unexpected error: {error:?}"
     );
 }
@@ -89,7 +73,7 @@ async fn chain_first_match_wins() {
 
     let chain = ChainTrust::of(wrong, right);
     let verified = chain.verify_package(&pkg).await.unwrap();
-    assert_eq!(verified.manifest.actor_type().publisher, "test-publisher");
+    assert_eq!(verified.manifest.actr_type().publisher, "test-publisher");
 }
 
 #[tokio::test]

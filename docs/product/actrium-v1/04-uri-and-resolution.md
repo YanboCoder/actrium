@@ -26,10 +26,10 @@ actr://acme.com/k7m2q9xh/today?view=week#item-3
 - The path, query, and fragment after the RealmId are handed to the app unchanged, for
   positioning within the page; they do not affect which instance is opened;
 - When the first segment is written as `<serial>.<realm_id>` (e.g.
-  `actr://acme.com/2af01.k7m2q9xh`), it points at a specific Actor in that instance: the opening
-  procedure is the same, except it connects to that Actor directly instead of looking it up by
-  type, and that Actor's type must match the package. This kind of link stops working once a
-  program upgrade replaces the Actor, so instance links are the default for sharing;
+  `actr://acme.com/2af01.k7m2q9xh`), it points at a specific Actr in that instance: the opening
+  procedure is the same, except it connects to that Actr directly instead of looking it up by
+  type, and that Actr's type must match the package. This kind of link stops working once a
+  program upgrade replaces the Actr, so instance links are the default for sharing;
 - Only `actr://` is supported for Realm-link input and sharing. An `https://` address is rejected
   with `URI_SCHEME_INVALID`; Actrium does not convert it via `links`;
 - A local Realm's address looks like `actr://<installation-id>.actr.alt/h3x8p2wq` and is valid
@@ -86,9 +86,9 @@ Official addresses do not support HTTP fallback.
 The following forms are always rejected and can only be imported through an explicit migration
 tool:
 
-- `actr://<publisher>/<program>@<version>[?service=<ActorId>]` (the Create/Attach URI of the
+- `actr://<publisher>/<program>@<version>[?service=<ActrId>]` (the Create/Attach URI of the
   earlier product draft);
-- a legacy ActorId containing only a numeric `realm_id`;
+- a legacy ActrId containing only a numeric `realm_id`;
 - `actr://<realm>:<publisher>+<name>@<version>` (an early prototype).
 
 ## 7. Error codes
@@ -110,8 +110,8 @@ See [12 §10](12-reference-spec.md) for the full list. Those related to links:
 | `REALM_RETIRED` | The Realm is retired |
 | `PACKAGE_DIGEST_MISMATCH` | A downloaded archive differs from the digest pinned for its package role |
 | `PACKAGE_SIGNATURE_INVALID` | Package signature verification failed |
-| `SERVICE_NOT_FOUND` | The Realm has zero or multiple Actors whose type matches the pinned Service package |
-| `SERVICE_ACTOR_TYPE_MISMATCH` | The linked Actor's type differs from the type in the pinned Service package |
+| `SERVICE_NOT_FOUND` | The Realm has zero or multiple Actrs whose type matches the pinned Service package |
+| `SERVICE_ACTR_TYPE_MISMATCH` | The linked Actr's type differs from the type in the pinned Service package |
 
 Error codes are for logs, tests, and developer tools; user-facing copy must explain what the user
 can do.

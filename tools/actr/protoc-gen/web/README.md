@@ -4,9 +4,9 @@ Protoc code generator for creating actr-web code from Protobuf definitions.
 
 ## Features
 
-- ✅ Generate Rust WASM actor code from `.proto` files
+- ✅ Generate Rust WASM actr code from `.proto` files
 - ✅ Generate TypeScript type definitions
-- ✅ Generate TypeScript ActorRef wrapper classes
+- ✅ Generate TypeScript ActrRef wrapper classes
 - ✅ Optionally generate React Hooks
 - 🔄 Automated code formatting
 - 🔄 Custom template support
@@ -46,7 +46,7 @@ cargo install actr-cli --features web
 # Generate code
 actr gen --platform web \
   --input proto/ \
-  --output crates/actors/src/generated/ \
+  --output crates/actrs/src/generated/ \
   --ts-output packages/web-sdk/src/generated/ \
   --react-hooks
 ```
@@ -80,7 +80,7 @@ files.write_to_disk()?;
 ```
 src/generated/
 ├── mod.rs
-├── echo.rs          # EchoActor
+├── echo.rs          # EchoActr
 └── ...
 ```
 
@@ -90,7 +90,7 @@ src/generated/
 src/generated/
 ├── index.ts
 ├── echo.types.ts         # type definitions
-├── echo.actor-ref.ts     # EchoActorRef class
+├── echo.actr-ref.ts     # EchoActrRef class
 ├── use-echo.ts           # optional useEcho hook
 └── ...
 ```
@@ -111,9 +111,9 @@ src/generated/
 
 - [x] Base architecture and configuration
 - [x] Full proto parsing with a handwritten parser
-- [x] Rust actor method generation
+- [x] Rust actr method generation
 - [x] TypeScript type generation
-- [x] TypeScript ActorRef method generation
+- [x] TypeScript ActrRef method generation
 - [x] React Hooks generation
 - [x] Streaming method support
 - [x] Formatting integration with `rustfmt` and `prettier`/`dprint`

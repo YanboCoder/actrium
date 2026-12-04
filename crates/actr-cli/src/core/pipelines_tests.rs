@@ -85,7 +85,7 @@ fn resolved_dependency(alias: &str, name: &str, actr_type: &str) -> ResolvedDepe
 
 #[test]
 fn lock_snapshot_uses_alias_paths_and_contains_only_supplied_manifest_entries() {
-    let current = resolved_dependency("echo", "EchoService", "acme/EchoActor@1.0.0");
+    let current = resolved_dependency("echo", "EchoService", "acme/EchoActr@1.0.0");
     let lock = build_lock_snapshot(&[current]).unwrap();
 
     assert_eq!(lock.dependencies.len(), 1);
@@ -96,17 +96,14 @@ fn lock_snapshot_uses_alias_paths_and_contains_only_supplied_manifest_entries() 
 }
 
 #[test]
-fn lock_snapshot_rejects_two_aliases_for_one_actor_type() {
-    let first = resolved_dependency("echo", "EchoService", "acme/EchoActor@1.0.0");
-    let second = resolved_dependency("echo-again", "OtherService", "acme/EchoActor@1.0.0");
+fn lock_snapshot_rejects_two_aliases_for_one_actr_type() {
+    let first = resolved_dependency("echo", "EchoService", "acme/EchoActr@1.0.0");
+    let second = resolved_dependency("echo-again", "OtherService", "acme/EchoActr@1.0.0");
 
     let error = build_lock_snapshot(&[first, second])
         .unwrap_err()
         .to_string();
-    assert!(
-        error.contains("actr_type `acme/EchoActor@1.0.0`"),
-        "{error}"
-    );
+    assert!(error.contains("actr_type `acme/EchoActr@1.0.0`"), "{error}");
 }
 
 #[test]
@@ -128,7 +125,7 @@ fingerprint = "semantic:removed"
 "#
     .parse()
     .unwrap();
-    let current = resolved_dependency("echo", "EchoService", "acme/EchoActor@1.0.0");
+    let current = resolved_dependency("echo", "EchoService", "acme/EchoActr@1.0.0");
 
     let rebuilt = rebuild_lock_snapshot(Some(&legacy), &[current]).unwrap();
 
@@ -195,7 +192,7 @@ fn lock_snapshot_keeps_same_registry_name_isolated_by_alias() {
 
 #[test]
 fn discovered_fingerprint_must_match_manifest_pin() {
-    let dependency = resolved_dependency("echo", "EchoService", "acme/EchoActor@1.0.0");
+    let dependency = resolved_dependency("echo", "EchoService", "acme/EchoActr@1.0.0");
     assert!(validate_discovered_fingerprint(&dependency.spec, "service_semantic:echo").is_ok());
 
     let error = validate_discovered_fingerprint(&dependency.spec, "service_semantic:changed")

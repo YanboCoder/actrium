@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
  *   │     └── prepare_client_stream() - server callback to register data stream receiver
  *   └── actrDispatch
  *         ├── local routes -> handler methods
- *         └── remote routes -> ctx.callRaw() -> remote actors
+ *         └── remote routes -> ctx.callRaw() -> remote actrs
  * ```
  */
 @RunWith(AndroidJUnit4::class)
@@ -89,7 +89,7 @@ class DataStreamIntegrationTest {
 
             val clientNode = clientSystem.attach(lifecycle.toDynamicWorkload())
             clientRef = clientNode.start()
-            Log.i(TAG, "Client started: ${clientRef.actorId().serialNumber}")
+            Log.i(TAG, "Client started: ${clientRef.actrId().serialNumber}")
 
             // Wait for onStart to complete (auto-discover remote services)
             delay(2000)

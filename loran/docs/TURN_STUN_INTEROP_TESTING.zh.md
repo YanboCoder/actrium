@@ -13,7 +13,7 @@ cargo test -p loran-stun -- --nocapture --test-threads=1
 TURN integration test 使用独立的 `turn` client API 连接 Loran server，覆盖：
 
 1. STUN Binding 和 mapped address；
-2. 带 Realm/Actr Facility Provider/audience/Actor scope 的时效 TURN credential；
+2. 带 Realm/Actr Facility Provider/audience/Actr scope 的时效 TURN credential；
 3. TURN Allocate；
 4. CreatePermission；
 5. client → peer 与 peer → client 双向 UDP relay；

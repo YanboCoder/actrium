@@ -4,9 +4,9 @@
 //!
 //! ## Features
 //!
-//! - Generate Rust WASM actor code from `.proto` files
+//! - Generate Rust WASM actr code from `.proto` files
 //! - Generate TypeScript type definitions
-//! - Generate TypeScript ActorRef wrappers
+//! - Generate TypeScript ActrRef wrappers
 //! - Optionally generate React Hooks
 //!
 //! ## Usage
@@ -36,7 +36,7 @@
 //! ```bash
 //! actr gen --platform web \
 //!   --input proto/ \
-//!   --output crates/actors/src/generated/ \
+//!   --output crates/actrs/src/generated/ \
 //!   --ts-output packages/web-sdk/src/generated/ \
 //!   --react-hooks
 //! ```
@@ -79,17 +79,17 @@ impl WebCodegen {
         let services = self.parse_proto_files()?;
         tracing::info!("Parsed {} services", services.len());
 
-        // 2. Generate Rust WASM actor code.
+        // 2. Generate Rust WASM actr code.
         tracing::info!("Generating Rust WASM code");
-        files.rust_files = self.generate_rust_actors(&services)?;
+        files.rust_files = self.generate_rust_actrs(&services)?;
 
         // 3. Generate TypeScript types.
         tracing::info!("Generating TypeScript types");
         files.ts_types = self.generate_typescript_types(&services)?;
 
-        // 4. Generate TypeScript ActorRef wrappers.
-        tracing::info!("Generating ActorRef wrappers");
-        files.ts_actor_refs = self.generate_actor_refs(&services)?;
+        // 4. Generate TypeScript ActrRef wrappers.
+        tracing::info!("Generating ActrRef wrappers");
+        files.ts_actr_refs = self.generate_actr_refs(&services)?;
 
         // 5. Optionally generate React Hooks.
         if self.config.generate_react_hooks {
@@ -116,7 +116,7 @@ impl WebCodegen {
     /// Generate Rust output only, intended for `build.rs`.
     pub fn generate_rust_only(&self) -> Result<Vec<GeneratedFile>> {
         let services = self.parse_proto_files()?;
-        self.generate_rust_actors(&services)
+        self.generate_rust_actrs(&services)
     }
 
     /// Generate TypeScript output only.
@@ -136,7 +136,7 @@ impl WebCodegen {
     ) -> Result<Vec<GeneratedFile>> {
         let mut files = Vec::new();
         files.extend(self.generate_typescript_types(services)?);
-        files.extend(self.generate_actor_refs(services)?);
+        files.extend(self.generate_actr_refs(services)?);
         Ok(files)
     }
 
@@ -145,9 +145,9 @@ impl WebCodegen {
         generator::parse_proto_files(&self.config)
     }
 
-    /// Generate Rust actor code.
-    fn generate_rust_actors(&self, services: &[ProtoService]) -> Result<Vec<GeneratedFile>> {
-        generator::generate_rust_actors(&self.config, services)
+    /// Generate Rust actr code.
+    fn generate_rust_actrs(&self, services: &[ProtoService]) -> Result<Vec<GeneratedFile>> {
+        generator::generate_rust_actrs(&self.config, services)
     }
 
     /// Generate TypeScript types.
@@ -155,9 +155,9 @@ impl WebCodegen {
         typescript::generate_types(&self.config, services)
     }
 
-    /// Generate ActorRef wrappers.
-    fn generate_actor_refs(&self, services: &[ProtoService]) -> Result<Vec<GeneratedFile>> {
-        typescript::generate_actor_refs(&self.config, services)
+    /// Generate ActrRef wrappers.
+    fn generate_actr_refs(&self, services: &[ProtoService]) -> Result<Vec<GeneratedFile>> {
+        typescript::generate_actr_refs(&self.config, services)
     }
 
     /// Generate React Hooks.
@@ -171,7 +171,7 @@ impl WebCodegen {
 pub struct GeneratedFiles {
     pub rust_files: Vec<GeneratedFile>,
     pub ts_types: Vec<GeneratedFile>,
-    pub ts_actor_refs: Vec<GeneratedFile>,
+    pub ts_actr_refs: Vec<GeneratedFile>,
     pub react_hooks: Vec<GeneratedFile>,
 }
 
@@ -181,7 +181,7 @@ impl GeneratedFiles {
         self.rust_files
             .iter()
             .chain(self.ts_types.iter())
-            .chain(self.ts_actor_refs.iter())
+            .chain(self.ts_actr_refs.iter())
             .chain(self.react_hooks.iter())
     }
 
@@ -189,7 +189,7 @@ impl GeneratedFiles {
     pub fn total_count(&self) -> usize {
         self.rust_files.len()
             + self.ts_types.len()
-            + self.ts_actor_refs.len()
+            + self.ts_actr_refs.len()
             + self.react_hooks.len()
     }
 
@@ -216,7 +216,7 @@ impl GeneratedFiles {
         let ts_files: Vec<_> = self
             .ts_types
             .iter()
-            .chain(self.ts_actor_refs.iter())
+            .chain(self.ts_actr_refs.iter())
             .chain(self.react_hooks.iter())
             .collect();
 

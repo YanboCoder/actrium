@@ -208,9 +208,9 @@ impl KotlinGenerator {
         )))
     }
 
-    /// Collect generated `*_actor.kt` file paths from the output directory.
+    /// Collect generated `*_actr.kt` file paths from the output directory.
     #[allow(dead_code)] // Used by future workload-name discovery (aligned with Swift codegen)
-    fn generated_actor_files(&self, output_dir: &Path) -> Vec<PathBuf> {
+    fn generated_actr_files(&self, output_dir: &Path) -> Vec<PathBuf> {
         let mut paths: Vec<PathBuf> = WalkDir::new(output_dir)
             .min_depth(1)
             .into_iter()
@@ -221,7 +221,7 @@ impl KotlinGenerator {
                     && path
                         .file_name()
                         .and_then(|name| name.to_str())
-                        .is_some_and(|name| name.ends_with("_actor.kt"))
+                        .is_some_and(|name| name.ends_with("_actr.kt"))
             })
             .collect();
         paths.sort();
@@ -443,7 +443,7 @@ impl KotlinGenerator {
     ///
     /// The Kotlin protoc plugin now emits `actr_dispatch.kt` with exact
     /// route-key matching sourced from the DispatchSpec. The CLI no longer
-    /// generates `unified_actor.kt` — the plugin's dispatcher supersedes it.
+    /// generates `unified_actr.kt` — the plugin's dispatcher supersedes it.
     #[allow(dead_code)] // retained for the legacy unified-infra path
     fn generate_unified_infrastructure(
         &self,
@@ -452,7 +452,7 @@ impl KotlinGenerator {
         _context: &GenContext,
     ) -> Result<String> {
         // Return empty — the plugin emits actr_dispatch.kt directly.
-        // The CLI no longer generates a separate unified_actor.kt.
+        // The CLI no longer generates a separate unified_actr.kt.
         Ok(String::new())
     }
 }
@@ -460,7 +460,7 @@ impl KotlinGenerator {
 #[async_trait]
 impl LanguageGenerator for KotlinGenerator {
     async fn generate_infrastructure(&self, context: &GenContext) -> Result<Vec<PathBuf>> {
-        info!("🔧 Generating Kotlin Actor infrastructure code...");
+        info!("🔧 Generating Kotlin Actr infrastructure code...");
 
         // Kotlin dispatches by the bare method name, so two local services
         // sharing an RPC name cannot be generated for this language.
@@ -529,7 +529,7 @@ impl LanguageGenerator for KotlinGenerator {
                 .and_then(|s| s.to_str())
                 .unwrap_or("unknown");
 
-            let generated_file = context.output.join(format!("{}_actor.kt", service_name));
+            let generated_file = context.output.join(format!("{}_actr.kt", service_name));
             if generated_file.exists() {
                 generated_files.push(generated_file);
             }
@@ -552,7 +552,7 @@ impl LanguageGenerator for KotlinGenerator {
         );
 
         // The plugin emits actr_dispatch.kt directly; no CLI-side
-        // unified_actor.kt is generated anymore.
+        // unified_actr.kt is generated anymore.
 
         info!(
             "✅ Generated {} Kotlin infrastructure files",
@@ -853,7 +853,7 @@ class UnifiedWorkload(
      * Dispatch RPC requests
      *
      * Uses the generated `actrDispatch` function to route requests with
-     * exact route-key matching to local handlers or remote actors.
+     * exact route-key matching to local handlers or remote actrs.
      */
     suspend fun dispatch(ctx: ActrContext, envelope: RpcEnvelope): ByteArray {{
         Log.i(TAG, "🔀 dispatch() called")
@@ -1002,7 +1002,7 @@ package {base_package}
      * Handle {} request for {} service
      *
      * @param request The {} request message
-     * @param ctx Actor context for actor operations
+     * @param ctx Actr context for actr operations
      * @return {} response message
      */
     override suspend fun {}(request: {}, ctx: ActrContext): {} {{

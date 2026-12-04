@@ -9,7 +9,7 @@
 
 ## §0 TL;DR
 
-TD-006 已经收敛并修复。最后落地的是一组组合修复，而不是单点：`mock-loran` 不再把 role-negotiation / relay 错发给旁观连接，`RouteCandidates` 优先最新 live actor；`sw-host` 在 stale peer、disconnected/failed/closed、以及 DOM `command_error` 时会真正清 transport、失效 discovered target 并拒绝 pending RPC；DOM/SW 侧补了 `CLIENT_UNREGISTER`、按浏览器窗口 remap 清理旧 client、串行处理同一 `MessagePort`、lane-0 `bindRpcPort` 重绑与 stale peer 替换。修复后验证结果是 `SUITES='BasicFunction MultiTab' bash start-mock.sh` `12/12` 全过，`SUITES=BasicFunction` 复跑 `6/6` 也全过，所以此前剩下的 `1-0 Basic Echo Connectivity` 也一并不再复现。
+TD-006 已经收敛并修复。最后落地的是一组组合修复，而不是单点：`mock-loran` 不再把 role-negotiation / relay 错发给旁观连接，`RouteCandidates` 优先最新 live actr；`sw-host` 在 stale peer、disconnected/failed/closed、以及 DOM `command_error` 时会真正清 transport、失效 discovered target 并拒绝 pending RPC；DOM/SW 侧补了 `CLIENT_UNREGISTER`、按浏览器窗口 remap 清理旧 client、串行处理同一 `MessagePort`、lane-0 `bindRpcPort` 重绑与 stale peer 替换。修复后验证结果是 `SUITES='BasicFunction MultiTab' bash start-mock.sh` `12/12` 全过，`SUITES=BasicFunction` 复跑 `6/6` 也全过，所以此前剩下的 `1-0 Basic Echo Connectivity` 也一并不再复现。
 
 ---
 
@@ -44,7 +44,7 @@ TD-006 已经收敛并修复。最后落地的是一组组合修复，而不是�
 
 - `1 client + RPC` 全通。
 - `2+ client + 不做 RPC` 可通。
-- `2+ actor runtime + 做 RPC` 全挂。
+- `2+ actr runtime + 做 RPC` 全挂。
 - 6-5 另含 “1 SW 多 workload” 维度，所以它既可能共用 TD-006 根因，也可能叠加 `WORKLOAD` / `register_workload` 范畴的问题。
 
 ### 1.2 6-2 测试流程代码
@@ -79,10 +79,10 @@ browser.createBrowserContext()          // 全新 incognito
 ```text
 T0  server ready
 T1  client1 opened
-T2  client1 registers in SW, actor_id=4@.../echo-client-app
+T2  client1 registers in SW, actr_id=4@.../echo-client-app
 T3  mock-loran: client1 WS bound, serial=4
 T4  client2 opened
-T5  client2 registers, actor_id=5@.../echo-client-app
+T5  client2 registers, actr_id=5@.../echo-client-app
 T6  mock-loran: client2 WS bound, serial=5
 T7  waitForEchoWorking(client1)
     -> DOM 显示 📤 Sending
@@ -132,7 +132,7 @@ TD-004 diagnostic agent 留下过一句非常重要的次要发现：
 
 - `SwRuntime::new` 现在按 `client_id` 分区 credential namespace。
 - 代码位置：`packages/actr-web/crates/sw-host/src/runtime.rs:558-560`。
-- 实测证据：mock-loran 日志能看到两个 client 独立 serial（4 和 5），且 `WS actor rebound` WARN 不再 fire。
+- 实测证据：mock-loran 日志能看到两个 client 独立 serial（4 和 5），且 `WS actr rebound` WARN 不再 fire。
 - 所以 TD-004 的根因链已经断开，不再是 TD-006 的解释。
 
 ### 2.3 `CLIENTS` / `ClientContext` 单例
@@ -149,10 +149,10 @@ TD-004 diagnostic agent 留下过一句非常重要的次要发现：
 
 **结论**：已排除。
 
-- `actor.sw.js` 在 SW 全局维护的是 `clientPorts: Map<clientId, port>`。
-- 代码位置：`packages/actr-web/packages/web-sdk/src/actor.sw.js:105-106`。
+- `actr.sw.js` 在 SW 全局维护的是 `clientPorts: Map<clientId, port>`。
+- 代码位置：`packages/actr-web/packages/web-sdk/src/actr.sw.js:105-106`。
 - `DOM_PORT_INIT` 时按 `clientId` 入表；之后 `control` / `webrtc_event` / `fast_path_data` / `register_datachannel_port` 都是通过闭包捕获的那个 `clientId` 回到 Rust。
-- 代码位置：`packages/actr-web/packages/web-sdk/src/actor.sw.js:521-586`。
+- 代码位置：`packages/actr-web/packages/web-sdk/src/actr.sw.js:521-586`。
 - 也就是说“两个 tab 把 DOM port 混了”这类错配，从代码结构上已经讲不通。
 
 ---
@@ -174,7 +174,7 @@ TD-004 diagnostic agent 留下过一句非常重要的次要发现：
 - `WasmWorkload` 只是包了一层 `Rc<dyn Fn(...) -> Future>`；`clone()` 复制的是共享 handler，不是独立实例。
 - 代码位置：`packages/actr-web/crates/sw-host/src/workload.rs:32-38`、`61-80`。
 - WBG 路径里 `dispatchFn` 也是在 SW 启动时注册一次，全局复用。
-- 代码位置：`packages/actr-web/packages/web-sdk/src/actor.sw.js:406-435`。
+- 代码位置：`packages/actr-web/packages/web-sdk/src/actr.sw.js:406-435`。
 
 **为什么又不是最高嫌疑**：
 
@@ -188,8 +188,8 @@ TD-004 diagnostic agent 留下过一句非常重要的次要发现：
 
 **验证方法**：
 
-- 在 `runtime.rs:2633-2715` 与 `3001-3060` 周围打印 `client_id`、`actor_id`、`request_id`、`route_key`、dispatch enter/resolve。
-- 如有需要，再在 `actor.sw.js:406-435` 的 `dispatchFn` 周围加 JS console，确认同一套 guest 是否交错处理多个 actor 的请求。
+- 在 `runtime.rs:2633-2715` 与 `3001-3060` 周围打印 `client_id`、`actr_id`、`request_id`、`route_key`、dispatch enter/resolve。
+- 如有需要，再在 `actr.sw.js:406-435` 的 `dispatchFn` 周围加 JS console，确认同一套 guest 是否交错处理多个 actr 的请求。
 
 ### B. inbound dispatcher / mailbox / scheduler 存在“单 peer”隐含假设
 
@@ -414,13 +414,13 @@ await page.evaluateOnNewDocument(() => {
 
 ### 4.2 侵入：sw-host trace
 
-这一档的目标是把链路拆成 7 个检查点，确认请求到底死在哪一段。因为 `actor.sw.js` 已经把 SW console 广播到页面，所以这些 Rust `log::info!` 最终可以直接在 DOM page console 里看到，不必先搞 CDP attach SW target。
+这一档的目标是把链路拆成 7 个检查点，确认请求到底死在哪一段。因为 `actr.sw.js` 已经把 SW console 广播到页面，所以这些 Rust `log::info!` 最终可以直接在 DOM page console 里看到，不必先搞 CDP attach SW target。
 
 **推荐打点位置**：
 
 1. `packages/actr-web/crates/sw-host/src/runtime.rs:3001-3060`
    `handle_dom_control`
-   打：`client_id` / `route_key` / `request_id` / `actor_id`
+   打：`client_id` / `route_key` / `request_id` / `actr_id`
 
 2. `packages/actr-web/crates/sw-host/src/runtime.rs:3136-3154` 与 `1398-1409`
    `discover_target_with_retry` / `ensure_peer_with_retry` / `ensure_peer`
@@ -428,7 +428,7 @@ await page.evaluateOnNewDocument(() => {
 
 3. `packages/actr-web/crates/sw-host/src/runtime.rs:1341-1355`
    `send_webrtc_command`
-   打：`client_id` / `actor_id` / `action` / `peer_id`
+   打：`client_id` / `actr_id` / `action` / `peer_id`
 
 4. `packages/actr-web/crates/sw-host/src/runtime.rs:3182-3256`
    `handle_dom_webrtc_event` / `register_datachannel_port`
@@ -474,7 +474,7 @@ await page.evaluateOnNewDocument(() => {
 - `crates/actr-mock-loran/src/signaling.rs`
   - `RoleNegotiation` 改成只投递给 `from/to` 两端，不再把 target 侧 `RoleAssignment` 广播给所有非 sender 连接。
   - 普通 relay 在 target 未绑定时改为 `warn + drop`，不再走“发给所有其他连接”的旧兼容分支。
-  - `RouteCandidatesRequest` 改成只收集有活跃 WS 绑定的 actor，并优先最新 live registration。
+  - `RouteCandidatesRequest` 改成只收集有活跃 WS 绑定的 actr，并优先最新 live registration。
 - `packages/actr-web/crates/sw-host/src/runtime.rs`
   - stale peer / `datachannel_not_open` / `peer not found` 会真正触发 transport cleanup、peer reset、discovered target 失效与 pending RPC reject。
   - `disconnected` / `failed` / `closed` 现在都会同步关掉 transport，避免旧 handle 与旧 peer 状态残留。
@@ -484,10 +484,10 @@ await page.evaluateOnNewDocument(() => {
 - DOM / SW 侧
   - `packages/actr-web/packages/actr-dom/src/sw-bridge.ts`
   - `packages/actr-web/packages/actr-dom/src/webrtc-coordinator.ts`
-  - `packages/actr-web/packages/web-sdk/src/actor.sw.js`
-  - `packages/actr-web/packages/web-sdk/src/actor.sw.js`
-  - `crates/actr-cli/assets/web-runtime/actor.sw.js`
-  - `crates/actr-cli/assets/web-runtime/actor.sw.js`
+  - `packages/actr-web/packages/web-sdk/src/actr.sw.js`
+  - `packages/actr-web/packages/web-sdk/src/actr.sw.js`
+  - `crates/actr-cli/assets/web-runtime/actr.sw.js`
+  - `crates/actr-cli/assets/web-runtime/actr.sw.js`
   - `crates/actr-cli/assets/web-runtime/actr-host.html`
   - 这些地方补了 `CLIENT_UNREGISTER`、同 browser window remap 时清理旧 client、串行处理同一 `MessagePort`、lane-0 `bindRpcPort` 重绑、stale peer fast-fail 与 pending frame cleanup。
 - echo 示例与 harness
@@ -537,22 +537,22 @@ await page.evaluateOnNewDocument(() => {
 **TD-004 已经被修掉** 的直接证据：
 
 ```text
-mock-loran: registered actor (http) serial=3 name="EchoService"
-mock-loran: WS bound to HTTP-registered actor actor_id=3@.../EchoService
-mock-loran: registered actor (http) serial=4 name="echo-client-app"
-mock-loran: WS bound to HTTP-registered actor actor_id=4@.../echo-client-app
-mock-loran: registered actor (http) serial=5 name="echo-client-app"
-mock-loran: WS bound to HTTP-registered actor actor_id=5@.../echo-client-app
+mock-loran: registered actr (http) serial=3 name="EchoService"
+mock-loran: WS bound to HTTP-registered actr actr_id=3@.../EchoService
+mock-loran: registered actr (http) serial=4 name="echo-client-app"
+mock-loran: WS bound to HTTP-registered actr actr_id=4@.../echo-client-app
+mock-loran: registered actr (http) serial=5 name="echo-client-app"
+mock-loran: WS bound to HTTP-registered actr actr_id=5@.../echo-client-app
 ```
 
 同时：
 
-- **没有** `WS actor rebound` WARN。
+- **没有** `WS actr rebound` WARN。
 - discover 阶段常能看到 `route candidates response count=1 target_type=acme.EchoService`。
 
 这两点合起来说明：
 
-- “第二个 client 抢走第一个 client 的 actor_id / ws 绑定”那条链已经不成立。
+- “第二个 client 抢走第一个 client 的 actr_id / ws 绑定”那条链已经不成立。
 - 当前挂起点在 credential / discover 之后。
 
 ### 7.3 关键代码位置
@@ -571,7 +571,7 @@ mock-loran: WS bound to HTTP-registered actor actor_id=5@.../echo-client-app
 | `packages/actr-web/crates/sw-host/src/context.rs` | `21-131` | `RuntimeContext` 与 `call_raw()` 的 `sender_actr_id` |
 | `packages/actr-web/packages/actr-dom/src/sw-bridge.ts` | `35-48`、`75-89`、`219-223` | WebRTC command/event schema 只带 `peerId` |
 | `packages/actr-web/packages/actr-dom/src/webrtc-coordinator.ts` | `28`、`74-78`、`151-158`、`445-503` | DOM peer map、create_peer、DataChannel open/close |
-| `packages/actr-web/packages/web-sdk/src/actor.sw.js` | `105-106`、`521-586` | `clientPorts` + per-`clientId` 路由 |
+| `packages/actr-web/packages/web-sdk/src/actr.sw.js` | `105-106`、`521-586` | `clientPorts` + per-`clientId` 路由 |
 | `packages/actr-web/examples/echo/test-auto.js` | `855-903` | 6-2 测试实现 |
 | `crates/actr-mock-loran/src/signaling.rs` | `557-611` | `RoleNegotiation` 回包当前会对所有非 sender 连接扇出 |
 | `crates/actr-mock-loran/src/signaling.rs` | `614-631` | 普通 relay 则是按 target 精确转发 |
@@ -595,7 +595,7 @@ NODE_PATH=/home/l/.local/n/lib/node_modules \
 
 ### 7.5 历史教训
 
-- `page.on('console')` 只能天然抓 page console，抓不到 SW console；不过当前 `actor.sw.js` 已经会把 SW log 转发回页面，所以新增 Rust `log::info!` 是能被现有测试看到的。
+- `page.on('console')` 只能天然抓 page console，抓不到 SW console；不过当前 `actr.sw.js` 已经会把 SW log 转发回页面，所以新增 Rust `log::info!` 是能被现有测试看到的。
 - 改 `sw-host` 代码后如果忘了同步 `crates/actr-cli/assets/web-runtime/` 并重建 `actr`，很容易拿旧 wasm 做新诊断。
 - **不要过早把 mock 多 client 失败等同于生产 runtime 根因**：`mock-loran` 的 `RoleNegotiation` 扇出语义本身就可能放大或制造 multi-client 异常。
 

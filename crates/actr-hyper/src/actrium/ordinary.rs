@@ -26,7 +26,7 @@ impl OrdinaryServiceGuard {
         let routes: BTreeSet<_> = metadata.routes.into_keys().collect();
         Self {
             peer_types,
-            front_type: metadata.front_actor_type,
+            front_type: metadata.front_actr_type,
             routes,
             streams_allowed,
         }
@@ -39,7 +39,7 @@ impl IncomingGuard for OrdinaryServiceGuard {
         if request.envelope.direction == Some(Direction::Response as i32) {
             return Ok(());
         }
-        let caller_type = request.caller.and_then(|(_, actor_type)| actor_type);
+        let caller_type = request.caller.and_then(|(_, actr_type)| actr_type);
         if caller_type != Some(&self.front_type)
             || !self.routes.contains(&request.envelope.route_key)
         {

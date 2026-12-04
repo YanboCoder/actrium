@@ -11,12 +11,12 @@
     "clean": "rm -rf dist"
   },
   "keywords": [
-    "actor-rtc",
+    "actr",
     "webrtc",
     "dom",
     "forwarding-layer"
   ],
-  "author": "Actor-RTC Team",
+  "author": "Actr Team",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

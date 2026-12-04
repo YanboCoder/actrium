@@ -60,6 +60,10 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match &cli.command {
+        Some(Commands::CheckDatabase) => {
+            let config_path = ApplicationLauncher::find_config_file(&cli.config)?;
+            ApplicationLauncher::check_database(&config_path)
+        }
         Some(Commands::Test { config_file }) => {
             let config_path =
                 ApplicationLauncher::find_config_file(config_file.as_ref().unwrap_or(&cli.config))?;
@@ -80,6 +84,23 @@ fn main() -> Result<()> {
 }
 
 impl ApplicationLauncher {
+    fn check_database(config_path: &Path) -> Result<()> {
+        let config = LoranConfig::from_file(config_path)
+            .map_err(|error| Error::custom(format!("Failed to load configuration: {error}")))?;
+        if config.requires_database() {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(platform::storage::Database::check_existing_schema(
+                    &config.sqlite_path,
+                ))
+                .map_err(|error| {
+                    Error::custom(format!("Loran database preflight failed: {error:#}"))
+                })?;
+        }
+        Ok(())
+    }
+
     /// Find config file with fallback locations
     fn find_config_file(provided_path: &PathBuf) -> Result<PathBuf> {
         // If the provided path is not the default "config.toml", check if it exists

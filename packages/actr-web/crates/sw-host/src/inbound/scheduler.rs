@@ -1,17 +1,17 @@
 //! Scheduler for message dispatch.
 //!
-//! Schedules messages into actor execution serially.
+//! Schedules messages into actr execution serially.
 //! Mirrors the scheduler logic used in actr.
 //!
 //! # Architecture position
 //!
 //! ```text
-//! Mailbox → MailboxProcessor → Scheduler → Actor
+//! Mailbox → MailboxProcessor → Scheduler → Actr
 //! ```
 //!
 //! Scheduler guarantees:
-//! - Messages for the same actor execute serially
-//! - Messages for different actors can interleave concurrently through async execution
+//! - Messages for the same actr execute serially
+//! - Messages for different actrs can interleave concurrently through async execution
 //! - Priority-aware scheduling is supported
 
 use std::cell::RefCell;
@@ -25,8 +25,8 @@ use actr_protocol::ActrId;
 use actr_web_common::WebResult;
 use wasm_bindgen_futures::spawn_local;
 
-/// Actor processing callback type.
-pub type ActorHandler = Rc<dyn Fn(MessageRecord) -> Pin<Box<dyn Future<Output = WebResult<()>>>>>;
+/// Actr processing callback type.
+pub type ActrHandler = Rc<dyn Fn(MessageRecord) -> Pin<Box<dyn Future<Output = WebResult<()>>>>>;
 
 /// Scheduled item.
 struct ScheduleItem {
@@ -34,8 +34,8 @@ struct ScheduleItem {
     on_complete: Option<Box<dyn FnOnce(WebResult<()>)>>,
 }
 
-/// Actor queue state.
-struct ActorQueue {
+/// Actr queue state.
+struct ActrQueue {
     /// Pending message queue.
     pending: VecDeque<ScheduleItem>,
 
@@ -43,7 +43,7 @@ struct ActorQueue {
     processing: bool,
 }
 
-impl ActorQueue {
+impl ActrQueue {
     fn new() -> Self {
         Self {
             pending: VecDeque::new(),
@@ -55,13 +55,13 @@ impl ActorQueue {
 /// Shared inner state for the Scheduler.
 ///
 /// Wrapped in `Rc` so that `spawn_local` closures can hold a reference
-/// and continue processing the actor queue after each message completes.
+/// and continue processing the actr queue after each message completes.
 struct SchedulerInner {
-    /// Actor handler callback.
-    handler: RefCell<Option<ActorHandler>>,
+    /// Actr handler callback.
+    handler: RefCell<Option<ActrHandler>>,
 
-    /// Per-actor queues.
-    actor_queues: RefCell<HashMap<ActrId, ActorQueue>>,
+    /// Per-actr queues.
+    actr_queues: RefCell<HashMap<ActrId, ActrQueue>>,
 
     /// Whether the scheduler is running.
     running: RefCell<bool>,
@@ -69,7 +69,7 @@ struct SchedulerInner {
 
 /// Message scheduler.
 ///
-/// Ensures serial execution per actor while allowing different actors to interleave.
+/// Ensures serial execution per actr while allowing different actrs to interleave.
 /// Uses `Rc<SchedulerInner>` so the async processing loop can retain the required state.
 #[derive(Clone)]
 pub struct Scheduler {
@@ -82,14 +82,14 @@ impl Scheduler {
         Self {
             inner: Rc::new(SchedulerInner {
                 handler: RefCell::new(None),
-                actor_queues: RefCell::new(HashMap::new()),
+                actr_queues: RefCell::new(HashMap::new()),
                 running: RefCell::new(false),
             }),
         }
     }
 
-    /// Set the actor handler callback.
-    pub fn set_handler(&self, handler: ActorHandler) {
+    /// Set the actr handler callback.
+    pub fn set_handler(&self, handler: ActrHandler) {
         *self.inner.handler.borrow_mut() = Some(handler);
     }
 
@@ -107,15 +107,15 @@ impl Scheduler {
 
     /// Schedule a message.
     ///
-    /// Enqueues the message into the actor queue so it executes serially.
-    pub fn schedule(&self, actor_id: ActrId, message: MessageRecord) {
-        self.schedule_with_callback(actor_id, message, None);
+    /// Enqueues the message into the actr queue so it executes serially.
+    pub fn schedule(&self, actr_id: ActrId, message: MessageRecord) {
+        self.schedule_with_callback(actr_id, message, None);
     }
 
     /// Schedule a message with an optional completion callback.
     pub fn schedule_with_callback(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         message: MessageRecord,
         on_complete: Option<Box<dyn FnOnce(WebResult<()>)>>,
     ) {
@@ -131,17 +131,15 @@ impl Scheduler {
 
         let msg_id = message.id;
         log::debug!(
-            "[Scheduler] Scheduling message {} for actor {:?}",
+            "[Scheduler] Scheduling message {} for actr {:?}",
             msg_id,
-            actor_id
+            actr_id
         );
 
         // Enqueue the message.
         let should_process = {
-            let mut queues = self.inner.actor_queues.borrow_mut();
-            let queue = queues
-                .entry(actor_id.clone())
-                .or_insert_with(ActorQueue::new);
+            let mut queues = self.inner.actr_queues.borrow_mut();
+            let queue = queues.entry(actr_id.clone()).or_insert_with(ActrQueue::new);
             queue.pending.push_back(ScheduleItem {
                 message,
                 on_complete,
@@ -152,19 +150,19 @@ impl Scheduler {
         };
 
         if should_process {
-            Self::process_actor_queue(Rc::clone(&self.inner), actor_id);
+            Self::process_actr_queue(Rc::clone(&self.inner), actr_id);
         }
     }
 
-    /// Process one actor queue until it becomes empty.
+    /// Process one actr queue until it becomes empty.
     ///
     /// Uses `Rc<SchedulerInner>` instead of `&self` so the `spawn_local` closure
     /// can retain the necessary state and continue with the next message.
-    fn process_actor_queue(inner: Rc<SchedulerInner>, actor_id: ActrId) {
+    fn process_actr_queue(inner: Rc<SchedulerInner>, actr_id: ActrId) {
         // Mark the queue as processing.
         {
-            let mut queues = inner.actor_queues.borrow_mut();
-            if let Some(queue) = queues.get_mut(&actor_id) {
+            let mut queues = inner.actr_queues.borrow_mut();
+            if let Some(queue) = queues.get_mut(&actr_id) {
                 if queue.processing {
                     return; // Already processing.
                 }
@@ -178,8 +176,8 @@ impl Scheduler {
         let Some(handler) = handler else {
             log::warn!("[Scheduler] No handler set");
             // Reset the processing flag since we cannot proceed.
-            let mut queues = inner.actor_queues.borrow_mut();
-            if let Some(queue) = queues.get_mut(&actor_id) {
+            let mut queues = inner.actr_queues.borrow_mut();
+            if let Some(queue) = queues.get_mut(&actr_id) {
                 queue.processing = false;
             }
             return;
@@ -190,16 +188,14 @@ impl Scheduler {
             loop {
                 // Pop the next message from the queue.
                 let item = {
-                    let mut queues = inner.actor_queues.borrow_mut();
-                    queues
-                        .get_mut(&actor_id)
-                        .and_then(|q| q.pending.pop_front())
+                    let mut queues = inner.actr_queues.borrow_mut();
+                    queues.get_mut(&actr_id).and_then(|q| q.pending.pop_front())
                 };
 
                 let Some(item) = item else {
                     // The queue is empty, so mark it idle.
-                    let mut queues = inner.actor_queues.borrow_mut();
-                    if let Some(queue) = queues.get_mut(&actor_id) {
+                    let mut queues = inner.actr_queues.borrow_mut();
+                    if let Some(queue) = queues.get_mut(&actr_id) {
                         queue.processing = false;
                     }
                     break;
@@ -234,17 +230,17 @@ impl Scheduler {
     /// Return the number of pending messages.
     pub fn pending_count(&self) -> usize {
         self.inner
-            .actor_queues
+            .actr_queues
             .borrow()
             .values()
             .map(|q| q.pending.len())
             .sum()
     }
 
-    /// Return the number of actors currently being processed.
-    pub fn active_actors(&self) -> usize {
+    /// Return the number of actrs currently being processed.
+    pub fn active_actrs(&self) -> usize {
         self.inner
-            .actor_queues
+            .actr_queues
             .borrow()
             .values()
             .filter(|q| q.processing)
@@ -266,6 +262,6 @@ mod tests {
     fn test_scheduler_creation() {
         let scheduler = Scheduler::new();
         assert_eq!(scheduler.pending_count(), 0);
-        assert_eq!(scheduler.active_actors(), 0);
+        assert_eq!(scheduler.active_actrs(), 0);
     }
 }

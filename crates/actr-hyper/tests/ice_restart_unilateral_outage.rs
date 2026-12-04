@@ -41,7 +41,7 @@ fn wifi() -> NetworkTransportFlags {
 async fn unilateral_outage_offerer_resends_offer_on_attempt1_wake() {
     install_test_crypto_provider();
 
-    // Production Loran uses reverse ActorId ordering for the role tie-break.
+    // Production Loran uses reverse ActrId ordering for the role tie-break.
     // A is the mobile/Answerer side and B is the service/Offerer side.
     let mut pair = MobileRtcPairHarness::new(52_201, 52_202).await;
     pair.establish(ConnectionInitiator::B).await;

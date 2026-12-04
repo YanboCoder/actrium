@@ -1,6 +1,6 @@
 //! Lifecycle management layer (non-architectural layer)
 //!
-//! Responsible for Actor system lifecycle management:
+//! Responsible for Actr system lifecycle management:
 //! - `node::Inner`: internal running-state struct used by `Node<S>` / `ActrRef`.
 
 pub(crate) mod compat_lock;

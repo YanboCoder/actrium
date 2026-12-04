@@ -1,6 +1,6 @@
 //! # actr-platform-traits
 //!
-//! Platform abstraction traits for Actor-RTC.
+//! Platform abstraction traits for Actr.
 //!
 //! This crate defines the boundary between platform-agnostic orchestration logic
 //! (Hyper, ActrNode runtime) and platform-specific implementations (native, web).

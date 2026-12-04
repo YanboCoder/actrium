@@ -72,7 +72,7 @@ pub struct DetachedSignature {
     pub value: String,
 }
 
-/// Publisher Profile carried inline. Its full format belongs to the Actor
+/// Publisher Profile carried inline. Its full format belongs to the Actr
 /// Package specification; only the members checked here are modeled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PublisherProfile {
@@ -556,7 +556,7 @@ impl RealmSigningKeys {
 impl PublisherProfile {
     /// Checks the descriptor-level rules: schema, `domain` equal to the
     /// authority host, and signature shape. The profile signature itself is
-    /// verified under the Actor Package specification.
+    /// verified under the Actr Package specification.
     pub fn validate_for(&self, domain: &str) -> Result<(), AuthorityDescriptorError> {
         let invalid = AuthorityDescriptorError::InvalidPublisher;
         if self.schema != PUBLISHER_PROFILE_SCHEMA {

@@ -34,9 +34,9 @@ import { ActrNode, PayloadType } from '@actrium/actr';
 
 async function main() {
   const node = await ActrNode.fromConfig('./manifest.toml');
-  const actorRef = await node.start();
+  const actrRef = await node.start();
 
-  const [serverId] = await actorRef.discover(
+  const [serverId] = await actrRef.discover(
     { publisher: 'actrium', name: 'EchoService', version: '0.2.1-beta' },
     1,
   );
@@ -45,7 +45,7 @@ async function main() {
     throw new Error('没有发现 EchoService');
   }
 
-  const response = await actorRef.call(
+  const response = await actrRef.call(
     serverId,
     'echo.EchoService.Echo',
     PayloadType.RpcReliable,
@@ -54,8 +54,8 @@ async function main() {
   );
 
   console.log(response.toString());
-  actorRef.shutdown();
-  await actorRef.waitForShutdown();
+  actrRef.shutdown();
+  await actrRef.waitForShutdown();
 }
 
 main().catch(console.error);
@@ -65,11 +65,11 @@ main().catch(console.error);
 
 - `ActrNode.fromConfig(configPath)`：从 `manifest.toml` 启动
   `ActrNode` 包装层。
-- `ActrRef.discover(targetType, count)`：发现远端 actor。
+- `ActrRef.discover(targetType, count)`：发现远端 actr。
 - `ActrRef.resolveDependency(alias)`：在发现前解析 manifest 依赖别名。
 - `ActrRef.call(target, routeKey, payloadType, payload, timeoutMs)`：发起远端 RPC。
 - `ActrRef.tell(target, routeKey, payloadType, payload)`：发送单向远端消息。
-- `ActrRef.shutdown()` 与 `waitForShutdown()`：关闭 actor 并等待完成。
+- `ActrRef.shutdown()` 与 `waitForShutdown()`：关闭 actr 并等待完成。
 
 ## 与 Rust Node Typestate 的关系
 
@@ -92,12 +92,12 @@ edition = 1
 exports = []
 
 [package]
-name = "my-actor"
-description = "My Actor"
+name = "my-actr"
+description = "My Actr"
 
-[package.actor]
+[package.actr]
 publisher = "actr"
-name = "my-actor"
+name = "my-actr"
 
 [network]
 bind_address = "0.0.0.0:0"
@@ -132,7 +132,7 @@ npm run codegen -- --config examples/echo-client/manifest.toml
   读取依赖 alias，并递归扫描 proto 根目录；若存在 lock，则必须使用包含 alias
   的 v2 格式。
 - proto 默认来源为 `examples/echo-client/protos/remote`。
-- 输出包括 protobuf 编解码、路由辅助，以及 `local.actor.ts`。
+- 输出包括 protobuf 编解码、路由辅助，以及 `local.actr.ts`。
 
 ## 构建
 

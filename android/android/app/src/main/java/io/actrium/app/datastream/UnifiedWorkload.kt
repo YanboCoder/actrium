@@ -3,17 +3,17 @@
  *
  * This Workload handles both local and remote service requests using the UnifiedDispatcher.
  * Local requests are routed to your UnifiedHandler implementation.
- * Remote requests are forwarded to discovered remote actors.
+ * Remote requests are forwarded to discovered remote actrs.
  */
 package io.actrium.app.datastream
 
 import android.util.Log
 import io.actrium.app.datastream.generated.UnifiedDispatcher
 import io.actrium.app.datastream.generated.UnifiedHandler
-import io.actor_rtc.actr.ActrId
-import io.actor_rtc.actr.ContextBridge
-import io.actor_rtc.actr.RpcEnvelopeBridge
-import io.actor_rtc.actr.WorkloadBridge
+import io.actrium.actr.ContextBridge
+import io.actrium.actr.RpcEnvelopeBridge
+import io.actrium.actr.dsl.ErrorEvent
+import io.actrium.actr.dsl.Workload
 
 /**
  * Unified Workload
@@ -21,9 +21,8 @@ import io.actor_rtc.actr.WorkloadBridge
  * Usage:
  * ```kotlin
  * val handler = MyUnifiedHandler()
- * val workload = UnifiedWorkload(handler)
- * val system = createActrSystem(configPath)
- * val node = system.attach(workload)
+ * val workload = dynamicWorkload(lifecycle = UnifiedWorkload(handler))
+ * val node = ActrNode.linked(configPath, actrType, workload)
  * val actrRef = node.start()
  *
  * // Wait for remote service discovery
@@ -34,18 +33,12 @@ import io.actor_rtc.actr.WorkloadBridge
  * ```
  */
 class UnifiedWorkload(
-    private val handler: UnifiedHandler,
-    private val realm: String = "actro@example.com"
-) : WorkloadBridge {
+    private val handler: UnifiedHandler
+) : Workload {
 
     companion object {
         private const val TAG = "UnifiedWorkload"
     }
-
-    private val selfId = ActrId(
-        realm = realm,
-        serialNumber = System.currentTimeMillis().toULong()
-    )
 
     override suspend fun onStart(ctx: ContextBridge) {
         Log.i(TAG, "UnifiedWorkload.onStart")
@@ -54,6 +47,10 @@ class UnifiedWorkload(
         UnifiedDispatcher.discoverRemoteServices(ctx)
         Log.i(TAG, "✅ Remote services discovered")
     }
+
+    override suspend fun onReady(ctx: ContextBridge) = Unit
+
+    override suspend fun onError(ctx: ContextBridge, event: ErrorEvent) = Unit
 
     override suspend fun onStop(ctx: ContextBridge) {
         Log.i(TAG, "UnifiedWorkload.onStop")
@@ -64,7 +61,7 @@ class UnifiedWorkload(
      *
      * Uses the UnifiedDispatcher to route requests to:
      * - Local handler methods for local service routes
-     * - Remote actors for remote service routes
+     * - Remote actrs for remote service routes
      */
     override suspend fun dispatch(ctx: ContextBridge, envelope: RpcEnvelopeBridge): ByteArray {
         Log.i(TAG, "🔀 dispatch() called")

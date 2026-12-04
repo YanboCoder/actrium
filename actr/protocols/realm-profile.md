@@ -27,7 +27,7 @@ creating a new Realm there and migrating application data; the old Realm is
 retired.
 
 This document does not define the signaling, identity, or ICE protocols an
-Actr Facility Provider exposes, the Actor credential format, or application
+Actr Facility Provider exposes, the Actr credential format, or application
 permissions inside an application instance. Realm membership (members, Realm
 invites, and Realm client keys) is defined in
 [Actr Realm Membership](realm-membership.md).
@@ -124,10 +124,10 @@ A Realm Profile is a UTF-8 JSON object. Member names use snake_case.
 | `packages[ref].href` | HTTPS download address, or an absolute local path when `local_path` is present. Existing filename hints are supported. |
 | `packages[ref].sha256` | SHA-256 of all archive bytes, as 64 lowercase hexadecimal digits. Omit only for a local Front with `allow_rebuild: true`. |
 | `packages[ref].local_path` | Optional signed declaration for the selected Front: `signing_key_id` and `allow_rebuild`. |
-| `packages[ref].type` | Exact Actor type `publisher/program@version` declared by that archive's manifest. |
+| `packages[ref].type` | Exact Actr type `publisher/program@version` declared by that archive's manifest. |
 | `packages[ref].dependencies` | Optional map from a dependency alias in that package's manifest to a selected key in `packages`. See Section 4.3. |
 | `issuer.url` | Registration and verification endpoint of the Issuer. |
-| `issuer.keys` | Realm issuer public keys used to verify Actor credentials, 1 to 3 entries (Section 6.1). |
+| `issuer.keys` | Realm issuer public keys used to verify Actr credentials, 1 to 3 entries (Section 6.1). |
 | `provider.id` | Actr Facility Provider ID: the Actr Facility Provider's canonical DNS authority. It never changes during the Realm's life. |
 | `provider.signaling` | Signaling endpoints. Entries sharing a `control_plane_id` are replicas or failover entries of one Actr Facility Provider control plane, not a federation. |
 | `provider.ice` | STUN and TURN endpoints. TURN entries name the `credential_audience` for short-lived TURN credentials. |
@@ -151,13 +151,13 @@ members.
 
 ### 4.1 Application-instance package selection
 
-The Realm selects its Service and Front by naming two entries in `packages`. Other entries are available to authorized deployments. Membership, Actor identity, routing and startup are governed separately.
+The Realm selects its Service and Front by naming two entries in `packages`. Other entries are available to authorized deployments. Membership, Actr identity, routing and startup are governed separately.
 
 ### 4.2 Package-selection validation
 
 1. An `active` Profile **MUST** supply `primary_package`, `front_package` and `packages`. A `retired` Profile may omit the entire selection. Reject partial selections.
 2. `packages` is a JSON object with 2–32 entries. Keys consist of 1–63 lowercase ASCII letters, digits or hyphens and start and end with a letter or digit.
-3. When a selection is present, `primary_package` and `front_package` **MUST** exactly match two distinct map keys whose entries have different Actor types.
+3. When a selection is present, `primary_package` and `front_package` **MUST** exactly match two distinct map keys whose entries have different Actr types.
 4. Each entry **MUST** include an exact `type` (`publisher/program@version`). Download entries require HTTPS `href` and a fixed `sha256`. The selected Front alone may declare `local_path`, with an absolute local `.actr` path or a legacy filename hint as `href`, and a `service` dependency bound to `primary_package`. Fixed entries retain an immutable digest for each exact type. Receivers **MUST** reject version ranges and `latest`.
 5. The complete signed Profile is at most 64 KiB. Receivers **MUST** reject oversized documents and duplicate JSON members.
 6. If supplied, `packages[ref].dependencies` **MUST** be a JSON object. Keys are nonempty dependency aliases without leading or trailing whitespace; each value **MUST** exactly match a key in `packages`. Reject references to missing packages.
@@ -178,10 +178,10 @@ The Realm selects its Service and Front by naming two entries in `packages`. Oth
 
 Here `ui` selects the `notes` package for its `service` dependency, and `notes` selects the `index` package for its `index` dependency. See [realm-package-dependencies.json](examples/realm-package-dependencies.json) for a complete package selection.
 
-- Aliases are case-sensitive and **MUST** match dependencies in the source package's verified, signed manifest. Consumers using a binding **MUST** check that the target's exact type satisfies the manifest's `actor` and `version`, and continue to enforce contracts and dependency locks. A Profile cannot override constraints signed by the package Publisher.
+- Aliases are case-sensitive and **MUST** match dependencies in the source package's verified, signed manifest. Consumers using a binding **MUST** check that the target's exact type satisfies the manifest's `actr` and `version`, and continue to enforce contracts and dependency locks. A Profile cannot override constraints signed by the package Publisher.
 - If the selected Front binds its `service` alias, the target **MUST** be `primary_package`. Reject a conflicting selection before loading the Front.
 - The field may be absent or bind only some aliases. Unlisted aliases continue to use the package's normal dependency resolution. An absent field or empty object does not assert that a package has no dependencies; `required` remains defined by the package manifest.
-- Cycles, including self-references, are allowed. These are package selections, not startup order, Actor instances, replica counts or ActorId route bindings. They grant no authority to create or call instances.
+- Cycles, including self-references, are allowed. These are package selections, not startup order, Actr instances, replica counts or ActrId route bindings. They grant no authority to create or call instances.
 - Bindings are part of the signed package selection. Changes **MUST** increase the Profile `sequence` and atomically replace both selectors and the complete `packages` map.
 
 Existing Profiles can omit this field. Older consumers that ignore unknown members do not interpret it; deployments cannot assume that a Host implements dependency startup or binding merely because the description is present.
@@ -220,7 +220,7 @@ it, an Actr Host **MUST** stop using the Realm.
 
 Resolve the Service reference from `packages[primary_package]` and the Front reference from
 `packages[front_package]`. For a downloadable Front, the client opening an existing Realm fetches the Front archive. It
-checks the Front's required Service dependency against the Service reference's exact Actor type
+checks the Front's required Service dependency against the Service reference's exact Actr type
 and confirms the RPC contract with the authenticated Service during Attach, before running the Guest.
 The Service Host verifies the Service archive and checks the selected Front's dependency and RPC
 contract against it before admitting the Front.
@@ -228,14 +228,14 @@ contract against it before admitting the Front.
 Downloads **MUST** use the selected `href` and a credential-free HTTPS GET. Check fixed archives
 against their whole-archive `sha256`. Before loading any archive, verify its `manifest.sig` over
 the raw `manifest.toml` with the
-trusted key of the Publisher named in `type`. Check the manifest's exact Actor type, signed payloads,
-Workload, Host requirements, platform policy and dependency locks. See [Actor Package](actor-package.zh.md).
+trusted key of the Publisher named in `type`. Check the manifest's exact Actr type, signed payloads,
+Workload, Host requirements, platform policy and dependency locks. See [Actr Package](actr-package.zh.md).
 
 A `local_path` Front with an absolute `href` requires explicit user approval for that path
 before any file access. Absolute paths must be outside protected system directories. On macOS,
 use the canonical `/Users/…` path for files under a home directory.
 A legacy filename hint requires explicit local file selection. From one read snapshot, the Host
-checks the pinned Publisher signing key, exact Front Actor type, signed RPC declaration and
+checks the pinned Publisher signing key, exact Front Actr type, signed RPC declaration and
 dependency on the selected Service type. In either flow,
 the archive must be a regular file on a local volume. The Host rejects symbolic links to the file
 and traverses approved absolute paths without following symbolic links. The Host checks a fixed
@@ -244,17 +244,17 @@ the key must be active. The Host computes a digest for each loaded build and may
 replacement of the approved filename on refresh. Realm and Publisher verification still apply
 on refresh. Management tools validate the declaration and downloadable archives.
 
-The primary Actor type identifies the instance's Service. Finding zero or multiple Actors of that
+The primary Actr type identifies the instance's Service. Finding zero or multiple Actrs of that
 type in the Realm is an error. Authorized deployment configuration determines which other packages to
-run, on which Hosts, and with which identities and state. Stopping Actors, deleting state and revoking
+run, on which Hosts, and with which identities and state. Stopping Actrs, deleting state and revoking
 credentials require separate operations.
 
 An Actr Host reaches a Realm only through the Issuer and Actr Facility Provider named
-by its accepted Realm Profile. Actor credentials for the Realm name the Realm
+by its accepted Realm Profile. Actr credentials for the Realm name the Realm
 as their issuer and are verified with the Realm issuer keys in `issuer.keys` (Section 6.1).
 Realm membership means that a client has registered its Realm client key in
 the Realm and has not been revoked; it admits the client to the instance's
-network, and the Issuer issues Actor credentials only to registered,
+network, and the Issuer issues Actr credentials only to registered,
 unrevoked Realm client keys ([Actr Realm Membership](realm-membership.md)); application
 permissions inside the instance are decided by the application, not by this
 document.
@@ -263,7 +263,7 @@ An Actr Host **SHOULD** refresh the domain's `realm_signing_keys` member and
 the Realm Profile from its `realms` location when it establishes a session
 with the Realm, and at least every 24 hours while it stays connected. An Actr Facility
 Provider **SHOULD** refresh both for the Realms it serves at the same
-interval, and stops issuing Actor credentials for a Realm whose latest Realm
+interval, and stops issuing Actr credentials for a Realm whose latest Realm
 Profile is retired or no longer lists the Realm issuer key it signs with.
 
 If the key that signed an accepted Realm Profile has been removed from the
@@ -287,12 +287,12 @@ including services listed in the authority descriptor.
 ### 6.1 Realm issuer keys
 
 `issuer.keys` lists 1 to 3 Realm issuer keys, each with an `id`, `algorithm`
-(`Ed25519`), a base64 `public_key`, and `status`. An Actor credential header
+(`Ed25519`), a base64 `public_key`, and `status`. An Actr credential header
 carries an unsigned 32-bit integer `key_id`; `id` **MUST** be that integer in
 decimal without leading zeros, for example `"7"`. An `id` names one public key
 for the whole history of the Realm and **MUST NOT** be reused.
 
-To verify an Actor credential, a verifier takes the accepted Realm Profile of
+To verify an Actr credential, a verifier takes the accepted Realm Profile of
 the credential's Realm, finds the key in its `issuer.keys` whose `id` matches
 `key_id` (`active` or `retired`), verifies the signature with it, and checks
 the validity period; it **MUST NOT** use keys of another Realm. When no key
@@ -303,7 +303,7 @@ the credential.
 The Issuer signs only with an `active` key, and with one key at a time. A
 `retired` key no longer signs; unexpired credentials it signed stay valid.
 Removing a key from `issuer.keys` revokes it: the credentials it signed stop
-being valid at once, and Actors must obtain new ones.
+being valid at once, and Actrs must obtain new ones.
 
 Rotation follows "publish, then use, then remove", each step being a Realm
 Profile with a higher sequence:
@@ -351,10 +351,10 @@ pending Realm that is not activated in time expires and is removed.
 A selection update **MUST** replace the entire selection by submitting both selectors and the complete `packages` map together.
 Every change, including a new download URL, requires a higher `sequence` and a new signature.
 `provider.id` is fixed. A change to the primary Service's publisher or
-program requires a different exact Actor type for the selected Front in
+program requires a different exact Actr type for the selected Front in
 the same Profile. A legacy single-package Profile must first select a
 complete pair while preserving the Service's program identity. Each exact
-Actor type with a fixed digest retains its archive digest.
+Actr type with a fixed digest retains its archive digest.
 
 For a provider-signed Realm, use a guarded Service release to change the
 primary program or its dependency graph. A release can reuse the Service
@@ -373,7 +373,7 @@ For an externally signed Realm, `publish_profile` preserves the current
 Service program. The provider can also accept a valid signed successor from
 the Realm domain's configured `realms` endpoint. When accepting a new
 primary program, including during rollback or refresh, the provider checks
-that its unrevoked Actor registrations from active members belong to the
+that its unrevoked Actr registrations from active members belong to the
 Realm owner. The provider checks the package selection against the stored
 selection during a refresh, including after removal of the previous signing
 key.
@@ -531,7 +531,7 @@ quotas per Realm domain and per Realm.
   Realm domain and RealmId wherever it is shared. Actr Hosts **SHOULD**
   generate a random RealmId by default and keep the readable title in
   `display_name`.
-- Realm names and ActorIds look like email addresses. Actr Hosts **MUST NOT**
+- Realm names and ActrIds look like email addresses. Actr Hosts **MUST NOT**
   render them as `mailto:` links and should display them as instance
   addresses ([Actr URI](uri.md), Section 5.1).
 - Actr Hosts cannot see that a domain owner delegated custody of its Realm

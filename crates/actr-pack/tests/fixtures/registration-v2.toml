@@ -2,7 +2,7 @@
 # The packer fills the key id, file sizes and hashes before signing.
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "v2-publisher.example"
 name = "echo"
 version = "1.0.0"

@@ -8,7 +8,7 @@
  * Config now comes from the runtime config endpoint instead of build-time generation.
  */
 
-import type { ActorClientConfig, SwRuntimeConfig, TrustAnchor } from '@actrium/actr-web';
+import type { ActrClientConfig, SwRuntimeConfig, TrustAnchor } from '@actrium/actr-web';
 
 // ── Runtime Config JSON shape ──
 
@@ -146,9 +146,9 @@ export const runtimeConfig: SwRuntimeConfig = new Proxy({} as SwRuntimeConfig, {
 });
 
 /**
- * Build Actor client config from the loaded JSON.
+ * Build Actr client config from the loaded JSON.
  */
-export function buildActrConfig(): ActorClientConfig {
+export function buildActrConfig(): ActrClientConfig {
     const c = requireConfig();
     const rc = buildRuntimeConfig();
     return {
@@ -164,8 +164,8 @@ export function buildActrConfig(): ActorClientConfig {
 }
 
 /** actrConfig (available after initConfig) */
-export const actrConfig: ActorClientConfig = new Proxy(
-    {} as ActorClientConfig,
+export const actrConfig: ActrClientConfig = new Proxy(
+    {} as ActrClientConfig,
     {
         get(_target, prop) {
             return (buildActrConfig() as Record<string | symbol, unknown>)[prop];

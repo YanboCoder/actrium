@@ -1,4 +1,4 @@
-//! ActrRef - Lightweight reference to a running Actor
+//! ActrRef - Lightweight reference to a running Actr
 //!
 //! # Key Characteristics
 //!
@@ -18,7 +18,7 @@
 //!     .start()
 //!     .await?;
 //!
-//! println!("actor id = {:?}", actr.actor_id());
+//! println!("actr id = {:?}", actr.actr_id());
 //!
 //! // Wait for process signals and then perform a graceful shutdown.
 //! actr.wait_for_ctrl_c_and_shutdown().await?;
@@ -32,7 +32,7 @@ use crate::context::{BootstrapContextBuilder, RuntimeContext};
 use crate::lifecycle::CredentialState;
 use crate::lifecycle::session_state::SessionState;
 use actr_framework::{Context as _, Dest};
-use actr_protocol::{ActorResult, ActrError, ActrId, ActrType, RpcRequest};
+use actr_protocol::{ActrError, ActrId, ActrResult, ActrType, RpcRequest};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
@@ -48,9 +48,9 @@ const TASK_SHUTDOWN_TIMEOUT: Duration =
 /// This is an internal implementation detail. When the last `ActrRef` is dropped,
 /// this struct's `Drop` impl will trigger shutdown and cleanup all resources.
 pub(crate) struct ActrRefShared {
-    /// Actor ID (stored for fast access; `session_state` is the source of truth
+    /// Actr ID (stored for fast access; `session_state` is the source of truth
     /// when available).
-    pub(crate) actor_id: ActrId,
+    pub(crate) actr_id: ActrId,
     /// Builder used to materialize application-side runtime contexts on demand.
     pub(crate) bootstrap_ctx_builder: BootstrapContextBuilder,
     /// Current credential state for building application-side contexts
@@ -71,16 +71,16 @@ pub(crate) struct ActrRefShared {
     pub(crate) task_handles: Mutex<Vec<JoinHandle<()>>>,
     /// RTC connection manager backing the status query/list/subscribe APIs.
     pub(crate) rtc_manager: Option<Arc<crate::wire::webrtc::rtc::manager::RtcConnectionManager>>,
-    /// Long-term Actor signer used by the Actrium Attach protocol. Keeping it
+    /// Long-term Actr signer used by the Actrium Attach protocol. Keeping it
     /// inside the trusted runtime prevents hosts and workloads from supplying a
     /// key that differs from the registration and channel identity.
-    pub(crate) actor_signer: Arc<crate::issuer_client::FileActorKeySigner>,
+    pub(crate) actr_signer: Arc<crate::issuer_client::FileActrKeySigner>,
     /// Actrium peer runtime, present when the node was configured with
     /// `with_actrium_service` and the PeerGate started successfully.
     pub(crate) peer_runtime: Option<Arc<crate::actrium::peer::PeerRuntime>>,
 }
 
-/// ActrRef - Lightweight reference to a running Actor
+/// ActrRef - Lightweight reference to a running Actr
 ///
 /// This is the primary handle returned by `ActrNode::start()`.
 pub struct ActrRef {
@@ -96,24 +96,24 @@ impl Clone for ActrRef {
 }
 
 impl ActrRef {
-    /// Get Actor ID (cloned from the current session snapshot when
+    /// Get Actr ID (cloned from the current session snapshot when
     /// `SessionState` is available, otherwise from the stored field).
     ///
     /// This is now a cloned value, not a reference — the identity can
     /// change across a hard rebind, and callers should always read the
     /// current value, not a stale reference.
-    pub fn actor_id(&self) -> ActrId {
+    pub fn actr_id(&self) -> ActrId {
         if let Some(ref session_state) = self.shared.session_state
-            && let Some(actor_id) = session_state.actor_id_sync()
+            && let Some(actr_id) = session_state.actr_id_sync()
         {
-            return actor_id;
+            return actr_id;
         }
-        self.shared.actor_id.clone()
+        self.shared.actr_id.clone()
     }
 
-    /// Get a reference to the actor ID (legacy — prefer `actor_id()` clone).
-    pub fn actor_id_ref(&self) -> &ActrId {
-        &self.shared.actor_id
+    /// Get a reference to the actr ID (legacy — prefer `actr_id()` clone).
+    pub fn actr_id_ref(&self) -> &ActrId {
+        &self.shared.actr_id
     }
 
     /// Return a clone of the `SessionState` handle, if set.
@@ -164,33 +164,33 @@ impl ActrRef {
         &self,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         self.app_context()
             .await
             .call(&Dest::Workload, request, timeout_ms)
             .await
     }
 
-    /// Call a remote actor directly with a typed RPC request.
+    /// Call a remote actr directly with a typed RPC request.
     ///
     /// Convenience wrapper around
     /// `app_context().call(&Dest::Peer(target), request, timeout_ms)`.
-    /// Use this when the client has no local guest workload and calls the remote actor directly.
+    /// Use this when the client has no local guest workload and calls the remote actr directly.
     pub async fn call_remote<R: RpcRequest>(
         &self,
         target: ActrId,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         self.app_context()
             .await
             .call(&Dest::Peer(target), request, timeout_ms)
             .await
     }
 
-    /// Discover route candidates for the given actor type.
+    /// Discover route candidates for the given actr type.
     ///
-    /// Returns up to `count` actor IDs registered under `target_type`.
+    /// Returns up to `count` actr IDs registered under `target_type`.
     /// Convenience wrapper for app-side discovery without holding a `RuntimeContext`.
     ///
     /// Note: The signaling protocol currently returns one candidate per request.
@@ -199,7 +199,7 @@ impl ActrRef {
         &self,
         target_type: &ActrType,
         count: usize,
-    ) -> ActorResult<Vec<ActrId>> {
+    ) -> ActrResult<Vec<ActrId>> {
         let ctx = self.app_context().await;
         let mut results = Vec::with_capacity(count);
 
@@ -225,22 +225,22 @@ impl ActrRef {
     /// Find the Service for `package_type` in this Realm.
     ///
     /// See [`RuntimeContext::discover_service`].
-    pub async fn discover_service(&self, package_type: &ActrType) -> ActorResult<ActrId> {
+    pub async fn discover_service(&self, package_type: &ActrType) -> ActrResult<ActrId> {
         self.app_context()
             .await
             .discover_service(package_type)
             .await
     }
 
-    /// Open a usable RPC channel to a discovered Actor without sending an RPC.
-    pub async fn prepare_peer_rpc(&self, peer: &ActrId, timeout_ms: i64) -> ActorResult<()> {
+    /// Open a usable RPC channel to a discovered Actr without sending an RPC.
+    pub async fn prepare_peer_rpc(&self, peer: &ActrId, timeout_ms: i64) -> ActrResult<()> {
         self.app_context()
             .await
             .prepare_peer_rpc(peer, timeout_ms)
             .await
     }
 
-    /// Create an application-side runtime context bound to this running actor.
+    /// Create an application-side runtime context bound to this running actr.
     ///
     /// When `SessionState` is available, the context is built from the
     /// current snapshot (so soft renews propagate automatically). Otherwise
@@ -248,31 +248,31 @@ impl ActrRef {
     pub async fn app_context(&self) -> RuntimeContext {
         if let Some(ref ss) = self.shared.session_state {
             let credential = ss.credential().await;
-            let actor_id = ss.actor_id().await;
+            let actr_id = ss.actr_id().await;
             self.shared
                 .bootstrap_ctx_builder
-                .build_bootstrap(&actor_id, &credential)
+                .build_bootstrap(&actr_id, &credential)
         } else {
             let credential = self.shared.credential_state.credential().await;
             self.shared
                 .bootstrap_ctx_builder
-                .build_bootstrap(&self.shared.actor_id, &credential)
+                .build_bootstrap(&self.shared.actr_id, &credential)
         }
     }
 
-    /// Trigger Actor shutdown
+    /// Trigger Actr shutdown
     ///
-    /// This signals the Actor to stop, but does not wait for completion.
+    /// This signals the Actr to stop, but does not wait for completion.
     /// Use `wait_for_shutdown()` to wait for cleanup to finish.
     pub fn shutdown(&self) {
         tracing::info!(
-            "🛑 Shutdown requested for Actor {}",
-            actr_protocol::ActrId::to_string_repr(&self.shared.actor_id)
+            "🛑 Shutdown requested for Actr {}",
+            actr_protocol::ActrId::to_string_repr(&self.shared.actr_id)
         );
         self.shared.shutdown_token.cancel();
     }
 
-    /// Wait for Actor to fully shutdown
+    /// Wait for Actr to fully shutdown
     ///
     /// This waits for the shutdown signal to be triggered.
     /// All background tasks will be aborted when the last `ActrRef` is dropped.
@@ -293,7 +293,7 @@ impl ActrRef {
         }
     }
 
-    /// Check if Actor is shutting down
+    /// Check if Actr is shutting down
     pub fn is_shutting_down(&self) -> bool {
         self.shared.shutdown_token.is_cancelled()
     }
@@ -307,7 +307,7 @@ impl ActrRef {
     /// let actr = node.start().await?;
     /// actr.wait_for_ctrl_c_and_shutdown().await?;
     /// ```
-    pub async fn wait_for_ctrl_c_and_shutdown(self) -> ActorResult<()> {
+    pub async fn wait_for_ctrl_c_and_shutdown(self) -> ActrResult<()> {
         #[cfg(unix)]
         {
             use tokio::signal::unix::{SignalKind, signal};
@@ -362,7 +362,7 @@ async fn wait_for_task_shutdown(mut handle: JoinHandle<()>, deadline: tokio::tim
         _ = sleep => {
             tracing::warn!(
                 timeout_ms = TASK_SHUTDOWN_TIMEOUT.as_millis() as u64,
-                "Task exceeded the actor shutdown deadline, aborting"
+                "Task exceeded the actr shutdown deadline, aborting"
             );
             handle.abort();
             match handle.await {
@@ -377,8 +377,8 @@ async fn wait_for_task_shutdown(mut handle: JoinHandle<()>, deadline: tokio::tim
 impl Drop for ActrRefShared {
     fn drop(&mut self) {
         tracing::info!(
-            "🧹 ActrRefShared dropping - cleaning up Actor {}",
-            actr_protocol::ActrId::to_string_repr(&self.actor_id)
+            "🧹 ActrRefShared dropping - cleaning up Actr {}",
+            actr_protocol::ActrId::to_string_repr(&self.actr_id)
         );
 
         // Break stream callback ownership cycles even if a background task
@@ -400,8 +400,8 @@ impl Drop for ActrRefShared {
         }
 
         tracing::debug!(
-            "✅ All background tasks aborted for Actor {}",
-            actr_protocol::ActrId::to_string_repr(&self.actor_id)
+            "✅ All background tasks aborted for Actr {}",
+            actr_protocol::ActrId::to_string_repr(&self.actr_id)
         );
     }
 }

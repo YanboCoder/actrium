@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Exercise the classic worker's actual comparison code, including after its
 // private import material has been discarded following Host registration.
-const source = readFileSync(new URL('./actor.sw.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./actr.sw.js', import.meta.url), 'utf8');
 const begin = source.indexOf('function canonicalRuntimeConfig(');
 const end = source.indexOf('function validateRuntimeConfig(', begin);
 const compare = new Function(`${source.slice(begin, end)}\nreturn runtimeConfigsEqual;`)();

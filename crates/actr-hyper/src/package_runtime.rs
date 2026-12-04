@@ -3,7 +3,7 @@
 use std::str::FromStr;
 
 use actr_config::{WasiDataAccess, lock::LockFile};
-use actr_pack::{ActorPackageManifest, egress::EgressPermissions};
+use actr_pack::{ActrPackageManifest, egress::EgressPermissions};
 use actr_protocol::ActrType;
 use semver::{Version, VersionReq};
 
@@ -12,7 +12,7 @@ use crate::error::{HyperError, HyperResult};
 
 const V2_LOCK_PATH: &str = "manifest.lock.toml";
 
-pub(crate) fn validate_native_host(manifest: &ActorPackageManifest) -> HyperResult<()> {
+pub(crate) fn validate_native_host(manifest: &ActrPackageManifest) -> HyperResult<()> {
     if manifest.workload.profile != "actr.native/1" || manifest.host.profile != "actr.host/1" {
         return Err(HyperError::InvalidManifest(
             "unsupported native workload or host profile".into(),
@@ -29,10 +29,10 @@ pub(crate) fn validate_native_host(manifest: &ActorPackageManifest) -> HyperResu
     Ok(())
 }
 
-pub(crate) use actr_pack::actor_package::{WASI_DATA_READ_ONLY, WASI_DATA_READ_WRITE};
+pub(crate) use actr_pack::actr_package::{WASI_DATA_READ_ONLY, WASI_DATA_READ_WRITE};
 
 pub(crate) fn resolve_component_host_grants<'a>(
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     configured_wasi_data: Option<WasiDataGrant<'a>>,
     scoped_egress: Option<&EgressPermissions>,
 ) -> HyperResult<Option<WasiDataGrant<'a>>> {
@@ -53,14 +53,14 @@ pub(crate) fn resolve_component_host_grants<'a>(
         let access = match capability.as_str() {
             WASI_DATA_READ_ONLY => WasiDataAccess::ReadOnly,
             WASI_DATA_READ_WRITE => WasiDataAccess::ReadWrite,
-            "actor.receive" if scoped_egress.is_some() => continue,
+            "actr.receive" if scoped_egress.is_some() => continue,
             actr_pack::egress::HTTPS_CAPABILITY
                 if scoped_egress.is_some_and(|scope| !scope.https.is_empty()) =>
             {
                 continue;
             }
-            actr_pack::egress::ACTOR_CALL_CAPABILITY
-                if scoped_egress.is_some_and(|scope| !scope.actor.is_empty()) =>
+            actr_pack::egress::ACTR_CALL_CAPABILITY
+                if scoped_egress.is_some_and(|scope| !scope.actr.is_empty()) =>
             {
                 continue;
             }
@@ -80,7 +80,7 @@ pub(crate) fn resolve_component_host_grants<'a>(
     let Some((capability, access)) = requested else {
         if configured_wasi_data.is_some() {
             tracing::warn!(
-                actor_type = %manifest.actor_type(),
+                actr_type = %manifest.actr_type(),
                 "configured WASI data directory is not mounted at /data because the signed package does not require a WASI data capability; repack and re-sign it with wasi.data.read-only or wasi.data.read-write"
             );
         }
@@ -126,7 +126,7 @@ pub(crate) fn parse_lock(bytes: &[u8]) -> HyperResult<LockFile> {
 /// Verify a v2 archive’s signed dependency lock against its manifest and RPC contracts.
 pub fn read_v2_lock(
     bytes: &[u8],
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     max_bytes: usize,
 ) -> HyperResult<Option<LockFile>> {
     read_v2_lock_with(manifest, |path| {
@@ -136,8 +136,9 @@ pub fn read_v2_lock(
     })
 }
 
-pub(crate) fn read_v2_lock_with(
-    manifest: &ActorPackageManifest,
+/// Read and validate lock metadata using a reader for the authenticated package files.
+pub fn read_v2_lock_with(
+    manifest: &ActrPackageManifest,
     read: impl Fn(&str) -> HyperResult<Vec<u8>>,
 ) -> HyperResult<Option<LockFile>> {
     let mut lock = None;
@@ -160,9 +161,9 @@ pub(crate) fn read_v2_lock_with(
                     entry.alias
                 ))
             })?;
-            let actor_type = ActrType::from_string_repr(&entry.actr_type)
+            let actr_type = ActrType::from_string_repr(&entry.actr_type)
                 .map_err(|e| HyperError::InvalidManifest(e.to_string()))?;
-            let version = Version::parse(&actor_type.version)
+            let version = Version::parse(&actr_type.version)
                 .map_err(|e| HyperError::InvalidManifest(e.to_string()))?;
             let constraint = VersionReq::parse(&declared.version).map_err(|e| {
                 HyperError::InvalidManifest(format!(
@@ -170,11 +171,11 @@ pub(crate) fn read_v2_lock_with(
                     entry.alias
                 ))
             })?;
-            if declared.actor != format!("{}/{}", actor_type.publisher, actor_type.name)
+            if declared.actr != format!("{}/{}", actr_type.publisher, actr_type.name)
                 || !constraint.matches(&version)
             {
                 return Err(HyperError::InvalidManifest(format!(
-                    "locked actor `{}` does not satisfy dependency `{}`",
+                    "locked actr `{}` does not satisfy dependency `{}`",
                     entry.actr_type, entry.alias
                 )));
             }
@@ -242,7 +243,7 @@ pub(crate) fn read_v2_lock_with(
 /// Validate the Front's declared Service and any signed lock against the Realm selection.
 pub fn validate_realm_front_dependency(
     bytes: &[u8],
-    front: &ActorPackageManifest,
+    front: &ActrPackageManifest,
     service: &ActrType,
     max_bytes: usize,
 ) -> HyperResult<()> {
@@ -273,7 +274,7 @@ pub fn validate_realm_front_dependency(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actr_pack::{ActorPackOptions, PackageFileEntry, SignatureDescriptor, WorkloadDescriptor};
+    use actr_pack::{ActrPackOptions, PackageFileEntry, SignatureDescriptor, WorkloadDescriptor};
     use actr_service_compat::{ProtoFile, build_self_contained_service_spec};
     use std::collections::BTreeMap;
 
@@ -286,7 +287,7 @@ service Echo { rpc Echo(Request) returns (Request); }
     #[test]
     fn native_profile_rejects_unsupported_host_requirements() {
         let source = include_str!("../../actr-pack/tests/fixtures/registration-v2.toml");
-        let mut manifest = ActorPackageManifest::from_toml(source).unwrap();
+        let mut manifest = ActrPackageManifest::from_toml(source).unwrap();
         manifest.workload.profile = "actr.native/1".into();
         validate_native_host(&manifest).unwrap();
         manifest.host.api = ">=2.0.0".into();
@@ -302,13 +303,13 @@ service Echo { rpc Echo(Request) returns (Request); }
     #[test]
     fn issuer_fixture_matches_the_supported_component_profile() {
         let source = include_str!("../../actr-pack/tests/fixtures/registration-v2.toml");
-        let manifest = ActorPackageManifest::from_toml(source).unwrap();
+        let manifest = ActrPackageManifest::from_toml(source).unwrap();
         let registration = actr_pack::RegistrationManifest::parse(source.as_bytes()).unwrap();
         resolve_component_host_grants(&manifest, None, None).unwrap();
         assert_eq!(registration.target(), None);
         assert_eq!(
-            registration.actor_type().to_program_identity(),
-            manifest.actor_type()
+            registration.actr_type().to_program_identity(),
+            manifest.actr_type()
         );
 
         let mut unsupported = manifest.clone();
@@ -321,7 +322,7 @@ service Echo { rpc Echo(Request) returns (Request); }
         unsupported
             .host
             .optional_capabilities
-            .push("actor.call".into());
+            .push("actr.call".into());
         unsupported.validate().unwrap();
         let error = resolve_component_host_grants(&unsupported, None, None).unwrap_err();
         assert!(error.to_string().contains("optional capability discovery"));
@@ -364,7 +365,7 @@ files = [{{ path = "echo/echo.proto", fingerprint = "{}" }}]
     fn signed_fixture(
         lock: LockFile,
         rpc_contract: Option<&str>,
-    ) -> (Vec<u8>, ActorPackageManifest) {
+    ) -> (Vec<u8>, ActrPackageManifest) {
         let payloads = BTreeMap::from([
             ("workload/main.wasm".to_owned(), Vec::new()),
             (
@@ -376,9 +377,9 @@ files = [{{ path = "echo/echo.proto", fingerprint = "{}" }}]
                 toml::to_string(&lock).unwrap().into_bytes(),
             ),
         ]);
-        let manifest = ActorPackageManifest {
-            format: actr_pack::ACTOR_PACKAGE_FORMAT_V2.into(),
-            actor: actr_pack::ActorDescriptor {
+        let manifest = ActrPackageManifest {
+            format: actr_pack::ACTR_PACKAGE_FORMAT_V2.into(),
+            actr: actr_pack::ActrDescriptor {
                 publisher: "example.com".into(),
                 name: "Caller".into(),
                 version: "1.0.0".into(),
@@ -398,8 +399,8 @@ files = [{{ path = "echo/echo.proto", fingerprint = "{}" }}]
             },
             dependencies: BTreeMap::from([(
                 "echo".into(),
-                actr_pack::ActorDependency {
-                    actor: "example.com/Echo".into(),
+                actr_pack::ActrDependency {
+                    actr: "example.com/Echo".into(),
                     version: "^1.0.0".into(),
                     contract: Some("contracts/dependency.proto".into()),
                     required: true,
@@ -426,13 +427,13 @@ files = [{{ path = "echo/echo.proto", fingerprint = "{}" }}]
             .collect(),
         };
         let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-        let bytes = actr_pack::pack_actor_package(&ActorPackOptions {
+        let bytes = actr_pack::pack_actr_package(&ActrPackOptions {
             manifest,
             payloads,
             signing_key: key.clone(),
         })
         .unwrap();
-        let verified = actr_pack::verify_actor_package(&bytes, &key.verifying_key()).unwrap();
+        let verified = actr_pack::verify_actr_package(&bytes, &key.verifying_key()).unwrap();
         (bytes, verified.manifest)
     }
 

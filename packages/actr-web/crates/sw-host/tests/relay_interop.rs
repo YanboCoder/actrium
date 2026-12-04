@@ -52,11 +52,11 @@ async fn browser_native_rpc_streams_and_reconnect_without_rtc_or_peer_listeners(
     #[derive(serde::Deserialize)]
     struct Fixture {
         port: u16,
-        actor_id: String,
+        actr_id: String,
     }
     let fixture: Fixture =
         serde_wasm_bindgen::from_value(JsFuture::from(fixture_info()).await.unwrap()).unwrap();
-    let peer = ActrId::from_string_repr(&fixture.actor_id).unwrap();
+    let peer = ActrId::from_string_repr(&fixture.actr_id).unwrap();
     let client = "relay-browser-interop";
     let captured = Rc::new(RefCell::new(None::<Rc<RuntimeContext>>));
     let context = captured.clone();

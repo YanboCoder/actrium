@@ -613,7 +613,7 @@ struct RealmServiceBindingLifecycleTests {
         #expect(reference.peer == originalTarget)
 
         // This is the call(_:) path: strict rediscovery returns a restarted
-        // Service with a new ActorId while the Front subscription stays alive.
+        // Service with a new ActrId while the Front subscription stays alive.
         let activeGeneration = await controller.activeGeneration()
         let generation = try #require(activeGeneration)
         reference.setTarget(restartedTarget)

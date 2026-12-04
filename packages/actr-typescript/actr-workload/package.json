@@ -50,7 +50,7 @@
     "wasi",
     "workload"
   ],
-  "author": "Actor-RTC Contributors",
+  "author": "Actr Contributors",
   "license": "Apache-2.0",
   "publishConfig": {
     "access": "public"

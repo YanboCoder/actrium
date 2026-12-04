@@ -1,6 +1,6 @@
 # Actr
 
-Actr is Actrium's foundational actor runtime, WebRTC transport, and protocol
+Actr is Actrium's foundational actr runtime, WebRTC transport, and protocol
 layer. This directory owns the component boundary and integration metadata.
 
 The public Rust facade lives at `../crates/actr/`. Other buildable Actr units

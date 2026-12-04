@@ -1,4 +1,4 @@
-# Actrium Actor Package Manifest
+# Actrium Actr Package Manifest
 
 本文说明 macOS 上的独立 Keel Guest 包。该包使用通用 `actr-package/2` 格式，包含一个
 `keel.guest/1` Workload。Product v1 发布版本配对分发 Front 包和 Service 包，见
@@ -10,7 +10,7 @@
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "acme"
 name = "notes"
 version = "1.0.0"
@@ -48,10 +48,10 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 ```
 
 打包器会在签名前将 `size`、`sha256` 和 `signature.key-id` 替换为规范值。
-Actrium 专属的展示元数据放在 `[extensions.actrium]` 下；它不会改变 Actor 身份、
+Actrium 专属的展示元数据放在 `[extensions.actrium]` 下；它不会改变 Actr 身份、
 Workload 语义、Host 要求或包的信任关系。
 
 字段、路径、签名和装载规则以
-[`actr/protocols/actor-package.zh.md`](../../actr/protocols/actor-package.zh.md)
+[`actr/protocols/actr-package.zh.md`](../../actr/protocols/actr-package.zh.md)
 为准。可分别通过 `cargo run -p actr-cli -- pkg pack --help` 和
 `cargo run -p actr-cli -- pkg verify --help` 查看打包与验证命令。

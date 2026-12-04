@@ -27,7 +27,7 @@ struct AllowAll {
 impl MembershipProvider for AllowAll {
     async fn principal(
         &self,
-        _front_actor_id: &str,
+        _front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<Principal>, SessionError> {
@@ -84,7 +84,7 @@ impl PrivacyPolicy for AllowAll {
     async fn evaluate(&self, context: PrivacyContext) -> Result<PrivacyDecision, SessionError> {
         Ok(PrivacyDecision {
             state: PrivacyState {
-                actor_state_digest: vec![0; 32],
+                actr_state_digest: vec![0; 32],
                 application_state_digest: vec![0; 32],
                 assurance_digest: vec![0; 32],
                 expires_at_epoch_secs: u64::MAX,

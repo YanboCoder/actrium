@@ -2,7 +2,7 @@
   "name": "actr-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Actor-RTC Web Platform - WebAssembly-based Actor framework for browsers",
+  "description": "Actr Web Platform - WebAssembly-based actor model framework for browsers",
   "workspaces": [
     "packages/*",
     "examples/*"

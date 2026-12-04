@@ -7,7 +7,7 @@
 //! instance.
 
 use actr_protocol::{
-    ActorResult, ActrError, ActrId, ActrType, ConnectionNotReadyInfo, DataChunk, PayloadType,
+    ActrError, ActrId, ActrResult, ActrType, ConnectionNotReadyInfo, DataChunk, PayloadType,
     RpcRequest,
 };
 use async_trait::async_trait;
@@ -116,7 +116,7 @@ fn proto_connection_not_ready_info_to_wit(
 // WasmContext
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// WASM guest-side actor execution context, backed by the Component
+/// WASM guest-side actr execution context, backed by the Component
 /// Model host imports.
 ///
 /// `WasmContext` is cheap to clone. Under the 0.6.0 async world the
@@ -162,7 +162,7 @@ impl Deliver for WasmReplyDeliver {
     }
 }
 
-type StreamCallback = Rc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>>;
+type StreamCallback = Rc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>>;
 
 thread_local! {
     /// A Component Model guest runs cooperatively on one WASM thread. Keeping
@@ -175,7 +175,7 @@ thread_local! {
 pub(crate) async fn dispatch_registered_stream(
     chunk: wit_types::DataChunk,
     sender: wit_types::ActrId,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let chunk = data_chunk_from_wit(chunk);
     let sender = actr_id_from_wit(&sender);
     let callback =
@@ -214,7 +214,7 @@ impl WasmContext {
     /// boundary. Rust's framework dispatcher still returns the encoded bytes;
     /// the guest adapter converts that return into the same explicit host
     /// operation used by the foreign-language dispatchers.
-    pub(crate) async fn reply_raw(&self, payload: Bytes) -> ActorResult<()> {
+    pub(crate) async fn reply_raw(&self, payload: Bytes) -> ActrResult<()> {
         wit_host::reply(self.ctx_token, payload.to_vec())
             .await
             .map_err(wit_actr_error_to_proto)
@@ -256,7 +256,7 @@ impl Context for WasmContext {
         target: &Dest,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         let payload = request.encode_to_vec();
         // 0.6.0 async imports take OWNED params and a `ctx-token` first arg;
         // the call is `.await`ed (the host may suspend on real I/O).
@@ -276,7 +276,7 @@ impl Context for WasmContext {
         }
     }
 
-    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActrResult<()> {
         let payload = message.encode_to_vec();
         wit_host::tell(
             self.ctx_token,
@@ -289,9 +289,9 @@ impl Context for WasmContext {
         .map_err(wit_actr_error_to_proto)
     }
 
-    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
@@ -308,7 +308,7 @@ impl Context for WasmContext {
         Ok(())
     }
 
-    async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         wit_host::unregister_stream(self.ctx_token, stream_id.to_string())
             .await
             .map_err(wit_actr_error_to_proto)?;
@@ -323,7 +323,7 @@ impl Context for WasmContext {
         target: &Dest,
         chunk: DataChunk,
         payload_type: PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         wit_host::send_data_chunk(
             self.ctx_token,
             dest_to_wit(target),
@@ -334,26 +334,21 @@ impl Context for WasmContext {
         .map_err(wit_actr_error_to_proto)
     }
 
-    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActrResult<ActrId> {
         wit_host::discover(self.ctx_token, actr_type_to_wit(target_type))
             .await
             .map(|id| actr_id_from_wit(&id))
             .map_err(wit_actr_error_to_proto)
     }
 
-    async fn resolve_dependency(&self, alias: &str) -> ActorResult<ActrType> {
+    async fn resolve_dependency(&self, alias: &str) -> ActrResult<ActrType> {
         wit_host::resolve_dependency(self.ctx_token, alias.to_string())
             .await
             .map(|actr_type| actr_type_from_wit(&actr_type))
             .map_err(wit_actr_error_to_proto)
     }
 
-    async fn call_dependency(
-        &self,
-        alias: &str,
-        route: &str,
-        payload: Bytes,
-    ) -> ActorResult<Bytes> {
+    async fn call_dependency(&self, alias: &str, route: &str, payload: Bytes) -> ActrResult<Bytes> {
         wit_host::call_dependency(
             self.ctx_token,
             alias.to_owned(),
@@ -365,7 +360,7 @@ impl Context for WasmContext {
         .map_err(wit_actr_error_to_proto)
     }
 
-    async fn https_request(&self, alias: &str, body: Bytes) -> ActorResult<Bytes> {
+    async fn https_request(&self, alias: &str, body: Bytes) -> ActrResult<Bytes> {
         wit_host::https_request(self.ctx_token, alias.to_owned(), body.to_vec())
             .await
             .map(Bytes::from)
@@ -378,7 +373,7 @@ impl Context for WasmContext {
         route_key: &str,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         self.call_raw_with_payload_type(
             target,
             route_key,
@@ -396,7 +391,7 @@ impl Context for WasmContext {
         payload_type: PayloadType,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         wit_host::call_raw(
             self.ctx_token,
             actr_id_to_wit(target),
@@ -410,16 +405,16 @@ impl Context for WasmContext {
         .map_err(wit_actr_error_to_proto)
     }
 
-    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in WASM environment".into(),
         ))
     }
 
-    async fn unregister_media_track(&self, _track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _track_id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in WASM environment".into(),
         ))
@@ -430,7 +425,7 @@ impl Context for WasmContext {
         _target: &Dest,
         _track_id: &str,
         _sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in WASM environment".into(),
         ))
@@ -442,13 +437,13 @@ impl Context for WasmContext {
         _track_id: &str,
         _codec: &str,
         _media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in WASM environment".into(),
         ))
     }
 
-    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in WASM environment".into(),
         ))

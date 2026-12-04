@@ -1,7 +1,7 @@
 /**
  * ACTR Framework Protoc Plugin for Kotlin
  *
- * This is a protoc plugin that generates Actor framework code from proto service definitions. It
+ * This is a protoc plugin that generates Actr framework code from proto service definitions. It
  * generates:
  * - Handler interface for service implementations
  * - RPC contracts for generated service types
@@ -98,7 +98,7 @@ fun generateCode(request: CodeGeneratorRequest): CodeGeneratorResponse {
         // Process each service in the file
         for (service in fileDescriptor.serviceList) {
             val generator =
-                    KotlinActorGenerator(
+                    KotlinActrGenerator(
                             packageName = fileDescriptor.`package`,
                             serviceName = service.name,
                             methods = service.methodList,

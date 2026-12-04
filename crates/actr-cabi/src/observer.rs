@@ -13,7 +13,7 @@
 use std::ffi::c_void;
 
 use actr_framework::{Context, MessageDispatcher, Workload};
-use actr_protocol::{ActorResult, RpcEnvelope};
+use actr_protocol::{ActrResult, RpcEnvelope};
 use async_trait::async_trait;
 use bytes::Bytes;
 
@@ -51,7 +51,7 @@ pub struct NoopDispatcher;
 #[async_trait]
 impl MessageDispatcher for NoopDispatcher {
     type Workload = CabiObserver;
-    async fn dispatch<C: Context>(_: &Self::Workload, _: RpcEnvelope, _: &C) -> ActorResult<Bytes> {
+    async fn dispatch<C: Context>(_: &Self::Workload, _: RpcEnvelope, _: &C) -> ActrResult<Bytes> {
         Err(actr_protocol::ActrError::NotImplemented(
             "CabiObserver has no dispatch; it is hook-only".into(),
         ))
@@ -84,7 +84,7 @@ impl Workload for CabiObserver {
         &self,
         _: &C,
         event: &actr_framework::ErrorEvent,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         if let Some(cb) = self.callbacks.on_error {
             let msg = format!("{event:?}");
             let (ptr, len) = crate::error::alloc_bytes(msg.as_bytes());

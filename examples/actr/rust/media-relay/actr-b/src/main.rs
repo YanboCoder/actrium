@@ -1,11 +1,11 @@
-//! Actr B (Receiver) - Real Actor implementation
+//! Actr B (Receiver) - Real Actr implementation
 //!
 //! Receives media frames via real WebRTC P2P RPC calls from Actr A
 
 mod generated;
 mod media_relay_service;
 
-use generated::media_relay_actor::RelayServiceWorkload;
+use generated::media_relay_actr::RelayServiceWorkload;
 use media_relay_service::RelayService;
 
 use actr_hyper::prelude::*;

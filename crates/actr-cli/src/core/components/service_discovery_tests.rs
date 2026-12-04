@@ -14,7 +14,7 @@ fn sample_context(realm_client_key: Option<&str>) -> DiscoveryContext {
     }
 }
 
-fn sample_actor_id() -> ActrId {
+fn sample_actr_id() -> ActrId {
     ActrId {
         serial_number: 42,
         realm: "test@example.com".to_string(),
@@ -32,12 +32,12 @@ fn sample_credential() -> AIdCredential {
 #[test]
 fn build_signaling_request_with_identity_uses_url_query_params() {
     let signaling_url = Url::parse("ws://localhost:8081/signaling/ws?existing=1").unwrap();
-    let actor_id = sample_actor_id();
+    let actr_id = sample_actr_id();
     let credential = sample_credential();
 
     let request = NetworkServiceDiscovery::build_signaling_request_with_identity(
         &signaling_url,
-        &actor_id,
+        &actr_id,
         &credential,
     )
     .unwrap();
@@ -46,7 +46,7 @@ fn build_signaling_request_with_identity_uses_url_query_params() {
     let params: std::collections::HashMap<String, String> =
         parsed.query_pairs().into_owned().collect();
     assert_eq!(params["existing"], "1", "existing params are preserved");
-    assert_eq!(params["actor_id"], actor_id.to_string_repr());
+    assert_eq!(params["actr_id"], actr_id.to_string_repr());
     assert_eq!(params["key_id"], "7");
     assert_eq!(params["claims"], "AQIDBA==");
     assert_eq!(params["signature"], "BQYHCA==");
@@ -59,9 +59,9 @@ fn build_signaling_request_with_identity_uses_url_query_params() {
 #[test]
 fn cli_discovery_register_request_uses_linked_auth_mode() {
     let discovery = NetworkServiceDiscovery::new(sample_context(Some("rs_test_secret")));
-    let actor_key = SigningKey::from_bytes(&[23; 32]);
+    let actr_key = SigningKey::from_bytes(&[23; 32]);
     let request = discovery
-        .build_linked_register_request(discovery.required_realm().unwrap(), &actor_key)
+        .build_linked_register_request(discovery.required_realm().unwrap(), &actr_key)
         .unwrap();
 
     assert_eq!(request.auth_mode, Some(RegisterAuthMode::Linked as i32));
@@ -71,24 +71,24 @@ fn cli_discovery_register_request_uses_linked_auth_mode() {
     assert_eq!(request.actr_type.name, "cli-client");
     assert_eq!(request.realm, "test@example.com");
     assert_eq!(
-        request.actor_public_key.as_deref(),
-        Some(actor_key.verifying_key().as_bytes().as_slice())
+        request.actr_public_key.as_deref(),
+        Some(actr_key.verifying_key().as_bytes().as_slice())
     );
-    assert_ne!(request.actor_public_key, request.signing_public_key);
-    verify_actor_key_proof(&request, ActorKeyProofOperation::Register).unwrap();
+    assert_ne!(request.actr_public_key, request.signing_public_key);
+    verify_actr_key_proof(&request, ActrKeyProofOperation::Register).unwrap();
 }
 
 #[test]
-fn cli_discovery_actor_key_is_persistent_and_scoped_to_identity() {
+fn cli_discovery_actr_key_is_persistent_and_scoped_to_identity() {
     let directory = tempfile::tempdir().unwrap();
     let discovery = NetworkServiceDiscovery::new(sample_context(Some("rs_test_secret")));
-    let first = load_or_create_actor_key(
+    let first = load_or_create_actr_key(
         directory.path(),
         "test@example.com",
         &discovery.context.package_actr_type,
     )
     .unwrap();
-    let second = load_or_create_actor_key(
+    let second = load_or_create_actr_key(
         directory.path(),
         "test@example.com",
         &discovery.context.package_actr_type,
@@ -96,7 +96,7 @@ fn cli_discovery_actor_key_is_persistent_and_scoped_to_identity() {
     .unwrap();
     assert_eq!(first.to_bytes(), second.to_bytes());
 
-    let other_realm = load_or_create_actor_key(
+    let other_realm = load_or_create_actr_key(
         directory.path(),
         "other@example.com",
         &discovery.context.package_actr_type,
@@ -107,8 +107,8 @@ fn cli_discovery_actor_key_is_persistent_and_scoped_to_identity() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let identity = actor_key_identity("test@example.com", &discovery.context.package_actr_type);
-        let mode = std::fs::metadata(actor_key_path(directory.path(), &identity))
+        let identity = actr_key_identity("test@example.com", &discovery.context.package_actr_type);
+        let mode = std::fs::metadata(actr_key_path(directory.path(), &identity))
             .unwrap()
             .permissions()
             .mode();
@@ -117,25 +117,25 @@ fn cli_discovery_actor_key_is_persistent_and_scoped_to_identity() {
 }
 
 #[test]
-fn cli_discovery_rejects_modified_actor_proof() {
+fn cli_discovery_rejects_modified_actr_proof() {
     let discovery = NetworkServiceDiscovery::new(sample_context(Some("rs_test_secret")));
-    let actor_key = SigningKey::from_bytes(&[23; 32]);
+    let actr_key = SigningKey::from_bytes(&[23; 32]);
     let mut request = discovery
-        .build_linked_register_request(discovery.required_realm().unwrap(), &actor_key)
+        .build_linked_register_request(discovery.required_realm().unwrap(), &actr_key)
         .unwrap();
     request.realm = "attacker@example.com".into();
     assert_eq!(
-        verify_actor_key_proof(&request, ActorKeyProofOperation::Register),
-        Err(actr_protocol::actor_key_proof::ActorKeyProofError::InvalidSignature)
+        verify_actr_key_proof(&request, ActrKeyProofOperation::Register),
+        Err(actr_protocol::actr_key_proof::ActrKeyProofError::InvalidSignature)
     );
 }
 
 #[test]
-fn cli_discovery_requires_credential_bound_to_the_same_actor_key() {
-    let actor_key = SigningKey::from_bytes(&[23; 32]);
+fn cli_discovery_requires_credential_bound_to_the_same_actr_key() {
+    let actr_key = SigningKey::from_bytes(&[23; 32]);
     let credential_for = |public_key: Option<Vec<u8>>| AIdCredential {
         claims: IdentityClaims {
-            actor_public_key: public_key.map(Into::into),
+            actr_public_key: public_key.map(Into::into),
             ..Default::default()
         }
         .encode_to_vec()
@@ -143,8 +143,8 @@ fn cli_discovery_requires_credential_bound_to_the_same_actor_key() {
         ..Default::default()
     };
 
-    let bound = credential_for(Some(actor_key.verifying_key().to_bytes().to_vec()));
-    verify_credential_actor_key(&bound, &actor_key).unwrap();
+    let bound = credential_for(Some(actr_key.verifying_key().to_bytes().to_vec()));
+    verify_credential_actr_key(&bound, &actr_key).unwrap();
 
     let wrong = credential_for(Some(
         SigningKey::from_bytes(&[99; 32])
@@ -152,9 +152,9 @@ fn cli_discovery_requires_credential_bound_to_the_same_actor_key() {
             .to_bytes()
             .to_vec(),
     ));
-    assert!(verify_credential_actor_key(&wrong, &actor_key).is_err());
+    assert!(verify_credential_actr_key(&wrong, &actr_key).is_err());
     let missing = credential_for(None);
-    assert!(verify_credential_actor_key(&missing, &actor_key).is_err());
+    assert!(verify_credential_actr_key(&missing, &actr_key).is_err());
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn cli_discovery_requires_a_realm_client_key() {
 }
 
 #[test]
-fn lookup_name_accepts_registry_key_service_name_and_full_actor_type() {
+fn lookup_name_accepts_registry_key_service_name_and_full_actr_type() {
     let entry = discovery_response::TypeEntry {
         actr_type: ActrType {
             publisher: "acme".to_string(),

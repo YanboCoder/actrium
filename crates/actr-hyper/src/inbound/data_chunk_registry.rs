@@ -61,7 +61,7 @@
 
 use super::reply_sequences::{ReplySequenceAdmission, ReplySequences};
 use actr_protocol::prost::Message as _;
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk, PayloadType};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk, PayloadType};
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
 use std::collections::HashMap;
@@ -98,7 +98,7 @@ const SHUTDOWN_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// later chunk of the same stream — that chunk's callback is queued behind
 /// this one, so both stall forever.
 pub(crate) type DataChunkCallback =
-    Arc<dyn Fn(DataChunk, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync>;
+    Arc<dyn Fn(DataChunk, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync>;
 
 pub(crate) type ReplyHistoryFull = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
@@ -298,7 +298,7 @@ impl DataChunkRegistry {
         if registered_reply
             && peer_context
                 .as_ref()
-                .is_some_and(|peer| &peer.peer_actor_id != sender_id)
+                .is_some_and(|peer| &peer.peer_actr_id != sender_id)
         {
             return false;
         }
@@ -333,7 +333,7 @@ impl DataChunkRegistry {
         &self,
         target: &ActrId,
         chunk: &mut DataChunk,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let guard = self
             .inner
             .incoming_guard
@@ -413,7 +413,7 @@ impl DataChunkRegistry {
         stream_id: String,
         callback: DataChunkCallback,
         caller: Option<&ActrId>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let bind_to_caller = self
             .inner
             .incoming_guard
@@ -437,7 +437,7 @@ impl DataChunkRegistry {
         stream_id: String,
         callback: DataChunkCallback,
         peer: &ActrId,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.register_callback(
             stream_id,
             callback,
@@ -454,7 +454,7 @@ impl DataChunkRegistry {
         peer: ActrId,
         callback: DataChunkCallback,
         on_history_full: Option<ReplyHistoryFull>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let cancel = CancellationToken::new();
         let active = cancel.clone();
         let sequences = Arc::new(Mutex::new(ReplySequences::default()));
@@ -505,7 +505,7 @@ impl DataChunkRegistry {
         exclusive: bool,
         max_chunk_bytes: Option<usize>,
         reply_cancel: Option<CancellationToken>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let mut state = self
             .inner
             .state
@@ -532,7 +532,7 @@ impl DataChunkRegistry {
         }
         if entry.owner.is_some() && entry.owner != owner {
             return Err(ActrError::PermissionDenied(
-                "The stream is registered to another Actor".into(),
+                "The stream is registered to another Actr".into(),
             ));
         }
         entry.owner = owner;
@@ -557,11 +557,11 @@ impl DataChunkRegistry {
         &self,
         stream_id: &str,
         caller: Option<&ActrId>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.begin_unregister(stream_id, caller, false).map(drop)
     }
 
-    pub(crate) fn unregister_reply_stream(&self, stream_id: &str) -> ActorResult<()> {
+    pub(crate) fn unregister_reply_stream(&self, stream_id: &str) -> ActrResult<()> {
         self.begin_unregister(stream_id, None, true).map(drop)
     }
 
@@ -570,7 +570,7 @@ impl DataChunkRegistry {
         &self,
         stream_id: &str,
         peer: &ActrId,
-    ) -> ActorResult<impl Future<Output = ()> + use<>> {
+    ) -> ActrResult<impl Future<Output = ()> + use<>> {
         let worker = self.begin_unregister(stream_id, Some(peer), false)?;
         Ok(async move {
             if let Some(worker) = worker {
@@ -584,7 +584,7 @@ impl DataChunkRegistry {
         stream_id: &str,
         caller: Option<&ActrId>,
         reply_stream: bool,
-    ) -> ActorResult<Option<Arc<WorkerDone>>> {
+    ) -> ActrResult<Option<Arc<WorkerDone>>> {
         let mut state = self
             .inner
             .state
@@ -601,7 +601,7 @@ impl DataChunkRegistry {
                 && caller != owner
             {
                 return Err(ActrError::PermissionDenied(
-                    "The stream is registered to another Actor".into(),
+                    "The stream is registered to another Actr".into(),
                 ));
             }
             entry.callback = None;
@@ -770,7 +770,7 @@ impl DataChunkRegistry {
         &self,
         chunk: DataChunk,
         sender_id: ActrId,
-    ) -> Option<ActorResult<()>> {
+    ) -> Option<ActrResult<()>> {
         let callback = {
             let state = self
                 .inner

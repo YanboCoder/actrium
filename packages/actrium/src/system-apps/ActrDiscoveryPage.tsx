@@ -12,8 +12,8 @@ type Snapshot = {
 
 type ServiceDependency = {
   alias: string;
-  actorType: string;
-  actorId?: string;
+  actrType: string;
+  actrId?: string;
   errorMessage?: string;
 };
 
@@ -46,15 +46,15 @@ type State =
 
 let nextDiscoveryRequestId = 0;
 
-function ActorNode({
+function ActrNode({
   label, type, id, missing = 'Not discovered', error,
 }: { label: string; type: string; id?: string; missing?: string; error?: string }) {
   return (
     <View style={[styles.node, !id && styles.missingNode]}>
       <Text style={styles.nodeLabel}>{label}</Text>
-      <Text selectable style={styles.actorType}>{type}</Text>
-      <Text selectable={!!id} style={styles.actorId}>{id ?? missing}</Text>
-      {error && <Text selectable style={styles.actorId}>{error}</Text>}
+      <Text selectable style={styles.actrType}>{type}</Text>
+      <Text selectable={!!id} style={styles.actrId}>{id ?? missing}</Text>
+      {error && <Text selectable style={styles.actrId}>{error}</Text>}
     </View>
   );
 }
@@ -82,10 +82,10 @@ function ServiceDependencies({ snapshot, pendingAliases, discovering }: GraphCon
             </View>
           </View>
           <View style={styles.branchNode}>
-            <ActorNode
+            <ActrNode
               label={dependency.alias}
-              type={dependency.actorType}
-              id={dependency.actorId}
+              type={dependency.actrType}
+              id={dependency.actrId}
               missing={pendingAliases.has(dependency.alias)
                 ? (discovering ? 'Discovering…' : 'Not checked')
                 : (dependency.errorMessage ? 'Front could not query this type' : 'Not discovered by Front')}
@@ -104,14 +104,14 @@ function DependencyGraph(graph: GraphContent) {
   const missing = discovering ? 'Connecting…' : 'Connection unavailable';
   return (
     <View style={styles.graph}>
-      <ActorNode label="Front ACTR" type={snapshot.frontType} id={snapshot.frontId} missing={missing} />
+      <ActrNode label="Front ACTR" type={snapshot.frontType} id={snapshot.frontId} missing={missing} />
       <View style={styles.edgeSlot}>
         <View accessible accessibilityLabel="Realm Profile dependency from Front ACTR to Service ACTR" style={styles.edge}>
           <View style={styles.edgeLine} />
           <View style={styles.arrowhead} />
         </View>
       </View>
-      <ActorNode label="Service ACTR" type={snapshot.serviceType} id={snapshot.serviceId} missing={missing} />
+      <ActrNode label="Service ACTR" type={snapshot.serviceType} id={snapshot.serviceId} missing={missing} />
       <ServiceDependencies {...graph} />
     </View>
   );
@@ -157,7 +157,7 @@ function discoveryFailed(state: State, error: unknown): State {
   if ((error as { code?: string } | null)?.code !== 'discovery_service_changed') {
     return { status: 'ready', content: graph };
   }
-  const dependencies = graph.snapshot.dependencies.map(({ alias, actorType }) => ({ alias, actorType }));
+  const dependencies = graph.snapshot.dependencies.map(({ alias, actrType }) => ({ alias, actrType }));
   return {
     status: 'ready',
     content: {
@@ -294,8 +294,8 @@ const styles = StyleSheet.create({
   node: { width: '100%', maxWidth: 350, padding: 18, borderRadius: 10, borderWidth: 1, borderColor: '#58719c', backgroundColor: '#202735' },
   missingNode: { borderColor: '#4e5665', backgroundColor: '#1e2128' },
   nodeLabel: { color: '#b2c6e5', fontSize: 12, fontWeight: '600' },
-  actorType: { color: '#f2f4f8', fontSize: 15, marginTop: 5 },
-  actorId: { color: '#aab5c8', fontSize: 12, marginTop: 8 },
+  actrType: { color: '#f2f4f8', fontSize: 15, marginTop: 5 },
+  actrId: { color: '#aab5c8', fontSize: 12, marginTop: 8 },
   edgeSlot: { height: 46, alignItems: 'center', justifyContent: 'center' },
   edge: { alignItems: 'center' },
   edgeLine: { width: 1, height: 28, backgroundColor: '#90aee0' },

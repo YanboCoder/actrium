@@ -52,10 +52,10 @@ pub struct ActriumRoute {
 /// Configuration for an Actrium Service host.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ActriumServiceConfig {
-    /// Leave empty to use the registered Node's own Actor identity. An empty
+    /// Leave empty to use the registered Node's own Actr identity. An empty
     /// route table on this peer-only path denies all inbound business RPCs.
-    pub service_actor_id: String,
-    pub allowed_front_actor_types: Vec<String>,
+    pub service_actr_id: String,
+    pub allowed_front_actr_types: Vec<String>,
     pub program: ProgramRelease,
     pub package_digest: Vec<u8>,
     pub guest_digest: Vec<u8>,
@@ -81,10 +81,10 @@ impl ActriumServiceConfig {
             .map(|entry| (entry.route, entry.capabilities.into_iter().collect()))
             .collect();
         actrium_runtime::ServiceConfig {
-            service_actor_id: self.service_actor_id,
+            service_actr_id: self.service_actr_id,
             runtime_instance_id: actr_hyper::process_runtime_instance_id().to_owned(),
             service_signing_key,
-            allowed_front_actor_types: self.allowed_front_actor_types.into_iter().collect(),
+            allowed_front_actr_types: self.allowed_front_actr_types.into_iter().collect(),
             program: self.program.into(),
             package_digest: self.package_digest,
             guest_digest: self.guest_digest,
@@ -195,7 +195,7 @@ pub fn actrium_session_metadata_for_front(
         .map_err(|_| invalid_session_metadata("the Front Ed25519 key must contain 32 bytes"))?;
     let trusted_front_key = ed25519_dalek::VerifyingKey::from_bytes(&key_bytes)
         .map_err(|error| invalid_session_metadata(error.to_string()))?;
-    let inspected = actr_pack::verify_actor_package(&front_archive, &trusted_front_key)
+    let inspected = actr_pack::verify_actr_package(&front_archive, &trusted_front_key)
         .map_err(|error| invalid_session_metadata(error.to_string()))?;
     inspected
         .manifest
@@ -320,14 +320,14 @@ pub(crate) fn actrium_service_for_node(
     mut config: ActriumServiceConfig,
     policies: Arc<ActriumServicePolicies>,
 ) -> ActrResult<actrium_runtime::InMemorySessionService> {
-    let peer_only = config.service_actor_id.is_empty() && config.routes.is_empty();
-    if config.service_actor_id.is_empty() {
-        config.service_actor_id = node.actor_id().to_string_repr();
+    let peer_only = config.service_actr_id.is_empty() && config.routes.is_empty();
+    if config.service_actr_id.is_empty() {
+        config.service_actr_id = node.actr_id().to_string_repr();
     }
     let service_signing_key =
-        node.actrium_actor_signing_key()
+        node.actrium_actr_signing_key()
             .map_err(|error| ActrError::Internal {
-                msg: format!("failed to load the node Actor key: {error}"),
+                msg: format!("failed to load the node Actr key: {error}"),
             })?;
     let config = config.into_runtime(service_signing_key);
     let policies = policies.for_service(&config);
@@ -358,8 +358,8 @@ pub(crate) mod tests {
 
     pub(crate) fn service_config_for_test() -> ActriumServiceConfig {
         ActriumServiceConfig {
-            service_actor_id: "service@example.com/1".into(),
-            allowed_front_actor_types: vec!["example.com/Front@1.0.0".into()],
+            service_actr_id: "service@example.com/1".into(),
+            allowed_front_actr_types: vec!["example.com/Front@1.0.0".into()],
             program: ProgramRelease {
                 publisher: "example.com".into(),
                 name: "documents".into(),
@@ -397,9 +397,9 @@ pub(crate) mod tests {
         capabilities: &[u8],
     ) -> (Vec<u8>, ed25519_dalek::SigningKey) {
         let signing_key = ed25519_dalek::SigningKey::from_bytes(&[9; 32]);
-        let manifest = actr_pack::ActorPackageManifest {
-            format: actr_pack::ACTOR_PACKAGE_FORMAT_V2.to_owned(),
-            actor: actr_pack::ActorDescriptor {
+        let manifest = actr_pack::ActrPackageManifest {
+            format: actr_pack::ACTR_PACKAGE_FORMAT_V2.to_owned(),
+            actr: actr_pack::ActrDescriptor {
                 publisher: "example.com".into(),
                 name: "documents-front".into(),
                 version: "1.0.0".into(),
@@ -424,8 +424,8 @@ pub(crate) mod tests {
             },
             dependencies: BTreeMap::from([(
                 "service".into(),
-                actr_pack::ActorDependency {
-                    actor: "example.com/documents".into(),
+                actr_pack::ActrDependency {
+                    actr: "example.com/documents".into(),
                     version: "=1.0.0".into(),
                     contract: Some("contracts/service.proto".into()),
                     required: true,
@@ -468,7 +468,7 @@ service Documents { rpc Read(ReadRequest) returns (ReadResponse); }
                 .to_vec(),
             ),
         ]);
-        let package = actr_pack::pack_actor_package(&actr_pack::ActorPackOptions {
+        let package = actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
             manifest,
             payloads,
             signing_key: signing_key.clone(),
@@ -641,7 +641,7 @@ service Documents { rpc Read(ReadRequest) returns (ReadResponse); }
         let decision = policies
             .authorize_attach
             .authorize_attach(actrium_runtime::AttachAuthorization {
-                front_actor_id: "front".into(),
+                front_actr_id: "front".into(),
                 member: "member".into(),
                 client_key: "client".into(),
                 role: actrium_runtime::MemberRole::Owner,
@@ -658,7 +658,7 @@ service Documents { rpc Read(ReadRequest) returns (ReadResponse); }
         let decision = policies
             .authorize_attach
             .authorize_attach(actrium_runtime::AttachAuthorization {
-                front_actor_id: "front".into(),
+                front_actr_id: "front".into(),
                 member: "member".into(),
                 client_key: "client".into(),
                 role: actrium_runtime::MemberRole::Owner,

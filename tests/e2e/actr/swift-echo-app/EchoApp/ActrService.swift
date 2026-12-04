@@ -15,13 +15,13 @@ final class ActrService: ObservableObject {
     @Published var invitationForDevice = ""
 
     private var actrNode: ActrNode?
-    private var actorRef: ActrRef?
+    private var actrRef: ActrRef?
     private var linkedWorkload: DynamicWorkload?
     private var hasAutoSent = false
     private var isStarting = false
 
     var isReady: Bool {
-        actorRef != nil
+        actrRef != nil
     }
 
     func manageMembership(_ operation: String, invite: String, provider: String, target: String) async {
@@ -71,25 +71,25 @@ final class ActrService: ObservableObject {
     }
 
     func startIfNeeded() async {
-        guard actorRef == nil, !isStarting else { return }
+        guard actrRef == nil, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
 
         do {
             let manifestURL = try materializeRuntimeConfig()
             let membership = try await RealmEnrollment.membership(config: manifestURL.deletingLastPathComponent().appendingPathComponent("actr.toml"))
-            let actorType = try resolveManifestPackageActrType(manifestPath: manifestURL.path)
+            let actrType = try resolveManifestPackageActrType(manifestPath: manifestURL.path)
 
             let handler = LocalEchoServiceHandlerImpl()
             let workload = Actr.dynamicWorkload(
                 lifecycle: LocalEchoServiceLifecycleAdapter(handler: handler)
             )
             linkedWorkload = workload
-            let node = try await ActrNode.linked(config: manifestURL.path, type: actorType, workload: workload, mobileLifecycleObservers: [], membership: membership)
+            let node = try await ActrNode.linked(config: manifestURL.path, type: actrType, workload: workload, mobileLifecycleObservers: [], membership: membership)
 
-            actorRef = try await node.start()
+            actrRef = try await node.start()
             actrNode = node
-            status = "Ready: \(actorType.toStringRepr())"
+            status = "Ready: \(actrType.toStringRepr())"
         } catch {
             status = "ACTR startup failed: \(error)"
             errorMessage = String(describing: error)
@@ -97,21 +97,21 @@ final class ActrService: ObservableObject {
     }
 
     func stop() async {
-        guard let actorRef else { return }
-        await actorRef.stop()
-        self.actorRef = nil
+        guard let actrRef else { return }
+        await actrRef.stop()
+        self.actrRef = nil
         actrNode = nil
     }
 
     func sendEcho(_ input: String) async throws -> String {
-        guard let actorRef else {
-            throw EchoAppError.actorUnavailable
+        guard let actrRef else {
+            throw EchoAppError.actrUnavailable
         }
 
         var localRequest = Echoapp_LocalEchoRequest()
         localRequest.message = input
         let requestData = try EchoappLocalEchoServiceSendRpc.encodeRequest(localRequest)
-        let responseData = try await actorRef.call(
+        let responseData = try await actrRef.call(
             routeKey: EchoappLocalEchoServiceSendRpc.routeKey,
             payloadType: EchoappLocalEchoServiceSendRpc.payloadType,
             requestPayload: requestData,
@@ -171,8 +171,8 @@ final class ActrService: ObservableObject {
 private enum EchoAppError: Error {
     case missingConfigTemplate
     case missingManifest
-    case actorUnavailable
-    case remoteActorUnavailable
+    case actrUnavailable
+    case remoteActrUnavailable
 }
 
 /// Safe: no mutable state. All fields are value types or immutable references.

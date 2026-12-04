@@ -1,4 +1,4 @@
-# Actor-RTC Framework Demo
+# Actr Framework Demo
 
 ![Rust](https://img.shields.io/badge/rust-1.95+-orange.svg)
 ![Node.js](https://img.shields.io/badge/node.js-16+-green.svg)
@@ -53,9 +53,9 @@ The repository includes a complete set of design and development documents. A pr
 
 1.  **[Ecosystem Overview](./docs/0-Ecosystem-Overview.zh.md)** (recommended first)
 2.  **[Concepts and Architecture](./docs/1-Concepts-and-Architecture.zh.md)**
-3.  **[ActorSystem and Actor](./docs/1.1-ActorSystem-and-Actor.zh.md)**
+3.  **[Actrium and Actr Glossary](../../docs/GLOSSARY.zh.md)**
 4.  **[Interacting with the Outside World](./docs/1.3-Interacting-with-the-Outside-World.zh.md)**
-5.  **[Inter-Actor Communication Patterns](./docs/1.4-Inter-Actor-Communication-Patterns.zh.md)**
+5.  **[Inter-Actr Communication Patterns](./docs/1.4-Inter-Actr-Communication-Patterns.zh.md)**
 6.  **[Framework Internal Protocols](./docs/1.2-Framework-Internal-Protocols-zh.md)**
 
 #### **Part 2: Guides & Practices**
@@ -63,8 +63,8 @@ The repository includes a complete set of design and development documents. A pr
 
 1.  **[Developer Guide](./docs/2-Developer-Guide.zh.md)** (quick start)
 2.  **[Project Manifest and CLI](./docs/2.4-Project-Manifest-and-CLI.zh.md)** (CLI reference)
-3.  **[Actor Cookbook](./docs/2.2-Actor-Cookbook.zh.md)** (advanced patterns)
-4.  **[Testing Your Actors](./docs/2.3-Testing-Your-Actors.zh.md)**
+3.  **[Actr Cookbook](./docs/2.2-Actr-Cookbook.zh.md)** (advanced patterns)
+4.  **[Testing Your Actrs](./docs/2.3-Testing-Your-Actrs.zh.md)**
 5.  **[Media Sources and Tracks](./docs/2.1-Media-Sources-and-Tracks.zh.md)** (scenario-specific guidance)
 
 #### **Part 3: How It Works**
@@ -107,10 +107,10 @@ The repository includes a complete set of design and development documents. A pr
 ## 📁 Project Structure
 
 ```
-actor-rtc/
+actr/
 ├── docs/                          # framework design documents
 ├── proto/                         # Protobuf definitions
-├── actor-rtc-framework/          # core framework crate
+├── actr-rtc-framework/          # core framework crate
 ├── signaling-server/             # Node.js signaling server
 ├── examples/                     # example applications
 └── run_demo.sh                   # automation script

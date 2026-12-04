@@ -13,8 +13,8 @@ use rand::rngs::OsRng;
 use tempfile::TempDir;
 
 #[cfg(all(feature = "wasm-engine", actr_wasm_fixture_available))]
-#[path = "wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 fn dev_config_with_key(dir: &TempDir, verifying_key: &ed25519_dalek::VerifyingKey) -> HyperConfig {
     HyperConfig::new(
@@ -80,35 +80,29 @@ fn build_package(
     name: &str,
     target: &str,
     path: String,
-    kind: Option<actr_pack::BinaryKind>,
     signing_key: &SigningKey,
 ) -> WorkloadPackage {
-    let manifest = actr_pack::PackageManifest {
-        publisher: "test-publisher".to_string(),
-        name: name.to_string(),
-        version: "1.0.0".to_string(),
-        binary: actr_pack::BinaryEntry {
-            path,
-            target: target.to_string(),
-            hash: String::new(),
-            size: None,
-            kind,
-        },
-        signature_algorithm: "ed25519".to_string(),
-        signing_key_id: None,
-        resources: vec![],
-        proto_files: vec![],
-        lock_file: None,
-        metadata: actr_pack::ManifestMetadata::default(),
-    };
-
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = "test-publisher".into();
+    manifest.actr.name = name.into();
+    manifest.workload.profile = if target.starts_with("wasm") {
+        "actr.component/1"
+    } else {
+        "actr.native/1"
+    }
+    .into();
+    manifest.workload.entry = path.clone();
+    manifest.files[0].path = path.clone();
+    if !target.starts_with("wasm") {
+        manifest.files[0].media_type = "application/octet-stream".into();
+    }
     WorkloadPackage::new(
-        actr_pack::pack(&actr_pack::PackOptions {
+        actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
             manifest,
-            binary_bytes: binary.to_vec(),
-            resources: vec![],
-            proto_files: vec![],
-            lock_file: None,
+            payloads: [(path, binary.to_vec())].into(),
             signing_key: signing_key.clone(),
         })
         .unwrap(),
@@ -118,7 +112,7 @@ fn build_package(
 async fn assert_package_on_start_failure(
     package: WorkloadPackage,
     verifying_key: ed25519_dalek::VerifyingKey,
-    actor_name: &str,
+    actr_name: &str,
 ) {
     let mut server = TestSignalingServer::start()
         .await
@@ -127,7 +121,7 @@ async fn assert_package_on_start_failure(
     let hyper = Hyper::new(dev_config_with_key(&dir, &verifying_key))
         .await
         .unwrap();
-    let config = test_runtime_config(&dir, &server, actor_name);
+    let config = test_runtime_config(&dir, &server, actr_name);
     let issuer_endpoint = issuer_endpoint(&server);
 
     let attached = Node::from_hyper(hyper, config)
@@ -161,11 +155,10 @@ async fn assert_package_on_start_failure(
 async fn attach_wasm_package_invokes_on_start_and_aborts_on_error() {
     let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
     let package = build_package(
-        wasm_actor_fixture::WASM_ACTOR_FIXTURE,
+        wasm_actr_fixture::WASM_ACTR_FIXTURE,
         "LifecycleWasm",
         "wasm32-wasip2",
-        "bin/actor.wasm".to_string(),
-        Some(actr_pack::BinaryKind::Component),
+        "bin/actr.wasm".to_string(),
         &signing_key,
     );
 
@@ -175,7 +168,7 @@ async fn attach_wasm_package_invokes_on_start_and_aborts_on_error() {
 #[cfg(feature = "dynclib-engine")]
 fn fixture_so_path() -> PathBuf {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let fixture_dir = manifest_dir.join("tests/dynclib_actor_fixture");
+    let fixture_dir = manifest_dir.join("tests/dynclib_actr_fixture");
 
     let status = std::process::Command::new("cargo")
         .args(["build"])
@@ -184,13 +177,13 @@ fn fixture_so_path() -> PathBuf {
         .expect("failed to build dynclib fixture");
     assert!(status.success(), "dynclib fixture build failed");
 
-    let target_dir = manifest_dir.join("../../target/core-hyper-tests-dynclib-actor-fixture/debug");
+    let target_dir = manifest_dir.join("../../target/core-hyper-tests-dynclib-actr-fixture/debug");
     if cfg!(target_os = "linux") {
-        target_dir.join("libdynclib_actor_fixture.so")
+        target_dir.join("libdynclib_actr_fixture.so")
     } else if cfg!(target_os = "macos") {
-        target_dir.join("libdynclib_actor_fixture.dylib")
+        target_dir.join("libdynclib_actr_fixture.dylib")
     } else {
-        target_dir.join("dynclib_actor_fixture.dll")
+        target_dir.join("dynclib_actr_fixture.dll")
     }
 }
 
@@ -229,8 +222,7 @@ async fn attach_dynclib_package_invokes_on_start_and_aborts_on_error() {
         &dylib_bytes,
         "LifecycleDynClib",
         &current_native_target(),
-        format!("bin/actor{}", dynclib_suffix()),
-        None,
+        format!("bin/actr{}", dynclib_suffix()),
         &signing_key,
     );
 

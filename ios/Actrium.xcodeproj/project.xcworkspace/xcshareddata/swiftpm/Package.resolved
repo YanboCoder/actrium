@@ -1,5 +1,5 @@
 {
-  "originHash" : "cb3ba429822e782d155b439277eb7ec4ed073a8d6ec7fb1cce26f783543d280e",
+  "originHash" : "7b17e775c589837e6d241db117c303a5f7adb819423b2e64cc3adab99a0ebc9c",
   "pins" : [
     {
       "identity" : "a1-sdk-swift",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Alamofire/Alamofire.git",
       "state" : {
-        "revision" : "7be73f6c2b5cd90e40798b06ebd5da8f9f79cf88",
-        "version" : "5.11.0"
+        "revision" : "7595cbcf59809f9977c5f6378500de2ad73b7ddb",
+        "version" : "5.12.0"
       }
     },
     {

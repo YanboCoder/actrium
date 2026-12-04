@@ -23,7 +23,7 @@ use actr_config::ConfigParser;
 use actr_framework::{Bytes, Context as RtContext, MessageDispatcher, Workload as RtWorkload};
 use actr_hyper::Node;
 use actr_mock_loran::MockLoranServer;
-use actr_protocol::{ActorResult, ActrError, DataChunk, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrResult, DataChunk, PayloadType, RpcEnvelope};
 use async_trait::async_trait;
 use base64::Engine;
 use clap::Parser;
@@ -48,7 +48,7 @@ impl MessageDispatcher for FixtureDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "fixture.Fixture.Echo" => {
                 let payload = envelope.payload.unwrap_or_default();
@@ -58,7 +58,7 @@ impl MessageDispatcher for FixtureDispatcher {
             "fixture.Fixture.SlowEcho" => {
                 // Never returns — caller will time out.
                 info!("fixture: SlowEcho — blocking forever (caller timeout expected)");
-                std::future::pending::<ActorResult<Bytes>>().await
+                std::future::pending::<ActrResult<Bytes>>().await
             }
             "fixture.Fixture.ProbePeer" => {
                 let peer = ctx.caller_id().cloned().ok_or_else(|| {
@@ -210,19 +210,19 @@ pubkey_b64 = "{publisher_pubkey_b64}"
 
     std::fs::write(&runtime_path, &runtime_toml)?;
 
-    // ── 3. Start the fixture actor ───────────────────────────────────────────
+    // ── 3. Start the fixture actr ───────────────────────────────────────────
     let manifest = ConfigParser::from_manifest_file(&manifest_path)?;
     let init = Node::from_config_file(&runtime_path)
         .await?
-        .with_actor_type(manifest.package.actr_type.clone());
+        .with_actr_type(manifest.package.actr_type.clone());
     let issuer_endpoint = init.runtime_config().issuer_endpoint.to_string();
 
     let attached = init.link(FixtureWorkload).await?;
     let registered = attached.register(&issuer_endpoint).await?;
     let actr_ref = registered.start().await?;
 
-    let actor_id = actr_ref.actor_id();
-    info!(?actor_id, "fixture actor ready");
+    let actr_id = actr_ref.actr_id();
+    info!(?actr_id, "fixture actr ready");
     if args.relay_test {
         let context = actr_ref.app_context().await;
         let echo = context.clone();
@@ -248,7 +248,7 @@ pubkey_b64 = "{publisher_pubkey_b64}"
         "port": port,
         "publisher_pubkey_b64": publisher_pubkey_b64,
         "realm": "test@example.com",
-        "actor_id": actor_id.to_string_repr(),
+        "actr_id": actr_id.to_string_repr(),
         "actr_type": {
             "publisher": "test",
             "name": "ErrorFixture",

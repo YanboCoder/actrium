@@ -1,4 +1,4 @@
-import type { ActorConfig, SwRuntimeConfig } from '@actrium/actr-web';
+import type { ActrConfig, SwRuntimeConfig } from '@actrium/actr-web';
 
 const loranHttpUrl = (
     import.meta.env.VITE_LORAN_HTTP_URL || 'http://localhost:8081'
@@ -19,10 +19,10 @@ export const runtimeConfig: SwRuntimeConfig = {
     acl_allow_types: ['acme/DataStreamPeerConcurrentClient@0.1.0'],
 };
 
-export const actrConfig: ActorConfig = {
+export const actrConfig: ActrConfig = {
     signalingUrl: runtimeConfig.signaling_url,
     realm: runtimeConfig.realm,
-    serviceWorkerPath: '/actor.sw.js',
+    serviceWorkerPath: '/actr.sw.js',
     runtimeConfig,
     iceServers,
     debug: true,

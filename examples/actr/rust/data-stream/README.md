@@ -1,10 +1,10 @@
 # DataChunk API Example
 
-This example demonstrates the DataChunk API for streaming application data between Actors.
+This example demonstrates the DataChunk API for streaming application data between Actrs.
 
 ## Overview
 
-The DataChunk API provides a Fast Path for streaming non-media data (file transfers, game state updates, custom protocols) between Actors without going through the RPC envelope mechanism.
+The DataChunk API provides a Fast Path for streaming non-media data (file transfers, game state updates, custom protocols) between Actrs without going through the RPC envelope mechanism.
 
 **Key Concepts:**
 - **DataChunk**: Protocol buffer message for streaming data chunks

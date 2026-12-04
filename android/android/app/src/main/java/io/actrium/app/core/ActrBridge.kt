@@ -65,21 +65,21 @@ class ActrBridge(val reactContext: ReactApplicationContext) : ReactContextBaseJa
     fun initializeService(dict: ReadableMap, promise: Promise) {
         Log.e("ActrBridge", "initializeService called with config: $dict")
         val tabId = dict.getString(contract.keyTabId)
-        val actorType = dict.getString(contract.keyActorType)
+        val actrType = dict.getString(contract.keyActrType)
         val path = dict.getString(contract.keyPath)
-        if (tabId == null || actorType == null || path == null) {
-            promise.reject(contract.errorInvalidInput, "Missing tabId, actorType or path in JSON config")
+        if (tabId == null || actrType == null || path == null) {
+            promise.reject(contract.errorInvalidInput, "Missing tabId, actrType or path in JSON config")
             return
         }
-        val actorTypeInfo = try {
-            ActriumCore.parseActrActorType(actorType)
+        val actrTypeInfo = try {
+            ActriumCore.parseActrType(actrType)
         } catch (e: CoreException) {
             promise.reject(contract.errorInvalidInput, e.localizedMessage, e)
             return
         }
         GlobalScope.launch {
             try {
-                actrManager.initialize(reactContext, tabId, actorTypeInfo, path)
+                actrManager.initialize(reactContext, tabId, actrTypeInfo, path)
                 val result: WritableMap = Arguments.createMap()
                 result.putString(contract.keyStatus, contract.statusConnected)
                 promise.resolve(result)

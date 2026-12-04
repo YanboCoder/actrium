@@ -86,8 +86,8 @@ async fn select_gate_peer_errors_when_outproc_unset() {
 }
 
 #[tokio::test]
-async fn select_gate_actor_ok_when_outproc_set() {
-    // The test_support helper sets outproc_gate = Some(inproc) → Actor ok.
+async fn select_gate_actr_ok_when_outproc_set() {
+    // The test_support helper sets outproc_gate = Some(inproc) → Actr ok.
     let c = ctx();
     assert!(c.select_gate(&Dest::Peer(ActrId::default())).is_ok());
 }

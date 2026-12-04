@@ -4,7 +4,7 @@
 
 - 单 Realm 注册；
 - Publisher/package 与 linked workload proof；
-- Actor ID 分配和 collision ledger；
+- Actr ID 分配和 collision ledger；
 - credential issuer/provider/audience/expiry；
 - renewal possession、rotation、replay 与 revocation；
 - `actr-package/2` 原始 manifest/signature 的 SDK HTTP 透传、无 target 注册、续期/重签及旧 target 清理；

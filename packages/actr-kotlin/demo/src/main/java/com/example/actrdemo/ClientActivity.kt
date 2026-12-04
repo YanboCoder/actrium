@@ -82,8 +82,8 @@ class ClientActivity : AppCompatActivity() {
     // Logcat reader - streams native actr library logs to the UI
     private lateinit var logcatReader: LogcatReader
 
-    /** Resolve the actor's ActrType from manifest.toml using the FFI-backed [Manifest] API. */
-    private suspend fun resolveActorType(manifestPath: String): ActrType {
+    /** Resolve the actr's ActrType from manifest.toml using the FFI-backed [Manifest] API. */
+    private suspend fun resolveActrType(manifestPath: String): ActrType {
         val manifest = Manifest.from(java.io.File(manifestPath))
         return manifest.packageType()
     }
@@ -289,8 +289,8 @@ class ClientActivity : AppCompatActivity() {
                 Log.i(TAG, "Config path: $configPath")
                 Log.i(TAG, "Manifest path: $manifestPath")
 
-                val actorType = resolveActorType(manifestPath)
-                Log.i(TAG, "Actor type from manifest: ${actorType.publisher}/${actorType.name}@${actorType.version}")
+                val actrType = resolveActrType(manifestPath)
+                Log.i(TAG, "Actr type from manifest: ${actrType.publisher}/${actrType.name}@${actrType.version}")
 
                 // Host-side transport hooks: signaling + per-peer WebRTC state
                 // drive status text only. They are not a send/retry mechanism.
@@ -311,7 +311,7 @@ class ClientActivity : AppCompatActivity() {
                     linkedWithMonitoring(
                         configPath = manifestPath,
                         membership = membership,
-                        actorType = actorType,
+                        actrType = actrType,
                         workload =
                             lifecycle.toDynamicWorkload(
                                 signaling = t.signalingObserver,
@@ -326,9 +326,9 @@ class ClientActivity : AppCompatActivity() {
                 clientSystem = system
                 Log.i(TAG, "✅ ActrNode created with retained NetworkMonitor")
 
-                Log.i(TAG, "🚀 Starting linked multi-service actor...")
+                Log.i(TAG, "🚀 Starting linked multi-service actr...")
                 clientRef = system.start()
-                Log.i(TAG, "✅ Client started: ${clientRef?.actorId()?.serialNumber}")
+                Log.i(TAG, "✅ Client started: ${clientRef?.actrId()?.serialNumber}")
 
                 delay(2000)
 
@@ -337,7 +337,7 @@ class ClientActivity : AppCompatActivity() {
                     messageInput.isEnabled = true
                     sendFileButton.isEnabled = true
                     logMessage("✅ Connected (linked multi-service mode)")
-                    logMessage("🆔 Client ID: ${clientRef?.actorId()?.serialNumber}")
+                    logMessage("🆔 Client ID: ${clientRef?.actrId()?.serialNumber}")
                     refreshUi()
                 }
             } catch (e: Exception) {

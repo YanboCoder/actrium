@@ -5,8 +5,8 @@
 
 ## 1. What the platform guarantees, and what it does not
 
-- The platform guarantees: the peer's Actor credential proves it holds a certain key, owns a
-  certain ActorId, belongs to a certain Realm, and declares a certain Actor type.
+- The platform guarantees: the peer's Actr credential proves it holds a certain key, owns a
+  certain ActrId, belongs to a certain Realm, and declares a certain Actr type.
 - The platform does not guarantee: what code the peer is actually running. The local Actr Host
   verifies the package it runs itself, but a remote device is controlled by someone else, and a
   modified client can obtain the same credential.
@@ -22,7 +22,7 @@
 2. **Do not trust fields the Guest self-reports.** User, Workspace, or permission fields in the
    Guest payload are only input; treat the session metadata attached by the Actr Host as
    authoritative.
-3. **Do not grant authority based on self-reported information.** The Actor type, Actr Host
+3. **Do not grant authority based on self-reported information.** The Actr type, Actr Host
    version, or package digest that Front self-reports is used only for compatibility negotiation,
    not as grounds for granting a high-risk permission; when that is genuinely needed, require
    remote attestation.

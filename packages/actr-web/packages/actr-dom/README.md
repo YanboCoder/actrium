@@ -1,8 +1,8 @@
 # @actrium/actr-dom
 
-**Actor-RTC DOM-side Fixed Forwarding Layer**
+**Actr DOM-side Fixed Forwarding Layer**
 
-This package is the fixed JavaScript layer provided by the Actor-RTC framework. It acts as a hardware-abstraction-style bridge for DOM-side WebRTC management and data forwarding.
+This package is the fixed JavaScript layer provided by the Actr framework. It acts as a hardware-abstraction-style bridge for DOM-side WebRTC management and data forwarding.
 
 ## Design Philosophy
 
@@ -31,13 +31,13 @@ import { initActrDom } from '@actrium/actr-dom';
 
 // Initialize the DOM runtime
 const runtime = await initActrDom({
-  serviceWorkerUrl: '/my-actor.sw.js',  // Service Worker script path
+  serviceWorkerUrl: '/my-actr.sw.js',  // Service Worker script path
   webrtcConfig: {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   },
 });
 
-console.log('Actor-RTC DOM runtime initialized');
+console.log('Actr DOM runtime initialized');
 
 // The runtime automatically:
 // 1. Registers the Service Worker
@@ -52,7 +52,7 @@ console.log('Actor-RTC DOM runtime initialized');
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Actor-RTC App</title>
+  <title>Actr App</title>
 </head>
 <body>
   <div id="app"></div>
@@ -75,7 +75,7 @@ console.log('Actor-RTC DOM runtime initialized');
 
 ### `initActrDom(config)`
 
-Initialize the Actor-RTC DOM runtime.
+Initialize the Actr DOM runtime.
 
 **Parameters**:
 - `config.serviceWorkerUrl` (string): Service Worker script path
@@ -174,6 +174,6 @@ Apache-2.0
 
 ---
 
-**Maintainer**: Actor-RTC Team
+**Maintainer**: Actr Team
 **Version**: 0.1.0
 **Last updated**: 2025-11-11

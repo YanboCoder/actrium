@@ -7,7 +7,7 @@
 import puppeteer, { Browser, Page } from 'puppeteer';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 
-describe('Actor-RTC Web - Puppeteer Tests', () => {
+describe('Actr Web - Puppeteer Tests', () => {
   let browser: Browser;
   let page: Page;
 
@@ -47,7 +47,7 @@ describe('Actor-RTC Web - Puppeteer Tests', () => {
     });
 
     const title = await page.title();
-    expect(title).toContain('Actor-RTC');
+    expect(title).toContain('Actr');
   });
 
   it('should have WASM module loaded', async () => {
@@ -82,7 +82,7 @@ describe('Actor-RTC Web - Puppeteer Tests', () => {
     // Service Worker may not be available in some test environments
   });
 
-  it('should initialize ActorClient', async () => {
+  it('should initialize ActrClient', async () => {
     await page.goto('http://localhost:5173');
 
     // Wait for status update
@@ -180,7 +180,7 @@ describe('Actor-RTC Web - Puppeteer Tests', () => {
 // TODO: Complete end-to-end integration tests (requires Mock server support)
 // ============================================================================
 
-describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
+describe.todo('Actr Web - Integration Tests (TODO)', () => {
   // -------------------------------------------------------------------------
   // Signaling connection tests
   // -------------------------------------------------------------------------
@@ -188,7 +188,7 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
   it.todo('should connect to signaling server via WebSocket', async () => {
     // TODO: Needs implementation
     // 1. Start Mock signaling server (ws://localhost:9000)
-    // 2. Create ActorClient connecting to Mock server
+    // 2. Create ActrClient connecting to Mock server
     // 3. Verify WebSocket connection established successfully
     // 4. Verify handshake messages exchanged correctly
     // 5. Verify connection status updated to 'connected'
@@ -216,7 +216,7 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
 
   it.todo('should establish WebRTC peer connection', async () => {
     // TODO: Needs implementation
-    // 1. Create two ActorClient instances
+    // 1. Create two ActrClient instances
     // 2. Exchange SDP through signaling server
     // 3. Verify RTCPeerConnection established successfully
     // 4. Verify ICE candidate exchange completed
@@ -277,42 +277,42 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Actor system tests
+  // Actr system tests
   // -------------------------------------------------------------------------
 
-  it.todo('should create and destroy actor', async () => {
+  it.todo('should create and destroy actr', async () => {
     // TODO: Needs implementation
-    // 1. Create an Actor instance
-    // 2. Verify Actor is registered
-    // 3. Send message to Actor
-    // 4. Destroy Actor
-    // 5. Verify Actor is cleaned up
+    // 1. Create an Actr instance
+    // 2. Verify Actr is registered
+    // 3. Send message to Actr
+    // 4. Destroy Actr
+    // 5. Verify Actr is cleaned up
   });
 
-  it.todo('should send messages between actors', async () => {
+  it.todo('should send messages between actrs', async () => {
     // TODO: Needs implementation
-    // 1. Create two Actor instances
-    // 2. Actor A sends message to Actor B
-    // 3. Verify Actor B receives message
-    // 4. Actor B replies to Actor A
+    // 1. Create two Actr instances
+    // 2. Actr A sends message to Actr B
+    // 3. Verify Actr B receives message
+    // 4. Actr B replies to Actr A
     // 5. Verify message passing is correct
   });
 
-  it.todo('should handle actor mailbox overflow', async () => {
+  it.todo('should handle actr mailbox overflow', async () => {
     // TODO: Needs implementation
-    // 1. Create Actor
+    // 1. Create Actr
     // 2. Send large number of messages rapidly
     // 3. Verify mailbox doesn't grow indefinitely
     // 4. Verify backpressure mechanism takes effect
     // 5. Verify messages not lost
   });
 
-  it.todo('should supervise child actors', async () => {
+  it.todo('should supervise child actrs', async () => {
     // TODO: Needs implementation
-    // 1. Create parent Actor and child Actors
-    // 2. Simulate child Actor crash
-    // 3. Verify parent Actor receives crash notification
-    // 4. Verify child Actor restarted or cleaned up
+    // 1. Create parent Actr and child Actrs
+    // 2. Simulate child Actr crash
+    // 3. Verify parent Actr receives crash notification
+    // 4. Verify child Actr restarted or cleaned up
     // 5. Verify supervision strategy executed correctly
   });
 
@@ -320,17 +320,17 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
   // State synchronization tests
   // -------------------------------------------------------------------------
 
-  it.todo('should sync actor state across peers', async () => {
+  it.todo('should sync actr state across peers', async () => {
     // TODO: Needs implementation
-    // 1. Create same Actor on two clients
-    // 2. Modify Actor state on client A
+    // 1. Create same Actr on two clients
+    // 2. Modify Actr state on client A
     // 3. Verify state synced to client B
     // 4. Verify state consistency
   });
 
   it.todo('should handle state conflict resolution', async () => {
     // TODO: Needs implementation
-    // 1. Two clients modify same Actor state simultaneously
+    // 1. Two clients modify same Actr state simultaneously
     // 2. Verify conflict detection mechanism
     // 3. Verify conflict resolution strategy (CRDT/LWW/etc)
     // 4. Verify final state is correct
@@ -362,9 +362,9 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
   // IndexedDB complete tests
   // -------------------------------------------------------------------------
 
-  it.todo('should persist actor state to IndexedDB', async () => {
+  it.todo('should persist actr state to IndexedDB', async () => {
     // TODO: Needs implementation
-    // 1. Create Actor and modify state
+    // 1. Create Actr and modify state
     // 2. Verify state persisted to IndexedDB
     // 3. Reload page
     // 4. Verify state recovered from IndexedDB
@@ -372,9 +372,9 @@ describe.todo('Actor-RTC Web - Integration Tests (TODO)', () => {
 
   it.todo('should query IndexedDB with complex filters', async () => {
     // TODO: Needs implementation
-    // 1. Store multiple Actor states to IndexedDB
-    // 2. Query specific Actor using index
-    // 3. Use range query to filter Actors
+    // 1. Store multiple Actr states to IndexedDB
+    // 2. Query specific Actr using index
+    // 3. Use range query to filter Actrs
     // 4. Verify query results correct and efficient
   });
 

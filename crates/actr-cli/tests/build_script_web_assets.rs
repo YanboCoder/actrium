@@ -4,24 +4,24 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
-fn embedded_actor_service_worker_matches_web_sdk_source() {
+fn embedded_actr_service_worker_matches_web_sdk_source() {
     let root = workspace_root();
-    let source = fs::read(root.join("packages/actr-web/packages/web-sdk/src/actor.sw.js"))
-        .expect("read canonical actor.sw.js");
-    let embedded = fs::read(root.join("crates/actr-cli/assets/web-runtime/actor.sw.js"))
-        .expect("read embedded actor.sw.js");
+    let source = fs::read(root.join("packages/actr-web/packages/web-sdk/src/actr.sw.js"))
+        .expect("read canonical actr.sw.js");
+    let embedded = fs::read(root.join("crates/actr-cli/assets/web-runtime/actr.sw.js"))
+        .expect("read embedded actr.sw.js");
     assert_eq!(
         embedded, source,
-        "run packages/actr-web/scripts/sync-cli-assets.sh after editing actor.sw.js"
+        "run packages/actr-web/scripts/sync-cli-assets.sh after editing actr.sw.js"
     );
 }
 
 #[test]
-fn actor_service_worker_executes_only_authenticated_guest_artifacts() {
+fn actr_service_worker_executes_only_authenticated_guest_artifacts() {
     let source = fs::read_to_string(
-        workspace_root().join("packages/actr-web/packages/web-sdk/src/actor.sw.js"),
+        workspace_root().join("packages/actr-web/packages/web-sdk/src/actr.sw.js"),
     )
-    .expect("read canonical actor.sw.js");
+    .expect("read canonical actr.sw.js");
 
     assert!(source.contains("validateRuntimeConfig"));
     assert!(source.contains("wasmInitPromise"));
@@ -38,8 +38,8 @@ fn missing_generated_web_assets_copy_from_canonical_sources_without_mutating_cli
     let cli_dir = repo_root.join("crates/actr-cli");
     let asset_dir = cli_dir.join("assets/web-runtime");
     fs::create_dir_all(&asset_dir).expect("create cli asset dir");
-    let actor_asset = asset_dir.join("actor.sw.js");
-    fs::write(&actor_asset, "// actor service worker\n").expect("write stable actor asset");
+    let actr_asset = asset_dir.join("actr.sw.js");
+    fs::write(&actr_asset, "// actr service worker\n").expect("write stable actr asset");
     fs::write(asset_dir.join("actr-host.html"), "<!doctype html>\n")
         .expect("write stable host asset");
 
@@ -56,7 +56,7 @@ fn missing_generated_web_assets_copy_from_canonical_sources_without_mutating_cli
         r#"#!/bin/sh
 set -eu
 printf 'called\n' > sync-called.txt
-printf 'mutated\n' > crates/actr-cli/assets/web-runtime/actor.sw.js
+printf 'mutated\n' > crates/actr-cli/assets/web-runtime/actr.sw.js
 "#,
     )
     .expect("write fake sync script");
@@ -92,8 +92,8 @@ printf 'mutated\n' > crates/actr-cli/assets/web-runtime/actor.sw.js
         "js asset should be copied into OUT_DIR"
     );
     assert_eq!(
-        fs::read_to_string(&actor_asset).expect("read actor asset"),
-        "// actor service worker\n",
+        fs::read_to_string(&actr_asset).expect("read actr asset"),
+        "// actr service worker\n",
         "build script must not rewrite tracked cli assets during a normal build"
     );
 }

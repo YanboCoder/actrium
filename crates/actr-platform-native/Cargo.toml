@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Native platform provider for Actor-RTC: SQLite storage, ed25519-dalek crypto, filesystem operations"
+description = "Native platform provider for Actr: SQLite storage, ed25519-dalek crypto, filesystem operations"
 keywords = ["actor", "platform", "native", "sqlite", "ed25519"]
 categories = ["asynchronous", "cryptography"]
 

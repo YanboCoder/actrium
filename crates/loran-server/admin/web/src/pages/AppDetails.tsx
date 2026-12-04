@@ -149,7 +149,7 @@ function DetailsPage({ id }: { id: string }) {
       }
       headerActions={
         <Link className="text-sm text-blue-700" to="/admin/apps">
-          All apps
+          All applications
         </Link>
       }
     >

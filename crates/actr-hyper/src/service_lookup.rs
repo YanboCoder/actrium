@@ -1,9 +1,9 @@
 //! Service lookup rules for opening an instance.
 //!
-//! A Realm has exactly one Service: the only Actor in the Realm whose Actor
+//! A Realm has exactly one Service: the only Actr in the Realm whose Actr
 //! type equals the package type. Finding zero or more than one is an error;
-//! the Actr Host never picks one. An Actor link names the Actor directly, and
-//! that Actor's type must equal the package type.
+//! the Actr Host never picks one. An Actr link names the Actr directly, and
+//! that Actr's type must equal the package type.
 
 use actr_protocol::{ActrError, ActrId, ActrType};
 use thiserror::Error;
@@ -15,15 +15,15 @@ pub const SERVICE_CANDIDATE_COUNT: u32 = 2;
 /// Service lookup failure.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ServiceLookupError {
-    #[error("no Actor of type {0} in this Realm")]
+    #[error("no Actr of type {0} in this Realm")]
     NotFound(String),
 
-    #[error("more than one Actor of type {0} in this Realm")]
+    #[error("more than one Actr of type {0} in this Realm")]
     NotUnique(String),
 
-    #[error("Actor {actor} has type {actual}, but the package type is {expected}")]
-    ActorTypeMismatch {
-        actor: String,
+    #[error("Actr {actr} has type {actual}, but the package type is {expected}")]
+    ActrTypeMismatch {
+        actr: String,
         expected: String,
         actual: String,
     },
@@ -36,7 +36,7 @@ impl ServiceLookupError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NotFound(_) | Self::NotUnique(_) => "SERVICE_NOT_FOUND",
-            Self::ActorTypeMismatch { .. } => "SERVICE_ACTOR_TYPE_MISMATCH",
+            Self::ActrTypeMismatch { .. } => "SERVICE_ACTR_TYPE_MISMATCH",
         }
     }
 }
@@ -48,7 +48,7 @@ impl From<ServiceLookupError> for ActrError {
             ServiceLookupError::NotFound(_) | ServiceLookupError::NotUnique(_) => {
                 ActrError::NotFound(message)
             }
-            ServiceLookupError::ActorTypeMismatch { .. } => ActrError::InvalidArgument(message),
+            ServiceLookupError::ActrTypeMismatch { .. } => ActrError::InvalidArgument(message),
         }
     }
 }
@@ -70,20 +70,20 @@ pub fn select_service(
     }
 }
 
-/// Checks that the Actor named by an Actor link runs the package type.
+/// Checks that the Actr named by an Actr link runs the package type.
 ///
-/// `actual_type` is the Actor's verified type (from its credential); an
+/// `actual_type` is the Actr's verified type (from its credential); an
 /// `ActrId` does not carry a type.
-pub fn check_service_actor(
+pub fn check_service_actr(
     package_type: &ActrType,
-    actor: &ActrId,
+    actr: &ActrId,
     actual_type: &ActrType,
 ) -> Result<(), ServiceLookupError> {
     if actual_type == package_type {
         Ok(())
     } else {
-        Err(ServiceLookupError::ActorTypeMismatch {
-            actor: actor.to_string(),
+        Err(ServiceLookupError::ActrTypeMismatch {
+            actr: actr.to_string(),
             expected: package_type.to_string(),
             actual: actual_type.to_string(),
         })
@@ -104,7 +104,7 @@ mod tests {
 
     const REALM: &str = "test@example.com";
 
-    fn actor(serial_number: u64) -> ActrId {
+    fn actr(serial_number: u64) -> ActrId {
         ActrId {
             realm: REALM.to_string(),
             serial_number,
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn selects_the_only_candidate() {
-        let service = actor(1);
+        let service = actr(1);
         assert_eq!(
             select_service(&actr_type("1.0.0"), REALM, vec![service.clone()]),
             Ok(service)
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn more_than_one_candidate_is_an_error() {
-        let candidates = vec![actor(1), actor(2)];
+        let candidates = vec![actr(1), actr(2)];
         let error = select_service(&actr_type("1.0.0"), REALM, candidates).unwrap_err();
         assert_eq!(
             error,
@@ -148,7 +148,7 @@ mod tests {
             serial_number,
         };
 
-        let service = actor(1);
+        let service = actr(1);
         assert_eq!(
             select_service(
                 &actr_type("1.0.0"),
@@ -163,15 +163,15 @@ mod tests {
     }
 
     #[test]
-    fn actor_link_must_match_package_type() {
+    fn actr_link_must_match_package_type() {
         assert_eq!(
-            check_service_actor(&actr_type("1.0.0"), &actor(1), &actr_type("1.0.0")),
+            check_service_actr(&actr_type("1.0.0"), &actr(1), &actr_type("1.0.0")),
             Ok(())
         );
 
         let error =
-            check_service_actor(&actr_type("1.0.0"), &actor(1), &actr_type("2.0.0")).unwrap_err();
-        assert_eq!(error.code(), "SERVICE_ACTOR_TYPE_MISMATCH");
+            check_service_actr(&actr_type("1.0.0"), &actr(1), &actr_type("2.0.0")).unwrap_err();
+        assert_eq!(error.code(), "SERVICE_ACTR_TYPE_MISMATCH");
     }
 
     #[test]
@@ -182,11 +182,11 @@ mod tests {
         );
 
         let error: ActrError =
-            check_service_actor(&actr_type("1.0.0"), &actor(1), &actr_type("2.0.0"))
+            check_service_actr(&actr_type("1.0.0"), &actr(1), &actr_type("2.0.0"))
                 .unwrap_err()
                 .into();
         assert!(
-            matches!(&error, ActrError::InvalidArgument(message) if message.starts_with("SERVICE_ACTOR_TYPE_MISMATCH: "))
+            matches!(&error, ActrError::InvalidArgument(message) if message.starts_with("SERVICE_ACTR_TYPE_MISMATCH: "))
         );
     }
 }

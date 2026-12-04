@@ -166,13 +166,13 @@ impl ModernGenerator {
             GeneratorRole::ServerSide => (
                 format!("use actr_framework::{{Context{framework_extra}}};"),
                 format!(
-                    "use actr_protocol::{{ActorResult, PayloadType, RpcRequest{protocol_extra}}};"
+                    "use actr_protocol::{{ActrResult, PayloadType, RpcRequest{protocol_extra}}};"
                 ),
             ),
             GeneratorRole::ClientSide => (
                 format!("use actr_framework::{{Context, Dest{framework_extra}}};"),
                 format!(
-                    "use actr_protocol::{{ActrId, ActorResult, RpcRequest, RpcEnvelope, PayloadType{protocol_extra}}};"
+                    "use actr_protocol::{{ActrId, ActrResult, RpcRequest, RpcEnvelope, PayloadType{protocol_extra}}};"
                 ),
             ),
         };
@@ -329,9 +329,9 @@ impl RpcRequest for {input_type_path} {{
             let input_type = self.message_type_tokens(method.input_type())?;
             let output_type = self.message_type_tokens(method.output_type())?;
 
-            // EXPLICIT methods take a `Reply<T>` handle and return `ActorResult<()>`;
+            // EXPLICIT methods take a `Reply<T>` handle and return `ActrResult<()>`;
             // the reply is delivered later via `reply.send()`. RETURN methods keep
-            // the byte-identical `-> ActorResult<T>` signature.
+            // the byte-identical `-> ActrResult<T>` signature.
             if self.reply_mode_for(method) == ReplyMode::Explicit {
                 method_sigs.push(quote! {
                     /// RPC method (ReplyMode::Explicit): #method_name
@@ -344,7 +344,7 @@ impl RpcRequest for {input_type_path} {{
                         req: #input_type,
                         ctx: &C,
                         reply: actr_framework::Reply<#output_type>,
-                    ) -> ActorResult<()>;
+                    ) -> ActrResult<()>;
                 });
             } else {
                 method_sigs.push(quote! {
@@ -353,7 +353,7 @@ impl RpcRequest for {input_type_path} {{
                         &self,
                         req: #input_type,
                         ctx: &C,
-                    ) -> ActorResult<#output_type>;
+                    ) -> ActrResult<#output_type>;
                 });
             }
         }
@@ -371,7 +371,7 @@ impl RpcRequest for {input_type_path} {{
             ///
             /// #[async_trait]
             /// impl #handler_trait_ident for MyService {
-            ///     async fn method_name(&self, req: Request, ctx: &Context) -> ActorResult<Response> {
+            ///     async fn method_name(&self, req: Request, ctx: &Context) -> ActrResult<Response> {
             ///         // Business logic
             ///         Ok(Response::default())
             ///     }
@@ -414,7 +414,7 @@ impl RpcRequest for {input_type_path} {{
                     target: ActrId,
                     req: #input_type,
                     timeout_ms: i64,
-                ) -> ActorResult<#output_type> {
+                ) -> ActrResult<#output_type> {
                     self.ctx.call(&Dest::from(target), req, timeout_ms).await
                 }
             });
@@ -463,7 +463,7 @@ impl RpcRequest for {input_type_path} {{
             let output_type = self.message_type_path(method.output_type())?;
             format!(
                 r#"
-    async fn {method_name}(&self, req: {input_type}, ctx: &Context) -> ActorResult<{output_type}> {{
+    async fn {method_name}(&self, req: {input_type}, ctx: &Context) -> ActrResult<{output_type}> {{
         // Implement business logic
         Ok({output_type}::default())
     }}"#
@@ -480,7 +480,7 @@ impl RpcRequest for {input_type_path} {{
 
 ```rust
 use actr_framework::Context;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use async_trait::async_trait;
 
 pub struct MyService {{
@@ -535,9 +535,9 @@ Users only need to implement {handler_trait}; the framework auto-provides routin
 
 ```rust
 use actr_framework::Context;
-use actr_protocol::{{ActorResult, ActrId}};
+use actr_protocol::{{ActrResult, ActrId}};
 
-async fn call_remote_service(ctx: &impl Context, target: ActrId) -> ActorResult<()> {{
+async fn call_remote_service(ctx: &impl Context, target: ActrId) -> ActrResult<()> {{
     use super::ContextExt;
 
     // Type-safe remote call
@@ -694,7 +694,7 @@ mod tests {
         // Verify PayloadType is imported (server-side imports are
         // handler-surface scoped; dispatch imports live in actr_dispatch.rs).
         assert!(imports.contains("PayloadType"));
-        assert!(imports.contains("use actr_protocol::{ActorResult, PayloadType, RpcRequest}"));
+        assert!(imports.contains("use actr_protocol::{ActrResult, PayloadType, RpcRequest}"));
         assert!(imports.contains("use actr_framework::{Context}"));
         assert!(!imports.contains("MessageDispatcher"));
         assert!(!imports.contains("bytes::Bytes"));
@@ -729,7 +729,7 @@ mod tests {
         assert!(code.contains("self . ctx . call (& Dest :: from (target) , req , timeout_ms)"));
         assert!(code.contains("use actr_framework::{Context, Dest}"));
         assert!(code.contains(
-            "use actr_protocol::{ActrId, ActorResult, RpcRequest, RpcEnvelope, PayloadType}"
+            "use actr_protocol::{ActrId, ActrResult, RpcRequest, RpcEnvelope, PayloadType}"
         ));
         assert!(!code.contains("MessageDispatcher"));
     }
@@ -966,8 +966,8 @@ mod tests {
             "handler signature should qualify the request owner:\n{code}"
         );
         assert!(
-            code.contains("ActorResult < super::reply::Response >")
-                || code.contains("ActorResult<super::reply::Response>"),
+            code.contains("ActrResult < super::reply::Response >")
+                || code.contains("ActrResult<super::reply::Response>"),
             "handler signature should qualify the response owner:\n{code}"
         );
         // Decode-side owner qualification lives in the unified
@@ -1048,14 +1048,14 @@ mod tests {
             .generate(&methods)
             .expect("EXPLICIT must generate, not reject");
 
-        // EXPLICIT handler signature takes Reply<Resp> and returns ActorResult<()>.
+        // EXPLICIT handler signature takes Reply<Resp> and returns ActrResult<()>.
         assert!(
             code.contains("reply : actr_framework :: Reply"),
             "EXPLICIT handler should take Reply<Resp>:\n{code}"
         );
         assert!(
-            code.contains("ActorResult < () >"),
-            "EXPLICIT handler should return ActorResult<()>:\n{code}"
+            code.contains("ActrResult < () >"),
+            "EXPLICIT handler should return ActrResult<()>:\n{code}"
         );
         // Per-service dispatch arms no longer exist here (the unified
         // actr_dispatch.rs builds the Reply and maps reply_mode_for_route);

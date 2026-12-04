@@ -20,10 +20,10 @@ enum ActrBindingsAvailability {
 /// (`InstallationIdProvider.getOrCreate`), the same identity the parser uses
 /// for its local-Realm ownership check.
 enum ActrInstanceAddress {
-    static func instanceURL(actorId: String) -> URL? {
+    static func instanceURL(actrId: String) -> URL? {
         let install = InstallationIdProvider.getOrCreate()
-        // Short, shareable label derived from the persistent ActorId.
-        let short = String(actorId.suffix(12))
+        // Short, shareable label derived from the persistent ActrId.
+        let short = String(actrId.suffix(12))
         return URL(string: "actr://\(install).actr.alt/\(short)")
     }
 
@@ -46,13 +46,13 @@ struct PendingInstanceCreation: Identifiable {
     let permissions: [String]
 
     var digestShort: String { String(packageDigest.prefix(12)) }
-    var proposedInstanceURL: URL? { ActrInstanceAddress.instanceURL(actorId: "") }
+    var proposedInstanceURL: URL? { ActrInstanceAddress.instanceURL(actrId: "") }
 }
 
 /// Result of serviceCreate / serviceRecover (subset of the IF-1 ServiceHandle shape).
 struct ActrServiceHandle {
     /// Persistent instance identity; survives restarts (B7 recover matches it).
-    let actorId: String
+    let actrId: String
     let packageDigest: String
     let displayName: String?
 }
@@ -60,15 +60,15 @@ struct ActrServiceHandle {
 /// Errors aligned with the stable codes of 04 §7 / 12 §10.
 enum ActrServiceInstanceError: LocalizedError {
     case idempotencyConflict
-    case instanceNotFound(actorId: String)
+    case instanceNotFound(actrId: String)
     case digestMismatch(expected: String, actual: String)
 
     var errorDescription: String? {
         switch self {
         case .idempotencyConflict:
             return "Create request conflict (IDEMPOTENCY_CONFLICT)"
-        case .instanceNotFound(let actorId):
-            return "Instance not found (SERVICE_NOT_FOUND): \(actorId)"
+        case .instanceNotFound(let actrId):
+            return "Instance not found (SERVICE_NOT_FOUND): \(actrId)"
         case .digestMismatch(let expected, let actual):
             return "Package digest mismatch (PACKAGE_DIGEST_MISMATCH): expected \(expected.prefix(12))…, actual \(actual.prefix(12))…"
         }
@@ -88,25 +88,32 @@ protocol ActrServiceInstanceProviding: Sendable {
         idempotencyKey: String
     ) async throws -> ActrServiceHandle
 
-    /// Rebinds a persisted ActorId after restart; digest must match the
+    /// Rebinds a persisted ActrId after restart; digest must match the
     /// package the instance was created from.
-    func serviceRecover(actorId: String, expectedPackageDigest: String) async throws -> ActrServiceHandle
+    func serviceRecover(actrId: String, expectedPackageDigest: String) async throws -> ActrServiceHandle
 
-    /// Resolves the persistent ActorId behind an instance address label
+    /// Resolves the persistent ActrId behind an instance address label
     /// (actr://<installation>.actr.alt/<label>) — restart restore (15-B B7).
-    func resolveActorId(byAddressLabel label: String) -> String?
+    func resolveActrId(byAddressLabel label: String) -> String?
 
     /// Package digest the instance was created from (recover's expected digest).
-    func knownDigest(actorId: String) -> String?
+    func knownDigest(actrId: String) -> String?
 }
 
-/// Prototype mock (15 §5: the mock ActorId skeleton is the mainline; the
+/// Prototype mock (15 §5: the mock ActrId skeleton is the mainline; the
 /// interface matches the real ID exactly).
-/// Local persistent ActorIds with create/recover semantics; A's actr-ffi
+/// Local persistent ActrIds with create/recover semantics; A's actr-ffi
 /// skeleton replaces this class when delivered (shell code unchanged).
 final class MockActrServiceInstanceStore: ActrServiceInstanceProviding {
+    private static let processStore = MockActrServiceInstanceStore()
+    @TaskLocal static var sharedOverrideForTesting: MockActrServiceInstanceStore?
+
+    static var shared: MockActrServiceInstanceStore {
+        sharedOverrideForTesting ?? processStore
+    }
+
     struct InstanceRecord: Codable {
-        var actorId: String
+        var actrId: String
         var packageDigest: String
         var packagePath: String
         var displayName: String?
@@ -115,7 +122,7 @@ final class MockActrServiceInstanceStore: ActrServiceInstanceProviding {
 
     struct Store: Codable {
         var instances: [InstanceRecord] = []
-        var pendingCreates: [String: String] = [:]  // idempotencyKey → actorId
+        var pendingCreates: [String: String] = [:]  // idempotencyKey → actrId
     }
 
     private let storeURL: URL
@@ -147,38 +154,38 @@ final class MockActrServiceInstanceStore: ActrServiceInstanceProviding {
     ) async throws -> ActrServiceHandle {
         try queue.sync {
             // Idempotent retry returns the same instance (15 §5).
-            if let actorId = store.pendingCreates[idempotencyKey],
-               let record = store.instances.first(where: { $0.actorId == actorId }) {
+            if let actrId = store.pendingCreates[idempotencyKey],
+               let record = store.instances.first(where: { $0.actrId == actrId }) {
                 return ActrServiceHandle(
-                    actorId: record.actorId,
+                    actrId: record.actrId,
                     packageDigest: record.packageDigest,
                     displayName: record.displayName
                 )
             }
 
-            let actorId = "actr-local-\(UUID().uuidString.lowercased())"
+            let actrId = "actr-local-\(UUID().uuidString.lowercased())"
             let record = InstanceRecord(
-                actorId: actorId,
+                actrId: actrId,
                 packageDigest: packageDigest,
                 packagePath: packagePath,
                 displayName: displayName,
                 createdAtUnix: Date().timeIntervalSince1970
             )
             store.instances.append(record)
-            store.pendingCreates[idempotencyKey] = actorId
+            store.pendingCreates[idempotencyKey] = actrId
             save()
             return ActrServiceHandle(
-                actorId: actorId,
+                actrId: actrId,
                 packageDigest: packageDigest,
                 displayName: displayName
             )
         }
     }
 
-    func serviceRecover(actorId: String, expectedPackageDigest: String) async throws -> ActrServiceHandle {
+    func serviceRecover(actrId: String, expectedPackageDigest: String) async throws -> ActrServiceHandle {
         try queue.sync {
-            guard let record = store.instances.first(where: { $0.actorId == actorId }) else {
-                throw ActrServiceInstanceError.instanceNotFound(actorId: actorId)
+            guard let record = store.instances.first(where: { $0.actrId == actrId }) else {
+                throw ActrServiceInstanceError.instanceNotFound(actrId: actrId)
             }
             guard record.packageDigest == expectedPackageDigest else {
                 throw ActrServiceInstanceError.digestMismatch(
@@ -187,24 +194,24 @@ final class MockActrServiceInstanceStore: ActrServiceInstanceProviding {
                 )
             }
             return ActrServiceHandle(
-                actorId: record.actorId,
+                actrId: record.actrId,
                 packageDigest: record.packageDigest,
                 displayName: record.displayName
             )
         }
     }
 
-    func resolveActorId(byAddressLabel label: String) -> String? {
+    func resolveActrId(byAddressLabel label: String) -> String? {
         queue.sync {
-            // Instance addresses embed the ActorId tail as the label
+            // Instance addresses embed the ActrId tail as the label
             // (ActrInstanceAddress.instanceURL).
-            store.instances.first(where: { $0.actorId.suffix(12) == label })?.actorId
+            store.instances.first(where: { $0.actrId.suffix(12) == label })?.actrId
         }
     }
 
-    func knownDigest(actorId: String) -> String? {
+    func knownDigest(actrId: String) -> String? {
         queue.sync {
-            store.instances.first(where: { $0.actorId == actorId })?.packageDigest
+            store.instances.first(where: { $0.actrId == actrId })?.packageDigest
         }
     }
 

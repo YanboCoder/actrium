@@ -129,12 +129,12 @@ pub struct WebCodegenResponse {
 
 impl WebCodegenRequest {
     /// Whether this project exports services only and does not call out to
-    /// any remote actor. Used by the WASM scaffold generator to decide
+    /// any remote actr. Used by the WASM scaffold generator to decide
     /// whether to emit a service handler (provider) or a forwarding stub.
     ///
     /// Note: this is purely a codegen topology signal derived from the
     /// proto model — it does NOT imply a passive connection role. Any
-    /// actor can be called by any other actor; connection initiator /
+    /// actr can be called by any other actr; connection initiator /
     /// acceptor roles are negotiated per-peer at runtime.
     pub fn is_service_provider_only(&self) -> bool {
         !self.local_services.is_empty()
@@ -164,10 +164,10 @@ impl WebCodegenRequest {
 
     /// Get the target actr type for peer discovery (publisher/program@version).
     ///
-    /// For an actor that imports a remote service, the target is the
-    /// declared dependency. For an actor that only exports services, the
+    /// For an actr that imports a remote service, the target is the
+    /// declared dependency. For an actr that only exports services, the
     /// target is the first ACL-allowed type — useful for RPCs initiated
-    /// from that actor side when it needs to reach a caller by type.
+    /// from that actr side when it needs to reach a caller by type.
     pub fn target_actr_type(&self) -> String {
         if self.is_service_provider_only() {
             self.get_acl_allow_types()
@@ -186,7 +186,7 @@ impl WebCodegenRequest {
         }
     }
 
-    /// Get client actr type (this actor's type) — publisher/program@version
+    /// Get client actr type (this actr's type) — publisher/program@version
     pub fn client_actr_type(&self) -> String {
         format!("{}/{}@{}", self.publisher, self.actr_name, self.version)
     }

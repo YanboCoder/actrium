@@ -16,11 +16,11 @@ const RPC_PAYLOAD_TYPE: PayloadType = 0;
 
 async function main() {
   const node = await ActrNode.fromConfig('./manifest.toml');
-  const actorRef = await node.start();
+  const actrRef = await node.start();
 
-  console.log('Actor ID:', actorRef.actorId());
+  console.log('Actr ID:', actrRef.actrId());
   try {
-    const [serverId] = await actorRef.discover(
+    const [serverId] = await actrRef.discover(
       {
         publisher: 'actrium',
         name: 'EchoService',
@@ -33,7 +33,7 @@ async function main() {
     }
 
     const echoRequest = encodeEchoRequest('hello');
-    const echoResponseBytes = await actorRef.call(
+    const echoResponseBytes = await actrRef.call(
       serverId,
       ECHO_ROUTE_KEY,
       RPC_PAYLOAD_TYPE,
@@ -44,7 +44,7 @@ async function main() {
     console.log('Echo response:', echoResponse.reply);
 
     const echoTwiceRequest = encodeEchoTwiceRequest('world');
-    const echoTwiceResponseBytes = await actorRef.call(
+    const echoTwiceResponseBytes = await actrRef.call(
       serverId,
       ECHOTWICE_ROUTE_KEY,
       RPC_PAYLOAD_TYPE,
@@ -54,11 +54,11 @@ async function main() {
     const echoTwiceResponse = decodeEchoTwiceResponse(echoTwiceResponseBytes);
     console.log('EchoTwice response:', echoTwiceResponse.reply);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    actorRef.shutdown();
+    actrRef.shutdown();
     process.exit(0);
   } catch (error) {
-    actorRef.shutdown();
-    await actorRef.waitForShutdown();
+    actrRef.shutdown();
+    await actrRef.waitForShutdown();
     throw error;
   }
 }

@@ -1,8 +1,8 @@
 package io.actrium.app.datastream
 
-import io.actor_rtc.actr.ActrId
-import io.actor_rtc.actr.DataStream
-import io.actor_rtc.actr.DataStreamCallback
+import io.actrium.actr.ActrId
+import io.actrium.actr.DataChunk
+import io.actrium.actr.DataChunkCallback
 import com.facebook.react.bridge.Arguments
 import io.actrium.app.core.ActrBridge
 import io.actrium.app.rust.ActrBridgeContractInfo
@@ -22,10 +22,10 @@ enum class StreamType {
     }
 }
 
-class ActriumDataStreamCallback(val streamId:String, val streamType: StreamType): DataStreamCallback{
+class ActriumDataStreamCallback(val streamId:String, val streamType: StreamType): DataChunkCallback{
     private val contract = ActriumCore.actrBridgeContract()
 
-    override suspend fun onStream(chunk: DataStream, sender: ActrId) {
+    override suspend fun onStream(chunk: DataChunk, sender: ActrId) {
         val message = if (streamType == StreamType.VOICE) {
              Base64.encodeToString(chunk.payload, Base64.NO_WRAP)
         } else {

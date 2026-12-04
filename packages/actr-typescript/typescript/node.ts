@@ -3,7 +3,7 @@ import { callNative } from './error';
 import { ActrRef } from './ref';
 
 /**
- * ActrNode – an actor node that has not been started yet.
+ * ActrNode – an actr node that has not been started yet.
  *
  * Create it from config with `ActrNode.fromConfig()`, then call `start()`.
  */
@@ -27,12 +27,12 @@ export class ActrNode {
   /**
    * Start the node and return ActrRef.
    *
-   * @returns ActrRef instance for interacting with the actor
+   * @returns ActrRef instance for interacting with the actr
    *
    * @example
    * ```typescript
-   * const actorRef = await node.start();
-   * console.log('Actor started:', actorRef.actorId());
+   * const actrRef = await node.start();
+   * console.log('Actr started:', actrRef.actrId());
    * ```
    */
   async start(): Promise<ActrRef> {

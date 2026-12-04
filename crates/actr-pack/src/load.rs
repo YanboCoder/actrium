@@ -1,12 +1,14 @@
 use std::io::Cursor;
 
 use crate::error::PackError;
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use crate::manifest::PackageManifest;
 use crate::util::read_zip_entry_bounded;
 
 const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 
 /// Read the manifest from an .actr package without full verification.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_manifest(actr_bytes: &[u8]) -> Result<PackageManifest, PackError> {
     let manifest_str = read_manifest_raw(actr_bytes)?;
     PackageManifest::from_toml(&manifest_str)
@@ -35,6 +37,7 @@ pub fn read_manifest_raw(actr_bytes: &[u8]) -> Result<String, PackError> {
 /// Reads the manifest to determine the binary path, then extracts the binary
 /// under [`crate::DEFAULT_MAX_VERIFIED_ENTRY_BYTES`]. Use
 /// [`load_binary_bounded`] to choose a runtime-specific limit.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn load_binary(actr_bytes: &[u8]) -> Result<Vec<u8>, PackError> {
     load_binary_bounded(actr_bytes, crate::verify::DEFAULT_MAX_VERIFIED_ENTRY_BYTES)
 }
@@ -42,6 +45,7 @@ pub fn load_binary(actr_bytes: &[u8]) -> Result<Vec<u8>, PackError> {
 /// Load the packaged binary while bounding both the manifest and decompressed
 /// binary before allocation. This is the untrusted-package loading path used
 /// by native WASM execution.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn load_binary_bounded(
     actr_bytes: &[u8],
     max_binary_bytes: usize,
@@ -91,6 +95,7 @@ pub fn read_signature(actr_bytes: &[u8]) -> Result<Vec<u8>, PackError> {
 /// Read manifest.lock.toml from an .actr package (if present).
 ///
 /// Returns None if the package does not contain a lock file.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_lock_file(actr_bytes: &[u8]) -> Result<Option<Vec<u8>>, PackError> {
     let manifest = read_manifest(actr_bytes)?;
     let Some(lock_file) = manifest.lock_file else {
@@ -109,6 +114,7 @@ pub fn read_lock_file(actr_bytes: &[u8]) -> Result<Option<Vec<u8>>, PackError> {
 /// an unlisted ZIP entry is not authenticated merely because it has the
 /// conventional `manifest.lock.toml` name. Verified-package consumers should
 /// pass `manifest.lock_file.path`.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_lock_file_bounded(
     actr_bytes: &[u8],
     path: &str,
@@ -132,6 +138,7 @@ pub fn read_lock_file_bounded(
 /// The resource path is selected from `manifest.resources`, never from raw ZIP
 /// names, so an unsigned entry appended to an otherwise valid package is
 /// ignored. Used by the Web runtime after signature verification.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_glue_js(actr_bytes: &[u8]) -> Result<Option<String>, PackError> {
     let manifest = read_manifest(actr_bytes)?;
     read_glue_js_bounded(
@@ -145,6 +152,7 @@ pub fn read_glue_js(actr_bytes: &[u8]) -> Result<Option<String>, PackError> {
 ///
 /// Callers that already verified a package should pass the returned verified
 /// manifest, ensuring the selected path and hash are authenticated.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_glue_js_bounded(
     actr_bytes: &[u8],
     manifest: &PackageManifest,
@@ -177,6 +185,7 @@ pub fn read_glue_js_bounded(
 ///
 /// Returns a list of (filename, content) pairs.
 /// Returns an empty vec if the package has no proto files.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_proto_files(actr_bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, PackError> {
     let manifest = read_manifest(actr_bytes)?;
     read_proto_files_bounded(
@@ -189,6 +198,7 @@ pub fn read_proto_files(actr_bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, Pac
 /// Read manifest-declared proto files under one cumulative decompression
 /// budget. Selecting paths from a verified manifest prevents unsigned ZIP
 /// entries from being forwarded by package consumers.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn read_proto_files_bounded(
     actr_bytes: &[u8],
     manifest: &PackageManifest,
@@ -237,7 +247,7 @@ mod tests {
             name: "fixture".to_string(),
             version: "0.1.0".to_string(),
             binary: BinaryEntry {
-                path: "bin/actor.wasm".to_string(),
+                path: "bin/actr.wasm".to_string(),
                 target: "wasm32-wasip2".to_string(),
                 hash: "00".repeat(32),
                 size: Some(4),
@@ -304,14 +314,14 @@ mod tests {
             .compression_method(zip::CompressionMethod::Deflated);
         zip.start_file("manifest.toml", options).unwrap();
         zip.write_all(manifest.as_bytes()).unwrap();
-        zip.start_file("bin/actor.wasm", options).unwrap();
+        zip.start_file("bin/actr.wasm", options).unwrap();
         zip.write_all(&binary).unwrap();
         let package = zip.finish().unwrap().into_inner();
 
         let error = load_binary_bounded(&package, 1024).unwrap_err();
         assert!(
             matches!(&error, PackError::InvalidPackage(message) if
-                message.contains("bin/actor.wasm") && message.contains("exceeds limit 1024")),
+                message.contains("bin/actr.wasm") && message.contains("exceeds limit 1024")),
             "unexpected error: {error:?}"
         );
     }

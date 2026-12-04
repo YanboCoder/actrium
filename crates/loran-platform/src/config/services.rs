@@ -17,7 +17,7 @@ pub struct ServicesConfig {
     #[serde(default)]
     pub signer: Option<signer::SignerServiceConfig>,
 
-    /// Issuer (Actor Identity Service) configuration
+    /// Issuer (Actr Identity Service) configuration
     #[serde(default)]
     pub issuer: Option<IssuerServiceConfig>,
 

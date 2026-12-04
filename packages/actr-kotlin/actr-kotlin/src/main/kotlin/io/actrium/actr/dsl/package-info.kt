@@ -14,7 +14,7 @@
  * - DSL builders: actrType(), actrId(), dataChunk(), workload()
  * - Extensions: String.toActrType(), ActrRef.discover(String), etc.
  * - Utilities: withRetry() for explicitly idempotent non-transport work,
- *   withStartedActor(), SimpleWorkload, RoutedWorkload
+ *   withStartedActr(), SimpleWorkload, RoutedWorkload
  * - Logging: setLogCallback()
  * - Manifest: Manifest class, resolveManifestDependency(),
  *   resolveManifestDependencyAliasList(), resolveManifestPackageActrType()

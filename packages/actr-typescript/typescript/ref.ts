@@ -7,32 +7,32 @@ import {
 import { callNative } from './error';
 
 /**
- * ActrRef – reference to a running actor.
+ * ActrRef – reference to a running actr.
  *
- * Provides methods to interact with the actor: RPC calls, messaging, discovery, etc.
+ * Provides methods to interact with the actr: RPC calls, messaging, discovery, etc.
  */
 export class ActrRef {
   constructor(private native: NativeActrRef) {}
 
   /**
-   * Get the actor ID.
+   * Get the actr ID.
    *
-   * @returns The actor's unique identifier
+   * @returns The actr's unique identifier
    */
-  actorId(): ActrId {
-    return this.native.actorId();
+  actrId(): ActrId {
+    return this.native.actrId();
   }
 
   /**
-   * Discover actors of the given type.
+   * Discover actrs of the given type.
    *
-   * @param targetType - Target actor type (publisher + name)
-   * @param count - Number of actors to discover
-   * @returns List of actor IDs
+   * @param targetType - Target actr type (publisher + name)
+   * @param count - Number of actrs to discover
+   * @returns List of actr IDs
    *
    * @example
    * ```typescript
-   * const servers = await actorRef.discover(
+   * const servers = await actrRef.discover(
    *   { publisher: 'acme', name: 'EchoTwiceService' },
    *   1
    * );
@@ -53,9 +53,9 @@ export class ActrRef {
   }
 
   /**
-   * Call remote actor (RPC).
+   * Call remote actr (RPC).
    *
-   * @param target - Target actor ID
+   * @param target - Target actr ID
    * @param routeKey - Route key (e.g. 'service.Method')
    * @param payloadType - Payload type
    * @param requestPayload - Request payload (protobuf-encoded)
@@ -65,7 +65,7 @@ export class ActrRef {
    * @example
    * ```typescript
    * const request = Buffer.from('Hello');
-   * const response = await actorRef.call(
+   * const response = await actrRef.call(
    *   serverId,
    *   'echo_twice.EchoTwiceService.EchoTwice',
    *   PayloadType.RpcReliable,
@@ -107,7 +107,7 @@ export class ActrRef {
    * import { EchoTwiceRequest, EchoTwiceResponse } from './proto/echo-twice';
    *
    * const request = new EchoTwiceRequest({ message: 'Hello' });
-   * const response = await actorRef.callTyped(
+   * const response = await actrRef.callTyped(
    *   serverId,
    *   'echo_twice.EchoTwiceService.EchoTwice',
    *   request,
@@ -144,7 +144,7 @@ export class ActrRef {
    * declared in proto (falling back to RpcReliable), so callers no longer
    * restate them — and cannot accidentally pin the wrong lane.
    *
-   * @param target - Target actor ID
+   * @param target - Target actr ID
    * @param companion - Generated request companion (`{ routeKey, payloadType, encode, response }`)
    * @param request - Request init object accepted by the companion's encode()
    * @param timeoutMs - Timeout in milliseconds
@@ -154,7 +154,7 @@ export class ActrRef {
    * ```typescript
    * import { EchoRequest } from './generated/echo_client';
    *
-   * const response = await actorRef.callRpc(
+   * const response = await actrRef.callRpc(
    *   serverId,
    *   EchoRequest,
    *   { message: 'Hello' },
@@ -185,14 +185,14 @@ export class ActrRef {
   /**
    * Send one-way message (fire-and-forget).
    *
-   * @param target - Target actor ID
+   * @param target - Target actr ID
    * @param routeKey - Route key
    * @param payloadType - Payload type
    * @param messagePayload - Message payload
    *
    * @example
    * ```typescript
-   * await actorRef.tell(
+   * await actrRef.tell(
    *   serverId,
    *   'notification.Service/Notify',
    *   PayloadType.RpcSignal,
@@ -223,7 +223,7 @@ export class ActrRef {
   /**
    * Wait for shutdown to complete.
    *
-   * Blocks until the actor has fully shut down.
+   * Blocks until the actr has fully shut down.
    */
   async waitForShutdown(): Promise<void> {
     await this.native.waitForShutdown();
@@ -239,14 +239,14 @@ export class ActrRef {
   }
 
   /**
-   * Stop the actor (shutdown and wait).
+   * Stop the actr (shutdown and wait).
    *
    * Convenience for shutdown() + waitForShutdown().
    *
    * @example
    * ```typescript
-   * await actorRef.stop();
-   * console.log('Actor stopped');
+   * await actrRef.stop();
+   * console.log('Actr stopped');
    * ```
    */
   async stop(): Promise<void> {

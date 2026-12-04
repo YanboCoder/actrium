@@ -226,7 +226,7 @@ impl LanguageGenerator for SwiftGenerator {
             }
         }
 
-        // Step 2: Generate Actor framework code using protoc-gen-actrframework-swift.
+        // Step 2: Generate Actr framework code using protoc-gen-actrframework-swift.
         // The ACTR plugin consumes the full descriptor graph. Language protobuf
         // generation above may filter inputs, but metadata/type ownership must
         // not lose imported proto files.

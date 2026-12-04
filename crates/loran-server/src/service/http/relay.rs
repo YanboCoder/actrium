@@ -67,13 +67,13 @@ impl Authenticator for CredentialAuth {
         if claims.expires_at > expires_at {
             return Err(AuthError);
         }
-        let actor_type =
-            actr_protocol::ActrType::from_string_repr(&claims.actor_type).map_err(|_| AuthError)?;
+        let actr_type =
+            actr_protocol::ActrType::from_string_repr(&claims.actr_type).map_err(|_| AuthError)?;
         let principal = Principal {
             namespace: identity.realm.clone(),
             endpoint: endpoint.to_owned(),
             metadata: claims.client_key,
-            authorization_context: actor_type.to_string_repr(),
+            authorization_context: actr_type.to_string_repr(),
             expires_at: Some(
                 UNIX_EPOCH
                     .checked_add(Duration::from_secs(claims.expires_at))
@@ -88,7 +88,7 @@ impl Authenticator for CredentialAuth {
 
     fn active(&self, principal: &Principal) -> bool {
         !self.inactive.contains(&principal.namespace)
-            && !self.inactive.contains_actor(&principal.endpoint)
+            && !self.inactive.contains_actr(&principal.endpoint)
             && self
                 .inactive
                 .matches_binding(&principal.endpoint, &principal.metadata)
@@ -103,7 +103,7 @@ impl Authenticator for CredentialAuth {
             return false;
         };
         self.authorize(source, target)
-            && platform::realm::acl::ActorAcl::can_discover_actor(
+            && platform::realm::acl::ActrAcl::can_discover_actr(
                 &source.namespace,
                 &source.authorization_context,
                 &target_id,
@@ -246,14 +246,14 @@ mod tests {
         .unwrap();
         let endpoint = "1.test@example.com";
         let inactive = turn::InactiveRealms::default();
-        inactive.bind_actor(endpoint, "fixture-key");
+        inactive.bind_actr(endpoint, "fixture-key");
         let adapter = CredentialAuth { inactive };
         let identity = IdentityKey::generate().unwrap();
         let credential = |domain: &str, endpoint: &str, expires_at| {
             let claims = IdentityClaims {
                 domain: domain.into(),
                 endpoint: endpoint.into(),
-                actor_type: "example/Client@1.0.0".into(),
+                actr_type: "example/Client@1.0.0".into(),
                 client_key: "fixture-key".into(),
                 public_key: identity.public,
                 admission_commitment: identity.admission_commitment(),
@@ -311,7 +311,7 @@ mod tests {
             provider: "provider.example".into(),
             audience: "actr.signaling".into(),
             protocol_version: 1,
-            actor_id: endpoint.into(),
+            actr_id: endpoint.into(),
             expires_at: now + 60,
             ..Default::default()
         }

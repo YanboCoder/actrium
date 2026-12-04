@@ -45,7 +45,7 @@ MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY in this document are normative requi
   and PeerConnection reconstruction.
 - **`RtcConnectionManager`**: A global portal that manages all logical RTC peers within an Actr.
 - **`RtcPeerController`**: A remote peer's single-writer RTC state machine and lifecycle controller. It is a
-  Tokio task, not an Actr Framework Actor.
+  Tokio task, not an Actr Framework Actr.
 - **`RtcPeerEffectPort`**: The Controller's private asynchronous effect contract, not a switchable
   WebRTC backend. After cutover, it has one implementation, `WebRtcEffectRunner`, which drives the
   v0.20 high-level Session. T1 uses a `TestEffectSink` double that records effects and injects
@@ -162,7 +162,7 @@ The supervisor only owns cross-peer network and application policy.
 ## Non-goals
 
 - Do not reimplement ICE, DTLS, SCTP or RTP protocol state machines.
-- Do not implement `RtcPeerController` as Actr Framework Actor.
+- Do not implement `RtcPeerController` as Actr Framework Actr.
 - Don't put all peer states into one global giant state machine.
 - Don't let the actual message payload go through the Controller command/event mailbox.
 - Not long-term maintenance of 0.14 and 0.20 double backends.

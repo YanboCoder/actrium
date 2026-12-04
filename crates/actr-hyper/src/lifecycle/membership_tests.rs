@@ -10,7 +10,7 @@ use prost::bytes::Bytes;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-fn actor(serial: u64) -> ActrId {
+fn actr(serial: u64) -> ActrId {
     ActrId {
         realm: "test7@example.com".to_string(),
         serial_number: serial,
@@ -25,23 +25,23 @@ fn test_actr_type() -> ActrType {
     }
 }
 
-fn credential_for_actor(actor_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
+fn credential_for_actr(actr_id: &ActrId, key_id: u32, expires_at: u64) -> AIdCredential {
     AIdCredential {
         key_id,
         claims: IdentityClaims {
-            realm: actor_id.realm.clone(),
-            actor_id: actor_id.to_string_repr(),
+            realm: actr_id.realm.clone(),
+            actr_id: actr_id.to_string_repr(),
             expires_at,
             protocol_version: 1,
-            issuer: actor_id.realm.clone(),
+            issuer: actr_id.realm.clone(),
             provider: "provider.example".to_string(),
             audience: "actr.signaling".to_string(),
-            actor_type: test_actr_type(),
+            actr_type: test_actr_type(),
             member: "member-1".to_string(),
             client_key: "0000000000000000".to_string(),
             role: actr_protocol::MemberRole::Owner as i32,
             development: None,
-            actor_public_key: None,
+            actr_public_key: None,
         }
         .encode_to_vec()
         .into(),
@@ -49,16 +49,16 @@ fn credential_for_actor(actor_id: &ActrId, key_id: u32, expires_at: u64) -> AIdC
     }
 }
 
-fn register_ok(actor_id: &ActrId, key_id: u32) -> register_response::RegisterOk {
+fn register_ok(actr_id: &ActrId, key_id: u32) -> register_response::RegisterOk {
     register_response::RegisterOk {
-        actr_id: actor_id.clone(),
-        credential: credential_for_actor(actor_id, key_id, 4_000_000_000),
+        actr_id: actr_id.clone(),
+        credential: credential_for_actr(actr_id, key_id, 4_000_000_000),
         turn_credential: TurnCredential {
             protocol_version: 1,
             realm: "test@example.com".to_string(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
-            username: "4000000000:actor".to_string(),
+            username: "4000000000:actr".to_string(),
             password: "turn-password".to_string(),
             expires_at: 4_000_000_000,
         },
@@ -77,10 +77,10 @@ fn register_ok(actor_id: &ActrId, key_id: u32) -> register_response::RegisterOk 
     }
 }
 
-fn session(actor_id: &ActrId, revision: u64, token_usable: bool) -> SessionState {
+fn session(actr_id: &ActrId, revision: u64, token_usable: bool) -> SessionState {
     SessionState::new(SessionSnapshot {
-        actor_id: actor_id.clone(),
-        credential: credential_for_actor(actor_id, 1, 4_000_000_000),
+        actr_id: actr_id.clone(),
+        credential: credential_for_actr(actr_id, 1, 4_000_000_000),
         credential_expires_at: prost_types::Timestamp {
             seconds: 4_000_000_000,
             nanos: 0,
@@ -107,26 +107,26 @@ fn session(actor_id: &ActrId, revision: u64, token_usable: bool) -> SessionState
     })
 }
 
-fn linked_ctx(actor_id: &ActrId) -> RegistrationContext {
+fn linked_ctx(actr_id: &ActrId) -> RegistrationContext {
     RegistrationContext::linked_for_test(RegisterRequest {
         actr_type: test_actr_type(),
-        realm: actor_id.realm.clone(),
+        realm: actr_id.realm.clone(),
         ..Default::default()
     })
 }
 
-fn seed(actor_id: &ActrId, revision: u64) -> PublishedCredential {
+fn seed(actr_id: &ActrId, revision: u64) -> PublishedCredential {
     PublishedCredential {
-        credential: credential_for_actor(actor_id, 1, 4_000_000_000),
+        credential: credential_for_actr(actr_id, 1, 4_000_000_000),
         credential_expires_at: None,
         turn_credential: None,
-        actor_id: actor_id.clone(),
+        actr_id: actr_id.clone(),
         revision,
     }
 }
 
 fn controller(
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     session: SessionState,
     endpoint: String,
     wake: Arc<dyn Fn(u64) + Send + Sync>,
@@ -134,8 +134,8 @@ fn controller(
 ) -> (MembershipController, MembershipHandle) {
     let revision = session.generation_sync().unwrap();
     MembershipController::new(
-        CredentialManager::new(session, linked_ctx(actor_id), endpoint, None),
-        seed(actor_id, revision),
+        CredentialManager::new(session, linked_ctx(actr_id), endpoint, None),
+        seed(actr_id, revision),
         wake,
         shutdown,
     )
@@ -143,11 +143,11 @@ fn controller(
 
 #[tokio::test]
 async fn soft_renew_advances_publication_revision_without_bumping_session_generation() {
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let response = RenewCredentialResponse {
         result: Some(renew_credential_response::Result::Success(register_ok(
-            &actor_id, 9,
+            &actr_id, 9,
         ))),
     };
     let mock = server
@@ -159,10 +159,10 @@ async fn soft_renew_advances_publication_revision_without_bumping_session_genera
         .create_async()
         .await;
 
-    let session = session(&actor_id, 1, true);
+    let session = session(&actr_id, 1, true);
     let shutdown = CancellationToken::new();
     let (controller, handle) = controller(
-        &actor_id,
+        &actr_id,
         session.clone(),
         server.url(),
         Arc::new(|_| {}),
@@ -185,12 +185,10 @@ async fn soft_renew_advances_publication_revision_without_bumping_session_genera
 
 #[tokio::test]
 async fn concurrent_same_revision_reports_do_one_reissue() {
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let response = RegisterResponse {
-        result: Some(register_response::Result::Success(register_ok(
-            &actor_id, 9,
-        ))),
+        result: Some(register_response::Result::Success(register_ok(&actr_id, 9))),
     };
     let mock = server
         .mock("POST", "/reissue")
@@ -203,8 +201,8 @@ async fn concurrent_same_revision_reports_do_one_reissue() {
 
     let shutdown = CancellationToken::new();
     let (controller, handle) = controller(
-        &actor_id,
-        session(&actor_id, 1, false),
+        &actr_id,
+        session(&actr_id, 1, false),
         server.url(),
         Arc::new(|_| {}),
         shutdown.clone(),
@@ -233,7 +231,7 @@ async fn concurrent_same_revision_reports_do_one_reissue() {
 
 #[tokio::test]
 async fn transient_failures_resolve_and_later_external_trigger_recovers() {
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let unavailable = server
         .mock("POST", "/reissue")
@@ -244,8 +242,8 @@ async fn transient_failures_resolve_and_later_external_trigger_recovers() {
 
     let shutdown = CancellationToken::new();
     let (controller, handle) = controller(
-        &actor_id,
-        session(&actor_id, 1, false),
+        &actr_id,
+        session(&actr_id, 1, false),
         server.url(),
         Arc::new(|_| {}),
         shutdown.clone(),
@@ -266,9 +264,7 @@ async fn transient_failures_resolve_and_later_external_trigger_recovers() {
     unavailable.remove_async().await;
 
     let response = RegisterResponse {
-        result: Some(register_response::Result::Success(register_ok(
-            &actor_id, 9,
-        ))),
+        result: Some(register_response::Result::Success(register_ok(&actr_id, 9))),
     };
     let recovered = server
         .mock("POST", "/reissue")
@@ -291,7 +287,7 @@ async fn transient_failures_resolve_and_later_external_trigger_recovers() {
 
 #[tokio::test]
 async fn controller_has_no_background_refresh_or_denied_reprobe() {
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let renew = server.mock("POST", "/renew").expect(0).create_async().await;
     let reissue = server
@@ -301,8 +297,8 @@ async fn controller_has_no_background_refresh_or_denied_reprobe() {
         .await;
     let shutdown = CancellationToken::new();
     let (controller, handle) = controller(
-        &actor_id,
-        session(&actor_id, 1, true),
+        &actr_id,
+        session(&actr_id, 1, true),
         server.url(),
         Arc::new(|_| {}),
         shutdown.clone(),
@@ -322,12 +318,10 @@ async fn controller_has_no_background_refresh_or_denied_reprobe() {
 
 #[tokio::test]
 async fn publish_is_visible_before_socket_wake() {
-    let actor_id = actor(1);
+    let actr_id = actr(1);
     let mut server = mockito::Server::new_async().await;
     let response = RegisterResponse {
-        result: Some(register_response::Result::Success(register_ok(
-            &actor_id, 9,
-        ))),
+        result: Some(register_response::Result::Success(register_ok(&actr_id, 9))),
     };
     let _mock = server
         .mock("POST", "/reissue")
@@ -353,8 +347,8 @@ async fn publish_is_visible_before_socket_wake() {
 
     let shutdown = CancellationToken::new();
     let (controller, handle) = controller(
-        &actor_id,
-        session(&actor_id, 1, false),
+        &actr_id,
+        session(&actr_id, 1, false),
         server.url(),
         wake,
         shutdown.clone(),

@@ -9,9 +9,9 @@ const RPC_TIMEOUT_MS = 15000;
 
 async function main(): Promise<void> {
   const node = await ActrNode.fromConfig('./manifest.toml');
-  const actorRef = await node.start();
+  const actrRef = await node.start();
 
-  const [target] = await actorRef.discover(
+  const [target] = await actrRef.discover(
     {
       publisher: 'actrium',
       name: 'EchoService',
@@ -24,7 +24,7 @@ async function main(): Promise<void> {
     throw new Error('No EchoService target discovered');
   }
 
-  const response = await actorRef.callRpc(
+  const response = await actrRef.callRpc(
     target,
     EchoRequest,
     { message: 'hello' },
@@ -32,7 +32,7 @@ async function main(): Promise<void> {
   );
   console.log('Echo reply:', response.reply);
 
-  await actorRef.stop();
+  await actrRef.stop();
 }
 
 main().catch((error) => {

@@ -9,10 +9,10 @@ Maturity: `Specified`.
 The green / yellow / red on Actrium's address bar corresponds to the `ApplicationAssurance` of a **rootless application graph** on the **current ready slice** — it is not the Program name, not Marketplace review, and not "a whole-graph simultaneous world that once existed."
 
 ```text
-Tab ──locates──▶ Front Actor ──discovers──▶ Rootless application graph CC(U(D))
+Tab ──locates──▶ Front Actr ──discovers──▶ Rootless application graph CC(U(D))
                                       │
                                       ▼
-                         ActorAssurance (per node, self-signing forbidden)
+                         ActrAssurance (per node, self-signing forbidden)
                                       │
                                       ▼
                     ApplicationStateDigest + ApplicationAssurance
@@ -22,7 +22,7 @@ Tab ──locates──▶ Front Actor ──discovers──▶ Rootless applica
                          Else   → cannot establish / re-verifying
 ```
 
-The Front Actor is only the product entry point, not the graph root. The Service is the Guest's business facade, not the security root.
+The Front Actr is only the product entry point, not the graph root. The Service is the Guest's business facade, not the security root.
 
 Internal evidence dimensions (identity, artifact, constraint, computation, channel, storage, egress, output) are assessment inputs. The user sees only the three colors; when the slice is not ready, no color counts as the current application assurance.
 
@@ -37,22 +37,22 @@ Channels, primitives and remote attestation are covered in [14](14-privacy-primi
 | Red | A confirmed `UNCONTROLLED` exists (including confirmed `Retain`) | The system witnessed a leak event |
 | Cannot establish / re-verifying | The graph or a channel is invalid, or any member's assurance is suspended | A fourth color; can be bypassed with risk acceptance |
 
-Risk acceptance only allows continuing to run; it does not change the color. Input authorization (camera, files) is orthogonal to color. Within the same assessment context, multiple `ActorAssurance` results take the weakest one; you cannot pick a greener verifier.
+Risk acceptance only allows continuing to run; it does not change the color. Input authorization (camera, files) is orthogonal to color. Within the same assessment context, multiple `ActrAssurance` results take the weakest one; you cannot pick a greener verifier.
 
 Data carries the generation at which it was obtained. New configuration applies only to new data; old data follows "the declaration at acquisition time ∩ the current declaration."
 
 ## 3. Application graph
 
-The graph is formed by valid `Transfer(ActorId)` edges: the target resolves, both sides share the same Principal, and the declaration and state are currently valid. After dropping invalid edges, direction is ignored and the connected component is taken. Cycles are legal; inbound edges must be discovered.
+The graph is formed by valid `Transfer(ActrId)` edges: the target resolves, both sides share the same Principal, and the declaration and state are currently valid. After dropping invalid edges, direction is ignored and the connected component is taken. Cycles are legal; inbound edges must be discovered.
 
 ```text
 structureDigest = H("actrium/structure/v1", EncGraph)
-EncGraph    = actrium/graph/v1 canonical JSON (sorted ActorIds and directed edges)
+EncGraph    = actrium/graph/v1 canonical JSON (sorted ActrIds and directed edges)
 ```
 
-Excluded from the graph: an installed-but-not-running Program, a same-Realm Actor with no valid dependency, and a cross-Principal Actor. Egress to a cross-Principal or invalid Actor is still scored against the originator and must not be judged `CONTROLLED`.
+Excluded from the graph: an installed-but-not-running Program, a same-Realm Actr with no valid dependency, and a cross-Principal Actr. Egress to a cross-Principal or invalid Actr is still scored against the originator and must not be judged `CONTROLLED`.
 
-Non-Actor targets (screen, file, Workspace, HTTPS API) are sinks the Actr Host can enforce. A TLS hostname only proves delivery to that domain, not that the domain does not leak the data further. The target's category is not chosen by the declarant: an endpoint that can present an Actr identity must be assessed as an Actor target and subject to the cross-Principal rule, and must not be recast as an HTTPS sink to bypass scoring; when the category cannot be determined, that egress stays `UNKNOWN`. A user trusting a sink means "accepting that data leaves the assurance scope." A TURN that only relays end-to-end ciphertext does not enter the graph.
+Non-Actr targets (screen, file, Workspace, HTTPS API) are sinks the Actr Host can enforce. A TLS hostname only proves delivery to that domain, not that the domain does not leak the data further. The target's category is not chosen by the declarant: an endpoint that can present an Actr identity must be assessed as an Actr target and subject to the cross-Principal rule, and must not be recast as an HTTPS sink to bypass scoring; when the category cannot be determined, that egress stays `UNKNOWN`. A user trusting a sink means "accepting that data leaves the assurance scope." A TURN that only relays end-to-end ciphertext does not enter the graph.
 
 The Front's final node conclusion is:
 
@@ -60,18 +60,18 @@ The Front's final node conclusion is:
 R_A(Front) = join(Actrium Host platform facts, Keel Guest egress facts)
 ```
 
-Egress that the Actr Host can perform but the Guest cannot is still this Actor's egress. It is not sufficient to assess only the Guest.
+Egress that the Actr Host can perform but the Guest cannot is still this Actr's egress. It is not sufficient to assess only the Guest.
 
 ## 4. State changes
 
-There is no whole-graph distributed commit. Order: locally commit the new `ActorStateDigest` → revoke old grants → suspend assurance → asynchronously rebuild the slice. `ActorState` includes a monotonic revision number maintained by the state authority: a configuration rollback also gets a new state root, and revoked old Actor Grants, channels and conclusions are not revived by the rollback.
+There is no whole-graph distributed commit. Order: locally commit the new `ActrStateDigest` → revoke old grants → suspend assurance → asynchronously rebuild the slice. `ActrState` includes a monotonic revision number maintained by the state authority: a configuration rollback also gets a new state root, and revoked old Actr Grants, channels and conclusions are not revived by the rollback.
 
 ```text
 Depends(b, a)           := undirected valid dependency edge
 LocalContinue(b | C)    := ACTIVE ∧ current AA still applies ∧ does not depend on C ∧ does not display application green
 ```
 
-When dependency cannot be determined, stop. An Actor satisfying `LocalContinue` may continue its own work. While any member is suspended, green must not be published or displayed.
+When dependency cannot be determined, stop. An Actr satisfying `LocalContinue` may continue its own work. While any member is suspended, green must not be published or displayed.
 
 New node joining: suspend the related edges first, and only send application data after verification passes. An expansion of capability must not let old data travel through a new egress.
 
@@ -79,7 +79,7 @@ New node joining: suspend the related edges first, and only send application dat
 
 ### 5.1 WASM
 
-Judging `CONTROLLED` requires at least all of: the artifact matches the verified package; imports are enumerable; no ambient file system / socket / process API; all capabilities go through the Actr Host; the effective declaration is Manifest ∪ Actr Host ∪ environment items that cannot be excluded; each Actor target is assessed separately once it enters the graph; each non-Actor sink is accepted by policy; the evidence has not expired.
+Judging `CONTROLLED` requires at least all of: the artifact matches the verified package; imports are enumerable; no ambient file system / socket / process API; all capabilities go through the Actr Host; the effective declaration is Manifest ∪ Actr Host ∪ environment items that cannot be excluded; each Actr target is assessed separately once it enters the graph; each non-Actr sink is accepted by policy; the evidence has not expired.
 
 What can be measured:
 
@@ -104,11 +104,11 @@ The platform reality is unchanged: v1 WASM can be green; third-party in-process 
 
 The platform Actr Host must not be blanket-judged unknown, or no Tab could ever be green. The Actr Host's conclusion comes from the official signature, installation integrity, version policy and device attestation; when the installation cannot be verified or the version has been revoked, it is likewise yellow or red. What is assessed is the Front process as a whole.
 
-The Actr Host may provide evidence for the Guest or act as a verifier issuing `ActorAssurance`, but **issuer ≠ subject**: the Actr Host must not self-sign its own final conclusion.
+The Actr Host may provide evidence for the Guest or act as a verifier issuing `ActrAssurance`, but **issuer ≠ subject**: the Actr Host must not self-sign its own final conclusion.
 
 ### 5.5 External HTTPS
 
-Not an Actor. Able to send without authorization: `UNCONTROLLED`. Policy requires verifying the counterparty's internal handling but there is no evidence: `UNKNOWN`. A terminal sink the user explicitly authorizes can be `CONTROLLED`, which only means the sink point is controlled, not that the counterparty is internally secure. This assumes the endpoint genuinely cannot be assessed as an Actor: an endpoint that can present an Actr identity must be modeled as an Actor target (see §3) and must not be authorized under the name of an HTTPS sink.
+Not an Actr. Able to send without authorization: `UNCONTROLLED`. Policy requires verifying the counterparty's internal handling but there is no evidence: `UNKNOWN`. A terminal sink the user explicitly authorizes can be `CONTROLLED`, which only means the sink point is controlled, not that the counterparty is internally secure. This assumes the endpoint genuinely cannot be assessed as an Actr: an endpoint that can present an Actr identity must be modeled as an Actr target (see §3) and must not be authorized under the name of an HTTPS sink.
 
 ## 6. Declarations are input
 
@@ -124,7 +124,7 @@ Evidence   material used to verify that claim
 Assurance  the conclusion a verifier gives, combining state, evidence, rules and user policy
 ```
 
-The Privacy Agent inside Actrium is responsible for observation, evidence gathering, graph assembly and submitting material to verifiers. When it becomes the security basis across processes, it must be a verifier-signed `ActorAssurance`, precisely bound to `ActorId + ActorStateDigest`, the evidence fingerprint, the policy, the rules and the validity period. A relying party verifies it independently before use.
+The Privacy Agent inside Actrium is responsible for observation, evidence gathering, graph assembly and submitting material to verifiers. When it becomes the security basis across processes, it must be a verifier-signed `ActrAssurance`, precisely bound to `ActrId + ActrStateDigest`, the evidence fingerprint, the policy, the rules and the validity period. A relying party verifies it independently before use.
 
 Before publishing `ApplicationAssurance`: complete discovery, check every current state, no `AA` may be stronger than the weakest item in that context, no suspended member, and re-read the current pointer. Success only means a read-consistent slice.
 
@@ -134,7 +134,7 @@ The `Privacy Mark` / `GraphRoot` / `epoch` from earlier drafts are no longer nor
 
 | Old name | Current object |
 | --- | --- |
-| Actor Privacy Mark | The node conclusion of `ActorAssurance` |
+| Actr Privacy Mark | The node conclusion of `ActrAssurance` |
 | Application Privacy Mark | The color of `ApplicationAssurance`; display also requires `Ready` |
 | privacyGraphId + epoch | `structureDigest` + `ApplicationStateDigest` |
 | GraphRoot | None. The Front only locates |
@@ -144,28 +144,28 @@ Illustration (field names may be versioned in the schema repository; semantics m
 
 ```json
 {
-  "object": "actrium/actor-assurance/v1",
+  "object": "actrium/actr-assurance/v1",
   "issuer": "verifier:…",
-  "subject": { "actorId": "…", "actorStateDigest": "…" },
+  "subject": { "actrId": "…", "actrStateDigest": "…" },
   "qid": "actrium.consumer.default",
   "ruleset": "…",
   "result": "CONTROLLED",
-  "findings": [{ "effect": "Transfer(Actor(b))", "verdict": "CONTROLLED" }],
+  "findings": [{ "effect": "Transfer(Actr(b))", "verdict": "CONTROLLED" }],
   "notAfter": "…",
   "signature": "…"
 }
 ```
 
-`ApplicationAssurance` commits to `structureDigest`, the Principal, and a Merkle root (leaves bound to `ActorId + ActorStateDigest + H(AA)`). Members prove logarithmic paths.
+`ApplicationAssurance` commits to `structureDigest`, the Principal, and a Merkle root (leaves bound to `ActrId + ActrStateDigest + H(AA)`). Members prove logarithmic paths.
 
-An edge handshake must still verify, before sending application data, the peer's `gate=ACTIVE`, its current AA, and that the channel binds both sides' current `ActorId + ActorStateDigest`. `minimumTarget` uses the node conclusion, not the old Mark name.
+An edge handshake must still verify, before sending application data, the peer's `gate=ACTIVE`, its current AA, and that the channel binds both sides' current `ActrId + ActrStateDigest`. `minimumTarget` uses the node conclusion, not the old Mark name.
 
 ## 9. System protocol
 
 Names may be kept; semantics follow the current objects:
 
 ```text
-actrium.privacy.v1.GetActorAssurance
+actrium.privacy.v1.GetActrAssurance
 actrium.privacy.v1.GetApplicationAssurance
 actrium.privacy.v1.SubscribeChanges
 actrium.privacy.v1.RequireReady
@@ -179,13 +179,13 @@ When the graph exceeds size limits: it must not be truncated and then shown gree
 
 Address bar: green / yellow / red, or "security state cannot be established / re-verifying / communication blocked."
 
-Details must show: the policy, Actor count, workload kinds, declared egress, the weakest item, the trusted verifier(s) (when there are several, show the weakest item, with no picking), the state root, the validity period, and member proofs. After a configuration change, it must state that the new declaration applies only to new data.
+Details must show: the policy, Actr count, workload kinds, declared egress, the weakest item, the trusted verifier(s) (when there are several, show the weakest item, with no picking), the state root, the validity period, and member proofs. After a configuration change, it must state that the new declaration applies only to new data.
 
 Unknown must not be written as "safe," an HTTPS lock must not be written as "the application does not leak," `healthy` must not be written as green, and store review must not be written as a runtime assurance.
 
 ## 11. The graph itself is also privacy
 
-By default, a peer only gets the necessary member proofs and a summary of the conclusion. An ordinary Guest does not get the full ActorId graph. Signaling and telemetry do not upload the business topology. The conclusion object contains no Workspace paths, payloads or tokens.
+By default, a peer only gets the necessary member proofs and a summary of the conclusion. An ordinary Guest does not get the full ActrId graph. Signaling and telemetry do not upload the business topology. The conclusion object contains no Workspace paths, payloads or tokens.
 
 ## 12. Error codes
 
@@ -200,7 +200,7 @@ POLICY_UNSUPPORTED
 GRAPH_INCOMPLETE
 SNAPSHOT_NOT_CURRENT
 GRAPH_LIMIT_EXCEEDED
-ACTOR_SUSPENDED
+ACTR_SUSPENDED
 UNDECLARED_EGRESS
 GENERATION_VIOLATION
 TERMINAL_NOT_AUTHORIZED

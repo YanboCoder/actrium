@@ -137,7 +137,7 @@ def build_theory() -> tuple[Kernel, dict[str, Thm]]:
     ]
     k.decide_finite(
         "thm3_weakest_link",
-        forall("actors", "List Verdict", atom("weakest-link")),
+        forall("actrs", "List Verdict", atom("weakest-link")),
         all_tuples,
         weakest,
         sort="List<=4 Verdict",
@@ -199,9 +199,9 @@ def build_theory() -> tuple[Kernel, dict[str, Thm]]:
     def green_safety(args) -> bool:
         transfers, retain, current, a2, out_of_graph, ready = args
         extras = (Verdict.UNCONTROLLED,) if out_of_graph else ()
-        actor = aggregate(transfers + (retain,) + extras)
+        actr = aggregate(transfers + (retain,) + extras)
         shown = color(
-            actor, graph_valid=True, channel_valid=True, ready=ready
+            actr, graph_valid=True, channel_valid=True, ready=ready
         )
         leak = (
             Verdict.UNCONTROLLED in transfers
@@ -251,16 +251,16 @@ def build_theory() -> tuple[Kernel, dict[str, Thm]]:
 
     k.decide_finite(
         "thm8_out_of_graph_not_controlled",
-        forall("edge", "ActorTransfer", atom("out-of-graph-not-C")),
+        forall("edge", "ActrTransfer", atom("out-of-graph-not-C")),
         itertools.product((False, True), (False, True), (False, True)),
         out_graph_not_c,
-        sort="ActorTransfer",
+        sort="ActrTransfer",
     )
 
     k.axiom(
         "thm8_rule",
         limpl(
-            atom("transfer-actor", "invalid-dependency"),
+            atom("transfer-actr", "invalid-dependency"),
             atom("not", "controlled"),
         ),
     )

@@ -12,7 +12,7 @@ pub mod echo {
 }
 
 use actr_framework::{Context, MessageDispatcher, Workload, entry};
-use actr_protocol::{ActorResult, ActrError, ActrId, RpcEnvelope, RpcRequest};
+use actr_protocol::{ActrResult, ActrError, ActrId, RpcEnvelope, RpcRequest};
 use async_trait::async_trait;
 use bytes::Bytes;
 use prost::Message as ProstMessage;
@@ -61,7 +61,7 @@ impl MessageDispatcher for ClientGuestDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo.EchoService.Echo" => {
                 let payload = envelope.payload.unwrap_or_default();
@@ -80,7 +80,7 @@ async fn proxy_echo<C: Context>(
     workload: &ClientGuestWorkload,
     ctx: &C,
     req: EchoRequest,
-) -> ActorResult<EchoResponse> {
+) -> ActrResult<EchoResponse> {
     let server_id = resolve_server(workload, ctx).await?;
 
     let echo_req = EchoRequest {
@@ -119,7 +119,7 @@ async fn proxy_echo<C: Context>(
 async fn resolve_server<C: Context>(
     workload: &ClientGuestWorkload,
     ctx: &C,
-) -> ActorResult<ActrId> {
+) -> ActrResult<ActrId> {
     if let Some(id) = workload.cached_server_id.take() {
         workload.cached_server_id.set(Some(id.clone()));
         return Ok(id);
@@ -129,7 +129,7 @@ async fn resolve_server<C: Context>(
     Ok(id)
 }
 
-async fn discover_server<C: Context>(ctx: &C) -> ActorResult<ActrId> {
+async fn discover_server<C: Context>(ctx: &C) -> ActrResult<ActrId> {
     let target_type = ctx.resolve_dependency(ECHO_SERVICE_ALIAS).await?;
     ctx.discover_route_candidate(&target_type).await
 }

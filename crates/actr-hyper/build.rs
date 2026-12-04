@@ -2,7 +2,7 @@
 //!
 //! When the `wasm-engine` + `test-utils` features are both enabled (the
 //! integration-test configuration, never a publish build), compiles the
-//! `wasm_actor_fixture` guest crate (`tests/wasm_actor_fixture/`) to a
+//! `wasm_actr_fixture` guest crate (`tests/wasm_actr_fixture/`) to a
 //! wasm32-wasip2 Component Model component and exposes its bytes via the
 //! `ACTR_WASM_FIXTURE` env var + `actr_wasm_fixture_available` cfg. Tests
 //! then `include_bytes!` the built artifact instead of carrying a 15k-line
@@ -37,7 +37,7 @@ fn main() {
 
     let manifest_dir =
         PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR set by cargo"));
-    let guest_dir = manifest_dir.join("tests/wasm_actor_fixture");
+    let guest_dir = manifest_dir.join("tests/wasm_actr_fixture");
     // The fixture guest SDK targets the 0.8.0 async world (wit-v2); the
     // built artifact is an actr:workload@0.8.0 component. Track the v2 WIT so
     // an edit there re-runs the fixture build.
@@ -123,7 +123,7 @@ fn main() {
         .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .env("CARGO_TARGET_DIR", &guest_target_dir)
         .status()
-        .expect("failed to spawn `cargo build` for wasm_actor_fixture");
+        .expect("failed to spawn `cargo build` for wasm_actr_fixture");
 
     // Restore the committed lock if cargo updated it, so the build leaves the
     // working tree untouched.
@@ -135,17 +135,17 @@ fn main() {
 
     if !status.success() {
         panic!(
-            "`cargo build` of wasm_actor_fixture (wasm32-wasip2) failed; \
+            "`cargo build` of wasm_actr_fixture (wasm32-wasip2) failed; \
              set ACTR_REQUIRE_WASM_FIXTURE=1 locally to reproduce"
         );
     }
 
-    let wasm = guest_target_dir.join("wasm32-wasip2/release/wasm_actor_fixture.wasm");
+    let wasm = guest_target_dir.join("wasm32-wasip2/release/wasm_actr_fixture.wasm");
     if !wasm.exists() {
         panic!("expected guest artifact not found: {}", wasm.display());
     }
 
-    let dest = out_dir.join("wasm_actor_fixture.wasm");
+    let dest = out_dir.join("wasm_actr_fixture.wasm");
     std::fs::copy(&wasm, &dest).expect("failed to copy built wasm fixture into OUT_DIR");
 
     println!("cargo::rustc-env=ACTR_WASM_FIXTURE={}", dest.display());
@@ -163,7 +163,7 @@ fn missing_toolchain(require: bool, reason: &str, install_hint: &str) {
     }
     println!("cargo:warning=wasm fixture toolchain missing: {reason};");
     println!("cargo:warning=  install with: `{install_hint}`");
-    println!("cargo:warning=  wasm_actor_fixture integration tests will be compiled out.");
+    println!("cargo:warning=  wasm_actr_fixture integration tests will be compiled out.");
     println!("cargo:warning=  (set ACTR_REQUIRE_WASM_FIXTURE=1 to make this a hard error)");
 }
 

@@ -1,6 +1,6 @@
 // actr workload contract — Component Model WIT, lane-aware async world
 //
-// `actr:workload@0.8.0` replaces the numeric Realm and embedded Actor type
+// `actr:workload@0.8.0` replaces the numeric Realm and embedded Actr type
 // with a Realm name and a separately carried Publisher/program identity. These
 // record changes break 0.7.0 components; rebuild them with the current SDK.
 //
@@ -75,7 +75,7 @@ package actr:workload@0.8.0;
 // exports.
 
 interface types {
-    // Three-part actor type coordinate (publisher, name, semantic
+    // Three-part actr type coordinate (publisher, name, semantic
     // version string). Mirrors actr_protocol::ActrType.
     record actr-type {
         publisher: string,
@@ -83,9 +83,9 @@ interface types {
         version: string,
     }
 
-    // Actor identity — the Component Model analogue of
+    // Actr identity — the Component Model analogue of
     // actr_protocol::ActrId. `realm` is the Realm name
-    // `<realm_id>@<domain>`; the Actor type is not part of the identity.
+    // `<realm_id>@<domain>`; the Actr type is not part of the identity.
     record actr-id {
         realm: string,
         serial-number: u64,
@@ -347,7 +347,7 @@ interface host {
         payload-type: payload-type,
     ) -> result<_, actr-error>;
 
-    // Raw RPC against a known actor identity (no Dest routing).
+    // Raw RPC against a known actr identity (no Dest routing).
     call-raw: async func(
         ctx-token: u64,
         target: actr-id,
@@ -374,10 +374,10 @@ interface host {
         error: actr-error,
     ) -> result<_, actr-error>;
 
-    // Discovery: find a candidate actor serving the requested type.
+    // Discovery: find a candidate actr serving the requested type.
     discover: async func(ctx-token: u64, target-type: actr-type) -> result<actr-id, actr-error>;
 
-    // Resolve a declared dependency alias to its canonical actor type.
+    // Resolve a declared dependency alias to its canonical actr type.
     resolve-dependency: async func(ctx-token: u64, alias: string) -> result<actr-type, actr-error>;
 
     register-stream: async func(ctx-token: u64, stream-id: string) -> result<_, actr-error>;

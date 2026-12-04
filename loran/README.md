@@ -14,8 +14,8 @@ them together:
 - signaling, the Issuer, and ICE remain independent runtime services.
 
 Package hosting is configured under `[services.packages]`, not inside an
-Actor package. It can later be moved to another Loran node, an object store,
-or a CDN without changing the Actor.
+Actr package. It can later be moved to another Loran node, an object store,
+or a CDN without changing the Actr.
 
 `config/` and `deploy/` define how the suite is assembled and operated. The
 main daemon is under `../crates/loran-server/`; reusable services live in the

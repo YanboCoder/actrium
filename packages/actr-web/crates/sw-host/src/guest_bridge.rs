@@ -17,7 +17,7 @@
 //!    [`host_resolve_dependency`], [`host_log_message`],
 //!    [`host_tell_async`] and the per-dispatch context getters expose the
 //!    Rust side of the WIT `actr:workload/host` interface as `#[wasm_bindgen]`
-//!    JS functions. The SW glue (`actor.sw.js`) installs `actrHost*` JS
+//!    JS functions. The SW glue (`actr.sw.js`) installs `actrHost*` JS
 //!    globals that proxy onto these.
 //!
 //! # WIT host interface, as JS function names
@@ -384,7 +384,7 @@ pub async fn host_call_async(
     let dest = parse_dest(&target)?;
     let payload_bytes = payload.to_vec();
 
-    let actor_id = match dest {
+    let actr_id = match dest {
         Dest::Peer(id) => id,
         Dest::Host | Dest::Workload => {
             return Err(actr_error_to_js(ActrError::NotImplemented(
@@ -396,13 +396,13 @@ pub async fn host_call_async(
     log::info!(
         "[SW][GuestBridge] host.call request_id={} target=<{}> route={} len={}",
         request_id,
-        actor_id.serial_number,
+        actr_id.serial_number,
         route_key,
         payload_bytes.len()
     );
 
     match ctx
-        .call_raw(&actor_id, &route_key, &payload_bytes, timeout_ms)
+        .call_raw(&actr_id, &route_key, &payload_bytes, timeout_ms)
         .await
     {
         Ok(response) => Ok(js_sys::Uint8Array::from(&response[..])),
@@ -426,7 +426,7 @@ pub async fn host_tell_async(
     let dest = parse_dest(&target)?;
     let payload_bytes = payload.to_vec();
 
-    let actor_id = match dest {
+    let actr_id = match dest {
         Dest::Peer(id) => id,
         Dest::Host | Dest::Workload => {
             return Err(actr_error_to_js(ActrError::NotImplemented(
@@ -435,7 +435,7 @@ pub async fn host_tell_async(
         }
     };
 
-    match ctx.tell_raw(&actor_id, &route_key, payload_bytes).await {
+    match ctx.tell_raw(&actr_id, &route_key, payload_bytes).await {
         Ok(()) => Ok(()),
         Err(e) => Err(actr_error_to_js(e)),
     }
@@ -572,7 +572,7 @@ pub fn host_get_request_id(request_id: String) -> Result<String, JsValue> {
 ///    `actr-web-abi` shim.
 /// 2. Installing the `actrHost*` JS globals that the guest imports — they
 ///    proxy onto the `host_*_async` / `host_*` wasm-bindgen exports from
-///    this crate (see `packages/actr-web/packages/web-sdk/src/actor.sw.js`).
+///    this crate (see `packages/actr-web/packages/web-sdk/src/actr.sw.js`).
 /// 3. Passing `(envelope) => guestBindgen.dispatch(envelope)` here as
 ///    `dispatch_fn`.
 ///

@@ -7,7 +7,7 @@ use chrono::Utc;
 pub async fn allows_type<'e>(
     db: impl sqlx::SqliteExecutor<'e>,
     realm: &str,
-    actor_type: &ActrType,
+    actr_type: &ActrType,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS(
@@ -27,7 +27,7 @@ pub async fn allows_type<'e>(
         )",
     )
     .bind(realm)
-    .bind(actor_type.to_string_repr())
+    .bind(actr_type.to_string_repr())
     .bind(Utc::now().timestamp())
     .fetch_one(db)
     .await

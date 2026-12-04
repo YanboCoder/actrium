@@ -1,8 +1,8 @@
-//! Actor isolated storage implementation
+//! Actr isolated storage implementation
 //!
-//! Each Actor has an independent SQLite database file, located at the fixed
-//! hashed layout under the secure storage root (`{root}/actors/v1/<hash>/`).
-//! All read/write operations are confined to this namespace; an Actor cannot access another Actor's data.
+//! Each Actr has an independent SQLite database file, located at the fixed
+//! hashed layout under the secure storage root (`{root}/actrs/v1/<hash>/`).
+//! All read/write operations are confined to this namespace; an Actr cannot access another Actr's data.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -15,24 +15,24 @@ use async_trait::async_trait;
 use super::root::SecureStorageRoot;
 use crate::error::{HyperError, HyperResult};
 
-/// Actor isolated storage handle
+/// Actr isolated storage handle
 ///
-/// Each Actor has an independent SQLite database file, with the path determined
+/// Each Actr has an independent SQLite database file, with the path determined
 /// by Hyper's namespace resolver.
-/// All read/write operations are confined to this namespace; an Actor cannot access another Actor's data.
+/// All read/write operations are confined to this namespace; an Actr cannot access another Actr's data.
 ///
 /// The rusqlite connection is not Send; wrapped in `Arc<Mutex<Connection>>` for cross-thread sharing.
 /// All blocking I/O is offloaded to the blocking thread pool via `tokio::task::spawn_blocking`.
 #[derive(Clone)]
-pub struct ActorStore {
+pub struct ActrStore {
     /// Shared SQLite connection (rusqlite is not Send, protected by Mutex)
     conn: Arc<Mutex<rusqlite::Connection>>,
     /// Database file path (for logging/debugging only)
     namespace: PathBuf,
 }
 
-impl ActorStore {
-    /// Open or create an actor's SQLite database under a [`SecureStorageRoot`].
+impl ActrStore {
+    /// Open or create an actr's SQLite database under a [`SecureStorageRoot`].
     ///
     /// The only public entry: the namespace directory is created with per-level
     /// symlink checks by [`SecureStorageRoot::prepare_database_path`], and SQLite
@@ -47,7 +47,7 @@ impl ActorStore {
 
     /// Open a database at an already-prepared path with `SQLITE_OPEN_NOFOLLOW`.
     ///
-    /// Crate-private: only [`ActorStore::open_under`] (post-validation) and a
+    /// Crate-private: only [`ActrStore::open_under`] (post-validation) and a
     /// narrow set of unit tests may open an arbitrary path. Not a security
     /// boundary — the caller must have created and symlink-checked the parent.
     pub(crate) async fn open_unchecked(db_path: &Path) -> HyperResult<Self> {
@@ -97,7 +97,7 @@ impl ActorStore {
 
         info!(
             path = %namespace.display(),
-            "ActorStore ready"
+            "ActrStore ready"
         );
 
         Ok(Self {
@@ -338,7 +338,7 @@ impl ActorStore {
 }
 
 #[async_trait]
-impl KvStore for ActorStore {
+impl KvStore for ActrStore {
     async fn get(&self, key: &str) -> Result<Option<Vec<u8>>, PlatformError> {
         self.kv_get(key)
             .await

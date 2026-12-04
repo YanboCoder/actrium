@@ -1,4 +1,4 @@
-//! Actor Identity Service (Issuer) - ActrId registration and credential issuance.
+//! Actr Identity Service (Issuer) - ActrId registration and credential issuance.
 //!
 //! # Overview
 //!

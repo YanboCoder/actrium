@@ -449,24 +449,24 @@ mark { background: #ffe9a8; border-radius: 3px; padding: 0 2px; }
   </div>
 
   <h3>整体分层</h3>
-  <p>先建立全局观：<strong>Actr Host</strong> 是 Actor 运行时；<strong>Front Actor</strong> 是逻辑 Actor 实例；<strong>Front Host</strong> 是 Front Actor 的受信宿主部分；<strong>Keel Host</strong> 是其中负责创建 Guest 沙箱的组件，由 React Native 承载。</p>
+  <p>先建立全局观：<strong>Actr Host</strong> 是 Actr 运行时；<strong>Front Actr</strong> 是逻辑 Actr 实例；<strong>Front Host</strong> 是 Front Actr 的受信宿主部分；<strong>Keel Host</strong> 是其中负责创建 Guest 沙箱的组件，由 React Native 承载。</p>
 
   <div class="arch">
     <div class="arch-layer">
       <div class="arch-label">Actrium Shell（原生产品壳 · 受信）</div>
       <div class="arch-row">
         <div class="arch-node trusted"><div class="an-title">Shell UI</div><div class="an-sub">Tab / 地址栏 / 权限 UI（Swift）</div></div>
-        <div class="arch-node trusted"><div class="an-title">Tab Runtime Manager</div><div class="an-sub">创建 / 重建 Front Actor</div></div>
+        <div class="arch-node trusted"><div class="an-title">Tab Runtime Manager</div><div class="an-sub">创建 / 重建 Front Actr</div></div>
         <div class="arch-node trusted"><div class="an-title">Permission Manager</div><div class="an-sub">权限策略</div></div>
         <div class="arch-node trusted"><div class="an-title">Verified Package Cache</div><div class="an-sub">只提供已验证 bytes</div></div>
       </div>
     </div>
     <div class="arch-arrow"><span class="arr">↓</span> 仅提供已验证的 guestScript 与 capability manifest</div>
     <div class="arch-layer">
-      <div class="arch-label">Actr Host（Actor 运行时 · 受信）</div>
+      <div class="arch-label">Actr Host（Actr 运行时 · 受信）</div>
       <div class="arch-row">
-        <div class="arch-node system"><div class="an-title">Front Actor / Front Host</div><div class="an-sub">Attach 后的固定 Service target · Capability Broker · 会话授权</div></div>
-        <div class="arch-node system"><div class="an-title">Service Actor</div><div class="an-sub">业务状态 / Workspace / RPC handler</div></div>
+        <div class="arch-node system"><div class="an-title">Front Actr / Front Host</div><div class="an-sub">Attach 后的固定 Service target · Capability Broker · 会话授权</div></div>
+        <div class="arch-node system"><div class="an-title">Service Actr</div><div class="an-sub">业务状态 / Workspace / RPC handler</div></div>
       </div>
     </div>
     <div class="arch-arrow"><span class="arr">↓</span> 固定路由绑定 / capability 校验 / 当前 Tab 的 Service 传输</div>
@@ -486,7 +486,7 @@ mark { background: #ffe9a8; border-radius: 3px; padding: 0 2px; }
     <div class="legend">
       <span><i style="border-color:var(--accent);background:var(--accent-soft)"></i>受信原生</span>
       <span><i style="border-color:var(--amber);background:var(--amber-soft)"></i>RN 承载</span>
-      <span><i style="border-color:var(--violet);background:var(--violet-soft)"></i>Actor 运行时</span>
+      <span><i style="border-color:var(--violet);background:var(--violet-soft)"></i>Actr 运行时</span>
       <span><i style="border-color:var(--red);background:var(--red-soft)"></i>不受信 Guest</span>
     </div>
   </div>
@@ -506,7 +506,7 @@ mark { background: #ffe9a8; border-radius: 3px; padding: 0 2px; }
     <div class="pipe-conn">→</div>
     <div class="pipe-step"><span class="ps-no">4</span><div class="ps-title">Service Transport</div><div class="ps-sub">RealmService / 当前 Tab 的 serviceCallUrl</div></div>
     <div class="pipe-conn">→</div>
-    <div class="pipe-step"><span class="ps-no">5</span><div class="ps-title">Service Actor</div><div class="ps-sub">返回 Base64 业务结果</div></div>
+    <div class="pipe-step"><span class="ps-no">5</span><div class="ps-title">Service Actr</div><div class="ps-sub">返回 Base64 业务结果</div></div>
   </div>
   <div class="callout warn">
     <div class="co-title">Legacy 路径不属于新应用开发面</div>
@@ -603,7 +603,7 @@ export const contract = defineKeelContract({
   <div class="codeblock"><div class="cb-head"><span class="cb-lang">toml · front-package.toml</span><button class="copy-btn" data-copy>复制</button></div>
 <pre>format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "publisher.example"
 name = "my-guest"
 version = "0.1.0"
@@ -977,7 +977,7 @@ for (let offset = 0; offset &lt; bytes.length; offset += CHUNK_BYTES) {
 }</pre></div>
   <div class="callout warn">
     <div class="co-title">适用边界</div>
-    <p><code>call</code> 的请求上限 64 KiB 由平台 egress 层（<code>actr-hyper</code> 的 <code>actor_call</code>）对 base64 解码后的序列化请求字节计数，不按编码后的 base64 文本长度计；响应上限 256 KiB。因此分片预算要按完整 protobuf 请求（含字段标签、文件名、序号、EOS）扣减，示例取 48 KiB 原始字节留出余量。<code>cache: false</code> 时整个文件会以 base64 形式驻留在 Guest 堆中（7 MiB 上限的文件约占 9.3 MiB）。该方式适合小文件或配置类中转，不做大文件流式传输；<code>cache: true</code> 返回的 <code>fileId</code> 字节对 Guest 不透明，不能用于自行分片。</p>
+    <p><code>call</code> 的请求上限 64 KiB 由平台 egress 层（<code>actr-hyper</code> 的 <code>actr_call</code>）对 base64 解码后的序列化请求字节计数，不按编码后的 base64 文本长度计；响应上限 256 KiB。因此分片预算要按完整 protobuf 请求（含字段标签、文件名、序号、EOS）扣减，示例取 48 KiB 原始字节留出余量。<code>cache: false</code> 时整个文件会以 base64 形式驻留在 Guest 堆中（7 MiB 上限的文件约占 9.3 MiB）。该方式适合小文件或配置类中转，不做大文件流式传输；<code>cache: true</code> 返回的 <code>fileId</code> 字节对 Guest 不透明，不能用于自行分片。</p>
   </div>
 
   <h3>超时</h3>
@@ -1114,7 +1114,7 @@ media-type = "application/json"
     <tr><td><b>1. Front capability</b></td><td>哪些 Host 方法可调用（<code>service.call</code>、<code>host:*</code>）</td><td>能力定义表 + 有效集计算</td></tr>
     <tr><td><b>2. Component whitelist</b></td><td>允许渲染哪些 Keel 组件</td><td>组件白名单（共 12 个）</td></tr>
     <tr><td><b>3. Platform permission</b></td><td>OS 级授权（camera / microphone / location / notifications）</td><td><code>osPermission</code> 字段，调用期核对平台授权</td></tr>
-    <tr><td><b>4. Service capability</b></td><td>Workspace / network / actor / shell 等按实例授予</td><td>按实例计算有效集（declared ∩ supported ∩ policy ∩ session）</td></tr>
+    <tr><td><b>4. Service capability</b></td><td>Workspace / network / actr / shell 等按实例授予</td><td>按实例计算有效集（declared ∩ supported ∩ policy ∩ session）</td></tr>
   </table></div>
 
   <h2 id="sec-two-tier">两层受众（audience）</h2>

@@ -1,4 +1,4 @@
-//! Check command implementation - verify Actor-RTC service availability
+//! Check command implementation - verify Actr service availability
 //!
 //! The check command validates that services are available in the registry
 //! and optionally verifies they match the configured dependencies.

@@ -1,16 +1,23 @@
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use std::io::Cursor;
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use ed25519_dalek::{Signature, VerifyingKey};
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use crate::error::PackError;
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use crate::manifest::PackageManifest;
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 use crate::util::{read_zip_entry_bounded, sha256_zip_entry_bounded};
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 const MAX_SIGNATURE_BYTES: usize = 64;
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 const MAX_MANIFEST_BYTES: usize = 1024 * 1024;
 
 /// Default decompressed-size limit for each binary or auxiliary payload
-/// verified by [`verify`]. Call [`verify_bounded`] to select another limit.
+/// verified by the default ACTR package verifier.
 pub const DEFAULT_MAX_VERIFIED_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 
 /// Default maximum number of signed payload entries in one package.
@@ -18,6 +25,7 @@ pub const DEFAULT_MAX_VERIFIED_ENTRIES: usize = 1024;
 
 /// Decompression limits applied while verifying signed package payloads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub struct PackageVerificationLimits {
     /// Maximum decompressed bytes for any one payload entry.
     pub max_entry_bytes: usize,
@@ -28,6 +36,7 @@ pub struct PackageVerificationLimits {
     pub max_entries: usize,
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 impl PackageVerificationLimits {
     /// Derive package verification limits from Hyper's component-byte limit.
     ///
@@ -43,6 +52,7 @@ impl PackageVerificationLimits {
     }
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 impl Default for PackageVerificationLimits {
     fn default() -> Self {
         Self::from_max_component_bytes(DEFAULT_MAX_VERIFIED_ENTRY_BYTES)
@@ -54,7 +64,7 @@ impl Default for PackageVerificationLimits {
 /// Contains the parsed manifest along with the raw bytes needed for
 /// transparent forwarding to Issuer for signature verification.
 #[derive(Debug, Clone)]
-pub struct VerifiedPackage<M = PackageManifest> {
+pub struct VerifiedPackage<M = crate::ActrPackageManifest> {
     /// Parsed package manifest.
     pub manifest: M,
     /// Raw `manifest.toml` bytes as stored in the ZIP (the signed payload).
@@ -82,7 +92,11 @@ pub struct VerifiedPackage<M = PackageManifest> {
 /// 7. For each proto file, verify SHA-256 matches entry hash
 /// 8. For the optional packaged lock file, verify SHA-256 matches manifest.lock_file.hash
 /// 9. Return VerifiedPackage with manifest + raw bytes
-pub fn verify(actr_bytes: &[u8], pubkey: &VerifyingKey) -> Result<VerifiedPackage, PackError> {
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
+pub fn verify(
+    actr_bytes: &[u8],
+    pubkey: &VerifyingKey,
+) -> Result<VerifiedPackage<PackageManifest>, PackError> {
     verify_with_limits(actr_bytes, pubkey, PackageVerificationLimits::default())
 }
 
@@ -92,11 +106,12 @@ pub fn verify(actr_bytes: &[u8], pubkey: &VerifyingKey) -> Result<VerifiedPackag
 /// cumulative decompressed size. At most [`DEFAULT_MAX_VERIFIED_ENTRIES`]
 /// payload entries are accepted. Use [`verify_with_limits`] to tune these
 /// dimensions independently.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn verify_bounded(
     actr_bytes: &[u8],
     pubkey: &VerifyingKey,
     max_component_bytes: usize,
-) -> Result<VerifiedPackage, PackError> {
+) -> Result<VerifiedPackage<PackageManifest>, PackError> {
     verify_with_limits(
         actr_bytes,
         pubkey,
@@ -110,11 +125,12 @@ pub fn verify_bounded(
 /// The remaining signed payloads are metadata-checked against `limits` before
 /// any of them is decompressed, then hashed incrementally under the same
 /// cumulative budget.
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 pub fn verify_with_limits(
     actr_bytes: &[u8],
     pubkey: &VerifyingKey,
     limits: PackageVerificationLimits,
-) -> Result<VerifiedPackage, PackError> {
+) -> Result<VerifiedPackage<PackageManifest>, PackError> {
     let cursor = Cursor::new(actr_bytes);
     let mut archive = zip::ZipArchive::new(cursor)?;
 
@@ -153,8 +169,8 @@ pub fn verify_with_limits(
     // identity strings are safe to use (CWE-22 / CWE-73). Enforce the protocol
     // identity rules before any caller can use this manifest for storage-path
     // derivation, registry lookup, or Issuer registration.
-    crate::identity::ValidatedActorIdentity::from_manifest(&manifest)
-        .map_err(|error| PackError::InvalidPackage(format!("invalid actor identity: {error}")))?;
+    crate::identity::ValidatedActrIdentity::from_manifest(&manifest)
+        .map_err(|error| PackError::InvalidPackage(format!("invalid actr identity: {error}")))?;
 
     // Reject excessive declared work before decompressing any payload. Count
     // duplicate manifest paths separately because verification would otherwise
@@ -278,6 +294,7 @@ pub fn verify_with_limits(
     })
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 fn validate_manifest_integrity_fields(manifest: &PackageManifest) -> Result<(), PackError> {
     if manifest.signature_algorithm != "ed25519" {
         return Err(PackError::ManifestParseError(
@@ -297,6 +314,7 @@ fn validate_manifest_integrity_fields(manifest: &PackageManifest) -> Result<(), 
     Ok(())
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 fn validate_sha256(field: &'static str, value: &str) -> Result<(), PackError> {
     if value.len() != 64 || !value.as_bytes().iter().all(u8::is_ascii_hexdigit) {
         return Err(PackError::ManifestParseError(format!(
@@ -306,12 +324,14 @@ fn validate_sha256(field: &'static str, value: &str) -> Result<(), PackError> {
     Ok(())
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 struct PayloadPreflight {
     limits: PackageVerificationLimits,
     entries: usize,
     total_bytes: usize,
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 impl PayloadPreflight {
     fn new(limits: PackageVerificationLimits) -> Self {
         Self {
@@ -366,11 +386,13 @@ impl PayloadPreflight {
     }
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 struct PayloadBudget {
     limits: PackageVerificationLimits,
     consumed: usize,
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 impl PayloadBudget {
     fn new(limits: PackageVerificationLimits) -> Self {
         Self {
@@ -396,6 +418,7 @@ impl PayloadBudget {
     }
 }
 
+#[cfg(any(test, feature = "legacy-test-fixtures"))]
 fn required_entry(error: PackError, missing: PackError) -> PackError {
     match error {
         PackError::ZipError(zip::result::ZipError::FileNotFound) => missing,
@@ -416,10 +439,10 @@ mod tests {
     fn test_manifest() -> PackageManifest {
         PackageManifest {
             publisher: "test-publisher".to_string(),
-            name: "TestActor".to_string(),
+            name: "TestActr".to_string(),
             version: "1.0.0".to_string(),
             binary: BinaryEntry {
-                path: "bin/actor.wasm".to_string(),
+                path: "bin/actr.wasm".to_string(),
                 target: "wasm32-wasip1".to_string(),
                 hash: String::new(),
                 size: None,
@@ -500,7 +523,7 @@ mod tests {
         let pkg = make_package(&key, b"wasm bytes", vec![]);
         let result = verify(&pkg, &key.verifying_key()).unwrap();
         assert_eq!(result.manifest.publisher, "test-publisher");
-        assert_eq!(result.manifest.name, "TestActor");
+        assert_eq!(result.manifest.name, "TestActr");
         assert_eq!(result.sig_raw.len(), 64);
         assert!(!result.manifest_raw.is_empty());
     }
@@ -597,7 +620,7 @@ mod tests {
         let error = verify_bounded(&pkg, &key.verifying_key(), 1024).unwrap_err();
         assert!(
             matches!(&error, PackError::InvalidPackage(message) if
-                message.contains("bin/actor.wasm") && message.contains("exceeds limit 1024")),
+                message.contains("bin/actr.wasm") && message.contains("exceeds limit 1024")),
             "unexpected error: {error:?}"
         );
     }

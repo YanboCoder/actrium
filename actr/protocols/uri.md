@@ -10,14 +10,14 @@ the IANA `actr` URI scheme registration.
 
 ## 1. Purpose
 
-An `actr:` URI points to an application instance (a Realm) or to one Actor in
-it. The first segment is the part of the Realm name or ActorId left of the
+An `actr:` URI points to an application instance (a Realm) or to one Actr in
+it. The first segment is the part of the Realm name or ActrId left of the
 `@`, optionally followed by an in-app path:
 
 ```text
 actr://acme.com/k7m2q9xh                    ; instance k7m2q9xh@acme.com
 actr://acme.com/k7m2q9xh/today?view=week    ; same instance, with a path
-actr://acme.com/2af01.k7m2q9xh              ; Actor 2af01.k7m2q9xh@acme.com
+actr://acme.com/2af01.k7m2q9xh              ; Actr 2af01.k7m2q9xh@acme.com
 ```
 
 Opening an instance means: fetch the Realm's Realm Profile, start the
@@ -46,7 +46,7 @@ path        = *( "/" segment-nz )
   literal.
 - If the first path segment contains no `.`, it is a RealmId and
   `<realm_id>@<domain>` is the Realm name; if it contains a `.`, it is
-  `<serial>.<realm_id>` and adding `@<domain>` gives an ActorId. RealmIds never
+  `<serial>.<realm_id>` and adding `@<domain>` gives an ActrId. RealmIds never
   contain `.`, so the two cannot be confused.
 - The remaining path, the query, and the fragment are passed to the
   application unchanged, for in-app navigation. This protocol gives them no
@@ -99,22 +99,22 @@ When an Actr Host opens `actr://<domain>/<realm_id>[…]` (an instance), it:
    signed Service reference as in [Realm Profile §6](realm-profile.md#6-using-a-realm).
    The remaining path, query and fragment are passed to the selected Front after Attach.
 5. Connects to the instance's Service through the Actr Facility Provider named in the
-   Realm Profile: there is exactly one Actor in this Realm whose Actor type
+   Realm Profile: there is exactly one Actr in this Realm whose Actr type
    equals the Service package's; finding none or more than one is an error, and the
    Actr Host does not choose. Connecting requires Realm membership; without
    it, the Actr Host starts a join flow (for example a Realm invitation). Confirm the RPC contract
    with the authenticated Service during Attach before running the Guest.
 
-Opening `actr://<domain>/<serial>.<realm_id>[…]` (one Actor) follows the same
-procedure, except that step 5 connects to that ActorId directly instead of
-looking up by type; its Actor type must equal the Service package's, otherwise the
-open fails with `SERVICE_ACTOR_TYPE_MISMATCH`. Such a link stops working once
-the Actor is replaced (for example by a program upgrade); links to the
+Opening `actr://<domain>/<serial>.<realm_id>[…]` (one Actr) follows the same
+procedure, except that step 5 connects to that ActrId directly instead of
+looking up by type; its Actr type must equal the Service package's, otherwise the
+open fails with `SERVICE_ACTR_TYPE_MISMATCH`. Such a link stops working once
+the Actr is replaced (for example by a program upgrade); links to the
 instance are not affected.
 
 Holding a URI grants no access.
 
-## 5. Realm names and ActorId
+## 5. Realm names and ActrId
 
 ### 5.1 Realm names
 
@@ -142,10 +142,10 @@ Examples: `k7m2q9xh@acme.com`, `notes@acme.com`,
 A Realm name looks like an email address but is not one. An Actr Host
 **MUST NOT** render it as a `mailto:` link.
 
-### 5.2 ActorId
+### 5.2 ActrId
 
 ```abnf
-actor-id        = serial "." realm-name
+actr-id        = serial "." realm-name
 serial          = "0" / non-zero-hex *12hex-digit / %x31-33 13hex-digit
 hex-digit       = DIGIT / %x61-66            ; lowercase hexadecimal
 non-zero-hex    = %x31-39 / %x61-66          ; 1-9 or a-f
@@ -159,11 +159,11 @@ serial starts with `1`, `2`, or `3`, and longer serials are invalid.
 Implementations **MUST** reject uppercase hexadecimal, leading zeros, and
 out-of-range serials; they **MUST NOT** rewrite them into valid serials.
 
-An ActorId contains no program type; the program type is carried by the Actor
-credential. An ActorId itself is not a URI; its URI form is given in Section 2.
+An ActrId contains no program type; the program type is carried by the Actr
+credential. An ActrId itself is not a URI; its URI form is given in Section 2.
 
-Shared Actor URI/ActorId serial boundary vectors are in
-[`actor-uri-serial.json`](../../contracts/actr/test-vectors/actor-uri-serial.json).
+Shared Actr URI/ActrId serial boundary vectors are in
+[`actr-uri-serial.json`](../../contracts/actr/test-vectors/actr-uri-serial.json).
 Exact serial values are strings, including the decimal expectations, so JSON
 consumers do not lose precision above JavaScript's safe integer range.
 
@@ -173,7 +173,7 @@ consumers do not lose precision above JavaScript's safe integer range.
 2. convert `domain` to lowercase IDNA A-labels;
 3. use uppercase hexadecimal digits in percent-encoding, and decode
    percent-encoded unreserved characters;
-4. require an Actor `serial` to use the canonical text form in Section 5.2,
+4. require an Actr `serial` to use the canonical text form in Section 5.2,
    without stripping leading zeros, changing case, or truncating it;
 5. reject empty segments and dot segments;
 6. omit a trailing `/` when there is only a `domain`.
@@ -190,7 +190,7 @@ The following forms do not conform to this specification. An implementation
 silently accept them as conforming URIs:
 
 - `actr://<realm>:<publisher>+<name>@<version>` (early prototype);
-- `actr://<publisher>/<program>@<version>[?service=<ActorId>]` (early product
+- `actr://<publisher>/<program>@<version>[?service=<ActrId>]` (early product
   draft);
 - an opaque target resolved to an entry package through a `packages` service
   (retired).

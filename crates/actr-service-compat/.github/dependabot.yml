@@ -8,9 +8,9 @@ updates:
       day: "monday"
       time: "09:00"
     reviewers:
-      - "actor-rtc/maintainers"
+      - "actr/maintainers"
     assignees:
-      - "actor-rtc/maintainers"
+      - "actr/maintainers"
     commit-message:
       prefix: "chore"
       prefix-development: "chore"
@@ -31,9 +31,9 @@ updates:
       day: "monday"
       time: "09:00"
     reviewers:
-      - "actor-rtc/maintainers"
+      - "actr/maintainers"
     assignees:
-      - "actor-rtc/maintainers"
+      - "actr/maintainers"
     commit-message:
       prefix: "ci"
       include: "scope"

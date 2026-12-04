@@ -139,7 +139,7 @@ describe('createNativeServiceEventSource', () => {
     );
   });
 
-  test('shares one actor subscription and filters native emitter events', async () => {
+  test('shares one actr subscription and filters native emitter events', async () => {
     const subscribed: { tabId: string; events: string[] }[] = [];
     const cancelled: string[] = [];
     const nativeModule = {

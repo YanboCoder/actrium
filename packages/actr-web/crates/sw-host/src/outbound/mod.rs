@@ -5,7 +5,7 @@
 //! # Outbound path
 //!
 //! ```text
-//! Actor ctx.call()/tell()
+//! Actr ctx.call()/tell()
 //!   -> Gate::Peer
 //!     -> PeerGate (ActrId->Dest mapping + pending_requests)
 //!       -> PeerTransport (Dest->DestTransport mapping)
@@ -23,7 +23,7 @@ mod peer_gate;
 pub use host_gate::HostGate;
 pub use peer_gate::PeerGate;
 
-use actr_protocol::{ActorResult, ActrError, ActrId, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, PayloadType, RpcEnvelope};
 use bytes::Bytes;
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ use std::sync::Arc;
 /// producing the invalid zero/negative REQUEST envelopes that #254 guards
 /// against on the native side. Mirrors
 /// `actr_hyper::transport::validate_rpc_timeout_ms`.
-pub(crate) fn validate_rpc_timeout_ms(timeout_ms: i64) -> ActorResult<u32> {
+pub(crate) fn validate_rpc_timeout_ms(timeout_ms: i64) -> ActrResult<u32> {
     if timeout_ms <= 0 {
         return Err(ActrError::InvalidArgument(format!(
             "RPC call timeout_ms must be > 0, got {timeout_ms} (fire-and-forget messaging must use tell, not a zero timeout)"
@@ -49,7 +49,7 @@ pub(crate) fn validate_rpc_timeout_ms(timeout_ms: i64) -> ActorResult<u32> {
     Ok(timeout_ms as u32)
 }
 
-pub(crate) fn validate_rpc_payload_type(payload_type: PayloadType) -> ActorResult<()> {
+pub(crate) fn validate_rpc_payload_type(payload_type: PayloadType) -> ActrResult<()> {
     if matches!(
         payload_type,
         PayloadType::RpcReliable | PayloadType::RpcSignal
@@ -98,7 +98,7 @@ mod validation_tests {
 ///
 /// # Variants
 ///
-/// - **Host**: communication between actors inside the SW with zero serialization
+/// - **Host**: communication between actrs inside the SW with zero serialization
 /// - **Peer**: cross-node transport through a dedicated MessagePort and the full transport stack
 #[derive(Clone)]
 pub enum Gate {
@@ -124,7 +124,7 @@ impl Gate {
     }
 
     /// Send a request and wait for the response.
-    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<Bytes> {
+    pub async fn send_request(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<Bytes> {
         self.send_request_with_type(target, PayloadType::RpcReliable, envelope)
             .await
     }
@@ -134,7 +134,7 @@ impl Gate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         validate_rpc_payload_type(payload_type)?;
         match self {
             Gate::Host(gate) => {
@@ -149,7 +149,7 @@ impl Gate {
     }
 
     /// Send a one-way tell without waiting for a response.
-    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.send_message_with_type(target, PayloadType::RpcSignal, envelope)
             .await
     }
@@ -159,7 +159,7 @@ impl Gate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         validate_rpc_payload_type(payload_type)?;
         match self {
             Gate::Host(gate) => {
@@ -184,7 +184,7 @@ impl Gate {
     /// Host returns `InvalidArgument`. The sole caller
     /// (`System::init_message_handler`) always runs against a Peer outgate, so
     /// the Host arm is a defensive guard against misuse, not a live path.
-    pub async fn relay_envelope(&self, target: &ActrId, envelope: RpcEnvelope) -> ActorResult<()> {
+    pub async fn relay_envelope(&self, target: &ActrId, envelope: RpcEnvelope) -> ActrResult<()> {
         self.relay_envelope_with_type(target, PayloadType::RpcSignal, envelope)
             .await
     }
@@ -194,7 +194,7 @@ impl Gate {
         target: &ActrId,
         payload_type: PayloadType,
         envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         validate_rpc_payload_type(payload_type)?;
         match self {
             Gate::Host(_) => Err(ActrError::InvalidArgument(
@@ -214,7 +214,7 @@ impl Gate {
         target: &ActrId,
         payload_type: PayloadType,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         match self {
             Gate::Host(gate) => gate.send_data_chunk(target, payload_type, data).await,
             Gate::Peer(gate) => gate.send_data_chunk(target, payload_type, data).await,

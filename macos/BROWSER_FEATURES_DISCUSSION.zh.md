@@ -4,12 +4,12 @@
 
 ### 实现方案
 - Web tabs 使用 Google Favicon 服务加载图标
-- 使用 actor-based `FaviconCache` 进行线程安全的内存缓存
+- 使用 actr-based `FaviconCache` 进行线程安全的内存缓存
 - 非 Web tabs 显示默认 doc.text 图标
 
 ### 代码位置
 - `TabOutlineView.swift:makeTabRowView()`
-- `FaviconCache` actor
+- `FaviconCache` actr
 
 ---
 

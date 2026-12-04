@@ -1,5 +1,5 @@
 /**
- * Error handling for Actor-RTC Web
+ * Error handling for Actr Web
  */
 
 /**
@@ -17,15 +17,15 @@ export enum ErrorCode {
 }
 
 /**
- * Actor error class
+ * Actr error class
  */
-export class ActorError extends Error {
+export class ActrError extends Error {
   public readonly code: ErrorCode;
   public readonly details?: unknown;
 
   constructor(message: string, code: ErrorCode, details?: unknown) {
     super(message);
-    this.name = 'ActorError';
+    this.name = 'ActrError';
     this.code = code;
     this.details = details;
 
@@ -34,50 +34,50 @@ export class ActorError extends Error {
       captureStackTrace?: (target: object, constructor: Function) => void;
     };
     if (ErrorWithCapture.captureStackTrace) {
-      ErrorWithCapture.captureStackTrace(this, ActorError);
+      ErrorWithCapture.captureStackTrace(this, ActrError);
     }
   }
 
   /**
    * Create a network error
    */
-  static networkError(message: string, details?: unknown): ActorError {
-    return new ActorError(message, ErrorCode.NetworkError, details);
+  static networkError(message: string, details?: unknown): ActrError {
+    return new ActrError(message, ErrorCode.NetworkError, details);
   }
 
   /**
    * Create a timeout error
    */
-  static timeoutError(message: string = 'Operation timed out'): ActorError {
-    return new ActorError(message, ErrorCode.TimeoutError);
+  static timeoutError(message: string = 'Operation timed out'): ActrError {
+    return new ActrError(message, ErrorCode.TimeoutError);
   }
 
   /**
    * Create a connection error
    */
-  static connectionError(message: string, details?: unknown): ActorError {
-    return new ActorError(message, ErrorCode.ConnectionError, details);
+  static connectionError(message: string, details?: unknown): ActrError {
+    return new ActrError(message, ErrorCode.ConnectionError, details);
   }
 
   /**
    * Create a serialization error
    */
-  static serializationError(message: string, details?: unknown): ActorError {
-    return new ActorError(message, ErrorCode.SerializationError, details);
+  static serializationError(message: string, details?: unknown): ActrError {
+    return new ActrError(message, ErrorCode.SerializationError, details);
   }
 
   /**
    * Create a service not found error
    */
-  static serviceNotFound(service: string): ActorError {
-    return new ActorError(`Service not found: ${service}`, ErrorCode.ServiceNotFound, { service });
+  static serviceNotFound(service: string): ActrError {
+    return new ActrError(`Service not found: ${service}`, ErrorCode.ServiceNotFound, { service });
   }
 
   /**
    * Create a method not found error
    */
-  static methodNotFound(service: string, method: string): ActorError {
-    return new ActorError(`Method not found: ${service}.${method}`, ErrorCode.MethodNotFound, {
+  static methodNotFound(service: string, method: string): ActrError {
+    return new ActrError(`Method not found: ${service}.${method}`, ErrorCode.MethodNotFound, {
       service,
       method,
     });
@@ -86,21 +86,21 @@ export class ActorError extends Error {
   /**
    * Create an internal error
    */
-  static internalError(message: string, details?: unknown): ActorError {
-    return new ActorError(message, ErrorCode.InternalError, details);
+  static internalError(message: string, details?: unknown): ActrError {
+    return new ActrError(message, ErrorCode.InternalError, details);
   }
 
   /**
    * Create a config error
    */
-  static configError(message: string): ActorError {
-    return new ActorError(message, ErrorCode.ConfigError);
+  static configError(message: string): ActrError {
+    return new ActrError(message, ErrorCode.ConfigError);
   }
 
   /**
    * Convert from WASM error
    */
-  static fromWasmError(error: unknown): ActorError {
+  static fromWasmError(error: unknown): ActrError {
     const message =
       error && typeof error === 'object' && 'message' in error
         ? String((error as { message: unknown }).message)
@@ -108,15 +108,15 @@ export class ActorError extends Error {
 
     // Try to parse error code from message
     if (message.includes('Network')) {
-      return ActorError.networkError(message);
+      return ActrError.networkError(message);
     } else if (message.includes('Timeout')) {
-      return ActorError.timeoutError(message);
+      return ActrError.timeoutError(message);
     } else if (message.includes('Connection')) {
-      return ActorError.connectionError(message);
+      return ActrError.connectionError(message);
     } else if (message.includes('Serialization')) {
-      return ActorError.serializationError(message);
+      return ActrError.serializationError(message);
     }
 
-    return ActorError.internalError(message);
+    return ActrError.internalError(message);
   }
 }

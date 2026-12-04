@@ -9,13 +9,13 @@
 ```text
 actr://acme.com/k7m2q9xh                         ; 打开实例 k7m2q9xh@acme.com
 actr://acme.com/notes/today?filter=assigned      ; 显式可读 RealmId，带页面路径与 query
-actr://acme.com/2af01.k7m2q9xh                   ; 实例里的某个 Actor（ActorId 2af01.k7m2q9xh@acme.com）
+actr://acme.com/2af01.k7m2q9xh                   ; 实例里的某个 Actr（ActrId 2af01.k7m2q9xh@acme.com）
 actr://<installation-id>.actr.alt/h3x8p2wq       ; 本机 Realm，不可分享
 ```
 
 RealmId 默认由 Actrium 随机生成（base32 小写短串，不含程序名），可读名称写入 Realm Profile 的 `display_name`；用户可在新建确认页显式改用可读 RealmId，如上例的 `notes`。
 
-实例里的 Actor 以 ActorId 标识，例如 `2af01.k7m2q9xh@acme.com`：去掉 `2af01.` 即 Realm 名。它的链接形式是 `actr://acme.com/2af01.k7m2q9xh`；程序升级替换 Actor 后这类链接失效，分享时默认用实例链接。程序身份 `publisher/program@version` 由包 manifest 与 Actor credential 携带。
+实例里的 Actr 以 ActrId 标识，例如 `2af01.k7m2q9xh@acme.com`：去掉 `2af01.` 即 Realm 名。它的链接形式是 `actr://acme.com/2af01.k7m2q9xh`；程序升级替换 Actr 后这类链接失效，分享时默认用实例链接。程序身份 `publisher/program@version` 由包 manifest 与 Actr credential 携带。
 
 旧格式（`actr://notes.example/team-notes@1.4.2?service=…`、只含数值 `realm_id` 的 `2af01@42/notes.example:team-notes:1.4.2`）一律拒绝，只能经显式迁移工具导入。
 
@@ -81,13 +81,13 @@ https://notes.example/.well-known/actr
 }
 ```
 
-`publisher.signature` 对象本身不进入 payload；`publisher` 成员的其余 JSON 按 RFC 8785 JCS 规范化后做 detached Ed25519 验证。`sequence` 必须单调递增。descriptor 中 `publisher` 以外的部分不签名，不参与 Publisher 信任判断。`profile_signing_keys` 与可选的 `rotations` 的格式、接受与轮换规则同 `realm_signing_keys`（Actr Authority Discovery §4.4）。包签名 key 的 `id` 由公钥算出，与 manifest `signature.key-id` 相同；`keys` 至多 8 项、其中 `active` 至多 2 项，轮换时先发布新 key、至少 24 小时后再用它签包（[Actor Package](../../../actr/protocols/actor-package.zh.md) §6.8）。
+`publisher.signature` 对象本身不进入 payload；`publisher` 成员的其余 JSON 按 RFC 8785 JCS 规范化后做 detached Ed25519 验证。`sequence` 必须单调递增。descriptor 中 `publisher` 以外的部分不签名，不参与 Publisher 信任判断。`profile_signing_keys` 与可选的 `rotations` 的格式、接受与轮换规则同 `realm_signing_keys`（Actr Authority Discovery §4.4）。包签名 key 的 `id` 由公钥算出，与 manifest `signature.key-id` 相同；`keys` 至多 8 项、其中 `active` 至多 2 项，轮换时先发布新 key、至少 24 小时后再用它签包（[Actr Package](../../../actr/protocols/actr-package.zh.md) §6.8）。
 
 ## 3. 包下载
 
 从已验证的 Realm Profile 解析 `primary_package` 和 `front_package`。客户端打开已有 Realm 时只获取
 Front 归档。部署 Service 时，由 Service Host 验证选定的 Service 归档。下载的每份归档都通过不带
-凭据的 HTTPS GET 获取，核对整包 SHA-256，并用选定 Actor 类型所属 Publisher 的受信公钥验证
+凭据的 HTTPS GET 获取，核对整包 SHA-256，并用选定 Actr 类型所属 Publisher 的受信公钥验证
 `manifest.sig`。客户端按签名的 Service 引用检查 Front 的依赖，并在 Attach 时与通过身份验证的
 Service 核对 RPC 契约。完整示例见 [§6.2](#62-realm-profile)。
 
@@ -102,7 +102,7 @@ WASM Component 是该包的 Workload。示例中的唯一 Proto 是 Service 的 
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "notes.example"
 name = "team-notes"
 version = "1.4.2"
@@ -156,7 +156,7 @@ Keel Guest 是该包的 Workload。`workload.keel.contract` 指向 Guest 自身�
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "notes.example"
 name = "team-notes-front"
 version = "1.4.2"
@@ -174,11 +174,11 @@ contract = "contracts/notes.json"
 [host]
 profile = "actr.host/1"
 api = "^1.0.0"
-required-capabilities = ["actor.call", "ui.render"]
+required-capabilities = ["actr.call", "ui.render"]
 optional-capabilities = []
 
 [dependencies.service]
-actor = "notes.example/team-notes"
+actr = "notes.example/team-notes"
 version = "=1.4.2"
 contract = "contracts/service.proto"
 required = true
@@ -341,7 +341,7 @@ https://acme.com/.well-known/actr
 ```json
 {
   "realm": "notes@acme.com",
-  "serviceActorId": "2af01.notes@acme.com",
+  "serviceActrId": "2af01.notes@acme.com",
   "program": {
     "publisher": "notes.example",
     "name": "team-notes",
@@ -366,7 +366,7 @@ https://acme.com/.well-known/actr
 }
 ```
 
-不包含 actor private key、Workspace credential 或 signaling/TURN token。
+不包含 actr private key、Workspace credential 或 signaling/TURN token。
 
 ## 8. Permission Grant
 
@@ -380,7 +380,7 @@ https://acme.com/.well-known/actr
   },
   "capability": "host:clipboard.write",
   "scope": {
-    "serviceActorId": "2af01.notes@acme.com",
+    "serviceActrId": "2af01.notes@acme.com",
     "workspaceId": "ws_01..."
   },
   "decision": "allow-while-open",
@@ -423,7 +423,7 @@ Guest 只读：
 - Front/Service credential；
 - session id/secret；
 - Workspace path；
-- Actor arbitrary call API；
+- Actr arbitrary call API；
 - Realm 客户端 key；
 - signaling/TURN endpoint credential。
 
@@ -444,7 +444,7 @@ Guest 只能看到最小化的用户可见摘要：
 }
 ```
 
-Guest 不获得 Actor 图、原始 evidence、attestation token 或被隐藏的 ActorId。完整对象见 [13](13-privacy-state-and-aggregation.md)；语义见 [docs/security](../../architecture/security/actrium/README.zh.md)。
+Guest 不获得 Actr 图、原始 evidence、attestation token 或被隐藏的 ActrId。完整对象见 [13](13-privacy-state-and-aggregation.md)；语义见 [docs/security](../../architecture/security/actrium/README.zh.md)。
 
 ## 10. 系统协议错误码
 
@@ -507,7 +507,7 @@ SERVICE_SUSPENDED
 SERVICE_OFFLINE
 SERVICE_UNREACHABLE
 SERVICE_NOT_FOUND
-SERVICE_ACTOR_TYPE_MISMATCH
+SERVICE_ACTR_TYPE_MISMATCH
 SERVICE_MIGRATING
 SERVICE_TRASHED
 SERVICE_DELETED
@@ -561,7 +561,7 @@ POLICY_UNSUPPORTED
 GRAPH_INCOMPLETE
 SNAPSHOT_NOT_CURRENT
 GRAPH_LIMIT_EXCEEDED
-ACTOR_SUSPENDED
+ACTR_SUSPENDED
 UNDECLARED_EGRESS
 GENERATION_VIOLATION
 TERMINAL_NOT_AUTHORIZED
@@ -686,7 +686,7 @@ closed
 
 - [Actr repository](https://github.com/Actrium/actr)
 - [Keel repository](https://github.com/Actrium/keel)
-- [Actr ActorId/ActrType formatting](https://github.com/Actrium/actr/blob/main/core/protocol/src/actr_ext.rs)
+- [ActrId/ActrType formatting](https://github.com/Actrium/actr/blob/main/core/protocol/src/actr_ext.rs)
 - [Actr package manifest](https://github.com/Actrium/actr/blob/main/core/pack/src/manifest.rs)
 - [Actr package builder](https://github.com/Actrium/actr/blob/main/cli/src/commands/package_build.rs)
 - [Keel Guest–Host interaction](https://github.com/Actrium/keel/blob/main/docs/architecture/guest-host-interaction.md)

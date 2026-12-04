@@ -204,7 +204,7 @@ fn unregister_removes_stream() {
 
 async fn dispatch_reply(reg: &DataChunkRegistry, chunk: DataChunk, peer: ActrId) {
     let mut context = (*stream_peer_context(1)).clone();
-    context.peer_actor_id = peer.clone();
+    context.peer_actr_id = peer.clone();
     reg.dispatch_with_context(chunk, peer, Some(Arc::new(context)), RELIABLE)
         .await;
 }
@@ -481,13 +481,13 @@ impl crate::lifecycle::IncomingGuard for VerifiedChannelStreamGuard {
 
 fn stream_peer_context(generation: u64) -> Arc<crate::transport::VerifiedPeerContext> {
     Arc::new(crate::transport::VerifiedPeerContext {
-        local_actor_id: ActrId::default(),
-        peer_actor_id: ActrId::default(),
-        peer_actor_type: Default::default(),
+        local_actr_id: ActrId::default(),
+        peer_actr_id: ActrId::default(),
+        peer_actr_type: Default::default(),
         peer_member: "member".into(),
         peer_client_key: "client-key".into(),
         peer_role: "owner".into(),
-        peer_actor_public_key: vec![1],
+        peer_actr_public_key: vec![1],
         channel_id: format!("channel-{generation}"),
         channel_generation: generation,
         transcript_digest: vec![generation as u8],

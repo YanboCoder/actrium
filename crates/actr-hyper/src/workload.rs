@@ -19,7 +19,7 @@ use actr_framework::{
     BackpressureEvent, CredentialEvent, ErrorEvent, MessageDispatcher, PeerEvent,
     Workload as FrameworkWorkload,
 };
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk, RpcEnvelope};
 use async_trait::async_trait;
 use bytes::Bytes;
 #[cfg(any(feature = "wasm-engine", feature = "dynclib-engine"))]
@@ -41,7 +41,7 @@ pub enum HostOperation {
     Discover(HostDiscoverV1),
     ResolveDependency(HostResolveDependencyV1),
     CallRaw(HostCallRawV1),
-    ScopedActorCall {
+    ScopedActrCall {
         request: HostCallRawV1,
         deadline: tokio::time::Instant,
         dispatch_id: Arc<OnceLock<String>>,
@@ -124,7 +124,7 @@ impl PackageHookEvent {
 
 /// Object-safe handle to a workload linked directly into the host process
 /// (e.g. an embedded Swift / Kotlin app, or a Rust process that owns the
-/// actor's business code as a struct rather than a packaged binary).
+/// actr's business code as a struct rather than a packaged binary).
 ///
 /// Plugged into a [`crate::Node`] via
 /// `Node::link_handle` (crate-internal object-safe path) or
@@ -149,16 +149,16 @@ impl PackageHookEvent {
 pub(crate) trait LinkedWorkloadHandle: Send + Sync + 'static {
     // Lifecycle (fallible). The node decides at each lifecycle phase whether
     // an error aborts startup or is logged as best-effort observation.
-    async fn on_start(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, _ctx: &RuntimeContext) -> ActrResult<()> {
         Ok(())
     }
-    async fn on_error(&self, _ctx: &RuntimeContext, _event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, _ctx: &RuntimeContext, _event: &ErrorEvent) -> ActrResult<()> {
         Ok(())
     }
 
@@ -203,7 +203,7 @@ pub(crate) trait LinkedWorkloadHandle: Send + Sync + 'static {
         &self,
         _envelope: RpcEnvelope,
         _ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         Err(ActrError::NotImplemented(
             "linked workload handle has no dispatcher bound".to_string(),
         ))
@@ -258,7 +258,7 @@ impl<W: FrameworkWorkload> WorkloadAdapter<W> {
         &self,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         <W::Dispatcher as MessageDispatcher>::dispatch(self.inner.as_ref(), envelope, ctx).await
     }
 }
@@ -266,16 +266,16 @@ impl<W: FrameworkWorkload> WorkloadAdapter<W> {
 #[async_trait]
 impl<W: FrameworkWorkload> LinkedWorkloadHandle for WorkloadAdapter<W> {
     // ── Lifecycle ────────────────────────────────────────────────────────
-    async fn on_start(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.inner.on_start(ctx).await
     }
-    async fn on_ready(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.inner.on_ready(ctx).await
     }
-    async fn on_stop(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.inner.on_stop(ctx).await
     }
-    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActrResult<()> {
         self.inner.on_error(ctx, event).await
     }
 
@@ -333,11 +333,7 @@ impl<W: FrameworkWorkload> LinkedWorkloadHandle for WorkloadAdapter<W> {
     }
 
     // ── Dispatch ─────────────────────────────────────────────────────────
-    async fn dispatch(
-        &self,
-        envelope: RpcEnvelope,
-        ctx: Arc<RuntimeContext>,
-    ) -> ActorResult<Bytes> {
+    async fn dispatch(&self, envelope: RpcEnvelope, ctx: Arc<RuntimeContext>) -> ActrResult<Bytes> {
         self.dispatch_with_ctx(envelope, ctx.as_ref()).await
     }
 
@@ -356,16 +352,16 @@ pub(crate) struct LinkedHandleObserver {
 
 #[async_trait]
 impl crate::lifecycle::hooks::WorkloadHookObserver for LinkedHandleObserver {
-    async fn on_start(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_start(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.handle.on_start(ctx).await
     }
-    async fn on_ready(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_ready(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.handle.on_ready(ctx).await
     }
-    async fn on_stop(&self, ctx: &RuntimeContext) -> ActorResult<()> {
+    async fn on_stop(&self, ctx: &RuntimeContext) -> ActrResult<()> {
         self.handle.on_stop(ctx).await
     }
-    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActorResult<()> {
+    async fn on_error(&self, ctx: &RuntimeContext, event: &ErrorEvent) -> ActrResult<()> {
         self.handle.on_error(ctx, event).await
     }
     async fn on_signaling_connecting(&self, ctx: Option<&RuntimeContext>) {
@@ -419,7 +415,7 @@ impl crate::lifecycle::hooks::WorkloadHookObserver for LinkedHandleObserver {
 /// forward observation events into Wasm / DynClib guests through the same
 /// workload ABI used by lifecycle and dispatch entrypoints.
 pub(crate) struct PackageHookObserver {
-    pub(crate) workload_dispatch: Arc<crate::executor::ActorHandle>,
+    pub(crate) workload_dispatch: Arc<crate::executor::ActrHandle>,
 }
 
 impl PackageHookObserver {
@@ -666,7 +662,7 @@ impl Workload {
     /// adapter already performs shutdown. Keeping this idempotent cleanup on
     /// the runner's explicit `Shutdown` command also covers test harnesses and
     /// callers that intentionally omit lifecycle hooks.
-    pub(crate) async fn shutdown(&mut self) -> ActorResult<()> {
+    pub(crate) async fn shutdown(&mut self) -> ActrResult<()> {
         match self {
             #[cfg(feature = "dynclib-engine")]
             Workload::DynClib(workload) => workload
@@ -689,7 +685,7 @@ impl Workload {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<()>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<()>> + Send + 'a>> {
         Box::pin(async move {
             let _ = (&invocation, host_abi);
             match self {
@@ -720,7 +716,7 @@ impl Workload {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<()>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<()>> + Send + 'a>> {
         Box::pin(async move {
             let _ = (&invocation, host_abi);
             match self {
@@ -751,7 +747,7 @@ impl Workload {
         ctx: RuntimeContext,
         invocation: InvocationContext,
         host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<()>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<()>> + Send + 'a>> {
         Box::pin(async move {
             let _ = (&invocation, host_abi);
             match self {
@@ -783,7 +779,7 @@ impl Workload {
         ctx: crate::context::RuntimeContext,
         invocation: InvocationContext,
         _host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<Bytes>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<Bytes>> + Send + 'a>> {
         Box::pin(async move {
             let _ = &invocation;
             // Admission normalizes this before reply-mode selection. Keep the
@@ -845,7 +841,7 @@ impl Workload {
         sender: ActrId,
         invocation: InvocationContext,
         host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<()>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<()>> + Send + 'a>> {
         Box::pin(async move {
             let _ = (&chunk, &sender, host_abi);
             let _ = &invocation;
@@ -894,7 +890,7 @@ impl Workload {
         context: Option<RuntimeContext>,
         invocation: InvocationContext,
         host_abi: &'a HostAbiFn,
-    ) -> Pin<Box<dyn Future<Output = ActorResult<()>> + Send + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = ActrResult<()>> + Send + 'a>> {
         Box::pin(async move {
             let _ = (&event, &context, &invocation, host_abi);
             match self {

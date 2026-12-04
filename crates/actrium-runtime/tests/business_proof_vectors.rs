@@ -11,7 +11,7 @@ struct ProofVectors {
 struct ProofVector {
     name: String,
     session_id: String,
-    service_actor_id: String,
+    service_actr_id: String,
     channel_id: String,
     route_key: String,
     capability: String,
@@ -52,7 +52,7 @@ fn shared_business_proof_vectors_match_the_wire_contract() {
         let request = BusinessRequest {
             session_id: vector.session_id,
             lease_epoch: vector.lease_epoch,
-            service_actor_id: vector.service_actor_id,
+            service_actr_id: vector.service_actr_id,
             channel_id: vector.channel_id,
             route: vector.route_key,
             capability: vector.capability,

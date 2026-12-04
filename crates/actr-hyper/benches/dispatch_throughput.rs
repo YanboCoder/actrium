@@ -6,7 +6,7 @@
 //!
 //! ## What it measures
 //!
-//! One guest source (`tests/wasm_actor_fixture`) compiled two ways — a WASM V2
+//! One guest source (`tests/wasm_actr_fixture`) compiled two ways — a WASM V2
 //! Component and a native `Linked` in-process guest — driven through the exact
 //! production dispatch shapes (§ `test_support`):
 //!
@@ -59,19 +59,19 @@
     feature = "test-utils",
     actr_wasm_fixture_available
 ))]
-#[path = "../tests/wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "../tests/wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 // Native basis: the SAME guest source, compiled into this bench binary. Off
 // wasm32 the `entry!` macro expands to nothing, leaving only the plain
-// `DoubleActor` type.
+// `DoubleActr` type.
 #[cfg(all(
     feature = "wasm-engine",
     feature = "test-utils",
     actr_wasm_fixture_available
 ))]
 #[allow(unexpected_cfgs)]
-#[path = "../tests/wasm_actor_fixture/src/lib.rs"]
+#[path = "../tests/wasm_actr_fixture/src/lib.rs"]
 mod fixture_native;
 
 #[cfg(all(
@@ -95,10 +95,10 @@ mod bench_impl {
     use actr_hyper::workload::{HostAbiFn, HostOperationResult};
     use tokio::task::JoinHandle;
 
-    use super::{fixture_native, wasm_actor_fixture};
+    use super::{fixture_native, wasm_actr_fixture};
 
     fn fixture_bytes() -> &'static [u8] {
-        wasm_actor_fixture::WASM_ACTOR_FIXTURE
+        wasm_actr_fixture::WASM_ACTR_FIXTURE
     }
 
     // ── Tunables ──────────────────────────────────────────────────────────────
@@ -187,13 +187,13 @@ mod bench_impl {
     /// its own shared-transport IO-gate reader.
     fn build_native(l: Duration) -> Suite {
         let serial_d = Arc::new(TestNativeSerialDispatcher::spawn(
-            fixture_native::DoubleActor::default(),
+            fixture_native::DoubleActr::default(),
         ));
         let g_serial = spawn_native_io_gate(serial_d.host_transport(), l);
         let serial: Arc<dyn ConcurrentDispatch> = serial_d;
 
         let interleaved_d = Arc::new(TestNativeConcurrentDispatcher::spawn(
-            fixture_native::DoubleActor::default(),
+            fixture_native::DoubleActr::default(),
             probe_spec(),
             C,
             QUEUE_CAP,
@@ -203,7 +203,7 @@ mod bench_impl {
         let interleaved: Arc<dyn ConcurrentDispatch> = interleaved_d;
 
         let keyed_d = Arc::new(TestNativeConcurrentDispatcher::spawn(
-            fixture_native::DoubleActor::default(),
+            fixture_native::DoubleActr::default(),
             keyless_spec(),
             C,
             QUEUE_CAP,

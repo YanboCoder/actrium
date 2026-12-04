@@ -27,10 +27,10 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # SCRIPT_DIR       = .../Actrium/actrium/examples/actr/rust/data-stream
 # WORKSPACE_ROOT   = .../Actrium/actr/examples/rust  (the Cargo workspace)
-# ACTOR_RTC_DIR    = .../Actrium                     (repo root, parent of both actr/ and loran/)
+# ACTR_RTC_DIR    = .../Actrium                     (repo root, parent of both actr/ and loran/)
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-ACTOR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
-LORAN_DIR="$ACTOR_RTC_DIR"
+ACTR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
+LORAN_DIR="$ACTR_RTC_DIR"
 LORAN_CONFIG="$WORKSPACE_ROOT/loran-config.toml"
 PROTO_DIR="$SCRIPT_DIR/proto"
 
@@ -121,7 +121,7 @@ cleanup() {
 # Set trap to cleanup on exit
 trap cleanup EXIT INT TERM
 
-# Step 0: Generate code (protobuf + actor glue)
+# Step 0: Generate code (protobuf + actr glue)
 echo ""
 echo "🛠️ Generating code (actr gen)..."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -130,12 +130,12 @@ ACTR_GEN_CMD=""
 
 if command -v actr > /dev/null 2>&1; then
     ACTR_GEN_CMD="actr"
-elif [ -x "$ACTOR_RTC_DIR/actr-cli/target/debug/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr-cli/target/debug/actr"
-elif [ -x "$ACTOR_RTC_DIR/actr-cli/target/release/actr" ]; then
-    ACTR_GEN_CMD="$ACTOR_RTC_DIR/actr-cli/target/release/actr"
+elif [ -x "$ACTR_RTC_DIR/actr-cli/target/debug/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr-cli/target/debug/actr"
+elif [ -x "$ACTR_RTC_DIR/actr-cli/target/release/actr" ]; then
+    ACTR_GEN_CMD="$ACTR_RTC_DIR/actr-cli/target/release/actr"
 else
-    echo -e "${RED}❌ actr generator not found (expected 'actr' in PATH or built under $ACTOR_RTC_DIR/actr-cli)${NC}"
+    echo -e "${RED}❌ actr generator not found (expected 'actr' in PATH or built under $ACTR_RTC_DIR/actr-cli)${NC}"
     exit 1
 fi
 
@@ -293,17 +293,17 @@ echo "   realm        = $REALM"
 # Insert realm and ACL rules (with clean slate for ACL)
 sqlite3 "$LORAN_DB" <<EOF
 INSERT OR IGNORE INTO realm (name, status, enabled, created_at) VALUES ('$REALM', 'active', 1, strftime('%s','now'));
-DELETE FROM actoracl WHERE realm = '$REALM';
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+DELETE FROM actr_acl WHERE realm = '$REALM';
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'acme/GenericClient@1.0.0', 'acme/FileTransferService@1.0.0', 1);
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'acme/FileTransferService@1.0.0', 'acme/GenericClient@1.0.0', 1);
 EOF
 
 echo -e "${GREEN}✅ Realm and ACL setup completed${NC}"
 
 # Verify ACL entries
-sqlite3 "$LORAN_DB" "SELECT from_type, to_type, access FROM actoracl WHERE realm = '$REALM';" | while read line; do
+sqlite3 "$LORAN_DB" "SELECT from_type, to_type, access FROM actr_acl WHERE realm = '$REALM';" | while read line; do
     echo "   ACL: $line"
 done
 
@@ -471,7 +471,7 @@ echo ""
 echo "🔍 Verifying output..."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-# Show last output from both actors
+# Show last output from both actrs
 echo ""
 echo "📋 Receiver Output (last 20 lines):"
 tail -20 "$LOG_DIR/data-stream-receiver.log" | grep -E "(Received chunk|StartTransfer|EndTransfer|ready)" || tail -20 "$LOG_DIR/data-stream-receiver.log"
@@ -495,7 +495,7 @@ if grep -q "Received chunk" "$LOG_DIR/data-stream-receiver.log"; then
     echo "   • DataChunk fast path transmission"
     echo "   • register_stream/unregister_stream callbacks"
     echo "   • Real protobuf encode/decode"
-    echo "   • Real distributed Actor communication"
+    echo "   • Real distributed Actr communication"
     echo "   • Using loran as signaling server"
     echo ""
     echo "📖 View full logs:"

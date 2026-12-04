@@ -58,13 +58,13 @@ export declare class ActrNode {
 }
 
 export declare class ActrRef {
-  /** Get the actor ID. */
-  actorId(): ActrId;
-  /** Discover actors of the given type. */
+  /** Get the actr ID. */
+  actrId(): ActrId;
+  /** Discover actrs of the given type. */
   discover(targetType: ActrType, count: number): Promise<Array<ActrId>>;
-  /** Resolve a declared dependency alias to its canonical actor type. */
+  /** Resolve a declared dependency alias to its canonical actr type. */
   resolveDependency(alias: string): Promise<ActrType>;
-  /** Call remote actor (RPC). */
+  /** Call remote actr (RPC). */
   call(
     target: ActrId,
     routeKey: string,

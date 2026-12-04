@@ -1,4 +1,4 @@
-//! polyglot-echo wasm-rust — package-backed Actor-RTC EchoService workload.
+//! polyglot-echo wasm-rust — package-backed Actr EchoService workload.
 //!
 //! Mirror of `crates/actr-cli/fixtures/rust/lib.rs.service.hbs` but pinned to the wasm
 //! Component Model build path (no `cdylib` feature on actr-framework — see
@@ -27,9 +27,9 @@ pub mod generated_stub {
         }
     }
 
-    pub mod echo_actor {
+    pub mod echo_actr {
         use actr_framework::{Context, MessageDispatcher, Workload};
-        use actr_protocol::{ActorResult, PayloadType, RpcEnvelope, RpcRequest};
+        use actr_protocol::{ActrResult, PayloadType, RpcEnvelope, RpcRequest};
         use async_trait::async_trait;
         use bytes::Bytes;
         use prost::Message as ProstMessage;
@@ -51,7 +51,7 @@ pub mod generated_stub {
         #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
         #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
         pub trait EchoServiceHandler: Send + Sync + 'static {
-            async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActorResult<EchoResponse>;
+            async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActrResult<EchoResponse>;
         }
 
         pub struct EchoServiceWorkload<T: EchoServiceHandler>(pub T);
@@ -73,7 +73,7 @@ pub mod generated_stub {
                 workload: &Self::Workload,
                 envelope: RpcEnvelope,
                 ctx: &C,
-            ) -> ActorResult<Bytes> {
+            ) -> ActrResult<Bytes> {
                 match envelope.route_key.as_str() {
                     "echo.EchoService.Echo" => {
                         let payload = envelope.payload.as_ref().ok_or_else(|| {
@@ -108,7 +108,7 @@ pub use generated_stub as generated;
 pub mod echo_service;
 
 use actr_framework::entry;
-use generated::echo_actor::EchoServiceWorkload;
+use generated::echo_actr::EchoServiceWorkload;
 
 pub use crate::echo_service::EchoServiceImpl;
 

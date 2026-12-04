@@ -21,7 +21,7 @@ use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch};
 
 use super::{
     TestSignalingServer, VNetPair, create_credential_state_for_test, dummy_credential,
-    install_test_crypto_provider, make_actor_id,
+    install_test_crypto_provider, make_actr_id,
 };
 use crate::lifecycle::{
     DefaultNetworkEventProcessor, NetworkEvent, NetworkEventProcessor, NetworkRecoveryAction,
@@ -1242,7 +1242,7 @@ impl TestPeer {
         target_serial: u64,
         request_id: &str,
         timeout_ms: u32,
-    ) -> tokio::task::JoinHandle<actr_protocol::ActorResult<actr_framework::Bytes>> {
+    ) -> tokio::task::JoinHandle<actr_protocol::ActrResult<actr_framework::Bytes>> {
         self.spawn_request_with_route(target_serial, request_id, "test.method", timeout_ms)
     }
 
@@ -1254,7 +1254,7 @@ impl TestPeer {
         request_id: &str,
         route_key: &str,
         timeout_ms: u32,
-    ) -> tokio::task::JoinHandle<actr_protocol::ActorResult<actr_framework::Bytes>> {
+    ) -> tokio::task::JoinHandle<actr_protocol::ActrResult<actr_framework::Bytes>> {
         let gate = self.gate.clone();
         let target = self
             .peer_identities
@@ -1508,7 +1508,7 @@ impl TestHarness {
     /// observation options. Existing convenience methods remain available.
     pub async fn add_peer_with_options(&mut self, options: TestPeerOptions) {
         let serial = options.serial;
-        let identity = options.identity.unwrap_or_else(|| make_actor_id(serial));
+        let identity = options.identity.unwrap_or_else(|| make_actr_id(serial));
         let rtc_configuration = options
             .rtc_configuration
             .unwrap_or_else(|| webrtc::peer_connection::RTCConfigurationBuilder::default().build());
@@ -1855,9 +1855,9 @@ impl TestHarness {
     }
 
     /// Wait until the production signaling handler has completed the
-    /// actor-registration phase for this peer. The WebSocket client reports
+    /// actr-registration phase for this peer. The WebSocket client reports
     /// connected after the handshake, while the server registers the
-    /// `actor_id -> client_id` index inside its upgrade task. A Ping/Pong is
+    /// `actr_id -> client_id` index inside its upgrade task. A Ping/Pong is
     /// processed only after that registration code, so it provides an
     /// event-driven readiness barrier for pair tests.
     pub async fn wait_for_signaling_registration(&self, serial: u64, timeout: Duration) {

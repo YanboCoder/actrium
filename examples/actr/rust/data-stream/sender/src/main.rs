@@ -13,7 +13,7 @@ use tracing::info;
 
 use crate::{
     file_service::MyFileService,
-    generated::{local_file::SendFileRequest, file_actor::LocalFileServiceWorkload},
+    generated::{local_file::SendFileRequest, file_actr::LocalFileServiceWorkload},
 };
 
 #[tokio::main]
@@ -36,7 +36,7 @@ async fn main() -> anyhow::Result<()> {
 
     info!("🚀 Starting ActrNode...");
     let actr_ref = node.start().await?;
-    info!("✅ ActrNode started! Actor ID: {:?}", actr_ref.actor_id());
+    info!("✅ ActrNode started! Actr ID: {:?}", actr_ref.actr_id());
 
     let response = actr_ref
         .call(SendFileRequest {

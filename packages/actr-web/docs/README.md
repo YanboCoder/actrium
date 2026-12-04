@@ -1,6 +1,6 @@
-# Actor-RTC Web Documentation
+# Actr Web Documentation
 
-Actor-RTC Web currently uses the Option U / wasm-bindgen browser path. The wasm-bindgen `*_bg.wasm` is the signed `.actr` package binary, and its JavaScript glue is the signed package resource `resources/glue.js`. The browser Service Worker entry `actor.sw.js` verifies the package, extracts both artifacts directly from it, and installs the guest dispatch function through `register_guest_workload`. No sibling `.wbg/` bundle is executed.
+Actr Web currently uses the Option U / wasm-bindgen browser path. The wasm-bindgen `*_bg.wasm` is the signed `.actr` package binary, and its JavaScript glue is the signed package resource `resources/glue.js`. The browser Service Worker entry `actr.sw.js` verifies the package, extracts both artifacts directly from it, and installs the guest dispatch function through `register_guest_workload`. No sibling `.wbg/` bundle is executed.
 
 Component Model and jco documents are retained as historical design context only.
 
@@ -44,7 +44,7 @@ Use these when you need implementation background. They are not the canonical us
 
 ## Source-of-Truth Pointers
 
-- `packages/web-sdk/src/actor.sw.js`: Service Worker entry used by the current wasm-bindgen browser path.
+- `packages/web-sdk/src/actr.sw.js`: Service Worker entry used by the current wasm-bindgen browser path.
 - `crates/sw-host/src/guest_bridge.rs`: `register_guest_workload` and guest dispatch bridge.
 - `crates/sw-host/build.sh`: builds the Service Worker host wasm-bindgen artifacts.
 - `scripts/sync-cli-assets.sh`: syncs canonical web assets into `crates/actr-cli/assets/web-runtime/`.

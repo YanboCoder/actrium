@@ -51,7 +51,7 @@ Known risks / assumptions (see also the commit message):
 - **Native identity validation.** The app verifies the `cabi.EchoApp` workload
   and its `actr.e2e.echo-app` bundle ID, then sets
   `actrium/EchoApp@0.1.0` before linking. This prevents the default local
-  actor type from being rejected by the EchoService ACL.
+  actr type from being rejected by the EchoService ACL.
 - **Startup diagnostics.** `RuntimeLog.cs` writes startup, window lifecycle,
   and Actr typestate events to `ACTR_ECHOAPP_LOG_PATH`. On failure the E2E
   runner includes the final runtime-log lines with stdout and stderr.

@@ -15,7 +15,7 @@ use crate::wire::webrtc::rtc::status::{NetworkPath, RtcPeerSnapshot};
 
 const WAIT: Duration = Duration::from_secs(5);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -46,7 +46,7 @@ fn snapshot(peer: ActrId, revision: u64, sendable: bool) -> RtcPeerSnapshot {
 #[tokio::test]
 async fn hub_dedups_by_peer_and_revision() {
     let hub = NotificationHub::new();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let hits = Arc::new(AtomicUsize::new(0));
     let hits2 = hits.clone();
     hub.register_observer(Arc::new(move |_snap| {
@@ -76,8 +76,8 @@ async fn hub_dedups_by_peer_and_revision() {
 #[tokio::test]
 async fn hub_dedups_per_peer_independently() {
     let hub = NotificationHub::new();
-    let a = test_actor_id(1);
-    let b = test_actor_id(2);
+    let a = test_actr_id(1);
+    let b = test_actr_id(2);
 
     assert!(hub.publish(snapshot(a.clone(), 1, false)).await);
     // A different peer at the same revision is not a duplicate.
@@ -89,7 +89,7 @@ async fn hub_dedups_per_peer_independently() {
 #[tokio::test]
 async fn hub_accepts_initial_revision_zero() {
     let hub = NotificationHub::new();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     assert!(hub.publish(snapshot(peer.clone(), 0, false)).await);
     assert!(!hub.publish(snapshot(peer, 0, false)).await);
 }
@@ -97,7 +97,7 @@ async fn hub_accepts_initial_revision_zero() {
 #[tokio::test]
 async fn hub_accepts_revision_zero_after_peer_controller_replacement() {
     let hub = NotificationHub::new();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     assert!(hub.publish(snapshot(peer.clone(), 8, true)).await);
 
     hub.remove_peer(&peer);
@@ -109,7 +109,7 @@ async fn hub_accepts_revision_zero_after_peer_controller_replacement() {
 #[tokio::test]
 async fn hub_isolates_a_panicking_observer() {
     let hub = NotificationHub::new();
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let good_hits = Arc::new(AtomicUsize::new(0));
     let good = good_hits.clone();
 
@@ -137,7 +137,7 @@ async fn hub_isolates_a_panicking_observer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn watch_peer_replays_initial_then_forwards_changes() {
     let hub = Arc::new(NotificationHub::new());
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let received = Arc::new(Mutex::new(Vec::new()));
     let received2 = received.clone();
     hub.register_observer(Arc::new(move |snap| {
@@ -209,7 +209,7 @@ fn assert_hooks(events: &[HookEvent], expected: &[&'static str]) {
 
 #[test]
 fn projection_first_sight_connecting_fires_connect_start() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         None,
         false,
@@ -220,7 +220,7 @@ fn projection_first_sight_connecting_fires_connect_start() {
 
 #[test]
 fn projection_first_sight_idle_fires_nothing() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(None, false, &snap_with(peer, WebRtcPeerStatus::Idle, false));
     assert_hooks(&events, &[]);
 }
@@ -228,7 +228,7 @@ fn projection_first_sight_idle_fires_nothing() {
 #[test]
 fn projection_first_sight_recovering_fires_disconnected() {
     // A late-installed observer learns the current truth.
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         None,
         false,
@@ -239,7 +239,7 @@ fn projection_first_sight_recovering_fires_disconnected() {
 
 #[test]
 fn projection_sendable_edge_fires_connected() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         Some(WebRtcPeerStatus::Connecting),
         false,
@@ -252,7 +252,7 @@ fn projection_sendable_edge_fires_connected() {
 fn projection_recovery_reentry_into_connecting_fires_connect_start() {
     // 0.14 parity: a Hard Recovery rebuild re-enters Connecting and the hook
     // must fire again (the pre-S6-6 projection only fired for new peers).
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         Some(WebRtcPeerStatus::Recovering),
         false,
@@ -265,7 +265,7 @@ fn projection_recovery_reentry_into_connecting_fires_connect_start() {
 fn projection_recovering_then_idle_fires_both_in_order() {
     // 0.14 fires Disconnected(Recovering) and Disconnected(Idle) in commit
     // order across two transitions.
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let first = project_legacy_hooks(
         Some(WebRtcPeerStatus::Connected),
         true,
@@ -282,7 +282,7 @@ fn projection_recovering_then_idle_fires_both_in_order() {
 
 #[test]
 fn projection_repeated_same_status_fires_nothing() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         Some(WebRtcPeerStatus::Connecting),
         false,
@@ -293,7 +293,7 @@ fn projection_repeated_same_status_fires_nothing() {
 
 #[test]
 fn projection_staying_sendable_fires_nothing() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let events = project_legacy_hooks(
         Some(WebRtcPeerStatus::Connected),
         true,
@@ -324,7 +324,7 @@ fn disconnected_event(peer: &ActrId) -> HookEvent {
 fn latch_suppresses_repeated_connected_within_epoch() {
     // A sendable flap without an intervening disconnect (renegotiation
     // under load) must not re-fire the connected hook (P14 regression).
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let (first, latched) = apply_connected_epoch_latch(vec![connected_event(&peer)], false);
     assert_hooks(&first, &["connected"]);
     assert!(latched);
@@ -336,7 +336,7 @@ fn latch_suppresses_repeated_connected_within_epoch() {
 #[test]
 fn latch_rearms_after_disconnect() {
     // A genuine disconnect/reconnect cycle must still surface both edges.
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let (_, latched) = apply_connected_epoch_latch(vec![connected_event(&peer)], false);
     let (disconnected, latched) =
         apply_connected_epoch_latch(vec![disconnected_event(&peer)], latched);
@@ -349,7 +349,7 @@ fn latch_rearms_after_disconnect() {
 
 #[test]
 fn latch_leaves_other_events_untouched() {
-    let peer = test_actor_id(1);
+    let peer = test_actr_id(1);
     let (events, latched) = apply_connected_epoch_latch(
         vec![
             HookEvent::WebRtcConnectStart {

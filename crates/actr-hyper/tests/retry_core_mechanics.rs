@@ -24,7 +24,7 @@ use actr_hyper::lifecycle::{
     NetworkSnapshot, NetworkTransportFlags, process_network_event_batch,
 };
 use actr_hyper::outbound::PeerGate;
-use actr_hyper::test_support::{TestDedupOutcome, TestDedupState, make_actor_id};
+use actr_hyper::test_support::{TestDedupOutcome, TestDedupState, make_actr_id};
 use actr_hyper::transport::{
     ConnType, DataLane, DeliveryProgress, Dest, NetworkError, NetworkResult, PeerTransport,
     SendAttemptResult, WireBuilder, WireHandle, WireIdentity,
@@ -459,7 +459,7 @@ fn gate_with_lane_and_transport(
         stats: stats.clone(),
         delay: builder_delay,
     });
-    let transport = Arc::new(PeerTransport::new(make_actor_id(1), builder));
+    let transport = Arc::new(PeerTransport::new(make_actr_id(1), builder));
     let gate = Arc::new(PeerGate::for_test(transport.clone()));
     (gate, lane, stats, transport)
 }
@@ -485,7 +485,7 @@ fn transport_with_paused_builder() -> PausedBuilderFixture {
         started: started.clone(),
         release: release.clone(),
     });
-    let transport = Arc::new(PeerTransport::new(make_actor_id(1), builder));
+    let transport = Arc::new(PeerTransport::new(make_actr_id(1), builder));
     PausedBuilderFixture {
         transport,
         lane,
@@ -595,7 +595,7 @@ fn install_immediate_receiver_delivery_hook(
     })
 }
 
-fn actor_result_label(result: actr_protocol::ActorResult<Bytes>) -> String {
+fn actr_result_label(result: actr_protocol::ActrResult<Bytes>) -> String {
     match result {
         Ok(bytes) => format!("ok:{}", String::from_utf8_lossy(bytes.as_ref())),
         Err(err) => format!("err:{err}"),
@@ -712,7 +712,7 @@ fn install_slow_receiver_delivery_hook(
                     receiver_results
                         .lock()
                         .expect("receiver results mutex poisoned")
-                        .push(actor_result_label(result));
+                        .push(actr_result_label(result));
                 });
             }
             TestDedupOutcome::InFlight(waiter) => {
@@ -722,14 +722,14 @@ fn install_slow_receiver_delivery_hook(
                     receiver_results
                         .lock()
                         .expect("receiver results mutex poisoned")
-                        .push(actor_result_label(result));
+                        .push(actr_result_label(result));
                 });
             }
             TestDedupOutcome::Duplicate(result) => {
                 receiver_results
                     .lock()
                     .expect("receiver results mutex poisoned")
-                    .push(actor_result_label(result));
+                    .push(actr_result_label(result));
             }
         }
     })
@@ -737,7 +737,7 @@ fn install_slow_receiver_delivery_hook(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retry_attempt_matrix_matches_payload_type_policy() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let cases = [
         (PayloadType::RpcReliable, 5usize),
         (PayloadType::RpcSignal, 2usize),
@@ -782,7 +782,7 @@ async fn retry_attempt_matrix_matches_payload_type_policy() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn proven_pre_send_error_kinds_retry_once_preserve_request_id_and_reuse_transport() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     // Only structurally proven pre-send variants earn the bounded replay:
     // an in-process channel send failure writes nothing, and the remaining
     // kinds below fail-closed (see the companion test).
@@ -827,7 +827,7 @@ async fn proven_pre_send_error_kinds_retry_once_preserve_request_id_and_reuse_tr
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ambiguous_retryable_error_kinds_fail_closed_without_replay() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     // These kinds are retryable at the error-classification level but carry
     // no framework-verified pre-send proof: replaying them after a possibly
     // partial write could duplicate delivery, so the gate must surface the
@@ -888,7 +888,7 @@ async fn ambiguous_retryable_error_kinds_fail_closed_without_replay() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn non_retryable_error_kinds_do_not_retry() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let cases: [(&str, ErrorCtor); 8] = [
         ("NoRoute", NetworkError::NoRoute),
         ("InvalidOperation", NetworkError::InvalidOperation),
@@ -930,7 +930,7 @@ async fn non_retryable_error_kinds_do_not_retry() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn slow_connection_creation_is_singleflight_and_does_not_duplicate_messages() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let message_count = 10usize;
     let (gate, lane, stats) =
         gate_with_lane(ScriptedLane::new(Vec::new()), Duration::from_millis(1500));
@@ -996,7 +996,7 @@ async fn ambiguous_delivery_returns_uncertain_without_retry_for_serialized_send_
             SendPath::SerializedCore => ("serialized core send", "ambiguous-serialized"),
             SendPath::Tell => ("tell", "ambiguous-tell"),
         };
-        let target = make_actor_id(2);
+        let target = make_actr_id(2);
         let receiver_dedup = Arc::new(StdMutex::new(TestDedupState::new()));
         let handler_calls = Arc::new(AtomicUsize::new(0));
         let receiver_results = Arc::new(StdMutex::new(Vec::<String>::new()));
@@ -1132,7 +1132,7 @@ async fn in_flight_duplicate_waits_for_original_result_and_times_out_without_com
         completion_results
             .lock()
             .expect("receiver results mutex poisoned")
-            .push(actor_result_label(result));
+            .push(actr_result_label(result));
     });
 
     let duplicate_result = duplicate_waiter
@@ -1197,7 +1197,7 @@ async fn in_flight_duplicate_waits_for_original_result_and_times_out_without_com
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn request_timeout_then_late_old_response_does_not_complete_new_request() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let dest = Dest::peer(target.clone());
     let (gate, _lane, _stats, transport) =
         gate_with_lane_and_transport(ScriptedLane::new(vec![Ok(()), Ok(())]), Duration::ZERO);
@@ -1287,7 +1287,7 @@ async fn request_timeout_then_late_old_response_does_not_complete_new_request() 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ambiguous_delivery_does_not_retry_while_handler_is_in_flight() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let receiver_dedup = Arc::new(StdMutex::new(TestDedupState::new()));
     let handler_calls = Arc::new(AtomicUsize::new(0));
     let receiver_results = Arc::new(StdMutex::new(Vec::<String>::new()));
@@ -1385,7 +1385,7 @@ async fn concurrent_duplicate_delivery_dedups_under_slow_handler() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mobile_event_batch_during_ambiguous_send_does_not_retry() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let receiver_dedup = Arc::new(StdMutex::new(TestDedupState::new()));
     let handler_calls = Arc::new(AtomicUsize::new(0));
     let receiver_results = Arc::new(StdMutex::new(Vec::<String>::new()));
@@ -1482,7 +1482,7 @@ async fn mobile_event_batch_during_ambiguous_send_does_not_retry() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn continuous_requests_during_mobile_event_storm_complete_without_pending_leak() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let outcomes = std::iter::repeat_with(|| Ok(()))
         .take(6)
         .collect::<Vec<_>>();
@@ -1599,7 +1599,7 @@ async fn create_transport_cancelled_by_close_action_does_not_leave_stale_dest() 
         let stats = f.stats;
         let started = f.started;
         let release = f.release;
-        let target = make_actor_id(2);
+        let target = make_actr_id(2);
         let dest = Dest::peer(target);
 
         // notify_waiters does not retain a permit for a future subscriber.
@@ -1663,7 +1663,7 @@ async fn create_transport_cancelled_by_close_action_does_not_leave_stale_dest() 
 async fn cleanup_during_inflight_rpc_is_bounded_and_next_rpc_is_clean() {
     let (gate, lane, _stats, transport) =
         gate_with_lane_and_transport(ScriptedLane::new(vec![Ok(()), Ok(())]), Duration::ZERO);
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let dest = Dest::peer(target.clone());
 
     let first = tokio::spawn({
@@ -1775,7 +1775,7 @@ async fn timeout_cleanup_without_wire_identity_does_not_close_replacement_transp
         ScriptedLane::new(vec![Ok(()), Ok(()), Ok(())]),
         Duration::ZERO,
     );
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let dest = Dest::peer(target.clone());
 
     let stale_request = tokio::spawn({
@@ -1850,7 +1850,7 @@ async fn timeout_cleanup_without_wire_identity_does_not_close_replacement_transp
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn request_timeout_does_not_close_replaced_webrtc_session() {
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
     let dest = Dest::peer(target.clone());
     let lane = Arc::new(ScriptedLane::new(vec![Ok(()), Ok(()), Ok(())]));
     let stats = Arc::new(BuilderStats::default());
@@ -1859,7 +1859,7 @@ async fn request_timeout_does_not_close_replaced_webrtc_session() {
         stats: stats.clone(),
         target: target.clone(),
     });
-    let transport = Arc::new(PeerTransport::new(make_actor_id(1), builder));
+    let transport = Arc::new(PeerTransport::new(make_actr_id(1), builder));
     let gate = Arc::new(PeerGate::for_test(transport.clone()));
 
     let stale_request = tokio::spawn({
@@ -1993,7 +1993,7 @@ async fn unrecoverable_rpc_send_failure_clears_pending_without_waiting_for_deadl
         ))]),
         Duration::ZERO,
     );
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
 
     let start = std::time::Instant::now();
     let err = gate
@@ -2021,7 +2021,7 @@ async fn unrecoverable_rpc_send_failure_clears_pending_without_waiting_for_deadl
 async fn peer_data_chunk_rejects_non_stream_payload_type_before_transport() {
     let (gate, lane, _stats, _transport) =
         gate_with_lane_and_transport(ScriptedLane::new(vec![Ok(())]), Duration::ZERO);
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
 
     let err = gate
         .send_data_chunk(
@@ -2054,7 +2054,7 @@ async fn unrecoverable_data_chunk_send_failure_is_explicit_and_bounded() {
         ]),
         Duration::ZERO,
     );
-    let target = make_actor_id(2);
+    let target = make_actr_id(2);
 
     let result = tokio::time::timeout(
         Duration::from_secs(1),

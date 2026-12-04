@@ -197,13 +197,13 @@ impl DocCommand {
         let project_name = config
             .as_ref()
             .map(|c| c.package.name.clone())
-            .unwrap_or_else(|| "Actor-RTC Project".to_string());
+            .unwrap_or_else(|| "Actr Project".to_string());
         let project_version = Self::read_project_version().unwrap_or_else(|| "unknown".to_string());
 
         let project_description = config
             .as_ref()
             .and_then(|c| c.package.description.clone())
-            .unwrap_or_else(|| "An Actor-RTC project".to_string());
+            .unwrap_or_else(|| "An Actr project".to_string());
 
         let project_type = Self::detect_project_type();
 
@@ -376,9 +376,9 @@ impl DocCommand {
 exports = []
 
 [package]
-name = "my-actor-service"
+name = "my-actr-service"
 publisher = "my-company"
-description = "An Actor-RTC service"
+description = "An Actr service"
 authors = []
 license = "Apache-2.0"
 tags = ["latest"]

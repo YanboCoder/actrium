@@ -226,7 +226,7 @@ pub struct LoranConfig {
     /// - Bit 0 (1): Signaling service
     /// - Bit 1 (2): STUN service
     /// - Bit 2 (4): TURN service
-    /// - Bit 3 (8): Issuer (Actor Identity Service)
+    /// - Bit 3 (8): Issuer (Actr Identity Service)
     /// - Bit 4 (16): Signer
     /// - Bit 5 (32): WebSocket relay
     ///

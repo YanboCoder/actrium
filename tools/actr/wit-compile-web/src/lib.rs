@@ -383,7 +383,7 @@ fn wit_ident_to_rust(name: &str) -> String {
     match snaked.as_str() {
         // `type` is the one that actually shows up today (`actr-id.type`).
         // Renaming to `actr_type` is clearer than `r#type` because it
-        // preserves the surrounding context (`actor-id` record). The
+        // preserves the surrounding context (`actr-id` record). The
         // other entries are prophylactic — WIT reserves no keywords the
         // way Rust does, so any future contract drift could hit them.
         "type" => "actr_type".into(),

@@ -1,10 +1,10 @@
-# Actor-RTC Web
+# Actr Web
 
-Actor-RTC Web is the browser runtime and SDK surface for Actrium. The current browser path is the Option U / wasm-bindgen guest path:
+Actr Web is the browser runtime and SDK surface for Actrium. The current browser path is the Option U / wasm-bindgen guest path:
 
 - browser workloads are loaded through a signed `.actr` package plus a sibling `<package-stem>.wbg/` directory
 - the sibling directory contains `guest.js` and `guest_bg.wasm`
-- the Service Worker entry is `actor.sw.js`
+- the Service Worker entry is `actr.sw.js`
 - the Service Worker loads the wasm-bindgen guest bundle and calls `register_guest_workload`
 
 Component Model and jco material are historical context for the old browser bridge. The current browser runtime does not consume jco-transpiled bundles.
@@ -57,7 +57,7 @@ Browser tab
       |
       | MessagePort / postMessage
       v
-Shared Service Worker: actor.sw.js
+Shared Service Worker: actr.sw.js
   sw-host wasm-bindgen runtime
   register_guest_workload(dispatchFn)
       |
@@ -89,8 +89,8 @@ Run the real Issuer/WASM registration and renewal regression with
 ## Packages
 
 - `packages/actr-dom`: `@actrium/actr-dom`, the DOM-side bridge for Service Worker, WebRTC, and browser APIs.
-- `packages/web-sdk`: `@actrium/actr-web`, the browser SDK and `actor.sw.js` source.
-- `packages/web-react`: `@actrium/actr-web-react`, React hooks. The public exports are `useActorClient`, `useServiceCall`, and `useSubscription`.
+- `packages/web-sdk`: `@actrium/actr-web`, the browser SDK and `actr.sw.js` source.
+- `packages/web-react`: `@actrium/actr-web-react`, React hooks. The public exports are `useActrClient`, `useServiceCall`, and `useSubscription`.
 - `crates/sw-host`: Service Worker runtime compiled with wasm-bindgen.
 - `crates/dom-bridge`: Rust-side DOM bridge support.
 - `crates/mailbox-web`: IndexedDB-backed mailbox support.

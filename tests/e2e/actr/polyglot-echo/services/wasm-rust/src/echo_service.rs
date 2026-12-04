@@ -3,9 +3,9 @@
 //! verbatim.
 
 use crate::generated::echo::{EchoRequest, EchoResponse};
-use crate::generated::echo_actor::EchoServiceHandler;
+use crate::generated::echo_actr::EchoServiceHandler;
 use actr_framework::Context;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 
 #[derive(Default)]
 pub struct EchoServiceImpl;
@@ -20,7 +20,7 @@ impl EchoServiceHandler for EchoServiceImpl {
         &self,
         req: EchoRequest,
         _ctx: &C,
-    ) -> ActorResult<EchoResponse> {
+    ) -> ActrResult<EchoResponse> {
         Ok(EchoResponse {
             reply: format!("Echo: {}", req.message),
             // Wasm guests can't read SystemTime under wasip2 without WASI

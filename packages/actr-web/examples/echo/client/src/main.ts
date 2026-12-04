@@ -1,14 +1,14 @@
 /**
- * Echo Client - Actor-RTC Web browser client sample
+ * Echo Client - Actr Web browser client sample
  *
- * Demonstrates how to use the @actrium/actr-web unified Actor API + Local Handler to call a remote Echo service:
- * 1. Create an Actor (shared P2P instance with the Local Handler WASM automatically loaded)
+ * Demonstrates how to use the @actrium/actr-web unified Actr API + Local Handler to call a remote Echo service:
+ * 1. Create an Actr (shared P2P instance with the Local Handler WASM automatically loaded)
  * 2. The DOM sends requests via callRaw('echo.EchoService.Echo', payload)
  * 3. The Local Handler resolves `EchoService` from the packaged v2 lock, then discovers the server
  * 4. The Local Handler forwards requests via ctx.call_raw() to the remote peer and returns responses
  */
 
-import { createActor, Actor } from '@actrium/actr-web';
+import { createActr, Actr } from '@actrium/actr-web';
 import { initConfig, buildActrConfig } from './generated';
 
 // ── Minimal protobuf helpers for EchoRequest / EchoResponse ──
@@ -86,7 +86,7 @@ const msgInput = document.getElementById('msgInput') as HTMLInputElement;
 const resultEl = document.getElementById('result')!;
 const swLogEl = document.getElementById('swLog')!;
 
-let actor: Actor | null = null;
+let actr: Actr | null = null;
 
 /**
  * Display logs in the Echo results area
@@ -154,12 +154,12 @@ async function init(): Promise<void> {
         statusEl.textContent = 'Connecting...';
         log('info', '🚀 Initializing Echo Client...');
 
-        // Create an actor via the unified Actor API.
+        // Create an actr via the unified Actr API.
         // The SW-side WASM already contains the Local Handler and automatically
         // handles discover + call_raw forwarding.
-        actor = await createActor({
+        actr = await createActr({
             ...actrConfig,
-            serviceWorkerPath: '/actor.sw.js',
+            serviceWorkerPath: '/actr.sw.js',
             debug: true,
         });
 
@@ -168,7 +168,7 @@ async function init(): Promise<void> {
         sendBtn.disabled = false;
 
         // Monitor connection state
-        actor.on('stateChange', (state) => {
+        actr.on('stateChange', (state) => {
             log('info', `Connection state: ${state}`);
         });
 
@@ -192,7 +192,7 @@ async function init(): Promise<void> {
  * Send an Echo message
  */
 async function doSendEcho(): Promise<void> {
-    if (!actor) {
+    if (!actr) {
         log('err', '❌ Client is not initialized');
         return;
     }
@@ -205,7 +205,7 @@ async function doSendEcho(): Promise<void> {
 
         // Encode EchoRequest and call the local handler via callRaw
         const payload = encodeEchoRequest(message);
-        const responseData = await actor.callRaw('echo.EchoService.Echo', payload);
+        const responseData = await actr.callRaw('echo.EchoService.Echo', payload);
         const response = decodeEchoResponse(responseData);
 
         log('ok', `📥 Reply: "${response.reply}"`);
@@ -231,7 +231,7 @@ setInterval(() => {
 
 // Cleanup on page unload
 window.addEventListener('beforeunload', async () => {
-    if (actor) await actor.close();
+    if (actr) await actr.close();
 });
 
 /**

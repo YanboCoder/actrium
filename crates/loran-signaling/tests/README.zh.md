@@ -13,7 +13,7 @@
 由于完整的 WebSocket + protobuf 集成测试需要：
 1. 正确的 `ActrToSignaling` protobuf 结构（需要 `source` + `credential` + `payload` oneof）
 2. WebSocket 客户端库 (`tokio-tungstenite`)
-3. 完整的 Actor ID 和 Credential 生成流程
+3. 完整的 Actr ID 和 Credential 生成流程
 
 我们采用**分阶段测试策略**：
 
@@ -51,9 +51,9 @@
 
 ---
 
-### 2. Actor 注册测试 ⏳
+### 2. Actr 注册测试 ⏳
 
-**功能**: 验证 Actor 注册流程
+**功能**: 验证 Actr 注册流程
 
 **协议结构**:
 ```rust
@@ -123,25 +123,25 @@ SignalingToActr {
 - ⏳ 连接保活
 - ⏳ 负载指标存储（power_reserve, mailbox_backlog）
 
-**实现复杂度**: 中（需要已注册的 Actor）
+**实现复杂度**: 中（需要已注册的 Actr）
 
 ---
 
 ### 4. 信令中继测试 ⏳
 
-**功能**: 验证 Actor 间信令转发
+**功能**: 验证 Actr 间信令转发
 
 **协议结构**:
 ```rust
-// Actor A 发送
+// Actr A 发送
 ActrRelay {
-    to: ActrId,  // Actor B
+    to: ActrId,  // Actr B
     payload_type: Ice(Bytes) | Sdp(Bytes)
 }
 
-// 服务器转发给 Actor B
+// 服务器转发给 Actr B
 ActrRelay {
-    to: ActrId,  // Actor B
+    to: ActrId,  // Actr B
     payload_type: Ice(Bytes) | Sdp(Bytes)
 }
 ```
@@ -152,7 +152,7 @@ ActrRelay {
 - ⏳ 目标不存在处理
 - ⏳ 目标离线处理
 
-**实现复杂度**: 高（需要两个已注册的 Actor）
+**实现复杂度**: 高（需要两个已注册的 Actr）
 
 ---
 
@@ -174,7 +174,7 @@ DiscoveryResponse {
 ```
 
 **测试点**:
-- ⏳ 服务注册到 ActorRegistry
+- ⏳ 服务注册到 ActrRegistry
 - ⏳ 服务发现查询
 - ⏳ 过期服务清理
 
@@ -236,7 +236,7 @@ cargo fmt --check -p signaling
 
 2. **服务注册表测试** (可独立测试)
    ```rust
-   // crates/signaling/src/actor_registry.rs
+   // crates/signaling/src/actr_registry.rs
    #[cfg(test)]
    mod tests {
        #[test]
@@ -290,7 +290,7 @@ tokio-tungstenite = "0.27"  # WebSocket 客户端
    - 需要添加 `tokio-tungstenite` 依赖
    - 创建测试辅助工具
 
-6. ⏳ **添加 Actor 注册流程测试** (4-8 小时)
+6. ⏳ **添加 Actr 注册流程测试** (4-8 小时)
    - Mock Issuer 客户端
    - 或使用测试 Token
 
@@ -319,7 +319,7 @@ cargo test -p signaling --lib
 
 # 运行特定模块的测试
 cargo test -p signaling --lib load_balancer::tests
-cargo test -p signaling --lib actor_registry::tests
+cargo test -p signaling --lib actr_registry::tests
 cargo test -p signaling --lib compatibility_cache::tests
 
 # 格式和 Clippy
@@ -332,7 +332,7 @@ cargo clippy -p signaling
 | 模块 | 测试数 | 说明 |
 |------|--------|------|
 | load_balancer | 23 | 负载均衡算法（排序、过滤、兼容性评分） |
-| actor_registry | 14 | 服务注册、发现、注销、状态管理 |
+| actr_registry | 14 | 服务注册、发现、注销、状态管理 |
 | compatibility_cache | 5 | 兼容性缓存操作和过期清理 |
 | geo | 5 | Haversine 距离计算 |
 | presence | 5 | Presence 订阅和统计 |
@@ -387,15 +387,15 @@ cargo test -p signaling test_websocket_connection
 
 在测试过程中发现以下实现问题（不影响 P0 部署，但建议后续修复）：
 
-1. **ActorRegistry 消息类型索引重复问题**:
-   - 位置: `actor_registry.rs:168-172`
+1. **ActrRegistry 消息类型索引重复问题**:
+   - 位置: `actr_registry.rs:168-172`
    - 问题: 每次注册服务时会重复 push 服务名到 `message_type_index`，即使服务名已存在
    - 影响: `get_message_type_stats()` 返回的数量可能不准确
    - 建议: 添加去重逻辑或使用 HashSet
 
 2. **unregister_service 错误处理不一致**:
-   - 位置: `actor_registry.rs:408-452`
-   - 问题: 注销不存在的服务名返回 `Ok(())`，只有服务名存在但 actor_id 不匹配时才返回 `Err`
+   - 位置: `actr_registry.rs:408-452`
+   - 问题: 注销不存在的服务名返回 `Ok(())`，只有服务名存在但 actr_id 不匹配时才返回 `Err`
    - 影响: 错误情况下返回成功，可能导致调用方误判
    - 建议: 统一错误处理逻辑
 
@@ -420,7 +420,7 @@ cargo test -p signaling test_websocket_connection
 ### 完整验收（P1）
 
 - [ ] WebSocket 连接测试通过
-- [ ] Actor 注册流程测试通过
+- [ ] Actr 注册流程测试通过
 - [ ] 心跳机制测试通过
 - [ ] 信令中继测试通过
 - [ ] 服务发现测试通过
@@ -438,7 +438,7 @@ cargo test -p signaling test_websocket_connection
 | 兼容性缓存测试 | 1-2h | ~30min（已有测试） | ✅ 完成 |
 | **P0 总计** | **6-10h** | **~5.5h** | ✅ **已完成** |
 | WebSocket 连接测试 | 4-8h | - | ⏳ 延后至 P1 |
-| Actor 注册测试 | 4-8h | - | ⏳ 延后至 P1 |
+| Actr 注册测试 | 4-8h | - | ⏳ 延后至 P1 |
 | 心跳和中继测试 | 4-6h | - | ⏳ 延后至 P1 |
 | **P1 总计** | **12-22h** | - | **待实施** |
 

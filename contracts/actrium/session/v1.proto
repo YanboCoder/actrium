@@ -14,7 +14,7 @@ package actrium.session.v1;
 //
 // Preconditions:
 //   1. Realm Profile and package verified
-//   2. Exact serviceActorId resolved and fixed (no rediscovery fallback)
+//   2. Exact serviceActrId resolved and fixed (no rediscovery fallback)
 //   3. Front credential obtained (Realm membership)
 //   4. VerifiedChannel established (mutual authentication complete)
 //   5. Guest NOT yet running
@@ -23,8 +23,8 @@ package actrium.session.v1;
 message AttachRequest {
   // ---- Session identity ----
   string attach_id                           = 1;   // Idempotency key
-  string front_actor_id                      = 2;   // Caller ActorId
-  string service_actor_id                    = 3;   // Exact target Service
+  string front_actr_id                      = 2;   // Caller ActrId
+  string service_actr_id                    = 3;   // Exact target Service
 
   // ---- Channel binding ----
   string channel_id                          = 4;   // Current VerifiedChannel
@@ -47,7 +47,7 @@ message AttachRequest {
   repeated string requested_capabilities     = 13;
 
   // ---- Proof ----
-  bytes  challenge_response                  = 14;  // Actor signature over canonical request + transcript
+  bytes  challenge_response                  = 14;  // Actr signature over canonical request + transcript
 }
 
 // AttachResponse — Service grants a session with lease and capability ceiling.
@@ -64,7 +64,7 @@ message AttachResponse {
   PrivacyState  privacy                      = 6;
   bytes         service_challenge            = 7;   // Service proof binding response to channel
   // Host-to-Host business-proof secret. Sent only inside the authenticated,
-  // encrypted Actor channel and covered by service_challenge. Never exposed
+  // encrypted Actr channel and covered by service_challenge. Never exposed
   // to the Guest, logs, URIs, or crash reports.
   bytes         session_secret               = 8;
 }
@@ -97,14 +97,14 @@ message Lease {
 }
 
 message ServiceInfo {
-  string actor_id              = 1;
+  string actr_id              = 1;
   string program               = 2;  // "publisher/name@version"
   bytes  package_digest        = 3;
   bytes  protocol_fingerprint  = 4;
 }
 
 message PrivacyState {
-  bytes  actor_state_digest        = 1;
+  bytes  actr_state_digest        = 1;
   bytes  application_state_digest  = 2;
   bytes  assurance_digest          = 3;
   uint64 expires_at                = 4;
@@ -134,7 +134,7 @@ message ResumeRequest {
 }
 
 // Detach — Front explicitly releases the lease.
-// Does NOT delete the Service, Workspace, or ActorId.
+// Does NOT delete the Service, Workspace, or ActrId.
 message DetachRequest {
   string session_id   = 1;
   uint64 lease_epoch  = 2;
@@ -146,7 +146,7 @@ message DetachRequest {
 message TakeoverRequest {
   string session_id                  = 1;
   uint64 lease_epoch                 = 2;
-  string requesting_front_actor_id   = 3;
+  string requesting_front_actr_id   = 3;
   bytes  takeover_proof              = 4;
 }
 
@@ -171,7 +171,7 @@ message SessionStatus {
   State  state        = 1;
   uint64 lease_epoch  = 2;
   uint64 expires_at   = 3;
-  string occupant     = 4;  // frontActorId of current lease holder, if any
+  string occupant     = 4;  // frontActrId of current lease holder, if any
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +188,7 @@ message SessionStatus {
 // the Service lifecycle state; Attach is a Front operation, not a Service
 // on_start/on_stop hook.
 message AuthorizeAttachRequest {
-  string         front_actor_id          = 1;
+  string         front_actr_id          = 1;
   string         member                  = 2;
   string         client_key              = 3;
   string         role                    = 4;
@@ -212,7 +212,7 @@ enum AttachErrorCode {
   ATTACH_ERROR_CHANNEL_TARGET_MISMATCH     = 2;
   ATTACH_ERROR_CHANNEL_TRANSCRIPT_MISMATCH = 3;
   ATTACH_ERROR_CHANNEL_EXPIRED             = 4;
-  ATTACH_ERROR_SERVICE_ACTOR_TYPE_MISMATCH = 5;
+  ATTACH_ERROR_SERVICE_ACTR_TYPE_MISMATCH  = 5;
   ATTACH_ERROR_PROGRAM_RELEASE_MISMATCH    = 6;
   ATTACH_ERROR_PACKAGE_DIGEST_MISMATCH     = 7;
   ATTACH_ERROR_PROTOCOL_MISMATCH           = 8;
@@ -237,7 +237,7 @@ enum AttachErrorCode {
 // Step 1: A → B. Front initiates.
 message HandshakeStep1 {
   NegotiationParams negotiation            = 1;
-  ActorChannelCertificate credential       = 2;
+  ActrChannelCertificate credential       = 2;
   bytes  ephemeral_public_key              = 3;
   bytes  nonce                             = 4;
   uint64 exchange_id                       = 5;
@@ -246,7 +246,7 @@ message HandshakeStep1 {
 // Step 2: B → A. Service responds with its own credential and challenge response.
 message HandshakeStep2 {
   NegotiationParams negotiation            = 1;
-  ActorChannelCertificate credential       = 2;
+  ActrChannelCertificate credential       = 2;
   bytes  ephemeral_public_key              = 3;
   bytes  nonce                             = 4;
   bytes  challenge_response                = 5;  // Sign(B_key, A_nonce + B_nonce + exchange_id)
@@ -274,21 +274,21 @@ message NegotiationParams {
   bytes  negotiation_digest                = 4;  // SHA-256 of canonical transport negotiation
 }
 
-// Issuer-signed certificate binding Actor identity to Noise static key.
+// Issuer-signed certificate binding Actr identity to Noise static key.
 // Verified using the Issuer key from the accepted Realm Profile.
-message ActorChannelCertificate {
+message ActrChannelCertificate {
   string realm                             = 1;
-  string actor_id                          = 2;
-  string actor_type                        = 3;
+  string actr_id                          = 2;
+  string actr_type                        = 3;
   string member                            = 4;
   string client_key                        = 5;
   string role                              = 6;
-  bytes  actor_public_key                  = 7;   // Ed25519 long-term signing key
+  bytes  actr_public_key                  = 7;   // Ed25519 long-term signing key
   bytes  noise_public_key                  = 8;   // X25519 static key
-  bytes  actor_credential_digest           = 9;
+  bytes  actr_credential_digest           = 9;
   string issuer                            = 10;
   string provider                          = 11;
-  string audience                          = 12;  // "actr.actor.channel"
+  string audience                          = 12;  // "actr.channel"
   uint64 expires_at_epoch_secs             = 13;
   bytes  signature                         = 14;  // Ed25519 over canonical claims
 }
@@ -301,11 +301,11 @@ enum TransportKind {
   TRANSPORT_KIND_RELAY       = 3;
 }
 
-// PeerBinding — signed binding between Actor identity and transport key material.
+// PeerBinding — signed binding between Actr identity and transport key material.
 // For WebRTC: binds DTLS fingerprint. For WebSocket: binds ephemeral DH key.
 message PeerBinding {
-  string source_actor_id                   = 1;
-  string target_actor_id                   = 2;
+  string source_actr_id                   = 1;
+  string target_actr_id                   = 2;
   uint64 exchange_id                       = 3;
   bytes  nonce                             = 4;
   bytes  transport_key_material            = 5;
@@ -317,8 +317,8 @@ message PeerBinding {
 // Both sides independently construct and hash this.
 message HandshakeTranscript {
   uint32 protocol_version                  = 1;
-  string source_actor_id                   = 2;
-  string target_actor_id                   = 3;
+  string source_actr_id                   = 2;
+  string target_actr_id                   = 3;
   uint64 exchange_id                       = 4;
   bytes  source_nonce                      = 5;
   bytes  target_nonce                      = 6;
@@ -328,7 +328,7 @@ message HandshakeTranscript {
   bytes  target_credential_digest          = 10;
   bytes  source_negotiation_digest         = 11;
   bytes  target_negotiation_digest         = 12;
-  string target_service_actor_id           = 13;
+  string target_service_actr_id           = 13;
   TransportKind transport_kind             = 14;
 }
 
@@ -364,7 +364,7 @@ message SessionMetadata {
   // This field does not promise exactly-once execution or result replay.
   optional string idempotency_key          = 10;
   bytes  request_proof                     = 11; // 32-byte HMAC-SHA-256 output
-  string service_actor_id                  = 12;
+  string service_actr_id                  = 12;
   string capability                        = 13;
   MessageKind kind                         = 14;
   uint64 issued_at_epoch_secs              = 15;
@@ -373,7 +373,7 @@ message SessionMetadata {
   // Shared language-neutral vectors: business_proof_test_vectors.json.
   //
   //   "actrium.business.request.v1\0" ||
-  //   LP(session_id) || BE64(lease_epoch) || LP(service_actor_id) ||
+  //   LP(session_id) || BE64(lease_epoch) || LP(service_actr_id) ||
   //   LP(channel_id) || LP(route_key) || LP(capability) || LP(request_id) ||
   //   BE64(issued_at_epoch_secs) || BE64(deadline_epoch_secs) ||
   //   KIND || IDEMPOTENCY || LP(SHA-256(payload))

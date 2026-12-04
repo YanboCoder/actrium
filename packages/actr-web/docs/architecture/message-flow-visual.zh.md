@@ -1,6 +1,6 @@
 # 消息流可视化全景图
 
-> **历史/已被取代的可视化快照**：本文保留早期双层架构图的表达方式，不再作为当前源码事实入口。当前 Fast Path 不是 DOM 本地 registry/callback；真实路径是 DOM WebRTC coordinator → `packages/actr-dom/src/fast-path-forwarder.ts` → `actor.sw.js` `fast_path_data` → `sw-host::handle_dom_fast_path` → SW runtime / stream handlers。当前事实请优先读 [架构总览](./overview.zh.md) 和 [消息 I/O 详解](./message-io-entry-exit.zh.md)。
+> **历史/已被取代的可视化快照**：本文保留早期双层架构图的表达方式，不再作为当前源码事实入口。当前 Fast Path 不是 DOM 本地 registry/callback；真实路径是 DOM WebRTC coordinator → `packages/actr-dom/src/fast-path-forwarder.ts` → `actr.sw.js` `fast_path_data` → `sw-host::handle_dom_fast_path` → SW runtime / stream handlers。当前事实请优先读 [架构总览](./overview.zh.md) 和 [消息 I/O 详解](./message-io-entry-exit.zh.md)。
 
 ## 一图看懂：所有消息如何在 SW 和 DOM 间穿梭
 
@@ -41,7 +41,7 @@
 │        ↓            │                   │      │
 │ Scheduler           │                   │      │
 │        ↓            │                   │      │
-│ Actor (WebContext)  │                   │      │
+│ Actr (WebContext)  │                   │      │
 │        ↓            │                   │      │
 │ Gate 发送 ───────┼───────────────────┘      │
 │                     │                          │
@@ -104,7 +104,7 @@ SW │ MailboxProcessor.dequeue() (批量)
    ↓
 SW │ Scheduler (串行化)
    ↓
-SW │ Actor.handle_call(ctx) (业务逻辑)
+SW │ Actr.handle_call(ctx) (业务逻辑)
    ↓
 SW │ ctx.call() → Gate
    ↓
@@ -130,7 +130,7 @@ DOM│ FastPathForwarder.forward(stream_id, data)
    ↓
 DOM│ ServiceWorkerBridge.sendToSW(type="fast_path_data")
    ↓
-SW │ actor.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
+SW │ actr.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
    ↓
 SW │ runtime.handle_fast_path()
    ↓
@@ -194,7 +194,7 @@ DOM│ callback(rtp) 🎯 零拷贝
    ↓
 SW │ RPC: OpenStreamRequest (走 State Path)
    ↓
-SW │ Actor.handle_open_stream()
+SW │ Actr.handle_open_stream()
    │   - 生成 stream_id = "video_123"
    │   - 创建回调函数
    ↓
@@ -221,7 +221,7 @@ SW │ RPC Response { stream_id: "video_123" }
    ↓
 SW │ RPC: CloseStreamRequest (走 State Path)
    ↓
-SW │ Actor.handle_close_stream()
+SW │ Actr.handle_close_stream()
    ↓
 SW │ PostMessage → DOM
    │ { cmd: "unregister_stream", stream_id }

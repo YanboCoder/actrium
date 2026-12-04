@@ -93,7 +93,7 @@ fn oci_group_exposes_doctor_and_gc() {
 }
 
 #[test]
-fn pkg_group_exposes_pack_sign_verify_keygen() {
+fn pkg_group_exposes_pack_publish_sign_verify_keygen() {
     let mut subs = subcommand_names("pkg");
     subs.sort();
     assert_eq!(
@@ -101,10 +101,11 @@ fn pkg_group_exposes_pack_sign_verify_keygen() {
         vec![
             "keygen".to_string(),
             "pack".to_string(),
+            "publish".to_string(),
             "sign".to_string(),
             "verify".to_string()
         ],
-        "pkg should expose pack/sign/verify/keygen (build stays top-level)"
+        "pkg should expose pack/publish/sign/verify/keygen (build stays top-level)"
     );
 }
 

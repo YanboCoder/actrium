@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { ActorRef } from './actor-ref';
+import { ActrRef } from './actr-ref';
 
 test('logical peer events survive relay-to-direct promotion and single-path failure', () => {
   let receive;
-  const ref = new ActorRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
+  const ref = new ActrRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
   const events = [];
   ref.on('peerConnected', (event) => events.push(['connected', event.peerId]));
   ref.on('peerDisconnected', (event) => events.push(['disconnected', event.peerId]));
@@ -22,7 +22,7 @@ test('logical peer events survive relay-to-direct promotion and single-path fail
 
 test('a physical RTC failure does not reject pending operations or other peers', () => {
   let receive;
-  const ref = new ActorRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
+  const ref = new ActrRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
   let rejected = 0;
   ref.pendingRequests.set('inflight', { reject: () => rejected++, resolve() {}, timeout: 0 });
   for (const state of ['failed', 'closed']) {
@@ -35,7 +35,7 @@ test('a physical RTC failure does not reject pending operations or other peers',
 
 test('RTC recovery restores an already open RPC channel without another open event', () => {
   let receive;
-  const ref = new ActorRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
+  const ref = new ActrRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
   const events = [];
   ref.on('peerConnected', () => events.push('connected'));
   ref.on('peerDisconnected', () => events.push('disconnected'));
@@ -54,7 +54,7 @@ test('RTC recovery restores an already open RPC channel without another open eve
 
 test('relay loss after RTC recovery keeps the logical peer connected', () => {
   let receive;
-  const ref = new ActorRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
+  const ref = new ActrRef({ getSWBridge: () => ({ onMessage(handler) { receive = handler; } }) });
   const events = [];
   ref.on('peerConnected', () => events.push('connected'));
   ref.on('peerDisconnected', () => events.push('disconnected'));

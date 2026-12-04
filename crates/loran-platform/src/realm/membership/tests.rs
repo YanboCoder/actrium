@@ -302,10 +302,10 @@ async fn invite_member(owner: &Signer, role: Role, seed: u8) -> Signer {
     signer(seed).await
 }
 
-async fn bind_actor(signer: &Signer, serial: i64) -> ActrId {
+async fn bind_actr(signer: &Signer, serial: i64) -> ActrId {
     sqlx::query(
-        "INSERT INTO issued_actor_identity
-            (realm, serial_number, actor_type, member_id, client_key_id, issued_at)
+        "INSERT INTO issued_actr_identity
+            (realm, serial_number, actr_type, member_id, client_key_id, issued_at)
          VALUES (?, ?, 'acme.com/notes@1', ?, ?, 1)",
     )
     .bind(REALM)
@@ -481,7 +481,7 @@ async fn members_see_only_themselves() {
 
 #[tokio::test]
 #[serial]
-async fn revoking_a_key_disables_its_actors_and_its_invites() {
+async fn revoking_a_key_disables_its_actrs_and_its_invites() {
     let owner = realm_with_owner().await;
     let editor = invite_member(&owner, Role::Editor, 2).await;
     let second = create_invite(
@@ -503,10 +503,10 @@ async fn revoking_a_key_disables_its_actors_and_its_invites() {
     .await
     .unwrap();
     redeem(&second, 5).await.unwrap();
-    let actor = bind_actor(&editor, 42).await;
-    assert!(!actor_disabled(&actor).await.unwrap());
+    let actr = bind_actr(&editor, 42).await;
+    assert!(!actr_disabled(&actr).await.unwrap());
 
-    let mut changes = changes::subscribe_actors();
+    let mut changes = changes::subscribe_actrs();
     // A member revokes another member's client: refused.
     let viewer = invite_member(&owner, Role::Viewer, 3).await;
     assert_eq!(
@@ -514,9 +514,9 @@ async fn revoking_a_key_disables_its_actors_and_its_invites() {
         Code::Forbidden
     );
     revoke_client(&editor, &editor.key_id).await.unwrap();
-    assert_eq!(changes.recv().await.unwrap(), actor);
-    assert!(actor_disabled(&actor).await.unwrap());
-    assert_eq!(disabled_actors().await.unwrap(), vec![actor.clone()]);
+    assert_eq!(changes.recv().await.unwrap(), actr);
+    assert!(actr_disabled(&actr).await.unwrap());
+    assert_eq!(disabled_actrs().await.unwrap(), vec![actr.clone()]);
     // The invite the revoked key signed is gone too.
     assert_eq!(code(redeem(&pending, 6).await), Code::InviteRevoked);
     // The revoked key can no longer sign; the other client can.
@@ -527,7 +527,7 @@ async fn revoking_a_key_disables_its_actors_and_its_invites() {
 
 #[tokio::test]
 #[serial]
-async fn a_credential_of_a_key_the_actor_moved_from_is_refused() {
+async fn a_credential_of_a_key_the_actr_moved_from_is_refused() {
     let owner = realm_with_owner().await;
     let editor = invite_member(&owner, Role::Editor, 2).await;
     let second = create_invite(
@@ -541,25 +541,25 @@ async fn a_credential_of_a_key_the_actor_moved_from_is_refused() {
     .unwrap();
     redeem(&second, 5).await.unwrap();
     let moved_to = signer(5).await;
-    let actor = bind_actor(&editor, 43).await;
-    assert!(!credential_refused(&actor, &editor.key_id).await.unwrap());
+    let actr = bind_actr(&editor, 43).await;
+    assert!(!credential_refused(&actr, &editor.key_id).await.unwrap());
 
-    // A reissue moves the Actor to the member's other key.
-    sqlx::query("UPDATE issued_actor_identity SET client_key_id = ? WHERE serial_number = 43")
+    // A reissue moves the Actr to the member's other key.
+    sqlx::query("UPDATE issued_actr_identity SET client_key_id = ? WHERE serial_number = 43")
         .bind(&moved_to.key_id)
         .execute(get_database().get_pool())
         .await
         .unwrap();
-    assert!(!credential_refused(&actor, &moved_to.key_id).await.unwrap());
-    assert!(credential_refused(&actor, &editor.key_id).await.unwrap());
-    // Revoking the old key does not disable the Actor; its old credential
+    assert!(!credential_refused(&actr, &moved_to.key_id).await.unwrap());
+    assert!(credential_refused(&actr, &editor.key_id).await.unwrap());
+    // Revoking the old key does not disable the Actr; its old credential
     // stays refused.
     revoke_client(&editor, &editor.key_id).await.unwrap();
-    assert!(!actor_disabled(&actor).await.unwrap());
-    assert!(credential_refused(&actor, &editor.key_id).await.unwrap());
-    // A disabled Actor is refused whatever the key.
+    assert!(!actr_disabled(&actr).await.unwrap());
+    assert!(credential_refused(&actr, &editor.key_id).await.unwrap());
+    // A disabled Actr is refused whatever the key.
     revoke_client(&owner, &moved_to.key_id).await.unwrap();
-    assert!(credential_refused(&actor, &moved_to.key_id).await.unwrap());
+    assert!(credential_refused(&actr, &moved_to.key_id).await.unwrap());
 }
 
 #[tokio::test]
@@ -612,7 +612,7 @@ async fn the_owner_keeps_a_client_and_transfers_before_leaving() {
 #[serial]
 async fn an_owner_invite_recovers_the_owner() {
     let owner = realm_with_owner().await;
-    let actor = bind_actor(&owner, 7).await;
+    let actr = bind_actr(&owner, 7).await;
     let stolen = create_invite(
         &owner,
         None,
@@ -630,7 +630,7 @@ async fn an_owner_invite_recovers_the_owner() {
     let joined = redeem(&recovery, 8).await.unwrap();
     assert_eq!(joined["member_id"], owner.member_id.as_str());
     assert_eq!(joined["role"], "owner");
-    assert!(actor_disabled(&actor).await.unwrap());
+    assert!(actr_disabled(&actr).await.unwrap());
     // The old key and what it signed are gone.
     let old = client_key(REALM, &owner.key_id).await.unwrap().unwrap();
     assert_eq!(code(authenticate(old).await), Code::ClientRevoked);

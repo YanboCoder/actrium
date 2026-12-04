@@ -23,9 +23,9 @@ wasm-pack build \
 # Generate npm package metadata
 cat > ../../dist/dom/package.json << EOF
 {
-  "name": "@actor-rtc/dom-bridge",
+  "name": "@actr/dom-bridge",
   "version": "0.1.0",
-  "description": "Actor-RTC DOM Bridge (DOM-side bridge to the SW host)",
+  "description": "Actr DOM Bridge (DOM-side bridge to the SW host)",
   "module": "actr_dom_bridge.js",
   "types": "actr_dom_bridge.d.ts",
   "sideEffects": [

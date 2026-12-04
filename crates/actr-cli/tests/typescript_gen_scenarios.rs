@@ -364,8 +364,8 @@ fn test_local_service_only() {
     assert!(!gen_dir.join("greeter_workload.ts").exists());
     assert!(!gen_dir.join("greeter_client.ts").exists());
     assert!(
-        !gen_dir.join("local_actor.ts").exists(),
-        "TypeScript local_actor.ts dispatcher should not be generated"
+        !gen_dir.join("local_actr.ts").exists(),
+        "TypeScript local_actr.ts dispatcher should not be generated"
     );
 
     assert!(
@@ -407,8 +407,8 @@ fn test_local_service_only() {
     assert!(
         !actr_service_content.contains("// - Greeter.SayHello (HelloRequest -> HelloResponse)")
     );
-    assert!(!actr_service_content.contains("from './generated/local_actor'"));
-    assert!(!actr_service_content.contains("dispatchLocalActor"));
+    assert!(!actr_service_content.contains("from './generated/local_actr'"));
+    assert!(!actr_service_content.contains("dispatchLocalActr"));
 }
 
 #[test]
@@ -429,7 +429,7 @@ fn test_remote_service_only() {
     assert!(gen_dir.join("echo-service/echo_client.ts").exists());
     assert!(!gen_dir.join("echo_workload.ts").exists());
     assert!(
-        !gen_dir.join("local_actor.ts").exists(),
+        !gen_dir.join("local_actr.ts").exists(),
         "TypeScript remote-only generation should emit client stubs only"
     );
 
@@ -487,7 +487,7 @@ fn test_local_and_remote_services() {
     assert!(gen_dir.join("echo-service/echo_client.ts").exists());
 
     assert!(
-        !gen_dir.join("local_actor.ts").exists(),
+        !gen_dir.join("local_actr.ts").exists(),
         "TypeScript generation should not emit a local dispatcher"
     );
 
@@ -512,7 +512,7 @@ fn test_local_and_remote_services() {
     );
     assert!(actr_service_content.contains("from './generated/echo-service/echo_client';"));
     assert!(actr_service_content.contains("EchoRequest.routeKey"));
-    assert!(!actr_service_content.contains("from './generated/local_actor'"));
+    assert!(!actr_service_content.contains("from './generated/local_actr'"));
 }
 
 #[test]
@@ -533,8 +533,8 @@ fn test_remote_clients_are_generated_without_local_dispatcher() {
     assert!(gen_dir.join("actr_dispatch.ts").exists());
     assert!(!gen_dir.join("greeter_workload.ts").exists());
     assert!(
-        !gen_dir.join("local_actor.ts").exists(),
-        "TypeScript remote client generation should not emit local_actor.ts"
+        !gen_dir.join("local_actr.ts").exists(),
+        "TypeScript remote client generation should not emit local_actr.ts"
     );
 
     let echo_client = fs::read_to_string(gen_dir.join("echo-service/echo_client.ts")).unwrap();

@@ -77,7 +77,7 @@ class EchoIntegrationTest {
             val lifecycle = UnifiedLifecycleAdapter(clientWorkload)
             val clientNode = clientSystem.attach(lifecycle.toDynamicWorkload())
             clientRef = clientNode.start()
-            Log.i(TAG, "✅ Client started: ${clientRef.actorId().serialNumber}")
+            Log.i(TAG, "✅ Client started: ${clientRef.actrId().serialNumber}")
 
             // Wait for client to discover the remote server
             delay(3000)

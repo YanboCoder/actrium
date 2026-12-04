@@ -78,7 +78,7 @@ fn write_exported_proto(output_dir: &Path, name: &str, content: &str) -> Result<
 #[derive(Args, Debug)]
 #[command(
     about = "Discover network services",
-    long_about = "Discover Actor services in the network, view available services and choose to install\n\n\
+    long_about = "Discover Actr services in the network, view available services and choose to install\n\n\
     Examples:\n  \
     # Discover services using the local project's actr.toml config\n  \
     actr registry discover --list-only\n\n  \
@@ -156,11 +156,11 @@ impl Command for DiscoveryCommand {
         tracing::debug!("Discovered services: {:?}", services);
 
         if services.is_empty() {
-            println!("ℹ️ No available Actor services discovered in the current network");
+            println!("ℹ️ No available Actr services discovered in the current network");
             return Ok(CommandResult::Success("No services discovered".to_string()));
         }
 
-        println!("🔍 Discovered Actor services:");
+        println!("🔍 Discovered Actr services:");
         // Display discovered services table
         self.display_services_table(&services);
 
@@ -262,7 +262,7 @@ impl Command for DiscoveryCommand {
     }
 
     fn description(&self) -> &str {
-        "Discover available Actor services in the network (Reuse architecture + check-first)"
+        "Discover available Actr services in the network (Reuse architecture + check-first)"
     }
 }
 

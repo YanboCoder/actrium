@@ -15,7 +15,7 @@ use actr_framework::{
     Bytes, Context, DataChunk, Dest, MaybeSendBoxFuture, MaybeSendSync, MediaSample,
 };
 use actr_protocol::{
-    AIdCredential, ActorResult, ActrError, ActrId, ActrType, ConnectionNotReadyInfo, Direction,
+    AIdCredential, ActrError, ActrId, ActrResult, ActrType, ConnectionNotReadyInfo, Direction,
     PayloadType, RouteCandidatesRequest, RpcEnvelope, RpcRequest, route_candidates_request,
 };
 use async_trait::async_trait;
@@ -44,7 +44,7 @@ pub struct RuntimeContext {
     caller_id: Option<ActrId>,
     request_id: String,
     inproc_gate: Gate,          // Shell/Local calls - immediately available
-    outproc_gate: Option<Gate>, // Remote Actor calls - lazily initialized
+    outproc_gate: Option<Gate>, // Remote Actr calls - lazily initialized
     data_chunk_registry: Arc<DataChunkRegistry>, // DataChunk callback registry
     media_frame_registry: Arc<MediaFrameRegistry>, // MediaTrack callback registry
     signaling_client: Arc<dyn SignalingClient>,
@@ -102,8 +102,8 @@ impl RuntimeContext {
     ///
     /// # Parameters
     ///
-    /// - `self_id`: ID of the current actor
-    /// - `caller_id`: optional caller actor ID
+    /// - `self_id`: ID of the current actr
+    /// - `caller_id`: optional caller actr ID
     /// - `request_id`: unique ID for the current request
     /// - `inproc_gate`: in-process gate, immediately available
     /// - `outproc_gate`: cross-process gate, possibly `None` until WebRTC initialization completes
@@ -210,9 +210,9 @@ impl RuntimeContext {
         peer: ActrId,
         callback: F,
         on_history_full: G,
-    ) -> ActorResult<()>
+    ) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
         G: Fn() -> MaybeSendBoxFuture<'static, ()> + MaybeSendSync + 'static,
@@ -226,7 +226,7 @@ impl RuntimeContext {
     }
 
     /// Release a Host-owned reply callback and invalidate its queued frames.
-    pub fn unregister_peer_stream(&self, stream_id: &str) -> ActorResult<()> {
+    pub fn unregister_peer_stream(&self, stream_id: &str) -> ActrResult<()> {
         self.data_chunk_registry.unregister_reply_stream(stream_id)
     }
 
@@ -311,7 +311,7 @@ impl RuntimeContext {
     /// - `Dest::Workload` -> `inproc_gate`
     /// - `Dest::Peer(_)` -> `outproc_gate`, which must already be initialized
     #[inline]
-    fn select_gate(&self, dest: &Dest) -> ActorResult<&Gate> {
+    fn select_gate(&self, dest: &Dest) -> ActrResult<&Gate> {
         match dest {
             Dest::Host | Dest::Workload => Ok(&self.inproc_gate),
             Dest::Peer(_) => self.outproc_gate.as_ref().ok_or_else(|| {
@@ -326,7 +326,7 @@ impl RuntimeContext {
     ///
     /// - `Dest::Host` -> `self_id` for reverse Workload-to-App calls
     /// - `Dest::Workload` -> `self_id` for local workload calls
-    /// - `Dest::Peer(id)` -> remote actor ID
+    /// - `Dest::Peer(id)` -> remote actr ID
     #[inline]
     fn extract_target_id<'a>(&'a self, dest: &'a Dest) -> &'a ActrId {
         match dest {
@@ -344,7 +344,7 @@ impl RuntimeContext {
         )
     }
 
-    async fn ensure_session_ready(&self) -> ActorResult<()> {
+    async fn ensure_session_ready(&self) -> ActrResult<()> {
         let Some(session_state) = &self.session_state else {
             return Ok(());
         };
@@ -384,7 +384,7 @@ impl RuntimeContext {
         &self,
         definition: crate::timer::TimerDefinition,
         deadline: crate::transport::RpcDeadline,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let Some(session_state) = &self.session_state else {
             return Ok(());
         };
@@ -447,7 +447,7 @@ impl RuntimeContext {
         payload_type: PayloadType,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // Sender-side argument validation and the single absolute deadline
         // for this operation. Receivers stay permissive.
         let deadline = crate::transport::RpcDeadline::from_timeout_ms(timeout_ms)?;
@@ -455,7 +455,7 @@ impl RuntimeContext {
             .await
     }
 
-    pub(crate) async fn prepare_peer_rpc(&self, peer: &ActrId, timeout_ms: i64) -> ActorResult<()> {
+    pub(crate) async fn prepare_peer_rpc(&self, peer: &ActrId, timeout_ms: i64) -> ActrResult<()> {
         let deadline = crate::transport::RpcDeadline::from_timeout_ms(timeout_ms)?;
         self.ensure_session_ready_until(crate::timer::ids::RUNTIME_CALL_PREFLIGHT, deadline)
             .await?;
@@ -473,7 +473,7 @@ impl RuntimeContext {
         payload: Bytes,
         deadline: crate::transport::RpcDeadline,
         scoped_dispatch_id: Option<&OnceLock<String>>,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         crate::outbound::ensure_rpc_payload_type(payload_type)?;
 
         // Per-hop cancellation scope (#390). A context without a scope is a
@@ -595,7 +595,7 @@ impl RuntimeContext {
         route_key: String,
         payload_type: PayloadType,
         payload: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let deadline =
             crate::transport::RpcDeadline::from_duration(crate::transport::TELL_SEND_TIMEOUT);
         self.tell_raw_with_deadline(target, route_key, payload_type, payload, deadline, None)
@@ -610,7 +610,7 @@ impl RuntimeContext {
         payload: Bytes,
         deadline: crate::transport::RpcDeadline,
         scoped_dispatch_id: Option<&OnceLock<String>>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         crate::outbound::ensure_rpc_payload_type(payload_type)?;
         self.ensure_session_ready_until(crate::timer::ids::RUNTIME_TELL_PREFLIGHT, deadline)
             .await?;
@@ -662,7 +662,7 @@ impl RuntimeContext {
         target: &Dest,
         payload_type: actr_protocol::PayloadType,
         chunk: DataChunk,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_data_chunk_scoped(target, chunk, payload_type, None)
             .await
     }
@@ -673,7 +673,7 @@ impl RuntimeContext {
         mut chunk: DataChunk,
         payload_type: PayloadType,
         scope: Option<&RequestScope>,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let deadline =
             crate::transport::RpcDeadline::from_duration(crate::transport::DATA_CHUNK_SEND_TIMEOUT);
         let deadline = scope.map_or(deadline, |scope| {
@@ -738,7 +738,7 @@ impl RuntimeContext {
         target_type: &ActrType,
         candidate_count: u32,
         require_dependency: bool,
-    ) -> ActorResult<Vec<ActrId>> {
+    ) -> ActrResult<Vec<ActrId>> {
         self.ensure_session_ready().await?;
 
         if !self.signaling_client.is_connected() {
@@ -805,15 +805,15 @@ impl RuntimeContext {
         Ok(result.candidates)
     }
 
-    /// Find the Service for `package_type`: the only Actor in this Realm whose
-    /// Actor type equals the package type. Zero or more than one candidate
+    /// Find the Service for `package_type`: the only Actr in this Realm whose
+    /// Actr type equals the package type. Zero or more than one candidate
     /// fails with `SERVICE_NOT_FOUND`.
-    pub async fn discover_service(&self, package_type: &ActrType) -> ActorResult<ActrId> {
+    pub async fn discover_service(&self, package_type: &ActrType) -> ActrResult<ActrId> {
         let candidates = self
             .discover_candidates(package_type, SERVICE_CANDIDATE_COUNT, false)
             .await?;
         let realm = match &self.session_state {
-            Some(session_state) => session_state.actor_id().await.realm,
+            Some(session_state) => session_state.actr_id().await.realm,
             None => self.self_id.realm.clone(),
         };
         Ok(select_service(package_type, &realm, candidates)?)
@@ -825,7 +825,7 @@ impl RuntimeContext {
         target_type: &ActrType,
         candidate_count: u32,
         client_fingerprint: String,
-    ) -> ActorResult<InternalDiscoveryResult> {
+    ) -> ActrResult<InternalDiscoveryResult> {
         let criteria = route_candidates_request::NodeSelectionCriteria {
             candidate_count,
             ranking_factors: (!client_fingerprint.is_empty())
@@ -848,7 +848,7 @@ impl RuntimeContext {
 
         let (source_id, credential) = if let Some(session_state) = &self.session_state {
             (
-                session_state.actor_id().await,
+                session_state.actr_id().await,
                 session_state.credential().await,
             )
         } else {
@@ -1098,7 +1098,7 @@ impl Context for RuntimeContext {
         target: &Dest,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         use actr_protocol::prost::Message as ProstMessage;
 
         let payload: Bytes = request.encode_to_vec().into();
@@ -1129,7 +1129,7 @@ impl Context for RuntimeContext {
             fields(actr_id = %self.self_id)
         )
     )]
-    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, target: &Dest, message: R) -> ActrResult<()> {
         crate::outbound::ensure_rpc_payload_type(R::payload_type())?;
 
         let deadline =
@@ -1174,9 +1174,9 @@ impl Context for RuntimeContext {
 
     // ========== Fast Path: DataChunk Methods ==========
 
-    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
@@ -1191,7 +1191,7 @@ impl Context for RuntimeContext {
         )
     }
 
-    async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         tracing::debug!(
             "🚫 Unregistering DataChunk callback for stream_id: {}",
             stream_id
@@ -1205,7 +1205,7 @@ impl Context for RuntimeContext {
         target: &Dest,
         chunk: DataChunk,
         payload_type: actr_protocol::PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         self.send_data_chunk_with_type(target, payload_type, chunk)
             .await
     }
@@ -1221,7 +1221,7 @@ impl Context for RuntimeContext {
             )
         )
     )]
-    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActrResult<ActrId> {
         self.discover_candidates(target_type, 1, true)
             .await?
             .into_iter()
@@ -1234,7 +1234,7 @@ impl Context for RuntimeContext {
             })
     }
 
-    async fn resolve_dependency(&self, alias: &str) -> ActorResult<ActrType> {
+    async fn resolve_dependency(&self, alias: &str) -> ActrResult<ActrType> {
         if let Some(actr_type) = self.alias_map.get(alias) {
             return Ok(actr_type.clone());
         }
@@ -1252,7 +1252,7 @@ impl Context for RuntimeContext {
         route_key: &str,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         RuntimeContext::call_raw(
             self,
             &Dest::Peer(target.clone()),
@@ -1271,7 +1271,7 @@ impl Context for RuntimeContext {
         payload_type: PayloadType,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         RuntimeContext::call_raw(
             self,
             &Dest::Peer(target.clone()),
@@ -1285,9 +1285,9 @@ impl Context for RuntimeContext {
 
     // ========== Fast Path: MediaTrack Methods ==========
 
-    async fn register_media_track<F>(&self, track_id: String, callback: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, track_id: String, callback: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         tracing::debug!(
             "📹 Registering MediaTrack callback for track_id: {}",
@@ -1298,7 +1298,7 @@ impl Context for RuntimeContext {
         Ok(())
     }
 
-    async fn unregister_media_track(&self, track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, track_id: &str) -> ActrResult<()> {
         tracing::debug!(
             "📹 Unregistering MediaTrack callback for track_id: {}",
             track_id
@@ -1312,7 +1312,7 @@ impl Context for RuntimeContext {
         target: &Dest,
         track_id: &str,
         sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         // 1. Select appropriate gate based on Dest
         let gate = self.select_gate(target)?;
 
@@ -1329,14 +1329,14 @@ impl Context for RuntimeContext {
         track_id: &str,
         codec: &str,
         media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let gate = self.select_gate(target)?;
         let target_id = self.extract_target_id(target);
         gate.add_media_track(target_id, track_id, codec, media_type)
             .await
     }
 
-    async fn remove_media_track(&self, target: &Dest, track_id: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, target: &Dest, track_id: &str) -> ActrResult<()> {
         let gate = self.select_gate(target)?;
         let target_id = self.extract_target_id(target);
         gate.remove_media_track(target_id, track_id).await

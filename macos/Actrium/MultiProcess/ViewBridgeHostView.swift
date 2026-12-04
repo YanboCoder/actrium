@@ -948,7 +948,7 @@ final class ViewBridgeCoordinator {
             if let serviceCallUrl = tabConfig.serviceCallUrl { config["serviceCallUrl"] = serviceCallUrl }
             if let serviceEventsUrl = tabConfig.serviceEventsUrl { config["serviceEventsUrl"] = serviceEventsUrl }
             if let appId = tabConfig.appId { config["appId"] = appId }
-            if tabConfig.legacyActorBridge { config["legacyActorBridge"] = true }
+            if tabConfig.legacyActrBridge { config["legacyActrBridge"] = true }
             config["leftPanelVisible"] = tabConfig.leftPanelVisible
             config["rightPanelVisible"] = tabConfig.rightPanelVisible
             config["permissions"] = tabConfig.permissions
@@ -2251,7 +2251,7 @@ struct UnifiedReactNativeLayer: View {
 
     // XPC Status
     @State private var isLoading = true
-    @State private var errorMessage: String?
+    @State private var rendererFailed = false
     @State private var hasValidConfigSent = false
     /// 🔑 Trigger SwiftUI Rendering state (%2)coordinator Change does not automatically trigger)
     @State private var serviceAllocated = false
@@ -2261,11 +2261,6 @@ struct UnifiedReactNativeLayer: View {
 
     // Debug Mode Switches
     private static let showDebugGrid = false
-
-    /// Inspection service Distribution (used) @State Trigger SwiftUI Rendering)
-    private var isServiceAllocated: Bool {
-        serviceAllocated && coordinator.allocatedServiceId != nil
-    }
 
     var body: some View {
         // 🔍 Debug Log
@@ -2277,9 +2272,8 @@ struct UnifiedReactNativeLayer: View {
                       currentPosition.x, currentPosition.y)
 
         ZStack(alignment: .topLeading) {
-            // Renderer surface stays mounted while Focus/Overview only changes
-            // its viewport and placement.
-            if isServiceAllocated, coordinator.allocatedServiceId != nil {
+            // Keep the surface during layout changes and renderer recovery.
+            if serviceAllocated {
                 PersistentRendererProcessView(
                     tabId: tab.id,
                     fingerprint: fingerprint,
@@ -2294,9 +2288,11 @@ struct UnifiedReactNativeLayer: View {
                     isLoading = false
                     coordinator.hasConnection = true
                 }
-            } else if let error = errorMessage {
-                Text(error)
-                    .foregroundColor(.red)
+            } else if rendererFailed {
+                Text(RendererSurfaceHostView.failureMessage)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .padding()
                     .frame(width: currentSize.width, height: currentSize.height)
             } else {
                 ProgressView("Allocating process...")
@@ -2350,6 +2346,7 @@ struct UnifiedReactNativeLayer: View {
             }
         }
         .frame(width: currentSize.width, height: currentSize.height, alignment: .topLeading)
+        .overlay(alignment: .bottom) { actrRetryProgress }
         // 🔑 Overview Mode to add round and shadows, and TabPanel/NewTabPanel Harmonization
         .cornerRadius(isFocused ? 0 : CardStyle.cornerRadius)
         .shadow(color: isFocused ? .clear : Color.black.opacity(0.3), radius: 5, x: 0, y: 2)
@@ -2381,7 +2378,7 @@ struct UnifiedReactNativeLayer: View {
             coordinator.tabConfig = XPCTabConfig(
                 tabId: tab.id,
                 appId: tab.appId,
-                legacyActorBridge: tab.legacyActorBridge,
+                legacyActrBridge: tab.legacyActrBridge,
                 title: tab.title,
                 backgroundColor: tab.backgroundColor,
                 containerSize: isFocused ? viewportSize : cardSize,
@@ -2429,11 +2426,12 @@ struct UnifiedReactNativeLayer: View {
             sendTabConfigIfReady()
         }
         .onChange(of: tab.reloadNonce) { _, _ in
+            if rendererFailed { allocateServiceIfNeeded() }
             // 🔑 Reload Trigger: Force new sending config(includes reloadKey)
             coordinator.tabConfig = XPCTabConfig(
                 tabId: tab.id,
                 appId: tab.appId,
-                legacyActorBridge: tab.legacyActorBridge,
+                legacyActrBridge: tab.legacyActrBridge,
                 title: tab.title,
                 backgroundColor: tab.backgroundColor,
                 containerSize: isFocused ? viewportSize : cardSize,
@@ -2465,6 +2463,20 @@ struct UnifiedReactNativeLayer: View {
         // No more. onChange Listen, avoid multi-source competition leading to a twitch.
     }
 
+    @ViewBuilder
+    private var actrRetryProgress: some View {
+        if tab.actrOpenFailure != nil, tab.actrOpenRetryId != nil {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Retrying…")
+            }
+            .padding(10)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.bottom, 16)
+            .allowsHitTesting(false)
+        }
+    }
+
     @MainActor
     private var capabilitySnapshotJSON: String? {
         CapabilityPermissionStore.shared.snapshotJSON(
@@ -2489,6 +2501,10 @@ struct UnifiedReactNativeLayer: View {
             "reloadKey": tab.reloadNonce
         ]
         for (key, value) in libraryData { config[key] = value }
+        if let failure = tab.actrOpenFailure {
+            config["actrOpenError"] = failure.rawValue
+            return config
+        }
         if let systemAppType = tab.systemTabType?.rawValue {
             config[RuntimeBridgeContract.systemAppType] = systemAppType
         }
@@ -2531,8 +2547,8 @@ struct UnifiedReactNativeLayer: View {
         if let appId = tab.appId {
             config["appId"] = appId
         }
-        if tab.legacyActorBridge {
-            config["legacyActorBridge"] = true
+        if tab.legacyActrBridge {
+            config["legacyActrBridge"] = true
         }
         return config
     }
@@ -2566,13 +2582,13 @@ struct UnifiedReactNativeLayer: View {
                 fingerprint: fingerprint
             )
             coordinator.allocatedServiceId = serviceId
+            rendererFailed = false
             // 🔑 Trigger SwiftUI Render
             serviceAllocated = true
             checkPrewarmStatusAndSetReady()
-        } catch let error as RendererProcessPoolError {
-            errorMessage = error.localizedDescription
         } catch {
-            errorMessage = error.localizedDescription
+            AppLogger.reactNative.error("Could not allocate renderer for \(tab.id): \(error)")
+            rendererFailed = true
         }
     }
 

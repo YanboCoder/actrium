@@ -10,7 +10,7 @@ edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
 repository = "https://github.com/Actrium/actrium.git"
-authors = ["Actor-RTC Contributors"]
+authors = ["Actr Contributors"]
 
 [lib]
 crate-type = ["cdylib"]

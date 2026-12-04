@@ -44,7 +44,7 @@ const RPC_RELIABLE_LABEL: &str = "RPC_RELIABLE";
 
 const OP_TIMEOUT: Duration = Duration::from_secs(15);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -220,8 +220,8 @@ async fn build_connected_pair(
 
     let (mb_a, rx_a) = peer_event_mailbox();
     let (mb_b, rx_b) = peer_event_mailbox();
-    let handler_a = Arc::new(WebRtcEventHandler::new(test_actor_id(1), 1, mb_a));
-    let handler_b = Arc::new(WebRtcEventHandler::new(test_actor_id(2), 1, mb_b));
+    let handler_a = Arc::new(WebRtcEventHandler::new(test_actr_id(1), 1, mb_a));
+    let handler_b = Arc::new(WebRtcEventHandler::new(test_actr_id(2), 1, mb_b));
     let resources_a = handler_a.resources();
     let resources_b = handler_b.resources();
 
@@ -487,7 +487,7 @@ async fn event_handler_tags_generation_and_forwards_facts() {
     use webrtc::peer_connection::PeerConnectionEventHandler;
 
     let (mb, mut rx) = peer_event_mailbox();
-    let handler = WebRtcEventHandler::new(test_actor_id(42), 9, mb);
+    let handler = WebRtcEventHandler::new(test_actr_id(42), 9, mb);
 
     // Drive all nine RTC callbacks directly (they are async trait methods).
     PeerConnectionEventHandler::on_connection_state_change(
@@ -697,7 +697,7 @@ async fn structural_overflow_is_attributed_to_its_generation() {
 async fn factory_registers_default_codecs_and_interceptors() {
     let factory = loopback_factory(RtcRuntimeConfig::desktop_default());
     let (mb, _rx) = crate::wire::webrtc::rtc::events::peer_event_mailbox();
-    let handler = Arc::new(WebRtcEventHandler::new(test_actor_id(1), 1, mb));
+    let handler = Arc::new(WebRtcEventHandler::new(test_actr_id(1), 1, mb));
     let pc = factory.build(handler).await.expect("build pc");
 
     pc.add_transceiver_from_kind(rtc::rtp_transceiver::rtp_sender::RtpCodecKind::Video, None)

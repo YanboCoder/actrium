@@ -5,7 +5,7 @@
  *
  * Example usage:
  * ```kotlin
- * // Create and start a package-backed actor
+ * // Create and start a package-backed actr
  * val node = ActrNode.fromPackageFile("config.toml", "dist/app.actr")
  * val ref = node.start()
  *
@@ -55,7 +55,7 @@ import java.net.URL
  * Construct host-side [RuntimeObservers] for a package-backed runtime.
  *
  * Mobile shells observe transport readiness for UI state and intent retry
- * decisions while the package guest continues to own actor dispatch. Pass the
+ * decisions while the package guest continues to own actr dispatch. Pass the
  * result to [ActrNode.fromPackageFile] or [ActrNode.fromPackageFileWithMonitoring].
  *
  * Each slot is optional; omit (or pass `null`) for observers you do not need.
@@ -146,10 +146,10 @@ class ActrNode private constructor(
             packagePath: String,
             observers: RuntimeObservers? = null,
             membership: io.actrium.actr.RealmMembership? = null,
-            actorKeyNamespace: String? = null,
+            actrKeyNamespace: String? = null,
         ): ActrNode {
-            val inner = if (membership == null) createPackageBackedNode(configPath, packagePath, observers, actorKeyNamespace)
-                else ActrNodeGenerated.newFromPackageFileWithMembership(configPath, packagePath, membership, observers, actorKeyNamespace)
+            val inner = if (membership == null) createPackageBackedNode(configPath, packagePath, observers, actrKeyNamespace)
+                else ActrNodeGenerated.newFromPackageFileWithMembership(configPath, packagePath, membership, observers, actrKeyNamespace)
             return ActrNode(inner, retainedObservers = observers)
         }
 
@@ -170,10 +170,10 @@ class ActrNode private constructor(
             onNetworkStatusLog: ((String) -> Unit)? = null,
             observers: RuntimeObservers? = null,
             membership: io.actrium.actr.RealmMembership? = null,
-            actorKeyNamespace: String? = null,
+            actrKeyNamespace: String? = null,
         ): ActrNode {
-            val inner = if (membership == null) createPackageBackedNode(configPath, packagePath, observers, actorKeyNamespace)
-                else ActrNodeGenerated.newFromPackageFileWithMembership(configPath, packagePath, membership, observers, actorKeyNamespace)
+            val inner = if (membership == null) createPackageBackedNode(configPath, packagePath, observers, actrKeyNamespace)
+                else ActrNodeGenerated.newFromPackageFileWithMembership(configPath, packagePath, membership, observers, actrKeyNamespace)
             return withNetworkMonitoring(
                 inner = inner,
                 retainedWorkload = null,
@@ -185,7 +185,7 @@ class ActrNode private constructor(
         }
 
         /**
-         * Create a linked/static node from config, explicit actor identity, and a
+         * Create a linked/static node from config, explicit actr identity, and a
          * Kotlin-provided workload.
          *
          * Use this when workload logic lives in Kotlin instead of a packaged `.actr`
@@ -202,20 +202,20 @@ class ActrNode private constructor(
          * @param configPath Path to `manifest.toml` for dynamic dependency
          * resolution (its sibling `actr.toml` supplies runtime settings), or
          * directly to `actr.toml` for a dependency-free linked workload
-         * @param actorType The actor's type identity
+         * @param actrType The actr's type identity
          * @param workload The composed workload (lifecycle + optional observers)
          * @return A new ActrNode instance that retains the workload
          * @throws ActrException.Config if the config file is invalid
          */
         suspend fun linked(
             configPath: String,
-            actorType: ActrType,
+            actrType: ActrType,
             workload: DynamicWorkload,
             membership: io.actrium.actr.RealmMembership? = null,
-            actorKeyNamespace: String? = null,
+            actrKeyNamespace: String? = null,
         ): ActrNode {
-            val inner = if (membership == null) ActrNodeGenerated.newFromLinkedWorkload(configPath, actorType, workload, actorKeyNamespace)
-                else ActrNodeGenerated.newFromLinkedWorkloadWithMembership(configPath, actorType, workload, membership, actorKeyNamespace)
+            val inner = if (membership == null) ActrNodeGenerated.newFromLinkedWorkload(configPath, actrType, workload, actrKeyNamespace)
+                else ActrNodeGenerated.newFromLinkedWorkloadWithMembership(configPath, actrType, workload, membership, actrKeyNamespace)
             return ActrNode(inner, workload)
         }
 
@@ -227,16 +227,16 @@ class ActrNode private constructor(
          */
         suspend fun linkedWithMonitoring(
             configPath: String,
-            actorType: ActrType,
+            actrType: ActrType,
             workload: DynamicWorkload,
             context: Context,
             scope: CoroutineScope,
             onNetworkStatusLog: ((String) -> Unit)? = null,
             membership: io.actrium.actr.RealmMembership? = null,
-            actorKeyNamespace: String? = null,
+            actrKeyNamespace: String? = null,
         ): ActrNode {
-            val inner = if (membership == null) ActrNodeGenerated.newFromLinkedWorkload(configPath, actorType, workload, actorKeyNamespace)
-                else ActrNodeGenerated.newFromLinkedWorkloadWithMembership(configPath, actorType, workload, membership, actorKeyNamespace)
+            val inner = if (membership == null) ActrNodeGenerated.newFromLinkedWorkload(configPath, actrType, workload, actrKeyNamespace)
+                else ActrNodeGenerated.newFromLinkedWorkloadWithMembership(configPath, actrType, workload, membership, actrKeyNamespace)
             return withNetworkMonitoring(
                 inner = inner,
                 retainedWorkload = workload,
@@ -307,20 +307,20 @@ class ActrNode private constructor(
          *
          * @param configURL File URL to `manifest.toml`, or to `actr.toml` for
          * a dependency-free linked workload
-         * @param actorType The actor's type identity
+         * @param actrType The actr's type identity
          * @param workload The composed workload
          * @return A new ActrNode instance that retains the workload
          * @throws IllegalArgumentException if the URL is not a file URL
          */
         suspend fun linked(
             configURL: URL,
-            actorType: ActrType,
+            actrType: ActrType,
             workload: DynamicWorkload,
         ): ActrNode {
             require(configURL.protocol == "file") {
                 "config URL must be a file URL, got: $configURL"
             }
-            return linked(configURL.path, actorType, workload)
+            return linked(configURL.path, actrType, workload)
         }
 
         /**
@@ -328,7 +328,7 @@ class ActrNode private constructor(
          */
         suspend fun linkedWithMonitoring(
             configURL: URL,
-            actorType: ActrType,
+            actrType: ActrType,
             workload: DynamicWorkload,
             context: Context,
             scope: CoroutineScope,
@@ -339,7 +339,7 @@ class ActrNode private constructor(
             }
             return linkedWithMonitoring(
                 configPath = configURL.path,
-                actorType = actorType,
+                actrType = actrType,
                 workload = workload,
                 context = context,
                 scope = scope,
@@ -356,12 +356,12 @@ class ActrNode private constructor(
             configPath: String,
             packagePath: String,
             observers: RuntimeObservers?,
-            actorKeyNamespace: String?,
+            actrKeyNamespace: String?,
         ): ActrNodeGenerated =
             if (observers != null) {
-                ActrNodeGenerated.newFromPackageFileWithObservers(configPath, packagePath, observers, actorKeyNamespace)
+                ActrNodeGenerated.newFromPackageFileWithObservers(configPath, packagePath, observers, actrKeyNamespace)
             } else {
-                ActrNodeGenerated.newFromPackageFile(configPath, packagePath, actorKeyNamespace)
+                ActrNodeGenerated.newFromPackageFile(configPath, packagePath, actrKeyNamespace)
             }
 
         private suspend fun withNetworkMonitoring(
@@ -401,7 +401,7 @@ class ActrNode private constructor(
     /**
      * Create a network event handle for platform callbacks.
      *
-     * This handle is used to notify the actor runtime about network state changes,
+     * This handle is used to notify the actr runtime about network state changes,
      * app lifecycle transitions, and explicit cleanup/reconnect operations, which
      * are important for WebRTC connection management on mobile platforms.
      *
@@ -466,7 +466,7 @@ class ActrNode private constructor(
     fun getCurrentNetworkStatus(): String? = networkResources?.getCurrentNetworkStatus()
 
     /**
-     * Start the actor and return a running reference.
+     * Start the actr and return a running reference.
      *
      * The returned [ActrRef] retains the workload (if any) to prevent premature
      * garbage collection.
@@ -480,21 +480,21 @@ class ActrNode private constructor(
     }
 
     /**
-     * Execute a block with a started actor, ensuring proper cleanup.
+     * Execute a block with a started actr, ensuring proper cleanup.
      *
-     * The actor is automatically shut down after the block completes, even if
+     * The actr is automatically shut down after the block completes, even if
      * an exception is thrown.
      *
      * Example:
      * ```kotlin
-     * node.withStartedActor { ref ->
+     * node.withStartedActr { ref ->
      *     val target = ref.discoverOne("acme/EchoService@1.0.0")
      *     val response = ref.call("echo.EchoService.Echo", payload)
      * }
-     * // Actor is automatically shut down after the block
+     * // Actr is automatically shut down after the block
      * ```
      */
-    suspend fun <T> withStartedActor(block: suspend (ActrRef) -> T): T {
+    suspend fun <T> withStartedActr(block: suspend (ActrRef) -> T): T {
         val ref = start()
         return try {
             block(ref)
@@ -513,7 +513,7 @@ class ActrNode private constructor(
 // ============================================================================
 
 /**
- * Reference to a running actor.
+ * Reference to a running actr.
  *
  * This is a high-level wrapper around the UniFFI-generated [ActrRefWrapper]
  * that provides:
@@ -542,8 +542,8 @@ class ActrRef internal constructor(
         inner.close()
     }
 
-    /** Get the actor's unique identifier. */
-    fun actorId(): ActrId = inner.actorId()
+    /** Get the actr's unique identifier. */
+    fun actrId(): ActrId = inner.actrId()
 
     /**
      * Perform an RPC call with explicit parameters.
@@ -574,7 +574,7 @@ class ActrRef internal constructor(
         messagePayload: ByteArray,
     ) = inner.tell(routeKey, payloadType, messagePayload)
 
-    /** Discover actors of the specified type. */
+    /** Discover actrs of the specified type. */
     suspend fun discover(
         targetType: ActrType,
         count: UInt,
@@ -583,10 +583,10 @@ class ActrRef internal constructor(
     /** Resolve a dependency alias declared by the workload metadata. */
     suspend fun resolveDependency(alias: String): ActrType = inner.resolveDependency(alias)
 
-    /** Check if the actor is shutting down. */
+    /** Check if the actr is shutting down. */
     fun isShuttingDown(): Boolean = inner.isShuttingDown()
 
-    /** Whether this actor reference is still valid (not destroyed). */
+    /** Whether this actr reference is still valid (not destroyed). */
     val isActive: Boolean
         get() = !isShuttingDown()
 
@@ -625,9 +625,9 @@ class ActrRef internal constructor(
     fun getCurrentNetworkStatus(): String? = retainedNetworkResources?.getCurrentNetworkStatus()
 
     /**
-     * Shut down the actor and wait for it to terminate.
+     * Shut down the actr and wait for it to terminate.
      *
-     * This is the recommended way to stop an actor. Equivalent to:
+     * This is the recommended way to stop an actr. Equivalent to:
      * ```kotlin
      * ref.shutdown()
      * ref.waitForShutdown()
@@ -757,23 +757,23 @@ suspend fun createActrNodeWithMonitoring(
  *
  * @param configPath Path to `manifest.toml`, or to `actr.toml` for a
  * dependency-free linked workload
- * @param actorType The actor's type identity
+ * @param actrType The actr's type identity
  * @param workload The composed workload
  * @return A new ActrNode instance that retains the workload
  */
 suspend fun linked(
     configPath: String,
-    actorType: ActrType,
+    actrType: ActrType,
     workload: DynamicWorkload,
     membership: io.actrium.actr.RealmMembership? = null,
-): ActrNode = ActrNode.linked(configPath, actorType, workload, membership)
+): ActrNode = ActrNode.linked(configPath, actrType, workload, membership)
 
 /**
  * Create a monitored ActrNode backed by a linked dynamic workload.
  */
 suspend fun linkedWithMonitoring(
     configPath: String,
-    actorType: ActrType,
+    actrType: ActrType,
     workload: DynamicWorkload,
     context: Context,
     scope: CoroutineScope,
@@ -782,7 +782,7 @@ suspend fun linkedWithMonitoring(
 ): ActrNode =
     ActrNode.linkedWithMonitoring(
         configPath = configPath,
-        actorType = actorType,
+        actrType = actrType,
         workload = workload,
         context = context,
         scope = scope,
@@ -795,11 +795,11 @@ suspend fun linkedWithMonitoring(
 // ============================================================================
 
 /**
- * Discover actors of the specified type using a type string.
+ * Discover actrs of the specified type using a type string.
  *
- * @param typeString Actor type in "publisher/program@version" format (e.g., "acme/EchoService@1.0.0")
+ * @param typeString Actr type in "publisher/program@version" format (e.g., "acme/EchoService@1.0.0")
  * @param count Maximum number of candidates to return (default: 1)
- * @return List of discovered actor IDs
+ * @return List of discovered actr IDs
  */
 suspend fun ActrRef.discover(
     typeString: String,
@@ -807,18 +807,18 @@ suspend fun ActrRef.discover(
 ): List<ActrId> = discover(typeString.toActrType(), count)
 
 /**
- * Discover a single actor of the specified type.
+ * Discover a single actr of the specified type.
  *
- * @param typeString Actor type in "publisher/program@version" format
- * @return The first discovered actor ID, or null if none found
+ * @param typeString Actr type in "publisher/program@version" format
+ * @return The first discovered actr ID, or null if none found
  */
 suspend fun ActrRef.discoverOne(typeString: String): ActrId? = discover(typeString, 1u).firstOrNull()
 
 /**
- * Discover a single actor of the specified type.
+ * Discover a single actr of the specified type.
  *
- * @param type Actor type
- * @return The first discovered actor ID, or null if none found
+ * @param type Actr type
+ * @return The first discovered actr ID, or null if none found
  */
 suspend fun ActrRef.discoverOne(type: ActrType): ActrId? = discover(type, 1u).firstOrNull()
 

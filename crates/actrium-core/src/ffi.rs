@@ -54,12 +54,12 @@ impl From<ActrPackageManifest> for ActrPackageManifestInfo {
         Self {
             name: extension
                 .and_then(|value| value.title.clone())
-                .unwrap_or_else(|| manifest.actor.name.clone()),
-            version: manifest.actor.version.clone(),
+                .unwrap_or_else(|| manifest.actr.name.clone()),
+            version: manifest.actr.version.clone(),
             description: extension.and_then(|value| value.description.clone()),
             app_id: Some(format!(
                 "{}/{}@{}",
-                manifest.actor.publisher, manifest.actor.name, manifest.actor.version
+                manifest.actr.publisher, manifest.actr.name, manifest.actr.version
             )),
             icon: extension.and_then(|value| value.icon.clone()),
             entry: manifest.workload.entry,
@@ -314,7 +314,7 @@ pub struct ActrBridgeContractInfo {
     pub error_actr: String,
     pub error_generic: String,
     pub key_tab_id: String,
-    pub key_actor_type: String,
+    pub key_actr_type: String,
     pub key_path: String,
     pub key_status: String,
     pub key_message_id: String,
@@ -352,7 +352,7 @@ pub struct ActrBridgeContractInfo {
 }
 
 #[derive(Debug, Clone)]
-pub struct ActrActorTypeInfo {
+pub struct ActrTypeInfo {
     pub publisher: String,
     pub name: String,
     pub version: String,
@@ -675,13 +675,13 @@ pub enum CoreError {
     UnknownSystemAppType(String),
     #[error("unknown app source type `{0}`")]
     UnknownAppSourceType(String),
-    #[error("invalid Actr actor type `{0}`, expected `publisher/program@version`")]
-    InvalidActrActorType(String),
+    #[error("invalid Actr type `{0}`, expected `publisher/program@version`")]
+    InvalidActrType(String),
     #[error("invalid actr URI scheme: {0}")]
     UriSchemeInvalid(String),
     #[error("invalid actr URI Realm domain: {0}")]
     UriDomainInvalid(String),
-    #[error("invalid actr URI RealmId or ActorId: {0}")]
+    #[error("invalid actr URI RealmId or ActrId: {0}")]
     UriLabelInvalid(String),
     #[error("legacy actr URI form is not supported: {0}")]
     UriLegacyForm(String),
@@ -764,8 +764,8 @@ pub fn verify_actr_package(
     let public_key = VerifyingKey::from_bytes(public_key_bytes)
         .map_err(|error| ActrPackageVerificationError::InvalidPublicKey(error.to_string()))?;
 
-    let verified = actr_pack::verify_actor_package(&archive, &public_key)?;
-    let workload_bytes = actr_pack::read_actor_workload(&archive, &verified)?;
+    let verified = actr_pack::verify_actr_package(&archive, &public_key)?;
+    let workload_bytes = actr_pack::read_actr_workload(&archive, &verified)?;
     Ok(VerifiedActrPackageInfo {
         workload_profile: verified.manifest.workload.profile.clone(),
         manifest: verified.manifest.into(),
@@ -773,7 +773,7 @@ pub fn verify_actr_package(
     })
 }
 
-/// Parsed `actr://` Realm link or Actor address.
+/// Parsed `actr://` Realm link or Actr address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActrUriInfo {
     /// Lowercase IDNA A-label domain, or `<installation-id>.actr.alt`.
@@ -846,7 +846,7 @@ pub struct RealmPackageInfo {
     pub reference: String,
     pub href: String,
     pub sha256: String,
-    pub actor_type: String,
+    pub actr_type: String,
     pub dependencies: Vec<RealmDependencyInfo>,
     pub local_path: Option<LocalRealmFront>,
 }
@@ -868,13 +868,13 @@ pub struct RealmProfileInfo {
     pub package_href: String,
     /// Lowercase hex SHA-256 the Front package must match.
     pub package_sha256: String,
-    /// Actor type `publisher/program@version` of the Front package.
+    /// Actr type `publisher/program@version` of the Front package.
     pub package_type: String,
     /// Service package: deployed and verified by the Service Host.
     pub service_href: String,
     pub service_sha256: String,
     pub service_type: String,
-    /// Issuer endpoint that serves Actor credentials.
+    /// Issuer endpoint that serves Actr credentials.
     pub issuer_url: String,
     /// Actr Facility Provider ID; a membership client binds to it.
     pub provider_id: String,
@@ -953,7 +953,7 @@ fn encode_base32_lowercase(bytes: &[u8]) -> String {
     output
 }
 
-/// Parse and validate an `actr://` Realm link or Actor address.
+/// Parse and validate an `actr://` Realm link or Actr address.
 ///
 /// Layer-0 verification-funnel step: zero network access. Delegates to
 /// `realm_link::open_realm_link`, which validates installation ownership
@@ -1279,7 +1279,7 @@ fn realm_profile_info(profile: &RealmProfile) -> Result<RealmProfileInfo, CoreEr
                 reference: reference.clone(),
                 href: package.href.clone(),
                 sha256: package.sha256.clone(),
-                actor_type: package.r#type.clone(),
+                actr_type: package.r#type.clone(),
                 dependencies: package
                     .dependencies
                     .iter()
@@ -1797,7 +1797,7 @@ fn verify_realm_front(
                     RealmPackage {
                         href: package.href,
                         sha256: package.sha256,
-                        r#type: package.actor_type,
+                        r#type: package.actr_type,
                         dependencies: package
                             .dependencies
                             .into_iter()
@@ -1830,7 +1830,7 @@ fn verify_realm_front(
             invalid("Front archive digest differs from the verified Realm Profile".into()).into(),
         );
     }
-    let verified = actr_pack::verify_actor_package(&archive, &public_key)?;
+    let verified = actr_pack::verify_actr_package(&archive, &public_key)?;
     if let Some(local) = &reference.local_path
         && verified.manifest.signature.key_id != local.signing_key_id
     {
@@ -1852,8 +1852,8 @@ fn verify_realm_front(
             .find(|key| manifest.signing_key_id() == Some(actr_pack::compute_key_id(key).as_str()))
             .ok_or_else(|| invalid("Service signing key is not trusted by its Publisher".into()))?;
         let service_key = realm_verifying_key(service_public_key)?;
-        let verified_service = actr_pack::verify_actor_package(&service_bytes, &service_key)?;
-        if verified_service.manifest.actor_type() != service.r#type {
+        let verified_service = actr_pack::verify_actr_package(&service_bytes, &service_key)?;
+        if verified_service.manifest.actr_type() != service.r#type {
             return Err(
                 invalid("Service type differs from the verified Realm Profile".into()).into(),
             );
@@ -1885,7 +1885,7 @@ fn verify_realm_front(
         &verified.manifest,
         &locked_types,
     )?;
-    let workload_bytes = actr_pack::read_actor_workload(&archive, &verified)?;
+    let workload_bytes = actr_pack::read_actr_workload(&archive, &verified)?;
     Ok((
         VerifiedActrPackageInfo {
             workload_profile: verified.manifest.workload.profile.clone(),
@@ -1898,7 +1898,7 @@ fn verify_realm_front(
 
 fn realm_locked_types(
     archive: &[u8],
-    manifest: &actr_pack::ActorPackageManifest,
+    manifest: &actr_pack::ActrPackageManifest,
 ) -> Result<std::collections::BTreeMap<String, String>, ActrPackageVerificationError> {
     let invalid = actr_pack::PackError::InvalidPackage;
     let mut locked_types = std::collections::BTreeMap::new();
@@ -3943,7 +3943,7 @@ pub fn actr_bridge_contract() -> ActrBridgeContractInfo {
         error_actr: contract::ERROR_ACTR.to_string(),
         error_generic: contract::ERROR_GENERIC.to_string(),
         key_tab_id: key::TAB_ID.to_string(),
-        key_actor_type: key::ACTOR_TYPE.to_string(),
+        key_actr_type: key::ACTR_TYPE.to_string(),
         key_path: key::PATH.to_string(),
         key_status: key::STATUS.to_string(),
         key_message_id: key::MESSAGE_ID.to_string(),
@@ -3981,14 +3981,14 @@ pub fn actr_bridge_contract() -> ActrBridgeContractInfo {
     }
 }
 
-pub fn parse_actr_actor_type(raw: String) -> Result<ActrActorTypeInfo, CoreError> {
-    bridge::parse_actr_actor_type(&raw)
-        .map(|actor_type| ActrActorTypeInfo {
-            publisher: actor_type.publisher,
-            name: actor_type.name,
-            version: actor_type.version,
+pub fn parse_actr_type(raw: String) -> Result<ActrTypeInfo, CoreError> {
+    bridge::parse_actr_type(&raw)
+        .map(|actr_type| ActrTypeInfo {
+            publisher: actr_type.publisher,
+            name: actr_type.name,
+            version: actr_type.version,
         })
-        .ok_or(CoreError::InvalidActrActorType(raw))
+        .ok_or(CoreError::InvalidActrType(raw))
 }
 
 pub fn asr_model_language_dir(language: String) -> String {
@@ -4105,7 +4105,7 @@ mod tests {
 
     const FFI_TEST_MANIFEST: &str = r##"
                 format = "actr-package/2"
-                [actor]
+                [actr]
                 publisher = "demo"
                 name = "app"
                 version = "1.0.0"
@@ -4157,7 +4157,7 @@ mod tests {
 
     fn signed_test_package(key: SigningKey, workload: &[u8]) -> Vec<u8> {
         let manifest = ActrPackageManifest::from_toml(FFI_TEST_MANIFEST).unwrap();
-        actr_pack::pack_actor_package(&actr_pack::ActorPackOptions {
+        actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
             manifest,
             payloads: BTreeMap::from([
                 ("workload/guest.js".into(), workload.to_vec()),
@@ -5604,7 +5604,7 @@ mod tests {
         assert_eq!(contract.error_prompt_request, "USR_PROMPT_REQUEST_ERROR");
         assert_eq!(contract.error_not_connected, "NOT_CONNECTED");
         assert_eq!(contract.key_tab_id, "tabId");
-        assert_eq!(contract.key_actor_type, "actorType");
+        assert_eq!(contract.key_actr_type, "actrType");
         assert_eq!(contract.key_path, "path");
         assert_eq!(contract.key_message_id, "messageId");
         assert_eq!(contract.key_stream_id, "streamId");
@@ -5679,21 +5679,21 @@ mod tests {
     }
 
     #[test]
-    fn ffi_parse_actr_actor_type_returns_sdk_parts() {
-        let actor_type = parse_actr_actor_type(" actrium/app_server@1.0.0 ".to_string()).unwrap();
+    fn ffi_parse_actr_type_returns_sdk_parts() {
+        let actr_type = parse_actr_type(" actrium/app_server@1.0.0 ".to_string()).unwrap();
 
-        assert_eq!(actor_type.publisher, "actrium");
-        assert_eq!(actor_type.name, "app_server");
-        assert_eq!(actor_type.version, "1.0.0");
+        assert_eq!(actr_type.publisher, "actrium");
+        assert_eq!(actr_type.name, "app_server");
+        assert_eq!(actr_type.version, "1.0.0");
     }
 
     #[test]
-    fn ffi_parse_actr_actor_type_rejects_invalid_wire_values() {
-        let error = parse_actr_actor_type("actrium+server".to_string()).unwrap_err();
+    fn ffi_parse_actr_type_rejects_invalid_wire_values() {
+        let error = parse_actr_type("actrium+server".to_string()).unwrap_err();
 
         assert!(matches!(
             error,
-            CoreError::InvalidActrActorType(raw) if raw == "actrium+server"
+            CoreError::InvalidActrType(raw) if raw == "actrium+server"
         ));
     }
 
@@ -5830,7 +5830,7 @@ mod tests {
         let plan = create_actr_integrity_plan(
             r##"
                 format = "actr-package/2"
-                [actor]
+                [actr]
                 publisher = "demo"
                 name = "app"
                 version = "1.0.0"
@@ -5872,7 +5872,7 @@ mod tests {
         let error = create_actr_integrity_plan(
             r##"
                 format = "actr-package/2"
-                [actor]
+                [actr]
                 publisher = "demo"
                 name = "app"
                 version = "1.0.0"
@@ -6137,17 +6137,17 @@ mod tests {
         let key = SigningKey::from_bytes(&rand::random());
         let public = key.verifying_key().to_bytes().to_vec();
         let mut manifest = ActrPackageManifest::from_toml(FFI_TEST_MANIFEST).unwrap();
-        manifest.actor.publisher = "demo.example".into();
+        manifest.actr.publisher = "demo.example".into();
         manifest.dependencies.insert(
             "service".into(),
-            actr_pack::ActorDependency {
-                actor: "demo.example/service".into(),
+            actr_pack::ActrDependency {
+                actr: "demo.example/service".into(),
                 version: "=1.0.0".into(),
                 contract: None,
                 required: true,
             },
         );
-        let archive = actr_pack::pack_actor_package(&actr_pack::ActorPackOptions {
+        let archive = actr_pack::pack_actr_package(&actr_pack::ActrPackOptions {
             manifest,
             signing_key: key.clone(),
             payloads: BTreeMap::from([
@@ -6193,7 +6193,7 @@ mod tests {
             .iter_mut()
             .find(|entry| entry.reference == "notes")
             .unwrap()
-            .actor_type = "demo.example/service@2.0.0".into();
+            .actr_type = "demo.example/service@2.0.0".into();
         assert!(
             verify_realm_front_package(archive.clone(), public.clone(), wrong)
                 .unwrap_err()
@@ -6212,7 +6212,7 @@ mod tests {
 
     #[test]
     fn ffi_local_front_verification_and_optional_service_pairing() {
-        use actr_pack::{ActorDependency, ActorPackOptions, PackageFileEntry};
+        use actr_pack::{ActrDependency, ActrPackOptions, PackageFileEntry};
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         use serde_json::json;
 
@@ -6230,14 +6230,14 @@ mod tests {
             size: 0,
             sha256: "0".repeat(64),
         };
-        let dependency = |actor: &str, path: &str| ActorDependency {
-            actor: actor.into(),
+        let dependency = |actr: &str, path: &str| ActrDependency {
+            actr: actr.into(),
             version: "=1.0.0".into(),
             contract: Some(path.into()),
             required: true,
         };
         let pack = |manifest, payloads| {
-            actr_pack::pack_actor_package(&ActorPackOptions {
+            actr_pack::pack_actr_package(&ActrPackOptions {
                 manifest,
                 payloads,
                 signing_key: key.clone(),
@@ -6246,9 +6246,9 @@ mod tests {
         };
 
         let mut front = ActrPackageManifest::from_toml(FFI_TEST_MANIFEST).unwrap();
-        front.actor.publisher = "demo.example".into();
-        front.actor.name = "front".into();
-        front.actor.version = "1.0.0".into();
+        front.actr.publisher = "demo.example".into();
+        front.actr.name = "front".into();
+        front.actr.version = "1.0.0".into();
         front
             .files
             .extend([contract(service_path), contract(front_path)]);
@@ -6273,8 +6273,8 @@ mod tests {
             "../../actr-pack/tests/fixtures/registration-v2.toml"
         ))
         .unwrap();
-        service.actor.publisher = "demo.example".into();
-        service.actor.name = "service".into();
+        service.actr.publisher = "demo.example".into();
+        service.actr.name = "service".into();
         service.workload.rpc_contract = Some(service_path.into());
         service
             .files

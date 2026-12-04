@@ -146,7 +146,7 @@ Rust 测试不能替代以下行为：
 
 测试必须从实际 Loran 信令记录和两端状态确认 offerer/answerer，不能根据“谁调用了
 Connect”或“移动端一般是 client”推断。测试 fixture 当前不声明角色偏好，因此角色
-定向场景通过上述 ActorId 逆序规则选择 A/B 标识。
+定向场景通过上述 ActrId 逆序规则选择 A/B 标识。
 
 ### 2.3 “双端”和“双向”的四层含义
 
@@ -841,7 +841,7 @@ T1 穷举精确边界，T3 用 pairwise 组合覆盖交互，nightly/T5 补完�
 
 每个后续场景都依赖 P00：
 
-1. 先通过测试 ActorId/角色偏好配置本子用例要求的 A/B 角色；
+1. 先通过测试 ActrId/角色偏好配置本子用例要求的 A/B 角色；
 2. `initial_connect_caller=A` 时只执行 `A.connect(B)`；
 3. Loran 向两端返回互补的 `RoleAssignment`；实际 offerer 收到 assignment 后发送
    真实 offer，actual answerer 创建/取得对应 Controller 并回复 answer；

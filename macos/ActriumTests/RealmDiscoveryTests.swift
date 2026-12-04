@@ -178,11 +178,11 @@ struct RealmDiscoveryTests {
         }
 
         #expect(results.map(\.alias) == ["blocked", "cache", "warm-worker", "worker"])
-        #expect(results.map(\.actorType) == [
+        #expect(results.map(\.actrType) == [
             "example.test/blocked@1.0.0", "example.test/cache@1.0.0",
             "example.test/worker@1.0.0", "example.test/worker@1.0.0",
         ])
-        #expect(results.map(\.actorId) == [nil, nil, "2a.\(realm)", "2a.\(realm)"])
+        #expect(results.map(\.actrId) == [nil, nil, "2a.\(realm)", "2a.\(realm)"])
         #expect(results[0].errorMessage != nil)
         #expect(results[1...].allSatisfy { $0.errorMessage == nil })
         let requests = await lookup.requests
@@ -220,7 +220,7 @@ struct RealmDiscoveryTests {
         }
 
         #expect(result.snapshot.serviceId == "2.\(realm)")
-        #expect(result.snapshot.dependencies.map(\.actorId) == ["2a.\(realm)"])
+        #expect(result.snapshot.dependencies.map(\.actrId) == ["2a.\(realm)"])
         let requests = await lookup.requests
         #expect(requests == ["worker"])
         let progress = await updates.values
@@ -330,7 +330,7 @@ struct RealmDiscoveryTests {
         #expect(graph.frontId == nil)
         #expect(graph.serviceId == nil)
         #expect(graph.dependencies.map(\.alias) == ["worker"])
-        #expect(graph.dependencies.map(\.actorType) == ["example.test/worker@1.0.0"])
+        #expect(graph.dependencies.map(\.actrType) == ["example.test/worker@1.0.0"])
     }
 
     @Test func doesNotQueryWhenThePrimaryServiceHasNoMappings() async throws {
@@ -356,8 +356,8 @@ struct RealmDiscoveryTests {
         return RealmProfileInfo(
             realmName: realm, displayName: "Demo", status: "active", sequence: 1,
             primaryPackage: "service", frontPackage: "front", packages: packages,
-            packageHref: packages[0].href, packageSha256: "", packageType: packages[0].actorType,
-            serviceHref: packages[1].href, serviceSha256: "", serviceType: packages[1].actorType,
+            packageHref: packages[0].href, packageSha256: "", packageType: packages[0].actrType,
+            serviceHref: packages[1].href, serviceSha256: "", serviceType: packages[1].actrType,
             issuerUrl: "https://example.test/issuer", providerId: "example.test"
         )
     }
@@ -365,7 +365,7 @@ struct RealmDiscoveryTests {
     private func package(_ reference: String, dependencies: [RealmDependencyInfo] = []) -> RealmPackageInfo {
         RealmPackageInfo(
             reference: reference, href: "https://example.test/\(reference).actr",
-            sha256: "", actorType: "example.test/\(reference)@1.0.0", dependencies: dependencies, localPath: nil
+            sha256: "", actrType: "example.test/\(reference)@1.0.0", dependencies: dependencies, localPath: nil
         )
     }
 }

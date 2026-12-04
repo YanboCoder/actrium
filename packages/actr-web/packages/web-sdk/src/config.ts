@@ -1,5 +1,5 @@
 /**
- * Configuration types for Actor-RTC Web
+ * Configuration types for Actr Web
  */
 
 /**
@@ -36,17 +36,17 @@ export interface SwRuntimeConfig {
     public_key: string;
   };
 
-  /** This actor's type (publisher/program@version) */
+  /** This actr's type (publisher/program@version) */
   client_actr_type: string;
 
-  /** Target actor type for peer discovery (publisher/program@version) */
+  /** Target actr type for peer discovery (publisher/program@version) */
   /** Optional legacy default target. New workloads resolve dependency aliases at call time. */
   target_actr_type?: string;
 
   /** Service fingerprint for exact matching (optional) */
   service_fingerprint: string;
 
-  /** ACL allow-list of actor types */
+  /** ACL allow-list of actr types */
   acl_allow_types: string[];
 
   // ── Package loading (guest-bridge) ──
@@ -96,16 +96,16 @@ export type TrustAnchor =
     };
 
 /**
- * Actor System configuration
+ * Actr System configuration
  */
-export interface ActorSystemConfig {
+export interface ActrSystemConfig {
   /** Signaling server URL */
   signalingUrl: string;
 
   /** Realm name */
   realm: string;
 
-  /** Actor identity (optional) */
+  /** Actr identity (optional) */
   identity?: string;
 
   /** Auto-reconnect on disconnect */
@@ -117,7 +117,7 @@ export interface ActorSystemConfig {
   /** Worker type to use */
   workerType?: WorkerType;
 
-  /** Service Worker file path (default: '/actor.sw.js') */
+  /** Service Worker file path (default: '/actr.sw.js') */
   serviceWorkerPath?: string;
 
   /** STUN/TURN server configuration */
@@ -131,9 +131,9 @@ export interface ActorSystemConfig {
 }
 
 /**
- * Actor Client configuration
+ * Actr Client configuration
  */
-export interface ActorClientConfig extends ActorSystemConfig {
+export interface ActrClientConfig extends ActrSystemConfig {
   /** Enable debug logging */
   debug?: boolean;
 
@@ -161,7 +161,7 @@ export interface RetryConfig {
 /**
  * Default configuration values
  */
-export const DEFAULT_CONFIG: Partial<ActorClientConfig> = {
+export const DEFAULT_CONFIG: Partial<ActrClientConfig> = {
   autoReconnect: true,
   connectionTimeout: 30000,
   workerType: 'service-worker',

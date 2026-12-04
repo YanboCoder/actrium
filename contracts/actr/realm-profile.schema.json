@@ -167,7 +167,7 @@
           "pattern": "^[0-9a-f]{64}$"
         },
         "type": {
-          "description": "publisher/program@version; Publisher identity and version semantics require the Actor-type parser.",
+          "description": "publisher/program@version; Publisher identity and version semantics require the Actr-type parser.",
           "type": "string",
           "pattern": "^[^/@\\s]+/[^/@\\s]+@[^/@\\s]+$"
         },

@@ -41,7 +41,7 @@ impl actr_framework::MessageDispatcher for AllowedClientDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         let payload = envelope.payload.as_ref().ok_or_else(|| {
             actr_protocol::ActrError::DecodeFailure("Missing payload".to_string())
         })?;

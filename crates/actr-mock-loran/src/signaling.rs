@@ -3,7 +3,7 @@
 //! This module implements the signaling-server side of the WebSocket
 //! protocol defined in `actr-protocol`. It processes `SignalingEnvelope`
 //! frames, handles registration / route discovery / ping-pong / relay
-//! forwarding, and keeps an in-memory registry of connected actors.
+//! forwarding, and keeps an in-memory registry of connected actrs.
 //!
 //! All low-level framing (accept/upgrade/split/ping) is delegated to axum's
 //! `WebSocketUpgrade`; this module is purely protocol logic so the HTTP
@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use actr_protocol::actor_key_proof::{
-    ActorKeyProofOperation, sign_actor_key_proof, verify_actor_key_proof,
+use actr_protocol::actr_key_proof::{
+    ActrKeyProofOperation, sign_actr_key_proof, verify_actr_key_proof,
 };
 use actr_protocol::prost::Message as ProstMessage;
 use actr_protocol::{
@@ -34,14 +34,14 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use tokio::sync::mpsc;
 
-use crate::state::{MockState, RegisteredActor};
+use crate::state::{MockState, RegisteredActr};
 
-/// Legacy test-only query parameter. Production clients carry their actor
+/// Legacy test-only query parameter. Production clients carry their actr
 /// identity in the `x-actr-id` upgrade header.
 #[derive(Debug, Default, Deserialize)]
 pub struct WsQuery {
-    actor_id: Option<String>,
-    /// Base64 `IdentityClaims`, sent by native clients next to `actor_id`.
+    actr_id: Option<String>,
+    /// Base64 `IdentityClaims`, sent by native clients next to `actr_id`.
     claims: Option<String>,
 }
 
@@ -53,29 +53,29 @@ pub async fn ws_upgrade_handler(
     headers: HeaderMap,
     State(state): State<Arc<MockState>>,
 ) -> impl IntoResponse {
-    let actor_id_param = headers
+    let actr_id_param = headers
         .get("x-actr-id")
         .and_then(|value| value.to_str().ok())
         .map(ToString::to_string)
-        .or_else(|| browser_actor_id(&headers))
-        .or(params.actor_id);
-    let claimed_type = params.claims.as_deref().and_then(claims_actor_type);
+        .or_else(|| browser_actr_id(&headers))
+        .or(params.actr_id);
+    let claimed_type = params.claims.as_deref().and_then(claims_actr_type);
     ws.protocols(["actr.v1"])
-        .on_upgrade(move |socket| handle_connection(socket, state, actor_id_param, claimed_type))
+        .on_upgrade(move |socket| handle_connection(socket, state, actr_id_param, claimed_type))
 }
 
-/// Actor type carried in the credential claims. The mock does not verify the
-/// signature; it only needs the type for directly connected actors.
-fn claims_actor_type(claims_b64: &str) -> Option<actr_protocol::ActrType> {
+/// Actr type carried in the credential claims. The mock does not verify the
+/// signature; it only needs the type for directly connected actrs.
+fn claims_actr_type(claims_b64: &str) -> Option<actr_protocol::ActrType> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(claims_b64)
         .ok()?;
     actr_protocol::IdentityClaims::decode(bytes.as_slice())
         .ok()
-        .map(|claims| claims.actor_type)
+        .map(|claims| claims.actr_type)
 }
 
-fn browser_actor_id(headers: &HeaderMap) -> Option<String> {
+fn browser_actr_id(headers: &HeaderMap) -> Option<String> {
     let encoded = headers
         .get_all(SEC_WEBSOCKET_PROTOCOL)
         .iter()
@@ -91,7 +91,7 @@ fn browser_actor_id(headers: &HeaderMap) -> Option<String> {
 async fn handle_connection(
     socket: WebSocket,
     state: Arc<MockState>,
-    actor_id_param: Option<String>,
+    actr_id_param: Option<String>,
     claimed_type: Option<actr_protocol::ActrType>,
 ) {
     state.connection_count.fetch_add(1, Ordering::SeqCst);
@@ -108,17 +108,17 @@ async fn handle_connection(
         .await
         .insert(client_id.clone(), client_tx);
 
-    // If the peer supplied an Actor ID through native upgrade headers or the
+    // If the peer supplied an Actr ID through native upgrade headers or the
     // browser subprotocol transport, bind its registry entry to this WS
     // client_id so relays can reach it.
     //
-    // If the actor was *not* previously HTTP-registered, lazily create a
+    // If the actr was *not* previously HTTP-registered, lazily create a
     // registry stub. Production Issuer bootstraps via HTTP first; integration
     // tests skip that step and connect WS directly with a synthetic credential.
     // Auto-binding restores parity with the legacy mock-signaling broadcast
     // fallback without weakening the rebind diagnostic below.
-    if let Some(actor_id_str) = actor_id_param.as_deref() {
-        if let Some(actr_id) = parse_actor_id(actor_id_str) {
+    if let Some(actr_id_str) = actr_id_param.as_deref() {
+        if let Some(actr_id) = parse_actr_id(actr_id_str) {
             let mut registry = state.registry.write().await;
             let mut rebound_from: Option<String> = None;
             let mut found = false;
@@ -138,12 +138,12 @@ async fn handle_connection(
             }
             if !found {
                 let actr_type = claimed_type.unwrap_or_default();
-                let registration = ensure_actor_key_proof(RegisterRequest {
+                let registration = ensure_actr_key_proof(RegisterRequest {
                     actr_type: actr_type.clone(),
                     realm: actr_id.realm.clone(),
                     ..Default::default()
                 });
-                registry.push(crate::state::RegisteredActor {
+                registry.push(crate::state::RegisteredActr {
                     actr_id: actr_id.clone(),
                     actr_type,
                     client_id: client_id.clone(),
@@ -153,22 +153,22 @@ async fn handle_connection(
                 });
             }
             drop(registry);
-            bind_client_to_actor(&state, &client_id, actr_id).await;
+            bind_client_to_actr(&state, &client_id, actr_id).await;
             if let Some(old_ws) = rebound_from.as_deref() {
                 tracing::warn!(
-                    actor_id = %actor_id_str,
+                    actr_id = %actr_id_str,
                     old_ws = %old_ws,
                     new_ws = %client_id,
-                    "mock-loran: WS actor rebound — previous session loses this binding"
+                    "mock-loran: WS actr rebound — previous session loses this binding"
                 );
             } else if found {
                 tracing::info!(
-                    actor_id = %actor_id_str,
-                    "mock-loran: WS bound to HTTP-registered actor"
+                    actr_id = %actr_id_str,
+                    "mock-loran: WS bound to HTTP-registered actr"
                 );
             } else {
                 tracing::debug!(
-                    actor_id = %actor_id_str,
+                    actr_id = %actr_id_str,
                     "mock-loran: WS bound to lazily-created registry entry (no prior HTTP register)"
                 );
             }
@@ -228,7 +228,7 @@ async fn handle_connection(
 
     // Cleanup: drop the WS sender and clear this client's binding on every
     // registry entry it owned. We keep the registry rows themselves so that
-    // HTTP-registered actors remain discoverable across reconnects (their
+    // HTTP-registered actrs remain discoverable across reconnects (their
     // `client_id` is simply reset to the empty string).
     state.clients.write().await.remove(&client_id);
     {
@@ -274,12 +274,12 @@ async fn handle_peer_to_server(
 
     match payload {
         peer_to_signaling::Payload::RegisterRequest(req) => {
-            let req = &ensure_actor_key_proof(req.clone());
+            let req = &ensure_actr_key_proof(req.clone());
             let register_ok = build_register_ok(req, state).await;
 
             // Store registration
             {
-                let entry = RegisteredActor {
+                let entry = RegisteredActr {
                     actr_id: register_ok.actr_id.clone(),
                     actr_type: req.actr_type.clone(),
                     client_id: sender_id.to_string(),
@@ -288,7 +288,7 @@ async fn handle_peer_to_server(
                     registration: req.clone(),
                 };
                 state.registry.write().await.push(entry);
-                bind_client_to_actor(state, sender_id, register_ok.actr_id.clone()).await;
+                bind_client_to_actr(state, sender_id, register_ok.actr_id.clone()).await;
             }
 
             let response = RegisterResponse {
@@ -313,29 +313,29 @@ async fn handle_peer_to_server(
                 serial = register_ok.actr_id.serial_number,
                 publisher = req.actr_type.publisher,
                 name = req.actr_type.name,
-                "mock-loran: registered actor (ws)"
+                "mock-loran: registered actr (ws)"
             );
         }
     }
 }
 
-/// Ensure mock registrations carry a real, independent Actor key and proof.
+/// Ensure mock registrations carry a real, independent Actr key and proof.
 ///
 /// Tests that do not supply their own key get a deterministic key derived only
-/// from the Realm and Actor type, never from the Publisher or Realm client key.
-pub(crate) fn ensure_actor_key_proof(mut req: RegisterRequest) -> RegisterRequest {
-    if verify_actor_key_proof(&req, ActorKeyProofOperation::Register).is_ok() {
+/// from the Realm and Actr type, never from the Publisher or Realm client key.
+pub(crate) fn ensure_actr_key_proof(mut req: RegisterRequest) -> RegisterRequest {
+    if verify_actr_key_proof(&req, ActrKeyProofOperation::Register).is_ok() {
         return req;
     }
 
     use sha2::{Digest as _, Sha256};
     let seed = Sha256::digest(format!(
-        "actr-mock-loran-actor-key-v1\0{}\0{}",
+        "actr-mock-loran-actr-key-v1\0{}\0{}",
         req.realm,
         req.actr_type.to_program_identity()
     ));
     let signing_key = SigningKey::from_bytes(&seed.into());
-    sign_actor_key_proof(&mut req, ActorKeyProofOperation::Register, &signing_key);
+    sign_actr_key_proof(&mut req, ActrKeyProofOperation::Register, &signing_key);
     req
 }
 
@@ -348,7 +348,7 @@ pub async fn build_register_ok(
     req: &RegisterRequest,
     state: &Arc<MockState>,
 ) -> register_response::RegisterOk {
-    let req = &ensure_actor_key_proof(req.clone());
+    let req = &ensure_actr_key_proof(req.clone());
     let serial = state.next_serial.fetch_add(1, Ordering::SeqCst);
 
     let actr_id = ActrId {
@@ -364,14 +364,14 @@ pub async fn build_register_ok(
         audience: "actr.signaling".to_string(),
         // Use the full ActrId string representation so WebSocketGate's
         // credential verifier can match it against the X-Actr-Source-ID header.
-        actor_id: actr_id.to_string_repr(),
+        actr_id: actr_id.to_string_repr(),
         expires_at: chrono::Utc::now().timestamp() as u64 + 86400,
-        actor_type: req.actr_type.clone(),
+        actr_type: req.actr_type.clone(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
         role: actr_protocol::MemberRole::Owner as i32,
         development: None,
-        actor_public_key: req.actor_public_key.clone(),
+        actr_public_key: req.actr_public_key.clone(),
     };
     let claims_bytes = claims.encode_to_vec();
     let signature = state.issuer_signing_key().sign(&claims_bytes);
@@ -782,8 +782,8 @@ async fn handle_actr_relay(
         };
 
         tracing::info!(
-            from_actor = %role_neg.from.to_string_repr(),
-            to_actor = %role_neg.to.to_string_repr(),
+            from_actr = %role_neg.from.to_string_repr(),
+            to_actr = %role_neg.to.to_string_repr(),
             from_client_id = ?from_client_id,
             to_client_id = ?to_client_id,
             "mock-loran: role negotiation routed pairwise"
@@ -809,8 +809,8 @@ async fn handle_actr_relay(
             .await;
         } else {
             tracing::warn!(
-                from_actor = %role_neg.from.to_string_repr(),
-                to_actor = %role_neg.to.to_string_repr(),
+                from_actr = %role_neg.from.to_string_repr(),
+                to_actr = %role_neg.to.to_string_repr(),
                 "mock-loran: role negotiation target has no bound websocket"
             );
             send_relay_delivery_result(
@@ -857,7 +857,7 @@ async fn forward_relay_to_target(
     sender_id: &str,
     state: &Arc<MockState>,
 ) -> MockRelayEgress {
-    // Like Signaling, stamp the source Actor type from the registry; the
+    // Like Signaling, stamp the source Actr type from the registry; the
     // sender's value is discarded.
     let mut relay = relay.clone();
     relay.source_type = registered_type(state, &relay.source).await;
@@ -983,10 +983,10 @@ async fn send_to_client(
     }
 }
 
-async fn bind_client_to_actor(state: &Arc<MockState>, client_id: &str, actr_id: ActrId) {
+async fn bind_client_to_actr(state: &Arc<MockState>, client_id: &str, actr_id: ActrId) {
     let mut client_map = state.client_to_actr_id.write().await;
-    client_map.retain(|existing_client_id, existing_actor_id| {
-        existing_client_id == client_id || existing_actor_id != &actr_id
+    client_map.retain(|existing_client_id, existing_actr_id| {
+        existing_client_id == client_id || existing_actr_id != &actr_id
     });
     client_map.insert(client_id.to_string(), actr_id);
 }
@@ -999,16 +999,16 @@ fn resolve_role_negotiation_targets(
 ) -> (String, Option<String>) {
     let from_client_id = client_map
         .iter()
-        .find_map(|(client_id, actor_id)| (actor_id == from).then(|| client_id.clone()))
+        .find_map(|(client_id, actr_id)| (actr_id == from).then(|| client_id.clone()))
         .unwrap_or_else(|| sender_id.to_string());
     let to_client_id = client_map
         .iter()
-        .find_map(|(client_id, actor_id)| (actor_id == to).then(|| client_id.clone()));
+        .find_map(|(client_id, actr_id)| (actr_id == to).then(|| client_id.clone()));
     (from_client_id, to_client_id)
 }
 
 fn collect_reachable_route_candidates(
-    registry: &[RegisteredActor],
+    registry: &[RegisteredActr],
     source: &ActrId,
     target_type: &actr_protocol::ActrType,
 ) -> (Vec<ActrId>, Vec<actr_protocol::WsAddressEntry>, usize) {
@@ -1043,7 +1043,7 @@ fn collect_reachable_route_candidates(
     (candidates, ws_address_map, skipped_unbound)
 }
 
-/// Actor type recorded for `actr_id`, newest registration first.
+/// Actr type recorded for `actr_id`, newest registration first.
 async fn registered_type(
     state: &Arc<MockState>,
     actr_id: &ActrId,
@@ -1058,9 +1058,9 @@ async fn registered_type(
         .map(|entry| entry.actr_type.clone())
 }
 
-/// Parse an `ActrId` from the `actor_id` query parameter sent by clients
+/// Parse an `ActrId` from the `actr_id` query parameter sent by clients
 /// after HTTP registration.
-fn parse_actor_id(s: &str) -> Option<ActrId> {
+fn parse_actr_id(s: &str) -> Option<ActrId> {
     ActrId::from_string_repr(s).ok()
 }
 
@@ -1068,10 +1068,10 @@ fn parse_actor_id(s: &str) -> Option<ActrId> {
 mod tests {
     use super::{
         MockRelayEgress, build_register_ok, collect_reachable_route_candidates,
-        ensure_actor_key_proof, forward_relay_to_target, resolve_role_negotiation_targets,
+        ensure_actr_key_proof, forward_relay_to_target, resolve_role_negotiation_targets,
         send_relay_delivery_result,
     };
-    use crate::state::{MockState, RegisteredActor};
+    use crate::state::{MockState, RegisteredActr};
     use actr_protocol::prost::Message as ProstMessage;
     use actr_protocol::{
         AIdCredential, ActrId, ActrRelay, ActrType, RegisterRequest, RelayDeliveryContext,
@@ -1086,26 +1086,26 @@ mod tests {
     use tokio::sync::mpsc;
     use tokio_util::sync::CancellationToken;
 
-    fn actor(serial: u64) -> ActrId {
+    fn actr(serial: u64) -> ActrId {
         ActrId {
             realm: "mock@example.com".to_string(),
             serial_number: serial,
         }
     }
 
-    fn registered_actor(serial: u64, name: &str, client_id: &str) -> RegisteredActor {
-        let actr_id = actor(serial);
+    fn registered_actr(serial: u64, name: &str, client_id: &str) -> RegisteredActr {
+        let actr_id = actr(serial);
         let actr_type = ActrType {
             publisher: "acme".to_string(),
             name: name.to_string(),
             version: "0.1.0".to_string(),
         };
-        let registration = ensure_actor_key_proof(RegisterRequest {
+        let registration = ensure_actr_key_proof(RegisterRequest {
             actr_type: actr_type.clone(),
             realm: actr_id.realm.clone(),
             ..Default::default()
         });
-        RegisteredActor {
+        RegisteredActr {
             actr_id,
             actr_type,
             client_id: client_id.to_string(),
@@ -1127,7 +1127,7 @@ mod tests {
     #[tokio::test]
     async fn register_ok_uses_32_byte_renewal_token() {
         let state = test_state();
-        let req = ensure_actor_key_proof(RegisterRequest {
+        let req = ensure_actr_key_proof(RegisterRequest {
             actr_type: ActrType {
                 publisher: "acme".to_string(),
                 name: "EchoService".to_string(),
@@ -1143,20 +1143,20 @@ mod tests {
             .expect("mock registration should include renewal token");
 
         assert_eq!(token.len(), 32);
-        actr_protocol::actor_key_proof::verify_actor_key_proof(
+        actr_protocol::actr_key_proof::verify_actr_key_proof(
             &req,
-            actr_protocol::actor_key_proof::ActorKeyProofOperation::Register,
+            actr_protocol::actr_key_proof::ActrKeyProofOperation::Register,
         )
         .unwrap();
         let claims = actr_protocol::IdentityClaims::decode(&ok.credential.claims[..]).unwrap();
-        assert_eq!(claims.actor_public_key, req.actor_public_key);
+        assert_eq!(claims.actr_public_key, req.actr_public_key);
     }
 
     #[test]
     fn role_negotiation_targets_only_from_and_to() {
-        let from = actor(1);
-        let to = actor(2);
-        let bystander = actor(3);
+        let from = actr(1);
+        let to = actr(2);
+        let bystander = actr(3);
 
         let mut client_map = HashMap::new();
         client_map.insert("ws-from".to_string(), from.clone());
@@ -1172,8 +1172,8 @@ mod tests {
 
     #[test]
     fn role_negotiation_falls_back_to_sender_when_from_not_bound() {
-        let from = actor(1);
-        let to = actor(2);
+        let from = actr(1);
+        let to = actr(2);
 
         let mut client_map = HashMap::new();
         client_map.insert("ws-to".to_string(), to.clone());
@@ -1187,33 +1187,33 @@ mod tests {
 
     #[test]
     fn route_candidates_skip_unbound_history_rows() {
-        let source = actor(10);
+        let source = actr(10);
         let target_type = ActrType {
             publisher: "acme".to_string(),
             name: "EchoService".to_string(),
             version: "0.1.0".to_string(),
         };
         let registry = vec![
-            registered_actor(1, "EchoService", ""),
-            registered_actor(4, "EchoService", "ws-live"),
-            registered_actor(5, "EchoService", ""),
-            registered_actor(6, "OtherService", "ws-other"),
+            registered_actr(1, "EchoService", ""),
+            registered_actr(4, "EchoService", "ws-live"),
+            registered_actr(5, "EchoService", ""),
+            registered_actr(6, "OtherService", "ws-other"),
         ];
 
         let (candidates, ws_address_map, skipped_unbound) =
             collect_reachable_route_candidates(&registry, &source, &target_type);
 
-        assert_eq!(candidates, vec![actor(4)]);
+        assert_eq!(candidates, vec![actr(4)]);
         assert_eq!(ws_address_map.len(), 1);
-        assert_eq!(ws_address_map[0].candidate_id, actor(4));
+        assert_eq!(ws_address_map[0].candidate_id, actr(4));
         assert_eq!(skipped_unbound, 2);
     }
 
     #[tokio::test]
     async fn relay_forwarding_re_envelopes_but_preserves_sdp_exchange_id() {
         let state = test_state();
-        let source = actor(1);
-        let target = actor(2);
+        let source = actr(1);
+        let target = actr(2);
         let (tx, mut rx) = mpsc::unbounded_channel();
 
         state
@@ -1230,7 +1230,7 @@ mod tests {
             .registry
             .write()
             .await
-            .push(registered_actor(1, "client", "source-ws"));
+            .push(registered_actr(1, "client", "source-ws"));
 
         let relay = ActrRelay {
             source: source.clone(),
@@ -1283,8 +1283,8 @@ mod tests {
     #[tokio::test]
     async fn delivery_result_echoes_context_and_correlates_to_request() {
         let state = test_state();
-        let source = actor(1);
-        let target = actor(2);
+        let source = actr(1);
+        let target = actr(2);
         let (sender_tx, mut sender_rx) = mpsc::unbounded_channel();
         state
             .client_to_actr_id
@@ -1368,8 +1368,8 @@ mod tests {
     #[tokio::test]
     async fn relay_forwarding_classifies_unbound_target_as_unavailable() {
         let state = test_state();
-        let source = actor(1);
-        let target = actor(2);
+        let source = actr(1);
+        let target = actr(2);
         let relay = ActrRelay {
             source: source.clone(),
             credential: AIdCredential::default(),
@@ -1402,8 +1402,8 @@ mod tests {
     #[tokio::test]
     async fn relay_forwarding_classifies_send_failure_as_rejection_not_unavailable() {
         let state = test_state();
-        let source = actor(1);
-        let target = actor(2);
+        let source = actr(1);
+        let target = actr(2);
         // The target session is bound but its channel is closed: the egress
         // failed, which production reports as an ordinary rejection.
         let (tx, rx) = mpsc::unbounded_channel();
@@ -1422,7 +1422,7 @@ mod tests {
             .registry
             .write()
             .await
-            .push(registered_actor(1, "client", "source-ws"));
+            .push(registered_actr(1, "client", "source-ws"));
 
         let relay = ActrRelay {
             source: source.clone(),

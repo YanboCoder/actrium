@@ -27,7 +27,7 @@ port.postMessage({
 // Service Worker (WASM)
 const fastpathData = new FastPathData(stream_id, uint8Array, timestamp);
 const chunk = fastpathData.to_chunk(); // 1 次拷贝
-actorSystem.dispatch_fastpath(chunk);
+actrSystem.dispatch_fastpath(chunk);
 ```
 
 **性能**:
@@ -125,7 +125,7 @@ async function processAudioChunk(audioData) {
 
   // 5. WASM 端处理（零拷贝）
   const bytes = buffer.to_bytes(); // 零拷贝包装
-  actorSystem.dispatch_fastpath_bytes(stream_id, bytes);
+  actrSystem.dispatch_fastpath_bytes(stream_id, bytes);
 
   // 6. 处理完毕后回收
   memoryPool.recycle(buffer);
@@ -219,7 +219,7 @@ class FastPathAdapter {
     view.set(new Uint8Array(data));
 
     buffer.set_length(data.byteLength);
-    actorSystem.dispatch_from_pool(streamId, buffer);
+    actrSystem.dispatch_from_pool(streamId, buffer);
   }
 
   getFrequency(streamId) {
@@ -425,5 +425,5 @@ class FastPathAdapter {
 
 - 当前 helper：`packages/actr-web/crates/common/src/zero_copy.rs`
 - 当前 Fast Path：`packages/actr-web/packages/actr-dom/src/fast-path-forwarder.ts`
-- 当前 SW handler：`packages/actr-web/packages/web-sdk/src/actor.sw.js`
+- 当前 SW handler：`packages/actr-web/packages/web-sdk/src/actr.sw.js`
 - [SharedArrayBuffer MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer)

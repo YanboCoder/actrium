@@ -1,4 +1,4 @@
-//! Destination identifier for Actor communication
+//! Destination identifier for Actr communication
 //!
 //! Defines the `Dest` enum with three-way destination distinction:
 //! - **Host**: this node's host side (the process embedding the workload)
@@ -62,7 +62,7 @@ use actr_protocol::ActrId;
 ///   - Example: host calling its local Workload, or Workload calling itself
 ///
 /// - **`Dest::Peer(ActrId)`**: Remote node (full outproc)
-///   - Used for cross-process Actor communication
+///   - Used for cross-process Actr communication
 ///   - Routed through `PeerGate` (WebRTC/WebSocket)
 ///   - Example: ClientWorkload calling RemoteServer
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -25,7 +25,7 @@ use actr_framework::{
     Context as RtContext, MessageDispatcher, ReplyOutcome, Workload as RtWorkload,
 };
 use actr_hyper::Node;
-use actr_protocol::{ActorResult, ActrError, PayloadType, ReplyMode, RpcEnvelope, RpcRequest};
+use actr_protocol::{ActrResult, ActrError, PayloadType, ReplyMode, RpcEnvelope, RpcRequest};
 use anyhow::{Context, Result, anyhow, bail};
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -80,7 +80,7 @@ impl MessageDispatcher for EchoDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo.EchoService.Echo" => {
                 let payload = envelope.payload.as_ref().ok_or_else(|| {
@@ -158,7 +158,7 @@ async fn main() -> Result<()> {
     let init = Node::from_config_file(&runtime_toml)
         .await
         .with_context(|| format!("failed to load runtime config {}", runtime_toml.display()))?
-        .with_actor_type(manifest.package.actr_type.clone());
+        .with_actr_type(manifest.package.actr_type.clone());
     let issuer_endpoint = init.runtime_config().issuer_endpoint.to_string();
 
     let attached = init
@@ -171,7 +171,7 @@ async fn main() -> Result<()> {
         .context("failed to register with Issuer")?;
     let actr_ref = registered.start().await.context("failed to start node")?;
 
-    info!(actor_id = ?actr_ref.actor_id(), "linked-rust echo server registered");
+    info!(actr_id = ?actr_ref.actr_id(), "linked-rust echo server registered");
 
     actr_ref
         .wait_for_ctrl_c_and_shutdown()

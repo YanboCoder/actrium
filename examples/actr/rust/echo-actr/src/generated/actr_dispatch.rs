@@ -9,7 +9,7 @@ use prost::Message as ProstMessage;
 #[allow(unused_imports)]
 use actr_framework::{Context, MessageDispatcher, Workload};
 #[allow(unused_imports)]
-use actr_protocol::{ActorResult, ActrError, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrResult, ActrError, PayloadType, RpcEnvelope};
 
 // Protobuf message types are referenced by declaring owner module.
 //   super::echo::<Message>
@@ -41,7 +41,7 @@ pub trait ActrDispatchHandler: private::Sealed + actr_framework::MaybeSendSync +
         &self,
         req: super::echo::EchoRequest,
         ctx: &C,
-    ) -> ActorResult<super::echo::EchoResponse>;
+    ) -> ActrResult<super::echo::EchoResponse>;
 }
 
 /// Unified workload-level dispatcher.
@@ -64,7 +64,7 @@ pub async fn actr_dispatch<C: Context, H: ActrDispatchHandler>(
     payload: &[u8],
     _request_id: &str,
     _timeout_ms: i64,
-) -> ActorResult<Bytes> {
+) -> ActrResult<Bytes> {
     match route_key {
         "echo.EchoService.Echo" => {
             let req = super::echo::EchoRequest::decode(payload).map_err(|e| {
@@ -102,7 +102,7 @@ impl<H: ActrDispatchHandler> MessageDispatcher for ActrDispatcher<H> {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // Capture the request id before consuming the payload so EXPLICIT
         // routes can correlate their deferred Reply<T> with this envelope.
         let request_id = envelope.request_id.clone();

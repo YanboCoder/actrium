@@ -152,9 +152,9 @@ impl WebIssuerClient {
     }
 
     /// Re-authenticate a workload and re-issue credentials for its existing,
-    /// stable ActrId. `/reissue` also establishes the Actor-key binding
+    /// stable ActrId. `/reissue` also establishes the Actr-key binding
     /// Issuer-side when the identity has none (credentials registered before
-    /// Actor keys existed), which is the heal for a relay Actor-channel
+    /// Actr keys existed), which is the heal for a relay Actr-channel
     /// enrollment rejected with 403.
     pub async fn reissue_credential(
         &self,

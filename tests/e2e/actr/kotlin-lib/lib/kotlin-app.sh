@@ -138,14 +138,14 @@ provision_publisher_keychain() {
 }
 
 # Build and verify a Rust service .actr package from an already-scaffolded
-# service dir. Args: <service_dir> <service_actor_name> <service_version>.
+# service dir. Args: <service_dir> <service_actr_name> <service_version>.
 build_service_package() {
     local service_dir="$1"
-    local service_actor="$2"
+    local service_actr="$2"
     local service_version="$3"
-    section "📦 Building and verifying the ${service_actor} server package"
+    section "📦 Building and verifying the ${service_actr} server package"
 
-    SERVICE_PACKAGE="$DIST_DIR/${PUBLISHER}-${service_actor}-${service_version}-${HOST_TARGET}.actr"
+    SERVICE_PACKAGE="$DIST_DIR/${PUBLISHER}-${service_actr}-${service_version}-${HOST_TARGET}.actr"
     (
         cd "$service_dir"
         CARGO_TARGET_DIR="$TEMP_SERVICE_TARGET_DIR" run_actr build \
@@ -156,7 +156,7 @@ build_service_package() {
     [ -f "$SERVICE_PACKAGE" ] || fail "Server package missing: $SERVICE_PACKAGE"
 
     run_actr pkg verify --pubkey "$SERVICE_PUBLIC_KEY" --package "$SERVICE_PACKAGE" >/dev/null
-    success "${service_actor} package built and verified"
+    success "${service_actr} package built and verified"
 }
 
 
@@ -236,16 +236,16 @@ EOF
     warn "Server host readiness log not observed, continuing"
 }
 
-# Poll the signaling_cache.db until <service_actor> registers. Args: <service_actor>.
+# Poll the signaling_cache.db until <service_actr> registers. Args: <service_actr>.
 check_service_ready() {
-    local service_actor="$1"
-    section "🔍 Verifying ${service_actor} readiness"
+    local service_actr="$1"
+    section "🔍 Verifying ${service_actr} readiness"
 
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
         cat "$LOG_DIR/server.log" >&2 || true
-        fail "${service_actor} process died before app launch"
+        fail "${service_actr} process died before app launch"
     fi
-    success "${service_actor} process alive (PID: $SERVER_PID)"
+    success "${service_actr} process alive (PID: $SERVER_PID)"
 
     curl -fsS "http://127.0.0.1:${HTTP_PORT}/signaling/health" >/dev/null 2>&1 \
         || fail "Signaling health check failed"
@@ -254,15 +254,15 @@ check_service_ready() {
     local db_path="$SQLITE_DIR/signaling_cache.db"
     local timeout="${SERVICE_READY_TIMEOUT_SECONDS:-60}"
     if ! wait_for_service_registration \
-        "$db_path" "$REALM" "$PUBLISHER" "$service_actor" "$timeout"; then
+        "$db_path" "$REALM" "$PUBLISHER" "$service_actr" "$timeout"; then
         echo "Service registrations observed before timeout:" >&2
         [ -f "$db_path" ] && sqlite3 "$db_path" \
-            "SELECT actor_realm, actor_publisher, actor_device_name, service_name, status FROM actor_registry;" \
+            "SELECT actr_realm, actr_publisher, actr_device_name, service_name, status FROM actr_registry;" \
             >&2 2>/dev/null || true
         tail -n 120 "$LOG_DIR/server.log" >&2 2>/dev/null || true
-        fail "${service_actor} did not register with signaling within ${timeout}s"
+        fail "${service_actr} did not register with signaling within ${timeout}s"
     fi
-    success "${service_actor} readiness check complete"
+    success "${service_actr} readiness check complete"
 }
 
 # ──── Kotlin app scaffolding ────
@@ -393,7 +393,7 @@ render_linked_client_config() {
     # Keys are created on the device; remove legacy generated private-key assets.
     rm -f "$assets_dir/realm-client.json"
 
-    # manifest.toml is read by resolveActorType(); copy the (corrected) project manifest.
+    # manifest.toml is read by resolveActrType(); copy the (corrected) project manifest.
     cp "$app_dir/manifest.toml" "$assets_dir/manifest.toml"
 
     success "Linked client config written to $assets_dir"
@@ -492,7 +492,7 @@ capture_kotlin_diagnostics() {
     local db_path="$SQLITE_DIR/signaling_cache.db"
     if [ -f "$db_path" ]; then
         sqlite3 "$db_path" \
-            "SELECT actor_realm, actor_publisher, actor_device_name, service_name, status FROM actor_registry;" \
+            "SELECT actr_realm, actr_publisher, actr_device_name, service_name, status FROM actr_registry;" \
             >"$diag_dir/signaling-cache.txt" 2>/dev/null || true
     fi
     for log in "$LOG_DIR"/*.log; do

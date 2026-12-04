@@ -2,7 +2,7 @@
 //!
 //! Starts a temporary Signer gRPC service within the test process to verify the Issuer issuance and validation chain.
 
-use actr_protocol::actor_key_proof::{ActorKeyProofOperation, sign_actor_key_proof};
+use actr_protocol::actr_key_proof::{ActrKeyProofOperation, sign_actr_key_proof};
 use actr_protocol::realm_membership::{
     CLIENT_PROOF_HEADER, ClientProof, ProofOp, RealmInvite, Role, client_key_id, invite_secret_hash,
 };
@@ -62,7 +62,7 @@ const PROVIDER_ID: &str = "provider.example";
 /// Label of the owner key a Realm is seeded with when a test names none.
 const DEFAULT_KEY_LABEL: &str = "seed-client-key";
 
-/// Realm client keys by `key_id`, to sign as the key an Actor is bound to.
+/// Realm client keys by `key_id`, to sign as the key an Actr is bound to.
 static KEYS: LazyLock<Mutex<HashMap<String, ed25519_dalek::SigningKey>>> =
     LazyLock::new(Default::default);
 
@@ -154,13 +154,13 @@ fn proof(op: ProofOp, realm: &str, body: &[u8], key: &ed25519_dalek::SigningKey)
     .header_value(key)
 }
 
-/// The key `actor` is bound to, or the default one.
-async fn bound_key(actor: &actr_protocol::ActrId) -> ed25519_dalek::SigningKey {
+/// The key `actr` is bound to, or the default one.
+async fn bound_key(actr: &actr_protocol::ActrId) -> ed25519_dalek::SigningKey {
     let key_id: Option<String> = sqlx::query_scalar(
-        "SELECT client_key_id FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT client_key_id FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
-    .bind(&actor.realm)
-    .bind(actor.serial_number as i64)
+    .bind(&actr.realm)
+    .bind(actr.serial_number as i64)
     .fetch_optional(platform::storage::db::get_database().get_pool())
     .await
     .unwrap();
@@ -335,19 +335,19 @@ fn default_issuer_config(temp_dir: &TempDir) -> IssuerConfig {
     }
 }
 
-fn test_actor_key(request: &RegisterRequest) -> ed25519_dalek::SigningKey {
+fn test_actr_key(request: &RegisterRequest) -> ed25519_dalek::SigningKey {
     use sha2::Digest as _;
     let seed = sha2::Sha256::digest(format!(
-        "test-long-term-actor-key\0{}\0{}",
+        "test-long-term-actr-key\0{}\0{}",
         request.realm,
         request.actr_type.to_program_identity()
     ));
     ed25519_dalek::SigningKey::from_bytes(&seed.into())
 }
 
-fn sign_test_actor_key(request: &mut RegisterRequest, operation: ActorKeyProofOperation) {
-    let key = test_actor_key(request);
-    sign_actor_key_proof(request, operation, &key);
+fn sign_test_actr_key(request: &mut RegisterRequest, operation: ActrKeyProofOperation) {
+    let key = test_actr_key(request);
+    sign_actr_key_proof(request, operation, &key);
 }
 
 fn linked_register_request() -> RegisterRequest {
@@ -367,18 +367,18 @@ fn linked_register_request() -> RegisterRequest {
         target: None,
         auth_mode: Some(RegisterAuthMode::Linked as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     request
 }
 
-/// Actor type signed into the credential claims of a registration.
+/// Actr type signed into the credential claims of a registration.
 fn registered_type(ok: &register_response::RegisterOk) -> ActrType {
     actr_protocol::IdentityClaims::decode(&ok.credential.claims[..])
         .expect("decode claims")
-        .actor_type
+        .actr_type
 }
 
 /// The development indicator signed into the credential claims.
@@ -397,7 +397,7 @@ fn package_register_request(
     name: &str,
     version: &str,
     realm: &str,
-    target: &str,
+    _target: &str,
     manifest: Vec<u8>,
     manifest_signature: Option<Vec<u8>>,
 ) -> RegisterRequest {
@@ -414,13 +414,13 @@ fn package_register_request(
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(manifest)),
         publisher_signature: manifest_signature.map(prost::bytes::Bytes::from),
-        target: Some(target.to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     request
 }
 
@@ -465,19 +465,9 @@ async fn seed_realm(realm: &str, key_label: Option<&str>) {
     add_client(realm, key_label.unwrap_or(DEFAULT_KEY_LABEL), Role::Owner).await;
 }
 
-fn test_package_manifest(publisher: &str, name: &str, version: &str, target: &str) -> Vec<u8> {
-    format!(
-        r#"publisher = "{publisher}"
-name = "{name}"
-version = "{version}"
-
-[binary]
-path = "bin/actor.wasm"
-target = "{target}"
-hash = "0000000000000000000000000000000000000000000000000000000000000000"
-"#,
-    )
-    .into_bytes()
+fn unsigned_v2_manifest(publisher: &str, name: &str, version: &str) -> Vec<u8> {
+    let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+    build_signed_manifest(&key, publisher, name, version, "wasm32-wasip2").0
 }
 
 async fn signed_package_for_publisher(
@@ -548,7 +538,7 @@ fn signed_package_request(
     request.signing_public_key = Some(prost::bytes::Bytes::from(
         signing_key.verifying_key().to_bytes().to_vec(),
     ));
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     request
 }
 
@@ -557,7 +547,7 @@ async fn post_register(
     mut request: RegisterRequest,
     key_label: Option<&str>,
 ) -> RegisterResponse {
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     post_register_raw(app, request, key_label).await
 }
 
@@ -611,7 +601,7 @@ async fn post_reissue(
     mut request: ReissueCredentialRequest,
     key_label: Option<&str>,
 ) -> RegisterResponse {
-    sign_test_actor_key(&mut request.registration, ActorKeyProofOperation::Reissue);
+    sign_test_actr_key(&mut request.registration, ActrKeyProofOperation::Reissue);
     let (status, response) = post_reissue_raw(app, request, key_label).await;
     assert_eq!(status, StatusCode::OK);
     response
@@ -662,9 +652,9 @@ async fn post_reissue_raw(
     )
 }
 
-/// Register a linked Actor in a fresh Realm and return its registration and
+/// Register a linked Actr in a fresh Realm and return its registration and
 /// first credentials.
-async fn register_linked_actor(
+async fn register_linked_actr(
     app: &Router,
     realm: &str,
     key_label: &str,
@@ -712,28 +702,28 @@ async fn test_register_route_linked_with_client_proof_succeeds() {
 
 #[tokio::test]
 #[serial]
-async fn test_actor_key_binds_registration_renew_and_reissue() {
+async fn test_actr_key_binds_registration_renew_and_reissue() {
     let env = setup_test_environment().await;
-    let key_label = "actor-key-lifecycle-realm-key";
-    let realm = "actor-key-lifecycle@example.com";
+    let key_label = "actr-key-lifecycle-realm-key";
+    let realm = "actr-key-lifecycle@example.com";
     let app = create_test_router(&env).await;
-    let (registration, initial) = register_linked_actor(&app, realm, key_label).await;
+    let (registration, initial) = register_linked_actr(&app, realm, key_label).await;
 
-    let actor_key = test_actor_key(&registration);
-    let expected_key = actor_key.verifying_key().to_bytes();
+    let actr_key = test_actr_key(&registration);
+    let expected_key = actr_key.verifying_key().to_bytes();
     assert_ne!(
         expected_key,
         key_for(key_label).verifying_key().to_bytes(),
-        "the Actor key must not be the Realm client key"
+        "the Actr key must not be the Realm client key"
     );
     let initial_claims = actr_protocol::IdentityClaims::decode(&initial.credential.claims[..])
         .expect("initial claims");
     assert_eq!(
-        initial_claims.actor_public_key.as_deref(),
+        initial_claims.actr_public_key.as_deref(),
         Some(expected_key.as_slice())
     );
     let stored: Vec<u8> = sqlx::query_scalar(
-        "SELECT actor_public_key FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT actr_public_key FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
     .bind(realm)
     .bind(initial.actr_id.serial_number as i64)
@@ -743,10 +733,10 @@ async fn test_actor_key_binds_registration_renew_and_reissue() {
     assert_eq!(stored, expected_key);
 
     let mut bad_proof = registration.clone();
-    sign_test_actor_key(&mut bad_proof, ActorKeyProofOperation::Register);
-    let mut signature = bad_proof.actor_key_proof.as_ref().unwrap().to_vec();
+    sign_test_actr_key(&mut bad_proof, ActrKeyProofOperation::Register);
+    let mut signature = bad_proof.actr_key_proof.as_ref().unwrap().to_vec();
     signature[0] ^= 1;
-    bad_proof.actor_key_proof = Some(signature.into());
+    bad_proof.actr_key_proof = Some(signature.into());
     let rejected = post_register_raw(app.clone(), bad_proof, Some(key_label)).await;
     assert_eq!(error_code(&rejected), Some(400));
 
@@ -767,14 +757,14 @@ async fn test_actor_key_binds_registration_renew_and_reissue() {
     let renewed_claims = actr_protocol::IdentityClaims::decode(&renewed.credential.claims[..])
         .expect("renewed claims");
     assert_eq!(
-        renewed_claims.actor_public_key.as_deref(),
+        renewed_claims.actr_public_key.as_deref(),
         Some(expected_key.as_slice())
     );
 
     // Simulate a schema-10 row on its first authenticated reissue. The
     // credential and the persisted binding must both acquire the verified key.
     sqlx::query(
-        "UPDATE issued_actor_identity SET actor_public_key = NULL
+        "UPDATE issued_actr_identity SET actr_public_key = NULL
          WHERE realm = ? AND serial_number = ?",
     )
     .bind(realm)
@@ -802,16 +792,16 @@ async fn test_actor_key_binds_registration_renew_and_reissue() {
     let reissued_claims = actr_protocol::IdentityClaims::decode(&reissued.credential.claims[..])
         .expect("reissued claims");
     assert_eq!(
-        reissued_claims.actor_public_key.as_deref(),
+        reissued_claims.actr_public_key.as_deref(),
         Some(expected_key.as_slice())
     );
 
-    let other_actor_key = ed25519_dalek::SigningKey::from_bytes(&[0xA5; 32]);
+    let other_actr_key = ed25519_dalek::SigningKey::from_bytes(&[0xA5; 32]);
     let mut wrong_key_registration = registration.clone();
-    sign_actor_key_proof(
+    sign_actr_key_proof(
         &mut wrong_key_registration,
-        ActorKeyProofOperation::Reissue,
-        &other_actor_key,
+        ActrKeyProofOperation::Reissue,
+        &other_actr_key,
     );
     let wrong_key = post_reissue_raw(
         app.clone(),
@@ -827,13 +817,13 @@ async fn test_actor_key_binds_registration_renew_and_reissue() {
     .1;
     let error = match wrong_key.result.unwrap() {
         register_response::Result::Error(error) => error,
-        register_response::Result::Success(_) => panic!("Actor key rotation must be rejected"),
+        register_response::Result::Success(_) => panic!("Actr key rotation must be rejected"),
     };
     assert_eq!(error.code, 403);
-    assert!(error.message.contains("actor_key_mismatch"), "{error:?}");
+    assert!(error.message.contains("actr_key_mismatch"), "{error:?}");
 
     let stored_after_rejection: Vec<u8> = sqlx::query_scalar(
-        "SELECT actor_public_key FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT actr_public_key FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
     .bind(realm)
     .bind(initial.actr_id.serial_number as i64)
@@ -861,7 +851,7 @@ async fn test_actor_key_binds_registration_renew_and_reissue() {
     };
     let claims = actr_protocol::IdentityClaims::decode(&ok.credential.claims[..]).unwrap();
     assert_eq!(
-        claims.actor_public_key.as_deref(),
+        claims.actr_public_key.as_deref(),
         Some(expected_key.as_slice())
     );
 }
@@ -931,7 +921,7 @@ async fn test_register_pending_failure_rolls_back_acl() {
 
     let mut request = linked_register_request();
     request.realm = realm.to_string();
-    request.ws_address = Some("wss://example.invalid/actor".to_string());
+    request.ws_address = Some("wss://example.invalid/actr".to_string());
     request.acl = Some(Acl {
         rules: vec![AclRule {
             permission: acl_rule::Permission::Allow as i32,
@@ -945,14 +935,14 @@ async fn test_register_pending_failure_rolls_back_acl() {
     });
     let target_type = request.actr_type.to_string_repr();
 
-    sqlx::query("DELETE FROM actoracl WHERE realm = ?1 AND to_type = ?2")
+    sqlx::query("DELETE FROM actr_acl WHERE realm = ?1 AND to_type = ?2")
         .bind(realm)
         .bind(&target_type)
         .execute(pool)
         .await
         .expect("clear target ACL");
     sqlx::query(
-        "INSERT INTO actoracl
+        "INSERT INTO actr_acl
             (realm, source_realm, from_type, to_type, access)
          VALUES (?1, ?1, 'old-client/caller@1.0.0', ?2, 0)",
     )
@@ -996,7 +986,7 @@ async fn test_register_pending_failure_rolls_back_acl() {
     }
 
     let acl_rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT from_type, access FROM actoracl
+        "SELECT from_type, access FROM actr_acl
          WHERE realm = ?1 AND to_type = ?2",
     )
     .bind(realm)
@@ -1043,7 +1033,7 @@ async fn test_register_sets_pending_retention_and_drops_expired_rows() {
 
     let mut request = linked_register_request();
     request.realm = realm.to_string();
-    request.ws_address = Some("wss://example.invalid/actor".to_string());
+    request.ws_address = Some("wss://example.invalid/actr".to_string());
     let ok = match post_register(app, request, Some(key_label))
         .await
         .result
@@ -1088,7 +1078,7 @@ async fn test_renew_and_reissue_extend_pending_retention() {
 
     let mut registration = linked_register_request();
     registration.realm = realm.to_string();
-    registration.ws_address = Some("wss://example.invalid/actor".to_string());
+    registration.ws_address = Some("wss://example.invalid/actr".to_string());
     let registered = match post_register(app.clone(), registration.clone(), Some(key_label))
         .await
         .result
@@ -1184,7 +1174,7 @@ async fn test_renew_and_reissue_extend_pending_retention() {
 
 #[tokio::test]
 #[serial]
-async fn test_reissue_route_preserves_linked_actor_id() {
+async fn test_reissue_route_preserves_linked_actr_id() {
     let mut env = setup_test_environment().await;
     let key_label = "linked-reissue-secret";
     let realm = "linked-reissue@example.com";
@@ -1217,7 +1207,7 @@ async fn test_reissue_route_preserves_linked_actor_id() {
             assert!(ok.renewal_token_expires_at.is_some());
         }
         register_response::Result::Error(err) => {
-            panic!("credential reissue should preserve the actor id: {err:?}")
+            panic!("credential reissue should preserve the actr id: {err:?}")
         }
     }
 
@@ -1225,7 +1215,7 @@ async fn test_reissue_route_preserves_linked_actor_id() {
 }
 
 /// P0 regression: a caller that authenticates the workload context (realm
-/// secret) but supplies another actor's serial must NOT receive credentials.
+/// secret) but supplies another actr's serial must NOT receive credentials.
 /// The registration context is realm/type-wide; only the renewal-token
 /// possession proof binds the caller to a specific serial.
 #[tokio::test]
@@ -1240,7 +1230,7 @@ async fn test_reissue_route_rejects_foreign_serial() {
     let mut registration = linked_register_request();
     registration.realm = realm.to_string();
 
-    // Two same-realm/type actors, each with its own renewal token.
+    // Two same-realm/type actrs, each with its own renewal token.
     let victim = match post_register(app.clone(), registration.clone(), Some(key_label))
         .await
         .result
@@ -1322,11 +1312,11 @@ async fn test_reissue_route_rejects_foreign_serial() {
     env.shutdown_signer().await;
 }
 
-/// Reissue keeps the Actor type recorded at issuance; a request naming another
+/// Reissue keeps the Actr type recorded at issuance; a request naming another
 /// type is rejected even with a valid possession proof.
 #[tokio::test]
 #[serial]
-async fn test_reissue_route_rejects_changed_actor_type() {
+async fn test_reissue_route_rejects_changed_actr_type() {
     let mut env = setup_test_environment().await;
     let key_label = "linked-reissue-type-secret";
     let realm = "linked-reissue-type@example.com";
@@ -1358,7 +1348,7 @@ async fn test_reissue_route_rejects_changed_actor_type() {
     .await;
     assert!(
         matches!(response.result, Some(register_response::Result::Error(_))),
-        "reissue must not change the Actor type"
+        "reissue must not change the Actr type"
     );
 
     env.shutdown_signer().await;
@@ -1437,7 +1427,7 @@ async fn test_reissue_route_accepts_expired_recorded_proof() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actor_id = ?2")
+    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actr_id = ?2")
         .bind(now - 3600)
         .bind(initial_ok.actr_id.to_string_repr())
         .execute(pool)
@@ -1549,7 +1539,7 @@ async fn test_reissue_route_is_idempotent_across_lost_responses() {
             .expect("initial renewal token"),
     );
     let proof_rows: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM issuer_renewal_token WHERE actor_id = ?1 AND token_hash = ?2",
+        "SELECT COUNT(*) FROM issuer_renewal_token WHERE actr_id = ?1 AND token_hash = ?2",
     )
     .bind(initial_ok.actr_id.to_string_repr())
     .bind(&proof_hash)
@@ -1562,11 +1552,11 @@ async fn test_reissue_route_is_idempotent_across_lost_responses() {
     );
 
     let total_rows: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM issuer_renewal_token WHERE actor_id = ?1")
+        sqlx::query_scalar("SELECT COUNT(*) FROM issuer_renewal_token WHERE actr_id = ?1")
             .bind(initial_ok.actr_id.to_string_repr())
             .fetch_one(pool)
             .await
-            .expect("count actor tokens");
+            .expect("count actr tokens");
     assert_eq!(
         total_rows, 2,
         "three replays of one attempt must leave exactly the proof and its single successor"
@@ -1611,7 +1601,7 @@ async fn test_register_route_package_with_publisher_identity_succeeds() {
 #[tokio::test]
 #[serial]
 async fn open_service_registers_and_reissues_without_a_deployment_grant() {
-    use platform::realm::acl::ActorAcl;
+    use platform::realm::acl::ActrAcl;
 
     let mut env = setup_test_environment().await;
     let realm = "direct-open-service@example.com";
@@ -1690,17 +1680,17 @@ async fn open_service_registers_and_reissues_without_a_deployment_grant() {
     };
     assert_ne!(first.actr_id, second.actr_id);
     assert!(
-        ActorAcl::can_discover_actor(realm, front_type, &first.actr_id, service_type)
+        ActrAcl::can_discover_actr(realm, front_type, &first.actr_id, service_type)
             .await
             .unwrap()
     );
     assert!(
-        !ActorAcl::can_discover_actor(realm, front_type, &second.actr_id, service_type)
+        !ActrAcl::can_discover_actr(realm, front_type, &second.actr_id, service_type)
             .await
             .unwrap()
     );
     assert!(
-        !ActorAcl::can_discover(realm, realm, front_type, service_type)
+        !ActrAcl::can_discover(realm, realm, front_type, service_type)
             .await
             .unwrap()
     );
@@ -1714,9 +1704,9 @@ async fn open_service_registers_and_reissues_without_a_deployment_grant() {
             .result,
         Some(register_response::Result::Success(_))
     ));
-    for actor_type in ["open-service.example/echo@1.0.1", front_type] {
+    for actr_type in ["open-service.example/echo@1.0.1", front_type] {
         let mut rejected = request.clone();
-        rejected.actr_type = ActrType::from_program_identity(actor_type).unwrap();
+        rejected.actr_type = ActrType::from_program_identity(actr_type).unwrap();
         let response = post_register(app.clone(), rejected, Some(first_client)).await;
         assert!(
             matches!(response.result, Some(register_response::Result::Error(error))
@@ -1870,11 +1860,11 @@ async fn test_register_route_package_without_manifest_raw_is_rejected() {
         ws_address: None,
         manifest_raw: None,
         publisher_signature: None,
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
     let response = post_register(app, request, Some(ROUTE_KEY_LABEL)).await;
 
@@ -1890,48 +1880,21 @@ async fn test_register_route_package_without_manifest_raw_is_rejected() {
 
 #[tokio::test]
 #[serial]
-async fn test_register_route_package_without_target_is_rejected() {
+async fn test_register_route_v2_package_with_target_is_rejected() {
     let env = setup_test_environment().await;
-    let realm = "package-missing-target@example.com";
+    let realm = "package-unexpected-target@example.com";
+    let publisher = "unexpectedtarget";
+    let target = "wasm32-wasip2";
     seed_realm(realm, Some(ROUTE_KEY_LABEL)).await;
-    let manifest_raw = signed_package_for_publisher(
-        "missingtarget",
-        "PublishedService",
-        "1.0.0",
-        "wasm32-wasip1",
-    )
-    .await;
+    let (_, key) =
+        signed_package_with_generated_key(publisher, "PublishedService", "1.0.0", target).await;
     let app = create_test_router(&env).await;
-
-    let request = RegisterRequest {
-        actr_type: ActrType {
-            publisher: "missingtarget".to_string(),
-            name: "PublishedService".to_string(),
-            version: "1.0.0".to_string(),
-        },
-        realm: realm.to_string(),
-        service_spec: None,
-        acl: None,
-        service: None,
-        ws_address: None,
-        manifest_raw: Some(prost::bytes::Bytes::from(manifest_raw)),
-        publisher_signature: None,
-        target: None,
-        auth_mode: Some(RegisterAuthMode::Package as i32),
-        signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
-    };
+    let mut request =
+        signed_package_request(publisher, "PublishedService", "1.0.0", realm, target, &key);
+    request.target = Some(target.to_owned());
     let response = post_register(app, request, Some(ROUTE_KEY_LABEL)).await;
 
-    match response.result.expect("result") {
-        register_response::Result::Error(err) => {
-            assert_eq!(err.code, 400);
-        }
-        register_response::Result::Success(_) => {
-            panic!("package registration without target should be rejected")
-        }
-    }
+    assert_eq!(error_code(&response), Some(400));
 }
 
 #[tokio::test]
@@ -2150,18 +2113,17 @@ async fn test_register_route_unsigned_package_is_rejected() {
         acl: None,
         service: None,
         ws_address: None,
-        manifest_raw: Some(prost::bytes::Bytes::from(test_package_manifest(
+        manifest_raw: Some(prost::bytes::Bytes::from(unsigned_v2_manifest(
             "missing-http-publisher",
             "PackagedService",
             "1.0.0",
-            "wasm32-wasip1",
         ))),
         publisher_signature: None,
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
     let response = post_register(app, request, Some(ROUTE_KEY_LABEL)).await;
 
@@ -2232,9 +2194,10 @@ async fn test_unsigned_package_registration_is_rejected() {
     .await
     .expect("issuer");
 
+    let publisher = "missing-package-publisher";
     let mut request = RegisterRequest {
         actr_type: ActrType {
-            publisher: "missing-publisher-for-package-auth-test".to_string(),
+            publisher: publisher.to_owned(),
             name: "package-workload".to_string(),
             version: "1.0.0".to_string(),
         },
@@ -2243,20 +2206,19 @@ async fn test_unsigned_package_registration_is_rejected() {
         acl: None,
         service: None,
         ws_address: None,
-        manifest_raw: Some(prost::bytes::Bytes::from(test_package_manifest(
-            "missing-publisher-for-package-auth-test",
+        manifest_raw: Some(prost::bytes::Bytes::from(unsigned_v2_manifest(
+            publisher,
             "package-workload",
             "1.0.0",
-            "wasm32-wasip1",
         ))),
         publisher_signature: None,
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
     let response = issuer
         .issue_credential(&request, &owner(&request.realm).await)
@@ -2336,16 +2298,16 @@ async fn test_end_to_end_credential_flow() {
     .expect("Token validation should succeed");
     assert_eq!(claims.realm, TEST_REALM);
     assert!(
-        !claims.actor_id.is_empty(),
-        "Actor ID should be present in claims"
+        !claims.actr_id.is_empty(),
+        "Actr ID should be present in claims"
     );
     assert_eq!(
-        claims.actor_id,
+        claims.actr_id,
         register_ok.actr_id.to_string_repr(),
-        "Actor ID must use <serial_hex>.<realm_id>@<domain>"
+        "Actr ID must use <serial_hex>.<realm_id>@<domain>"
     );
     assert_eq!(claims.issuer, TEST_REALM);
-    assert_eq!(claims.actor_type, request.actr_type);
+    assert_eq!(claims.actr_type, request.actr_type);
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2454,10 +2416,10 @@ async fn test_issuer_creation_fails_with_wrong_shared_key() {
         target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     let resp = issuer
         .issue_credential(&request, &owner(&request.realm).await)
         .await
@@ -2521,27 +2483,22 @@ fn build_signed_manifest(
     publisher: &str,
     name: &str,
     version: &str,
-    target: &str,
+    _target: &str,
 ) -> (Vec<u8>, Vec<u8>) {
     use ed25519_dalek::Signer;
 
-    let key_id =
-        loran_publisher_registry::crypto::compute_key_id(&signing_key.verifying_key().to_bytes());
-    let manifest = format!(
-        r#"publisher = "{publisher}"
-name = "{name}"
-version = "{version}"
-signing_key_id = "{key_id}"
-
-[binary]
-path = "bin/actor.wasm"
-target = "{target}"
-hash = "0000000000000000000000000000000000000000000000000000000000000000"
-"#,
-    );
-    let manifest_bytes = manifest.into_bytes();
-    let signature = signing_key.sign(&manifest_bytes);
-    (manifest_bytes, signature.to_bytes().to_vec())
+    let mut manifest = actr_pack::ActrPackageManifest::from_toml(include_str!(
+        "../../actr-pack/tests/fixtures/registration-v2.toml"
+    ))
+    .unwrap();
+    manifest.actr.publisher = publisher.into();
+    manifest.actr.name = name.into();
+    manifest.actr.version = version.into();
+    manifest.signature.key_id =
+        loran_publisher_registry::crypto::compute_key_id(signing_key.verifying_key().as_bytes());
+    let manifest = manifest.to_toml().unwrap().into_bytes();
+    let signature = signing_key.sign(&manifest);
+    (manifest, signature.to_bytes().to_vec())
 }
 
 fn test_unix_now_secs() -> u64 {
@@ -2770,7 +2727,7 @@ async fn test_unregistered_publisher_package_runs_as_development_identity() {
         ("wrong_key", wrong_key),
         ("bad_signature", bad_signature),
     ] {
-        sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+        sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
         let response = issuer
             .issue_credential(&request, &owner(realm).await)
             .await
@@ -2816,7 +2773,7 @@ version = "1.0.0"
 signing_key_id = "{key_id}"
 
 [binary]
-path = "bin/actor.wasm"
+path = "bin/actr.wasm"
 hash = "0000000000000000000000000000000000000000000000000000000000000000"
 "#,
     );
@@ -2836,13 +2793,13 @@ hash = "0000000000000000000000000000000000000000000000000000000000000000"
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(manifest_bytes.clone())),
         publisher_signature: Some(prost::bytes::Bytes::from(sig_bytes)),
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
     let response = issuer
         .issue_credential(&request, &owner(&request.realm).await)
@@ -2874,7 +2831,7 @@ async fn test_register_replay_is_rejected() {
 
     let mut request = linked_register_request();
     request.realm = realm.to_string();
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     let body = request.encode_to_vec();
     let header = proof(ProofOp::Register, realm, &body, &key_for(key_label));
     let send = |app: Router| {
@@ -2980,13 +2937,13 @@ async fn test_retired_publisher_key_still_verifies() {
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(manifest_bytes.clone())),
         publisher_signature: Some(prost::bytes::Bytes::from(sig_bytes)),
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
     let response = issuer
         .issue_credential(&request, &owner(&request.realm).await)
@@ -3076,15 +3033,15 @@ async fn test_revoked_publisher_key_is_rejected() {
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(manifest_bytes.clone())),
         publisher_signature: Some(prost::bytes::Bytes::from(sig_bytes)),
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: Some(prost::bytes::Bytes::from(
             key_revoked.verifying_key().to_bytes().to_vec(),
         )),
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
     let response = issuer
         .issue_credential(&request, &owner(&request.realm).await)
@@ -3151,13 +3108,13 @@ async fn test_manifest_identity_mismatch_rejected() {
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(manifest_bytes.clone())),
         publisher_signature: Some(prost::bytes::Bytes::from(sig_bytes)),
-        target: Some("wasm32-wasip1".to_string()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: None,
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
     let response = issuer
         .issue_credential(&request, &owner(&request.realm).await)
@@ -3191,7 +3148,6 @@ struct PackageFixture {
     sig_bytes: Vec<u8>,
     publisher: String,
     name: String,
-    target: String,
 }
 
 async fn package_fixture(publisher: &str, name: &str, target: &str) -> PackageFixture {
@@ -3227,7 +3183,6 @@ async fn package_fixture(publisher: &str, name: &str, target: &str) -> PackageFi
         sig_bytes,
         publisher: publisher.to_string(),
         name: name.to_string(),
-        target: target.to_string(),
     }
 }
 
@@ -3246,15 +3201,15 @@ fn base_package_request(fx: &PackageFixture, realm: &str) -> RegisterRequest {
         ws_address: None,
         manifest_raw: Some(prost::bytes::Bytes::from(fx.manifest_bytes.clone())),
         publisher_signature: Some(prost::bytes::Bytes::from(fx.sig_bytes.clone())),
-        target: Some(fx.target.clone()),
+        target: None,
         auth_mode: Some(RegisterAuthMode::Package as i32),
         signing_public_key: Some(prost::bytes::Bytes::from(
             fx.key.verifying_key().to_bytes().to_vec(),
         )),
-        actor_public_key: None,
-        actor_key_proof: None,
+        actr_public_key: None,
+        actr_key_proof: None,
     };
-    sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+    sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
     request
 }
 
@@ -3310,23 +3265,23 @@ async fn test_renew_rotation_deletes_expired_token_rows() {
         register_response::Result::Success(ok) => ok,
         register_response::Result::Error(error) => panic!("register failed: {error:?}"),
     };
-    let actor_id = initial_ok.actr_id;
+    let actr_id = initial_ok.actr_id;
     let renewal_token = initial_ok.renewal_token.expect("initial renewal token");
-    let actor_id_repr = actor_id.to_string_repr();
+    let actr_id_repr = actr_id.to_string_repr();
     let now = test_unix_now_secs() as i64;
     let pool = platform::storage::db::get_database().get_pool();
 
-    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actor_id = ?2")
+    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actr_id = ?2")
         .bind(now + 60)
-        .bind(&actor_id_repr)
+        .bind(&actr_id_repr)
         .execute(pool)
         .await
         .expect("move presented token into rotation window");
     sqlx::query(
-        "INSERT INTO issuer_renewal_token (actor_id, token_hash, expires_at, created_at)
+        "INSERT INTO issuer_renewal_token (actr_id, token_hash, expires_at, created_at)
          VALUES (?1, ?2, ?3, ?4)",
     )
-    .bind(&actor_id_repr)
+    .bind(&actr_id_repr)
     .bind(vec![0xEE; 32])
     .bind(now - 1)
     .bind(now - 10)
@@ -3337,7 +3292,7 @@ async fn test_renew_rotation_deletes_expired_token_rows() {
     let response = post_renew(
         app,
         RenewCredentialRequest {
-            actr_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             renewal_token,
             attempt_id: control_attempt_id(),
         },
@@ -3350,9 +3305,9 @@ async fn test_renew_rotation_deletes_expired_token_rows() {
 
     let expired_rows: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM issuer_renewal_token
-         WHERE actor_id = ?1 AND expires_at <= ?2",
+         WHERE actr_id = ?1 AND expires_at <= ?2",
     )
-    .bind(&actor_id_repr)
+    .bind(&actr_id_repr)
     .bind(now)
     .fetch_one(pool)
     .await
@@ -3370,21 +3325,21 @@ async fn test_renew_route_replays_exact_response_and_single_state_change() {
     let mut env = setup_test_environment().await;
     let app = create_test_router(&env).await;
     let (_, initial_ok) =
-        register_linked_actor(&app, "renew-idempotency@example.com", "renew-replay-secret").await;
-    let actor_id = initial_ok.actr_id.clone();
-    let actor_id_repr = actor_id.to_string_repr();
+        register_linked_actr(&app, "renew-idempotency@example.com", "renew-replay-secret").await;
+    let actr_id = initial_ok.actr_id.clone();
+    let actr_id_repr = actr_id.to_string_repr();
     let pool = platform::storage::db::get_database().get_pool();
 
     // Put the token in its rotation window so the renewal changes state.
     let now = test_unix_now_secs() as i64;
-    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actor_id = ?2")
+    sqlx::query("UPDATE issuer_renewal_token SET expires_at = ?1 WHERE actr_id = ?2")
         .bind(now + 60)
-        .bind(&actor_id_repr)
+        .bind(&actr_id_repr)
         .execute(pool)
         .await
         .expect("move token into rotation window");
     let request = RenewCredentialRequest {
-        actr_id: actor_id.clone(),
+        actr_id: actr_id.clone(),
         renewal_token: initial_ok
             .renewal_token
             .clone()
@@ -3411,16 +3366,16 @@ async fn test_renew_route_replays_exact_response_and_single_state_change() {
 
     let attempts: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM issuer_control_attempt
-         WHERE operation = 'renew' AND actor_id = ?1 AND state = 1",
+         WHERE operation = 'renew' AND actr_id = ?1 AND state = 1",
     )
-    .bind(&actor_id_repr)
+    .bind(&actr_id_repr)
     .fetch_one(pool)
     .await
     .expect("count completed renew attempts");
     assert_eq!(attempts, 1);
     let tokens: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM issuer_renewal_token WHERE actor_id = ?1")
-            .bind(&actor_id_repr)
+        sqlx::query_scalar("SELECT COUNT(*) FROM issuer_renewal_token WHERE actr_id = ?1")
+            .bind(&actr_id_repr)
             .fetch_one(pool)
             .await
             .expect("count tokens");
@@ -3438,7 +3393,7 @@ async fn test_renew_attempt_id_body_mismatch_returns_conflict() {
     let mut env = setup_test_environment().await;
     let app = create_test_router(&env).await;
     let (_, initial_ok) =
-        register_linked_actor(&app, "renew-conflict@example.com", "renew-conflict-secret").await;
+        register_linked_actr(&app, "renew-conflict@example.com", "renew-conflict-secret").await;
     let first = RenewCredentialRequest {
         actr_id: initial_ok.actr_id.clone(),
         renewal_token: initial_ok.renewal_token.expect("initial renewal token"),
@@ -3459,7 +3414,8 @@ async fn test_renew_attempt_id_body_mismatch_returns_conflict() {
 }
 
 /// Package provenance matrix for a publisher in the registry: the control row
-/// verifies with the Publisher's key; every tampered row is rejected (403).
+/// verifies with the Publisher's key; tampered provenance is rejected (403).
+/// A target on a v2 request is a format error (400).
 /// A different key never falls back to a development identity, because the
 /// registry holds the publisher name.
 #[tokio::test]
@@ -3471,8 +3427,13 @@ async fn test_package_signature_matrix() {
         ("control", true, &|_r, _f| {}),
         ("other_key_for_trusted_name", false, &|r, f| {
             // A validly self-signed manifest under the trusted publisher name.
-            let (manifest, signature) =
-                build_signed_manifest(&f.wrong_key, &f.publisher, &f.name, "1.0.0", &f.target);
+            let (manifest, signature) = build_signed_manifest(
+                &f.wrong_key,
+                &f.publisher,
+                &f.name,
+                "1.0.0",
+                "wasm32-wasip2",
+            );
             r.manifest_raw = Some(prost::bytes::Bytes::from(manifest));
             r.publisher_signature = Some(prost::bytes::Bytes::from(signature));
             r.signing_public_key = Some(prost::bytes::Bytes::from(
@@ -3512,7 +3473,7 @@ async fn test_package_signature_matrix() {
     for (label, expect_success, mutation) in cases {
         let mut request = base_package_request(&fx, TEST_REALM);
         mutation(&mut request, &fx);
-        sign_test_actor_key(&mut request, ActorKeyProofOperation::Register);
+        sign_test_actr_key(&mut request, ActrKeyProofOperation::Register);
 
         let response = fx
             .issuer
@@ -3523,11 +3484,10 @@ async fn test_package_signature_matrix() {
             (register_response::Result::Success(ok), true) => {
                 assert_eq!(development(&ok), None, "case {label}: Publisher identity");
             }
-            (register_response::Result::Error(err), false) => assert_eq!(
-                err.code, 403,
-                "case {label}: expected PublisherNotVerified (403), got {}",
-                err.code
-            ),
+            (register_response::Result::Error(err), false) => {
+                let expected = if *label == "tamper_target" { 400 } else { 403 };
+                assert_eq!(err.code, expected, "case {label}");
+            }
             (register_response::Result::Success(_), false) => {
                 panic!("case {label}: tamper should be rejected, got success")
             }
@@ -3608,7 +3568,7 @@ async fn test_impersonating_a_trusted_publisher_is_rejected() {
     let fx = package_fixture("trusted.example", "Notes", "wasm32-wasip1").await;
     let impostor = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
 
-    for publisher in ["trusted.example", "Trusted.Example"] {
+    for (publisher, expected) in [("trusted.example", 403), ("Trusted.Example", 400)] {
         let request = signed_package_request(
             publisher,
             "Notes",
@@ -3624,7 +3584,7 @@ async fn test_impersonating_a_trusted_publisher_is_rejected() {
             .expect("issue");
         assert_eq!(
             error_code(&response),
-            Some(403),
+            Some(expected),
             "{publisher}: impersonation must be rejected: {response:?}"
         );
     }
@@ -3820,11 +3780,11 @@ async fn post_renew_raw(
     )
 }
 
-/// AIS-04: an actor placed on the revocation list can no longer renew, even
+/// AIS-04: an actr placed on the revocation list can no longer renew, even
 /// while it still holds a valid, unexpired renewal token.
 #[tokio::test]
 #[serial]
-async fn test_renew_rejected_after_actor_revoked() {
+async fn test_renew_rejected_after_actr_revoked() {
     let mut env = setup_test_environment().await;
     let key_label = "linked-revoked-renew-secret";
     let realm = "linked-revoked-renew@example.com";
@@ -3839,9 +3799,9 @@ async fn test_renew_rejected_after_actor_revoked() {
         register_response::Result::Error(err) => panic!("register failed: {err:?}"),
     };
 
-    issuer::renewal::revoke_actor(&ok.actr_id, "security-review-test")
+    issuer::renewal::revoke_actr(&ok.actr_id, "security-review-test")
         .await
-        .expect("revoke actor");
+        .expect("revoke actr");
 
     let renew_request = RenewCredentialRequest {
         actr_id: ok.actr_id.clone(),
@@ -3852,14 +3812,14 @@ async fn test_renew_rejected_after_actor_revoked() {
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,
-        "a revoked actor must be forbidden from renewing"
+        "a revoked actr must be forbidden from renewing"
     );
     match response.result.expect("renew result") {
         renew_credential_response::Result::Error(err) => {
-            assert_eq!(err.code, 403, "revoked actor renew must be forbidden");
+            assert_eq!(err.code, 403, "revoked actr renew must be forbidden");
         }
         renew_credential_response::Result::Success(_) => {
-            panic!("a revoked actor must not be able to renew")
+            panic!("a revoked actr must not be able to renew")
         }
     }
 
@@ -3867,14 +3827,14 @@ async fn test_renew_rejected_after_actor_revoked() {
 }
 
 /// A replayed rejection is the stored response as is: it says nothing about
-/// the actor to a caller that never proved it holds its renewal token. A
+/// the actr to a caller that never proved it holds its renewal token. A
 /// replayed credential is rechecked, so it does not bypass a revocation.
 #[tokio::test]
 #[serial]
 async fn test_renew_replay_rechecks_only_issued_credentials() {
     let mut env = setup_test_environment().await;
     let app = create_test_router(&env).await;
-    let (_, ok) = register_linked_actor(
+    let (_, ok) = register_linked_actr(
         &app,
         "renew-replay-oracle@example.com",
         "renew-oracle-secret",
@@ -3895,9 +3855,9 @@ async fn test_renew_replay_rechecks_only_issued_credentials() {
     };
     let issued = post_renew(app.clone(), renewed.clone()).await;
 
-    issuer::renewal::revoke_actor(&ok.actr_id, "replay oracle")
+    issuer::renewal::revoke_actr(&ok.actr_id, "replay oracle")
         .await
-        .expect("revoke actor");
+        .expect("revoke actr");
 
     let (status, replayed) = post_renew_raw(app.clone(), guess).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -3910,10 +3870,10 @@ async fn test_renew_replay_rechecks_only_issued_credentials() {
     env.shutdown_signer().await;
 }
 
-/// AIS-04: an actor placed on the revocation list can no longer reissue.
+/// AIS-04: an actr placed on the revocation list can no longer reissue.
 #[tokio::test]
 #[serial]
-async fn test_reissue_rejected_after_actor_revoked() {
+async fn test_reissue_rejected_after_actr_revoked() {
     let mut env = setup_test_environment().await;
     let key_label = "linked-revoked-reissue-secret";
     let realm = "linked-revoked-reissue@example.com";
@@ -3928,9 +3888,9 @@ async fn test_reissue_rejected_after_actor_revoked() {
         register_response::Result::Error(err) => panic!("register failed: {err:?}"),
     };
 
-    issuer::renewal::revoke_actor(&ok.actr_id, "security-review-test")
+    issuer::renewal::revoke_actr(&ok.actr_id, "security-review-test")
         .await
-        .expect("revoke actor");
+        .expect("revoke actr");
 
     let response = post_reissue(
         app,
@@ -3945,10 +3905,10 @@ async fn test_reissue_rejected_after_actor_revoked() {
     .await;
     match response.result.expect("reissue result") {
         register_response::Result::Error(err) => {
-            assert_eq!(err.code, 403, "revoked actor reissue must be forbidden");
+            assert_eq!(err.code, 403, "revoked actr reissue must be forbidden");
         }
         register_response::Result::Success(_) => {
-            panic!("a revoked actor must not be able to reissue")
+            panic!("a revoked actr must not be able to reissue")
         }
     }
 
@@ -3959,7 +3919,7 @@ async fn test_reissue_rejected_after_actor_revoked() {
 /// was suspended after issuance must block re-issuance for its packages.
 #[tokio::test]
 #[serial]
-async fn test_issue_for_actor_rejected_after_publisher_suspended() {
+async fn test_issue_for_actr_rejected_after_publisher_suspended() {
     let env = setup_test_environment().await;
     let issuer = create_test_issuer(&env).await;
     let realm = "renew-suspended-publisher@example.com";
@@ -3999,7 +3959,7 @@ async fn test_issue_for_actor_rejected_after_publisher_suspended() {
         .expect("suspend publisher");
 
     let err = issuer
-        .issue_credential_for_actor(&ok.actr_id, &owner(&ok.actr_id.realm).await)
+        .issue_credential_for_actr(&ok.actr_id, &owner(&ok.actr_id.realm).await)
         .await
         .expect_err("a suspended publisher must block re-issuance");
     assert!(
@@ -4018,7 +3978,7 @@ async fn test_reissue_proof_is_consumed_by_one_attempt() {
     let app = create_test_router(&env).await;
     let key_label = "linked-proof-consumed-secret";
     let (registration, initial_ok) =
-        register_linked_actor(&app, "linked-proof-consumed@example.com", key_label).await;
+        register_linked_actr(&app, "linked-proof-consumed@example.com", key_label).await;
 
     let mut request = ReissueCredentialRequest {
         actr_id: initial_ok.actr_id.clone(),
@@ -4026,7 +3986,7 @@ async fn test_reissue_proof_is_consumed_by_one_attempt() {
         renewal_proof: initial_ok.renewal_token.clone(),
         attempt_id: control_attempt_id(),
     };
-    sign_test_actor_key(&mut request.registration, ActorKeyProofOperation::Reissue);
+    sign_test_actr_key(&mut request.registration, ActrKeyProofOperation::Reissue);
     let first = post_reissue(app.clone(), request.clone(), Some(key_label)).await;
     assert_eq!(error_code(&first), None, "first reissue must succeed");
 
@@ -4063,7 +4023,7 @@ async fn test_reissue_replay_requires_the_original_request() {
         renewal_proof: initial.renewal_token,
         attempt_id: control_attempt_id(),
     };
-    sign_test_actor_key(&mut request.registration, ActorKeyProofOperation::Reissue);
+    sign_test_actr_key(&mut request.registration, ActrKeyProofOperation::Reissue);
     let first = post_reissue(app.clone(), request.clone(), Some(DEFAULT_KEY_LABEL)).await;
     assert!(matches!(
         &first.result,
@@ -4084,9 +4044,9 @@ async fn test_reissue_replay_requires_the_original_request() {
     let mut missing_signature = request.clone();
     missing_signature.registration.publisher_signature = None;
     mutations.push(missing_signature);
-    let mut wrong_actor = request.clone();
-    wrong_actor.actr_id.serial_number += 1;
-    mutations.push(wrong_actor);
+    let mut wrong_actr = request.clone();
+    wrong_actr.actr_id.serial_number += 1;
+    mutations.push(wrong_actr);
     let mut wrong_target = request.clone();
     wrong_target.registration.target = Some("aarch64-apple-darwin".to_string());
     mutations.push(wrong_target);
@@ -4100,8 +4060,8 @@ async fn test_reissue_replay_requires_the_original_request() {
         assert_eq!(error_code(&response), Some(409));
     }
 
-    // A stored response must not bypass an actor revocation either.
-    issuer::renewal::revoke_actor(&request.actr_id, "replay regression")
+    // A stored response must not bypass an actr revocation either.
+    issuer::renewal::revoke_actr(&request.actr_id, "replay regression")
         .await
         .unwrap();
     let revoked = post_reissue(app, request, Some(DEFAULT_KEY_LABEL)).await;
@@ -4115,14 +4075,14 @@ async fn test_reissue_attempt_id_body_mismatch_returns_conflict() {
     let app = create_test_router(&env).await;
     let key_label = "reissue-conflict-secret";
     let (registration, initial_ok) =
-        register_linked_actor(&app, "reissue-conflict@example.com", key_label).await;
+        register_linked_actr(&app, "reissue-conflict@example.com", key_label).await;
     let mut request = ReissueCredentialRequest {
         actr_id: initial_ok.actr_id,
         registration,
         renewal_proof: initial_ok.renewal_token,
         attempt_id: control_attempt_id(),
     };
-    sign_test_actor_key(&mut request.registration, ActorKeyProofOperation::Reissue);
+    sign_test_actr_key(&mut request.registration, ActrKeyProofOperation::Reissue);
     let first = post_reissue(app.clone(), request.clone(), Some(key_label)).await;
     assert_eq!(error_code(&first), None);
 
@@ -4144,14 +4104,14 @@ async fn test_reissue_replay_after_response_expiry_returns_gone() {
     let app = create_test_router(&env).await;
     let key_label = "reissue-gone-secret";
     let (registration, initial_ok) =
-        register_linked_actor(&app, "reissue-gone@example.com", key_label).await;
+        register_linked_actr(&app, "reissue-gone@example.com", key_label).await;
     let mut request = ReissueCredentialRequest {
         actr_id: initial_ok.actr_id.clone(),
         registration,
         renewal_proof: initial_ok.renewal_token.clone(),
         attempt_id: control_attempt_id(),
     };
-    sign_test_actor_key(&mut request.registration, ActorKeyProofOperation::Reissue);
+    sign_test_actr_key(&mut request.registration, ActrKeyProofOperation::Reissue);
     let first = post_reissue(app.clone(), request.clone(), Some(key_label)).await;
     assert_eq!(error_code(&first), None);
 
@@ -4186,7 +4146,7 @@ async fn test_reissue_attempt_in_progress_returns_too_early() {
     let app = create_test_router(&env).await;
     let key_label = "reissue-in-progress-secret";
     let (registration, initial_ok) =
-        register_linked_actor(&app, "reissue-in-progress@example.com", key_label).await;
+        register_linked_actr(&app, "reissue-in-progress@example.com", key_label).await;
     let request = ReissueCredentialRequest {
         actr_id: initial_ok.actr_id.clone(),
         registration,
@@ -4202,7 +4162,7 @@ async fn test_reissue_attempt_in_progress_returns_too_early() {
     let body_hash = <sha2::Sha256 as sha2::Digest>::digest(request.encode_to_vec()).to_vec();
     sqlx::query(
         "INSERT INTO issuer_control_attempt (
-            operation, attempt_id, actor_id, request_hash, state, lease_id,
+            operation, attempt_id, actr_id, request_hash, state, lease_id,
             lease_expires_at, tombstone_expires_at, created_at, updated_at
          ) VALUES ('reissue', ?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, ?7)",
     )
@@ -4271,7 +4231,7 @@ async fn test_package_renewal_enforces_publisher_status() {
     };
     let pool = platform::storage::db::get_database().get_pool();
     let mode: i32 = sqlx::query_scalar(
-        "SELECT auth_mode FROM issued_actor_identity WHERE realm = ? AND serial_number = ?",
+        "SELECT auth_mode FROM issued_actr_identity WHERE realm = ? AND serial_number = ?",
     )
     .bind(TEST_REALM)
     .bind(initial.actr_id.serial_number as i64)
@@ -4289,7 +4249,7 @@ async fn test_package_renewal_enforces_publisher_status() {
 
     for legacy in [false, true] {
         if legacy {
-            sqlx::query("UPDATE issued_actor_identity SET auth_mode = NULL WHERE realm = ? AND serial_number = ?")
+            sqlx::query("UPDATE issued_actr_identity SET auth_mode = NULL WHERE realm = ? AND serial_number = ?")
                 .bind(TEST_REALM).bind(initial.actr_id.serial_number as i64)
                 .execute(pool).await.unwrap();
         }
@@ -4360,7 +4320,7 @@ async fn test_renew_with_a_token_consumed_by_reissue() {
     let app = create_test_router(&env).await;
     let key_label = "renew-consumed-secret";
     let (registration, initial_ok) =
-        register_linked_actor(&app, "renew-consumed@example.com", key_label).await;
+        register_linked_actr(&app, "renew-consumed@example.com", key_label).await;
     let old_token = initial_ok.renewal_token.clone().expect("renewal token");
 
     let reissued = post_reissue(
@@ -4395,7 +4355,7 @@ async fn test_renew_with_a_token_consumed_by_reissue() {
     let pool = platform::storage::db::get_database().get_pool();
     sqlx::query(
         "UPDATE issuer_renewal_token SET created_at = created_at - 301
-         WHERE actor_id = ?1 AND token_hash = ?2",
+         WHERE actr_id = ?1 AND token_hash = ?2",
     )
     .bind(initial_ok.actr_id.to_string_repr())
     .bind(issuer::renewal::hash_token(
@@ -4432,7 +4392,7 @@ async fn test_renew_does_not_reveal_realm_state_before_authentication() {
     let mut env = setup_test_environment().await;
     let app = create_test_router(&env).await;
     let realm = "renew-hidden-state@example.com";
-    let (_, ok) = register_linked_actor(&app, realm, "renew-hidden-secret").await;
+    let (_, ok) = register_linked_actr(&app, realm, "renew-hidden-secret").await;
     platform::realm::Realm::set_enabled(realm, false)
         .await
         .expect("suspend realm");
@@ -4649,15 +4609,15 @@ async fn test_only_the_owner_registers_the_service() {
     );
 }
 
-/// Revoking a key stops its Actors; another key of the same member reissues
+/// Revoking a key stops its Actrs; another key of the same member reissues
 /// them and moves them to itself.
 #[tokio::test]
 #[serial]
-async fn test_a_revoked_key_disables_its_actors_until_the_member_reissues() {
+async fn test_a_revoked_key_disables_its_actrs_until_the_member_reissues() {
     let mut env = setup_test_environment().await;
     let app = create_test_router(&env).await;
     let realm = "key-revoked@example.com";
-    let (registration, ok) = register_linked_actor(&app, realm, "revoked-first").await;
+    let (registration, ok) = register_linked_actr(&app, realm, "revoked-first").await;
     let owner = owner(realm).await;
     let second = add_second_client(realm, &owner, "revoked-second").await;
     let token = ok.renewal_token.clone().unwrap();
@@ -4675,7 +4635,7 @@ async fn test_a_revoked_key_disables_its_actors_until_the_member_reissues() {
     auth.auth_handle(&old_turn.username, "turn.test", source)
         .unwrap();
 
-    // Another key of the member does not renew the Actor.
+    // Another key of the member does not renew the Actr.
     let renew = RenewCredentialRequest {
         actr_id: ok.actr_id.clone(),
         renewal_token: token.clone(),
@@ -4694,13 +4654,13 @@ async fn test_a_revoked_key_disables_its_actors_until_the_member_reissues() {
     membership::revoke_client(&second, &owner.key_id)
         .await
         .unwrap();
-    assert!(membership::actor_disabled(&ok.actr_id).await.unwrap());
+    assert!(membership::actr_disabled(&ok.actr_id).await.unwrap());
     // The revoked key signs nothing.
     let (status, response) = post_renew_raw(app.clone(), renew).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(renew_message(&response).starts_with("client_revoked:"));
 
-    // The member's other key reissues the Actor and becomes its key.
+    // The member's other key reissues the Actr and becomes its key.
     let reissue = ReissueCredentialRequest {
         actr_id: ok.actr_id.clone(),
         registration,
@@ -4716,19 +4676,19 @@ async fn test_a_revoked_key_disables_its_actors_until_the_member_reissues() {
     let claims =
         actr_protocol::IdentityClaims::decode(reissued.credential.claims.as_ref()).unwrap();
     assert_eq!(claims.client_key, second.key_id);
-    assert!(!membership::actor_disabled(&ok.actr_id).await.unwrap());
+    assert!(!membership::actr_disabled(&ok.actr_id).await.unwrap());
     for _ in 0..100 {
         // The follower publishes the new binding before clearing the disabled
         // flag. Wait for both parts of that transition before authenticating.
         if inactive.matches_binding(&ok.actr_id.to_string_repr(), &second.key_id)
-            && !inactive.contains_actor(&ok.actr_id.to_string_repr())
+            && !inactive.contains_actr(&ok.actr_id.to_string_repr())
         {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     assert!(inactive.matches_binding(&ok.actr_id.to_string_repr(), &second.key_id));
-    assert!(!inactive.contains_actor(&ok.actr_id.to_string_repr()));
+    assert!(!inactive.contains_actr(&ok.actr_id.to_string_repr()));
     assert!(
         auth.auth_handle(&old_turn.username, "turn.test", source)
             .is_err()
@@ -5609,12 +5569,12 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         renewal_token: ok.renewal_token.clone().unwrap().to_vec(),
         public_key: identity_key.public,
         admission_commitment: identity_key.admission_commitment(),
-        actor: Some(actr_relay_security::ActorChannelEnrollment {
+        actr: Some(actr_relay_security::ActrChannelEnrollment {
             policy_digest: [21; 32],
-            actor_state_digest: [22; 32],
+            actr_state_digest: [22; 32],
             runtime_instance_id: "runtime-integration".into(),
-            actor_credential: ok.credential.encode_to_vec(),
-            actor_credential_digest: <sha2::Sha256 as sha2::Digest>::digest(
+            actr_credential: ok.credential.encode_to_vec(),
+            actr_credential_digest: <sha2::Sha256 as sha2::Digest>::digest(
                 ok.credential.encode_to_vec(),
             )
             .into(),
@@ -5669,7 +5629,7 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         renewal_token: vec![9; 32],
         public_key: enrollment.public_key,
         admission_commitment: enrollment.admission_commitment,
-        actor: None,
+        actr: None,
     };
     assert_eq!(
         request(app.clone(), &invalid, Some(DEFAULT_KEY_LABEL))
@@ -5682,7 +5642,7 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         renewal_token: enrollment.renewal_token.clone(),
         public_key: enrollment.public_key,
         admission_commitment: [0; 32],
-        actor: None,
+        actr: None,
     };
     assert_eq!(
         request(app.clone(), &invalid_commitment, Some(DEFAULT_KEY_LABEL))
@@ -5691,19 +5651,19 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         StatusCode::BAD_REQUEST
     );
 
-    let with_actor = |actor| actr_relay_security::IdentityRequest {
+    let with_actr = |actr| actr_relay_security::IdentityRequest {
         endpoint: enrollment.endpoint.clone(),
         renewal_token: enrollment.renewal_token.clone(),
         public_key: enrollment.public_key,
         admission_commitment: enrollment.admission_commitment,
-        actor: Some(actor),
+        actr: Some(actr),
     };
-    let mut digest_mismatch = enrollment.actor.clone().unwrap();
-    digest_mismatch.actor_credential_digest[0] ^= 1;
+    let mut digest_mismatch = enrollment.actr.clone().unwrap();
+    digest_mismatch.actr_credential_digest[0] ^= 1;
     assert_eq!(
         request(
             app.clone(),
-            &with_actor(digest_mismatch),
+            &with_actr(digest_mismatch),
             Some(DEFAULT_KEY_LABEL),
         )
         .await
@@ -5711,18 +5671,18 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         StatusCode::BAD_REQUEST
     );
 
-    let mut bad_signature = enrollment.actor.clone().unwrap();
+    let mut bad_signature = enrollment.actr.clone().unwrap();
     let mut bad_signature_credential = ok.credential.clone();
     let mut invalid_signature = bad_signature_credential.signature.to_vec();
     invalid_signature[0] ^= 1;
     bad_signature_credential.signature = invalid_signature.into();
-    bad_signature.actor_credential = bad_signature_credential.encode_to_vec();
-    bad_signature.actor_credential_digest =
-        actr_relay_security::actor_credential_digest(&bad_signature.actor_credential);
+    bad_signature.actr_credential = bad_signature_credential.encode_to_vec();
+    bad_signature.actr_credential_digest =
+        actr_relay_security::actr_credential_digest(&bad_signature.actr_credential);
     assert_eq!(
         request(
             app.clone(),
-            &with_actor(bad_signature),
+            &with_actr(bad_signature),
             Some(DEFAULT_KEY_LABEL),
         )
         .await
@@ -5751,31 +5711,31 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
     let mut expired_claims = original_claims.clone();
     expired_claims.expires_at = issuer::renewal::now_secs() as u64;
     let expired_credential = resign(&signer_client, &ok.credential, expired_claims).await;
-    let mut expired = enrollment.actor.clone().unwrap();
-    expired.actor_credential = expired_credential.encode_to_vec();
-    expired.actor_credential_digest =
-        actr_relay_security::actor_credential_digest(&expired.actor_credential);
+    let mut expired = enrollment.actr.clone().unwrap();
+    expired.actr_credential = expired_credential.encode_to_vec();
+    expired.actr_credential_digest =
+        actr_relay_security::actr_credential_digest(&expired.actr_credential);
     assert_eq!(
-        request(app.clone(), &with_actor(expired), Some(DEFAULT_KEY_LABEL))
+        request(app.clone(), &with_actr(expired), Some(DEFAULT_KEY_LABEL))
             .await
             .0,
         StatusCode::UNAUTHORIZED,
-        "a correctly signed but expired Actor credential must not be issued a channel certificate"
+        "a correctly signed but expired Actr credential must not be issued a channel certificate"
     );
 
-    let mut other_actor_claims = original_claims;
-    let mut other_actor = ok.actr_id.clone();
-    other_actor.serial_number += 1;
-    other_actor_claims.actor_id = other_actor.to_string_repr();
-    let other_actor_credential = resign(&signer_client, &ok.credential, other_actor_claims).await;
-    let mut other_actor_enrollment = enrollment.actor.clone().unwrap();
-    other_actor_enrollment.actor_credential = other_actor_credential.encode_to_vec();
-    other_actor_enrollment.actor_credential_digest =
-        actr_relay_security::actor_credential_digest(&other_actor_enrollment.actor_credential);
+    let mut other_actr_claims = original_claims;
+    let mut other_actr = ok.actr_id.clone();
+    other_actr.serial_number += 1;
+    other_actr_claims.actr_id = other_actr.to_string_repr();
+    let other_actr_credential = resign(&signer_client, &ok.credential, other_actr_claims).await;
+    let mut other_actr_enrollment = enrollment.actr.clone().unwrap();
+    other_actr_enrollment.actr_credential = other_actr_credential.encode_to_vec();
+    other_actr_enrollment.actr_credential_digest =
+        actr_relay_security::actr_credential_digest(&other_actr_enrollment.actr_credential);
     assert_eq!(
         request(
             app.clone(),
-            &with_actor(other_actor_enrollment),
+            &with_actr(other_actr_enrollment),
             Some(DEFAULT_KEY_LABEL),
         )
         .await
@@ -5788,14 +5748,14 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
     let issued: actr_relay_security::IssuedIdentity = serde_json::from_slice(&body).unwrap();
     let claims: actr_relay_security::IdentityClaims =
         serde_json::from_slice(&issued.certificate.claims).unwrap();
-    assert_eq!(claims.actor_type, registered_type(&ok).to_string_repr());
+    assert_eq!(claims.actr_type, registered_type(&ok).to_string_repr());
     assert_eq!(
         claims.client_key,
         client_key_id(&key_for(DEFAULT_KEY_LABEL).verifying_key().to_bytes())
     );
-    let actor_certificate = issued.actor_certificate.clone().expect("Actor certificate");
-    let actor_claims = actr_relay_security::verify_actor_channel_certificate(
-        &actor_certificate,
+    let actr_certificate = issued.actr_certificate.clone().expect("Actr certificate");
+    let actr_claims = actr_relay_security::verify_actr_channel_certificate(
+        &actr_certificate,
         &issued.issuer,
         TEST_REALM,
         &ok.actr_id.to_string_repr(),
@@ -5803,32 +5763,29 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
         issuer::renewal::now_secs() as u64,
     )
     .unwrap();
-    assert_eq!(actor_claims.actor_id, ok.actr_id.to_string_repr());
+    assert_eq!(actr_claims.actr_id, ok.actr_id.to_string_repr());
+    assert_eq!(actr_claims.actr_type, registered_type(&ok).to_string_repr());
+    assert_eq!(actr_claims.runtime_instance_id, "runtime-integration");
+    assert_eq!(actr_claims.policy_digest, [21; 32]);
+    assert_eq!(actr_claims.actr_state_digest, [22; 32]);
     assert_eq!(
-        actor_claims.actor_type,
-        registered_type(&ok).to_string_repr()
-    );
-    assert_eq!(actor_claims.runtime_instance_id, "runtime-integration");
-    assert_eq!(actor_claims.policy_digest, [21; 32]);
-    assert_eq!(actor_claims.actor_state_digest, [22; 32]);
-    assert_eq!(
-        actor_claims.actor_credential_digest,
-        actr_relay_security::actor_credential_digest(&ok.credential.encode_to_vec())
+        actr_claims.actr_credential_digest,
+        actr_relay_security::actr_credential_digest(&ok.credential.encode_to_vec())
     );
     let credential_claims =
         actr_protocol::IdentityClaims::decode(ok.credential.claims.as_ref()).unwrap();
-    assert!(actor_claims.expires_at <= claims.expires_at);
-    assert!(actor_claims.expires_at <= credential_claims.expires_at);
+    assert!(actr_claims.expires_at <= claims.expires_at);
+    assert!(actr_claims.expires_at <= credential_claims.expires_at);
     if let Some(renewal_expiry) = ok.renewal_token_expires_at {
-        assert!(actor_claims.expires_at <= renewal_expiry.seconds as u64);
+        assert!(actr_claims.expires_at <= renewal_expiry.seconds as u64);
     }
-    let actor_key = actr_relay_security::ActorIdentityKey::from_bytes(
-        test_actor_key(&linked_register_request()).to_bytes(),
+    let actr_key = actr_relay_security::ActrIdentityKey::from_bytes(
+        test_actr_key(&linked_register_request()).to_bytes(),
     );
-    actr_relay_security::ActorChannelIdentity::certify(
+    actr_relay_security::ActrChannelIdentity::certify(
         identity_key.clone(),
-        actor_key,
-        actor_certificate,
+        actr_key,
+        actr_certificate,
         issued.issuer.clone(),
         TEST_REALM,
         &ok.actr_id.to_string_repr(),
@@ -5850,21 +5807,21 @@ async fn relay_enrollment_requires_bound_client_and_private_renewal_proof() {
     short_lived_claims.expires_at = issuer::renewal::now_secs() as u64 + 60;
     let short_expiry = short_lived_claims.expires_at;
     let short_credential = resign(&signer_client, &ok.credential, short_lived_claims).await;
-    let mut short_enrollment = enrollment.actor.clone().unwrap();
-    short_enrollment.actor_credential = short_credential.encode_to_vec();
-    short_enrollment.actor_credential_digest =
-        actr_relay_security::actor_credential_digest(&short_enrollment.actor_credential);
+    let mut short_enrollment = enrollment.actr.clone().unwrap();
+    short_enrollment.actr_credential = short_credential.encode_to_vec();
+    short_enrollment.actr_credential_digest =
+        actr_relay_security::actr_credential_digest(&short_enrollment.actr_credential);
     let (status, body) = request(
         app.clone(),
-        &with_actor(short_enrollment),
+        &with_actr(short_enrollment),
         Some(DEFAULT_KEY_LABEL),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     let short_issued: actr_relay_security::IssuedIdentity = serde_json::from_slice(&body).unwrap();
-    let short_actor_claims: actr_relay_security::ActorChannelClaims =
-        serde_json::from_slice(&short_issued.actor_certificate.unwrap().claims).unwrap();
-    assert_eq!(short_actor_claims.expires_at, short_expiry);
+    let short_actr_claims: actr_relay_security::ActrChannelClaims =
+        serde_json::from_slice(&short_issued.actr_certificate.unwrap().claims).unwrap();
+    assert_eq!(short_actr_claims.expires_at, short_expiry);
 
     sqlx::query("UPDATE realm SET enabled = 0 WHERE name = ?")
         .bind(TEST_REALM)

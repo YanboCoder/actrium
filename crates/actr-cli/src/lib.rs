@@ -1,6 +1,6 @@
 //! ACTR-CLI Library
 //!
-//! Provides core functionality modules for the Actor-RTC CLI tool
+//! Provides core functionality modules for the Actr CLI tool
 
 pub mod assets;
 pub mod cli;

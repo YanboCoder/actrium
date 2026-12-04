@@ -10,7 +10,7 @@ use actr_hyper::lifecycle::{
     NetworkAvailability, NetworkEvent, NetworkEventProcessor as _, NetworkSnapshot,
     NetworkTransportFlags, process_network_event_batch,
 };
-use actr_hyper::test_support::{TestHarness, make_actor_id};
+use actr_hyper::test_support::{TestHarness, make_actr_id};
 use actr_hyper::transport::Dest;
 use actr_protocol::{
     ActrError, ActrId, Direction, RpcEnvelope, SignalingEnvelope, actr_relay, session_description,
@@ -66,7 +66,7 @@ async fn request_once(
     to: u64,
     request_id: &str,
     timeout_ms: u32,
-) -> actr_protocol::ActorResult<actr_framework::Bytes> {
+) -> actr_protocol::ActrResult<actr_framework::Bytes> {
     harness
         .peer(from)
         .spawn_request(to, request_id, timeout_ms)
@@ -139,7 +139,7 @@ fn wifi_event(sequence: u64) -> NetworkEvent {
 }
 
 async fn expect_connection_recovering(
-    request: tokio::task::JoinHandle<actr_protocol::ActorResult<actr_framework::Bytes>>,
+    request: tokio::task::JoinHandle<actr_protocol::ActrResult<actr_framework::Bytes>>,
     label: &str,
 ) {
     let result = tokio::time::timeout(Duration::from_secs(2), request)
@@ -233,7 +233,7 @@ async fn test_unreachable_peer_request_fails_bounded_and_clears_pending() {
     init_tracing();
     let mut harness = TestHarness::new().await;
     harness.add_peer(100).await;
-    let target = make_actor_id(999);
+    let target = make_actr_id(999);
     let started = Instant::now();
     let error = harness
         .peer(100)

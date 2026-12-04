@@ -1,4 +1,4 @@
-# Actrium Actor Package manifest
+# Actrium Actr Package manifest
 
 This guide covers a standalone Keel Guest package on macOS. It uses the shared
 `actr-package/2` format with a `keel.guest/1` Workload. Product v1 releases pair
@@ -11,7 +11,7 @@ only payloads declared by `[[files]]`. A minimal Actrium Guest manifest is:
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "acme"
 name = "notes"
 version = "1.0.0"
@@ -50,10 +50,10 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 
 The packer replaces `size`, `sha256`, and `signature.key-id` with canonical
 values before signing. Actrium-specific presentation metadata belongs under
-`[extensions.actrium]`; it does not change Actor identity, workload semantics,
+`[extensions.actrium]`; it does not change Actr identity, workload semantics,
 Host requirements, or package trust.
 
 The normative field, path, signature, and loading rules are defined in
-[`actr/protocols/actor-package.zh.md`](../../actr/protocols/actor-package.zh.md).
+[`actr/protocols/actr-package.zh.md`](../../actr/protocols/actr-package.zh.md).
 Use `cargo run -p actr-cli -- pkg pack --help` to build a package and
 `cargo run -p actr-cli -- pkg verify --help` to verify one.

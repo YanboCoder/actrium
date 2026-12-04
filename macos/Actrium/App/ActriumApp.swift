@@ -254,22 +254,22 @@ struct ActriumApp: App {
 
     /// Host-designated package allowed to use the legacy ACTR_CALL bridge.
     /// Supplied by the trusted launch configuration, never by package data.
-    static let launchLegacyActorBridgePackage: String? = {
+    static let launchLegacyActrBridgePackage: String? = {
         let args = CommandLine.arguments
         guard let packageIndex = args.firstIndex(where: {
-            $0 == "--legacy-actor-bridge-package"
+            $0 == "--legacy-actr-bridge-package"
         }), packageIndex + 1 < args.count else {
             return nil
         }
         let path = URL(fileURLWithPath: args[packageIndex + 1])
             .standardizedFileURL.path
-        NSLog("🚀 Actrium: Legacy actor bridge package: \(path)")
+        NSLog("🚀 Actrium: Legacy actr bridge package: \(path)")
         return path
     }()
 
     /// Whether `url` is the host-designated legacy ACTR_CALL package.
-    static func isLegacyActorBridgePackage(_ url: URL) -> Bool {
-        guard let trustedPath = launchLegacyActorBridgePackage else {
+    static func isLegacyActrBridgePackage(_ url: URL) -> Bool {
+        guard let trustedPath = launchLegacyActrBridgePackage else {
             return false
         }
         return url.standardizedFileURL.path == trustedPath

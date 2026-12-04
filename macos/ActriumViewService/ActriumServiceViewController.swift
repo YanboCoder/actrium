@@ -1417,6 +1417,9 @@ final class ServiceReactNativeHost {
         if let systemAppType = config["systemAppType"] as? String {
             tabDict["systemAppType"] = systemAppType
         }
+        if let actrOpenError = config["actrOpenError"] as? String {
+            tabDict["actrOpenError"] = actrOpenError
+        }
 
         // Scripts
         if let s = resolvedGuestScript(fromConfig: config) { tabDict["unifiedScript"] = s }
@@ -1443,8 +1446,8 @@ final class ServiceReactNativeHost {
         if let serviceEventsUrl = config["serviceEventsUrl"] as? String {
             tabDict["serviceEventsUrl"] = serviceEventsUrl
         }
-        if config["legacyActorBridge"] as? Bool == true {
-            tabDict["legacyActorBridge"] = true
+        if config["legacyActrBridge"] as? Bool == true {
+            tabDict["legacyActrBridge"] = true
         }
 
         // System app data
@@ -1993,6 +1996,9 @@ private func createRootViewWithConfig(for entry: TabViewControllerEntry, config:
     if let systemAppType = systemAppType {
         tabDict["systemAppType"] = systemAppType
     }
+    if let actrOpenError = config["actrOpenError"] as? String {
+        tabDict["actrOpenError"] = actrOpenError
+    }
     if let unifiedScript = resolvedGuestScript(fromConfig: config) {
         tabDict["unifiedScript"] = unifiedScript
     }
@@ -2016,8 +2022,8 @@ private func createRootViewWithConfig(for entry: TabViewControllerEntry, config:
     if let serviceEventsUrl = config["serviceEventsUrl"] as? String {
         tabDict["serviceEventsUrl"] = serviceEventsUrl
     }
-    if config["legacyActorBridge"] as? Bool == true {
-        tabDict["legacyActorBridge"] = true
+    if config["legacyActrBridge"] as? Bool == true {
+        tabDict["legacyActrBridge"] = true
     }
     // Copy other tab properties
     if let historyItems = config["historyItems"] { tabDict["historyItems"] = historyItems }

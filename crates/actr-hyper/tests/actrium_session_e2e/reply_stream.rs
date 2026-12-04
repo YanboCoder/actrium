@@ -6,7 +6,7 @@ use actr_framework::{Bytes, Context, Dest};
 use actr_hyper::actrium::{ActriumPeerSession, FrontSessionMetadata};
 use actr_hyper::test_support::TestSignalingServer;
 use actr_hyper::{ActrRef, FrontEventListener, FrontEventRouter, FrontServiceEvent};
-use actr_protocol::{ActorResult, ActrId, DataChunk, PayloadType};
+use actr_protocol::{ActrId, ActrResult, DataChunk, PayloadType};
 use actrium_runtime::{InMemorySessionService, ServicePolicies};
 use tempfile::TempDir;
 use tokio::sync::Notify;
@@ -40,8 +40,8 @@ pub(super) async fn start_front_node(server: &TestSignalingServer, dir: &TempDir
     };
     let service = InMemorySessionService::new(
         make_service_config(
-            &registered.actor_id().to_string_repr(),
-            registered.actrium_actor_signing_key().unwrap(),
+            &registered.actr_id().to_string_repr(),
+            registered.actrium_actr_signing_key().unwrap(),
         ),
         policies,
     )
@@ -54,7 +54,7 @@ pub(super) async fn start_front_node(server: &TestSignalingServer, dir: &TempDir
         .unwrap()
 }
 
-pub(super) fn dispatch<C: Context>(ctx: &C, reply_ready: Arc<Notify>) -> ActorResult<Bytes> {
+pub(super) fn dispatch<C: Context>(ctx: &C, reply_ready: Arc<Notify>) -> ActrResult<Bytes> {
     let caller = ctx.caller_id().expect("the reply RPC has a caller").clone();
     let ctx = ctx.clone();
     tokio::spawn(async move {
@@ -164,7 +164,7 @@ async fn ordinary_relay_replies_after_ack() {
     .await
     .expect("both nodes connect to Relay");
 
-    let target = service.actor_id();
+    let target = service.actr_id();
     front.prepare_peer_rpc(&target, 15_000).await.unwrap();
     let mut receive = register_reply(&front, &target).await;
     let context = front.app_context().await;
@@ -200,7 +200,7 @@ async fn start_ordinary_service(
         .await
         .with_ordinary_service_authorization(FrontSessionMetadata {
             service_type: service_type(),
-            front_actor_type: front_type(),
+            front_actr_type: front_type(),
             package_digest: params.package_digest,
             guest_digest: params.guest_digest,
             protocol_fingerprint: params.protocol_fingerprint,

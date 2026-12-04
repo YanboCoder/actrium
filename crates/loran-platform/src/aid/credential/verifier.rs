@@ -74,9 +74,9 @@ impl AIdCredentialVerifier {
         }
 
         crate::recording::debug!(
-            "AIdCredential verification passed: key_id={}, actor_id={}, expires_at={}",
+            "AIdCredential verification passed: key_id={}, actr_id={}, expires_at={}",
             credential.key_id,
-            claims.actor_id,
+            claims.actr_id,
             claims.expires_at
         );
 

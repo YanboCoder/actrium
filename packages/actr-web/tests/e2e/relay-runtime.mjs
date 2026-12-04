@@ -51,7 +51,7 @@ try {
       try { const value = JSON.parse(line); return value.port ? value : null; }
       catch { return null; }
     });
-    const worker = readFileSync(new URL('../../packages/web-sdk/src/actor.sw.js', import.meta.url), 'utf8');
+    const worker = readFileSync(new URL('../../packages/web-sdk/src/actr.sw.js', import.meta.url), 'utf8');
     function section(name) {
       const begin = worker.indexOf(`// @${name} begin`);
       const end = worker.indexOf(`// @${name} end`, begin);

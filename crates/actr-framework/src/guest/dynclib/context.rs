@@ -12,7 +12,7 @@ use crate::{
     Context, Deliver, Dest, LogLevel, MaybeSendBoxFuture, MaybeSendSync, MediaSample,
     ReplyDeadline, ReplyOutcome,
 };
-use actr_protocol::{ActorResult, ActrError, ActrId, ActrType, DataChunk, PayloadType};
+use actr_protocol::{ActrError, ActrId, ActrResult, ActrType, DataChunk, PayloadType};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
@@ -20,7 +20,7 @@ use prost::Message as ProstMessage;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// cdylib guest-side actor execution context.
+/// cdylib guest-side actr execution context.
 pub struct DynclibContext {
     vtable: *const HostVTable,
     bridge_token: u64,
@@ -67,14 +67,14 @@ unsafe impl Send for DynclibContext {}
 unsafe impl Sync for DynclibContext {}
 
 type StreamCallback =
-    Arc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>> + Send + Sync>;
+    Arc<dyn Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>> + Send + Sync>;
 
 fn stream_callbacks() -> &'static Mutex<HashMap<String, StreamCallback>> {
     static CALLBACKS: OnceLock<Mutex<HashMap<String, StreamCallback>>> = OnceLock::new();
     CALLBACKS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn dispatch_registered_stream(payload: GuestDataChunkV1) -> ActorResult<()> {
+pub fn dispatch_registered_stream(payload: GuestDataChunkV1) -> ActrResult<()> {
     let callback = {
         let callbacks = stream_callbacks()
             .lock()
@@ -309,7 +309,7 @@ impl Context for DynclibContext {
         target: &Dest,
         request: R,
         timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         let payload = HostCallV1 {
             route_key: R::route_key().to_string(),
             dest: dest_to_v1(target),
@@ -332,7 +332,7 @@ impl Context for DynclibContext {
         &self,
         target: &Dest,
         message: R,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let payload = HostTellV1 {
             route_key: R::route_key().to_string(),
             dest: dest_to_v1(target),
@@ -349,9 +349,9 @@ impl Context for DynclibContext {
         Ok(())
     }
 
-    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActrResult<()>
     where
-        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
@@ -368,7 +368,7 @@ impl Context for DynclibContext {
         Ok(())
     }
 
-    async fn unregister_stream(&self, stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
         stream_callbacks()
             .lock()
             .map_err(|_| ActrError::Internal("stream callback registry poisoned".into()))?
@@ -389,7 +389,7 @@ impl Context for DynclibContext {
         target: &Dest,
         chunk: DataChunk,
         payload_type: PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let payload = HostSendDataChunkV1 {
             dest: dest_to_v1(target),
             chunk,
@@ -402,7 +402,7 @@ impl Context for DynclibContext {
         Ok(())
     }
 
-    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, target_type: &ActrType) -> ActrResult<ActrId> {
         let payload = HostDiscoverV1 {
             target_type: target_type.clone(),
         };
@@ -417,7 +417,7 @@ impl Context for DynclibContext {
             .map_err(|e| ActrError::DecodeFailure(format!("discover result decode failed: {e}")))
     }
 
-    async fn resolve_dependency(&self, alias: &str) -> ActorResult<ActrType> {
+    async fn resolve_dependency(&self, alias: &str) -> ActrResult<ActrType> {
         let payload = HostResolveDependencyV1 {
             alias: alias.to_string(),
         };
@@ -436,7 +436,7 @@ impl Context for DynclibContext {
         route_key: &str,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         self.call_raw_with_payload_type(
             target,
             route_key,
@@ -454,7 +454,7 @@ impl Context for DynclibContext {
         payload_type: PayloadType,
         payload: Bytes,
         timeout_ms: i64,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let request = HostCallRawV1 {
             route_key: route_key.to_string(),
             target: target.clone(),
@@ -472,16 +472,16 @@ impl Context for DynclibContext {
         Ok(Bytes::from(reply.payload))
     }
 
-    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in dynclib environment".into(),
         ))
     }
 
-    async fn unregister_media_track(&self, _track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _track_id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in dynclib environment".into(),
         ))
@@ -492,7 +492,7 @@ impl Context for DynclibContext {
         _target: &Dest,
         _track_id: &str,
         _sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in dynclib environment".into(),
         ))
@@ -504,13 +504,13 @@ impl Context for DynclibContext {
         _track_id: &str,
         _codec: &str,
         _media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in dynclib environment".into(),
         ))
     }
 
-    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActrResult<()> {
         Err(ActrError::NotImplemented(
             "WebRTC media tracks are not supported in dynclib environment".into(),
         ))

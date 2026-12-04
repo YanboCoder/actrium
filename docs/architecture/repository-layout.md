@@ -41,7 +41,7 @@ rather than making each component invent its own package topology.
     └── keel/              Keel-only generation and developer tooling
 
     contracts/
-    ├── actr/              Actor and engine wire contracts
+    ├── actr/              Actr and engine wire contracts
     ├── actrium/           Browser model and service contracts
     ├── ipc/               Cross-process application and platform contracts
     ├── loran/             Service control, discovery, and signaling contracts

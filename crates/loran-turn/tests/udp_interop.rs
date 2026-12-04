@@ -21,7 +21,7 @@ fn scoped_credential() -> (String, String) {
         .as_secs()
         + 300;
     let username = format!(
-        "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor=1.k7m2q9xh@example.com"
+        "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr=1.k7m2q9xh@example.com"
     );
     let secret = platform::realm::realm_turn_secret(
         TURN_SECRET.as_bytes(),
@@ -47,7 +47,7 @@ async fn start_turn_server()
         let pool = platform::storage::db::get_database().get_pool();
         sqlx::query("INSERT INTO realm_member (realm, member_id, role, status, created_at) VALUES ('k7m2q9xh@example.com', 'm', 'owner', 'active', 1)").execute(pool).await.unwrap();
         sqlx::query("INSERT INTO realm_client_key (realm, key_id, member_id, public_key, registered_at) VALUES ('k7m2q9xh@example.com', 'aaaaaaaaaaaaaaaa', 'm', ?, 1)").bind(vec![1u8; 32]).execute(pool).await.unwrap();
-        sqlx::query("INSERT INTO issued_actor_identity (realm, serial_number, actor_type, member_id, client_key_id, issued_at) VALUES ('k7m2q9xh@example.com', 1, 'test/echo@1', 'm', 'aaaaaaaaaaaaaaaa', 1)").execute(pool).await.unwrap();
+        sqlx::query("INSERT INTO issued_actr_identity (realm, serial_number, actr_type, member_id, client_key_id, issued_at) VALUES ('k7m2q9xh@example.com', 1, 'test/echo@1', 'm', 'aaaaaaaaaaaaaaaa', 1)").execute(pool).await.unwrap();
     }).await;
     let inactive = turn::InactiveRealms::default();
     let guard = inactive.watch().await;
@@ -146,21 +146,21 @@ async fn malformed_udp_burst_does_not_starve_a_valid_allocation() -> anyhow::Res
 }
 
 #[tokio::test]
-async fn allocations_of_a_closed_realm_or_actor_are_closed() -> anyhow::Result<()> {
+async fn allocations_of_a_closed_realm_or_actr_are_closed() -> anyhow::Result<()> {
     let (server, server_address, _guard) = start_turn_server().await?;
     let client = turn_client(&server_address).await?;
     let relay = timeout(Duration::from_secs(3), client.allocate()).await??;
     assert_eq!(server.get_allocations_info(None).await?.len(), 1);
 
-    let closed = turn::close_allocations(&server, |realm, actor| {
-        realm == "other@example.com" || actor == "2.k7m2q9xh@example.com"
+    let closed = turn::close_allocations(&server, |realm, actr| {
+        realm == "other@example.com" || actr == "2.k7m2q9xh@example.com"
     })
     .await?;
     assert_eq!(closed, 0);
     assert_eq!(server.get_allocations_info(None).await?.len(), 1);
 
     let closed =
-        turn::close_allocations(&server, |_, actor| actor == "1.k7m2q9xh@example.com").await?;
+        turn::close_allocations(&server, |_, actr| actr == "1.k7m2q9xh@example.com").await?;
     assert_eq!(closed, 1);
     assert!(server.get_allocations_info(None).await?.is_empty());
 

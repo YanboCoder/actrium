@@ -44,7 +44,7 @@ package actr:workload@0.2.0;
 // ─────────────────────────────────────────────────────────────────────────
 
 interface types {
-    // Three-part actor type coordinate (publisher, name, semantic
+    // Three-part actr type coordinate (publisher, name, semantic
     // version string). Mirrors actr_protocol::ActrType.
     record actr-type {
         publisher: string,
@@ -52,9 +52,9 @@ interface types {
         version: string,
     }
 
-    // Actor identity — the Component Model analogue of
+    // Actr identity — the Component Model analogue of
     // actr_protocol::ActrId. `realm` is the Realm name
-    // `<realm_id>@<domain>`; the Actor type is not part of the identity.
+    // `<realm_id>@<domain>`; the Actr type is not part of the identity.
     record actr-id {
         realm: string,
         serial-number: u64,
@@ -238,7 +238,7 @@ interface host {
         payload: list<u8>,
     ) -> result<_, actr-error>;
 
-    // Raw RPC against a known actor identity (no Dest routing).
+    // Raw RPC against a known actr identity (no Dest routing).
     call-raw: func(
         target: actr-id,
         route-key: string,
@@ -246,7 +246,7 @@ interface host {
         timeout-ms: s64,
     ) -> result<list<u8>, actr-error>;
 
-    // Discovery: find a candidate actor serving the requested type.
+    // Discovery: find a candidate actr serving the requested type.
     discover: func(target-type: actr-type) -> result<actr-id, actr-error>;
 
     // Resolve a dependency alias from the workload's authenticated package

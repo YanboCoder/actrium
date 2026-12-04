@@ -40,7 +40,7 @@ impl actr_framework::MessageDispatcher for ClientDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         info!(
             "[ClientWorkload] Received request from App, route_key={}",
             envelope.route_key

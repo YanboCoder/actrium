@@ -1,4 +1,4 @@
-//! Issuer (Actor Identity Service) config
+//! Issuer (Actr Identity Service) config
 
 use crate::config::signer::SignerClientConfig;
 use serde::{Deserialize, Serialize};

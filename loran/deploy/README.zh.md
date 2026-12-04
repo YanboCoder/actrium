@@ -95,7 +95,7 @@ cargo build --release --manifest-path loran/deploy/Cargo.toml -p loran-deploy
 - **信令服务**（位 1）: WebSocket 信令服务
 - **STUN**（位 2）: 用于 NAT 穿越的 STUN 服务器
 - **TURN**（位 4）: TURN 中继服务器（包含 STUN 功能）
-- **Issuer 服务**（位 8）: ActorRTC 身份服务
+- **Issuer 服务**（位 8）: Actr 身份服务
 
 服务根据选择自动配置：
 - 仅当选择信令或 Issuer 服务时才提示 HTTP/HTTPS 配置

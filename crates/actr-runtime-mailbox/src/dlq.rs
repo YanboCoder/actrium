@@ -41,7 +41,7 @@ pub struct DlqRecord {
     /// May be None if even the envelope is corrupted.
     pub from: Option<Vec<u8>>,
 
-    /// Target ActrId (Protobuf bytes, if this was intended for specific Actor)
+    /// Target ActrId (Protobuf bytes, if this was intended for specific Actr)
     pub to: Option<Vec<u8>>,
 
     /// Raw message bytes (complete original data for forensic analysis)

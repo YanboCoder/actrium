@@ -409,14 +409,14 @@ details.fold .fold-body { padding: 4px 18px 16px; border-top: 1px dashed var(--l
       <div class="arch-label">能力与业务目标</div>
       <div class="arch-row">
         <div class="arch-node target"><div class="an-title">Native Bridge</div><div class="an-sub">剪贴板 · 存储 · 文件选择 · 语音识别 · 附件</div></div>
-        <div class="arch-node system"><div class="an-title">Service Actor</div><div class="an-sub">RealmService / serviceCallUrl · serviceEventsUrl</div></div>
+        <div class="arch-node system"><div class="an-title">Service Actr</div><div class="an-sub">RealmService / serviceCallUrl · serviceEventsUrl</div></div>
       </div>
     </div>
     <div class="legend">
       <span><i style="border-color:var(--red);background:var(--red-soft)"></i>不受信 Guest</span>
       <span><i style="border-color:var(--accent);background:var(--accent-soft)"></i>受信 Host</span>
       <span><i style="border-color:var(--amber);background:var(--amber-soft)"></i>Keel 边界</span>
-      <span><i style="border-color:var(--violet);background:var(--violet-soft)"></i>Actor 运行时</span>
+      <span><i style="border-color:var(--violet);background:var(--violet-soft)"></i>Actr 运行时</span>
     </div>
   </div>
 
@@ -586,7 +586,7 @@ try {
     <h1>固定路由 Service<span class="en">RPC · EVENTS · ATTACHMENTS</span></h1>
   </div>
 
-  <p>Service 是 Guest 与当前业务 Actor 通信的主要能力。构建过程将每个 RPC 或事件编译为固定模块。Service target 由 Host 根据当前 Tab 的 Attach 状态确定，Guest 不提供 ActorId。</p>
+  <p>Service 是 Guest 与当前业务 Actr 通信的主要能力。构建过程将每个 RPC 或事件编译为固定模块。Service target 由 Host 根据当前 Tab 的 Attach 状态确定，Guest 不提供 ActrId。</p>
 
   <h2 id="service-rpc">固定路由 RPC</h2>
   <div class="codeblock"><div class="cb-head"><span class="cb-lang">TypeScript</span><span class="cb-file">service-call.ts</span><button class="copy-btn" data-copy type="button">复制</button></div><pre>import { call as listNotes } from 'host:service/notes.NoteService.List';
@@ -744,7 +744,7 @@ required-capabilities = [
 ]
 
 [dependencies.service]
-actor = "publisher.example.com/example-service"
+actr = "publisher.example.com/example-service"
 version = "=0.1.0"
 contract = "proto/example.proto"
 required = true

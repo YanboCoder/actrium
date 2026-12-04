@@ -4,7 +4,7 @@ edition = 1
 name = "EchoService"
 publisher = "actrium"
 version = "0.2.2"
-description = "Signed Echo guest actor distributed as an ActrPackage"
+description = "Signed Echo guest actr distributed as an ActrPackage"
 license = "Apache-2.0"
 
 exports = ["proto/echo.proto"]

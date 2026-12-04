@@ -36,7 +36,7 @@ pub const REISSUE_BINDING_GRACE_SECS: i64 = 30 * 86_400; // 30 天
 
    也就是说，**单靠一份泄露的旧 renewal token 不足以完成 reissue**——攻击者还必须突破注册层认证。宽限期放大的是「令牌 + 注册认证同时被攻破」这一复合条件下的时间窗口，而不是单一令牌的独立权限。
 
-2. **持有证明按序列号逐一绑定（per-actor binding）。** 证明的哈希必须匹配 Issuer 为**这个确切 `ActrId`** 记录的绑定（`find_binding_token_expiry(actor_id, hash)`）。因此一份证明只能恢复它自己对应的那一个序列号，**不能**跨 actor 铸造凭证、也不能为任意序列号签发（缺失/未知/不匹配的证明一律拒绝）。这把「一次泄露」的影响面限制在单个身份，而非整个 realm 或同类型的其他 actor。
+2. **持有证明按序列号逐一绑定（per-actr binding）。** 证明的哈希必须匹配 Issuer 为**这个确切 `ActrId`** 记录的绑定（`find_binding_token_expiry(actr_id, hash)`）。因此一份证明只能恢复它自己对应的那一个序列号，**不能**跨 actr 铸造凭证、也不能为任意序列号签发（缺失/未知/不匹配的证明一律拒绝）。这把「一次泄露」的影响面限制在单个身份，而非整个 realm 或同类型的其他 actr。
 
 3. **宽限期是有界的，且到期即回收。** 超过 30 天，绑定记录被 `gc_expired_tokens` 删除，身份不再可 reissue。攻击窗口不会无限累积。
 

@@ -8,7 +8,7 @@
 use super::ensure_stream_payload_type;
 use crate::transport::{HostTransport, NetworkError, RpcDeadline};
 use actr_framework::Bytes;
-use actr_protocol::{ActorResult, ActrError, ActrId, Direction, PayloadType, RpcEnvelope};
+use actr_protocol::{ActrError, ActrId, ActrResult, Direction, PayloadType, RpcEnvelope};
 use std::sync::Arc;
 
 /// HostGate - Inproc transport adapter (outbound)
@@ -43,7 +43,7 @@ impl HostGate {
     /// Used for scenarios requiring non-default PayloadType
     ///
     /// # Arguments
-    /// - `_target`: Target ActorId (only for logging, not needed for intra-process communication)
+    /// - `_target`: Target ActrId (only for logging, not needed for intra-process communication)
     /// - `payload_type`: PayloadType (Reliable, Signal, LatencyFirst, MediaTrack)
     /// - `identifier`: Optional identifier (LatencyFirst needs channel_id, MediaTrack needs track_id)
     /// - `envelope`: Message envelope
@@ -54,7 +54,7 @@ impl HostGate {
         payload_type: PayloadType,
         identifier: Option<String>,
         envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         let deadline = RpcDeadline::from_timeout_ms(envelope.timeout_ms)?;
         self.send_request_with_type_until(_target, payload_type, identifier, envelope, deadline)
             .await
@@ -67,7 +67,7 @@ impl HostGate {
         identifier: Option<String>,
         mut envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         tracing::debug!(
             "HostGate::send_request_with_type to {:?} (type={:?}, id={:?})",
             _target,
@@ -84,7 +84,7 @@ impl HostGate {
     /// Send one-way message (with specified PayloadType and identifier)
     ///
     /// # Arguments
-    /// - `_target`: Target ActorId (only for logging, not needed for intra-process communication)
+    /// - `_target`: Target ActrId (only for logging, not needed for intra-process communication)
     /// - `payload_type`: PayloadType
     /// - `identifier`: Optional identifier
     /// - `envelope`: Message envelope
@@ -99,7 +99,7 @@ impl HostGate {
         payload_type: PayloadType,
         identifier: Option<String>,
         mut envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         tracing::debug!(
             "HostGate::send_message_with_type to {:?} (type={:?}, id={:?})",
             _target,
@@ -121,7 +121,7 @@ impl HostGate {
         identifier: Option<String>,
         mut envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         tracing::debug!(
             "HostGate::send_message_with_type_until to {:?} (type={:?}, id={:?})",
             _target,
@@ -139,7 +139,7 @@ impl HostGate {
     /// Send request and wait for response (defaults to Reliable)
     ///
     /// # Arguments
-    /// - `target`: Target ActorId (for logging only)
+    /// - `target`: Target ActrId (for logging only)
     /// - `envelope`: Message envelope
     ///
     /// # Default behavior
@@ -149,7 +149,7 @@ impl HostGate {
         &self,
         target: &ActrId,
         mut envelope: RpcEnvelope,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         tracing::info!(
             "HostGate::send_request to {:?}, request_id={}",
             target,
@@ -174,18 +174,14 @@ impl HostGate {
     /// Send one-way message (defaults to Reliable)
     ///
     /// # Arguments
-    /// - `target`: Target ActorId (for logging only)
+    /// - `target`: Target ActrId (for logging only)
     /// - `envelope`: Message envelope
     ///
     /// # Default behavior
     /// Uses PayloadType::RpcReliable with no identifier; one-way traffic is
     /// stamped `Direction::Tell`.
     #[cfg(feature = "test-utils")]
-    pub async fn send_message(
-        &self,
-        target: &ActrId,
-        mut envelope: RpcEnvelope,
-    ) -> ActorResult<()> {
+    pub async fn send_message(&self, target: &ActrId, mut envelope: RpcEnvelope) -> ActrResult<()> {
         tracing::debug!("HostGate::send_message to {}", target);
 
         envelope.direction = Some(Direction::Tell as i32);
@@ -199,7 +195,7 @@ impl HostGate {
     /// Send DataChunk (Fast Path)
     ///
     /// # Arguments
-    /// - `_target`: Target ActorId (for logging only, not needed for intra-process)
+    /// - `_target`: Target ActrId (for logging only, not needed for intra-process)
     /// - `payload_type`: PayloadType (StreamReliable or StreamLatencyFirst)
     /// - `stream_id`: DataChunk identifier already known before serialization
     /// - `data`: Serialized DataChunk bytes
@@ -213,7 +209,7 @@ impl HostGate {
         payload_type: PayloadType,
         stream_id: &str,
         data: Bytes,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         tracing::debug!(
             "HostGate::send_data_chunk stream_id={}, size={} bytes",
             stream_id,
@@ -257,7 +253,7 @@ impl HostGate {
         data: Bytes,
         deadline: RpcDeadline,
         _operation_id: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         tracing::debug!(
             "HostGate::send_data_chunk_until stream_id={}, size={} bytes",
             stream_id,

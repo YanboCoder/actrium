@@ -8,7 +8,7 @@ use actr_config::OciRuntimeConfig;
 use actr_framework::{Context as _, Dest};
 use actr_pack::oci::{STREAM_RECEIVE, STREAM_SEND};
 use actr_protocol::oci as wire;
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk, PayloadType, transport_control};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk, PayloadType, transport_control};
 use prost::Message;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -17,8 +17,25 @@ use crate::context::RuntimeContext;
 use crate::inbound::DataChunkRegistry;
 use crate::request_scope::RequestScope;
 
-pub(super) type Outbound = (wire::Frame, oneshot::Sender<()>);
+use super::permissions::StreamAccess;
+
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub(super) struct Outbound {
+    pub(super) frame: wire::Frame,
+    pub(super) complete: oneshot::Sender<()>,
+    pub(super) stream_access: Option<Arc<StreamAccess>>,
+}
+
+impl Outbound {
+    pub(super) fn check_stream_access(&mut self) {
+        if let Some(access) = &self.stream_access
+            && let Err(error) = access.check()
+        {
+            self.frame.body = Some(wire::Body::HostResult(Err::<Vec<u8>, _>(error).into()));
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Writer {
@@ -27,10 +44,22 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    pub(super) fn enqueue(&self, frame: wire::Frame) -> ActorResult<oneshot::Receiver<()>> {
+    pub(super) fn enqueue(&self, frame: wire::Frame) -> ActrResult<oneshot::Receiver<()>> {
+        self.enqueue_checked(frame, None)
+    }
+
+    pub(super) fn enqueue_checked(
+        &self,
+        frame: wire::Frame,
+        stream_access: Option<Arc<StreamAccess>>,
+    ) -> ActrResult<oneshot::Receiver<()>> {
         let (complete, receipt) = oneshot::channel();
         self.queue
-            .try_send((frame, complete))
+            .try_send(Outbound {
+                frame,
+                complete,
+                stream_access,
+            })
             .map_err(|_| disconnected())?;
         Ok(receipt)
     }
@@ -86,7 +115,7 @@ struct Subscription {
 }
 
 impl Subscription {
-    fn unregister(self, stream_id: &str) -> ActorResult<()> {
+    fn unregister(self, stream_id: &str) -> ActrResult<()> {
         self.registry
             .unregister_for_caller(stream_id, Some(&self.peer))
     }
@@ -122,7 +151,7 @@ impl StreamPermissions {
         Ok(Self { peers })
     }
 
-    fn receiver(&self, context: &RuntimeContext) -> ActorResult<ActrId> {
+    fn receiver(&self, context: &RuntimeContext) -> ActrResult<ActrId> {
         let candidates = || {
             self.peers
                 .iter()
@@ -170,7 +199,7 @@ impl Streams {
         self: &Arc<Self>,
         ctx: &RuntimeContext,
         request: wire::HostRequest,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let stream_id = request.stream_id;
         let id = request.subscription;
         if !wire::valid_stream_id(&stream_id) || id == 0 {
@@ -232,7 +261,7 @@ impl Streams {
         ctx: &RuntimeContext,
         request: wire::HostRequest,
         cleanup_only: bool,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let mut state = self.state.lock().unwrap();
         let Some(subscription) = state.subscriptions.get(&request.stream_id) else {
             return Ok(());
@@ -248,7 +277,7 @@ impl Streams {
         self.retire(&mut state, &request.stream_id)
     }
 
-    fn retire(&self, state: &mut State, stream_id: &str) -> ActorResult<()> {
+    fn retire(&self, state: &mut State, stream_id: &str) -> ActrResult<()> {
         let subscription = state
             .subscriptions
             .get(stream_id)
@@ -274,7 +303,12 @@ impl Streams {
                 drained.await;
                 let frame = writer.frame(id, wire::Body::StreamClosed(closed));
                 let (written, receipt) = oneshot::channel();
-                if writer.queue.send((frame, written)).await.is_ok() {
+                let outbound = Outbound {
+                    frame,
+                    complete: written,
+                    stream_access: None,
+                };
+                if writer.queue.send(outbound).await.is_ok() {
                     let _ = receipt.await;
                 }
             };
@@ -291,7 +325,7 @@ impl Streams {
         ctx: &RuntimeContext,
         request: wire::HostRequest,
         scope: &RequestScope,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         let target = request
             .target
             .ok_or_else(|| denied("missing OCI stream peer"))?;
@@ -321,12 +355,7 @@ impl Streams {
             .await
     }
 
-    async fn deliver(
-        &self,
-        subscription: u64,
-        chunk: DataChunk,
-        sender: ActrId,
-    ) -> ActorResult<()> {
+    async fn deliver(&self, subscription: u64, chunk: DataChunk, sender: ActrId) -> ActrResult<()> {
         if chunk.encoded_len() > wire::MAX_STREAM_CHUNK_BYTES {
             return Err(ActrError::InvalidArgument(
                 "OCI DataStream chunk exceeds the IPC limit".into(),
@@ -367,7 +396,7 @@ impl Streams {
                 response
                     .await
                     .map_err(|_| disconnected())?
-                    .into_actor_result()
+                    .into_actr_result()
                     .map(drop)
             },
         )
@@ -463,14 +492,22 @@ mod tests {
                 .await;
         }
 
-        let (first, written) = frames.recv().await.unwrap();
+        let Outbound {
+            frame: first,
+            complete: written,
+            ..
+        } = frames.recv().await.unwrap();
         written.send(()).unwrap();
         streams
             .retire(&mut streams.state.lock().unwrap(), "reply")
             .unwrap();
         streams.complete(first.sequence, Ok(Vec::new()).into());
 
-        let (second, written) = frames.recv().await.unwrap();
+        let Outbound {
+            frame: second,
+            complete: written,
+            ..
+        } = frames.recv().await.unwrap();
         let Some(wire::Body::StreamDelivery(delivery)) = second.body else {
             panic!("stream closed before its second delivery");
         };
@@ -478,7 +515,11 @@ mod tests {
         written.send(()).unwrap();
         streams.complete(second.sequence, Ok(Vec::new()).into());
 
-        let (closed, written) = frames.recv().await.unwrap();
+        let Outbound {
+            frame: closed,
+            complete: written,
+            ..
+        } = frames.recv().await.unwrap();
         let Some(wire::Body::StreamClosed(closed)) = closed.body else {
             panic!("missing stream close notification");
         };
@@ -505,7 +546,11 @@ mod tests {
             ..Default::default()
         };
         let (result, ()) = tokio::join!(streams.deliver(1, chunk, peer), async {
-            let (frame, written) = frames.recv().await.unwrap();
+            let Outbound {
+                frame,
+                complete: written,
+                ..
+            } = frames.recv().await.unwrap();
             assert!(matches!(frame.body, Some(wire::Body::StreamDelivery(_))));
             written.send(()).unwrap();
         });

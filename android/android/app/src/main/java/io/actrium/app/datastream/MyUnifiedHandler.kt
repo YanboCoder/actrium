@@ -15,12 +15,12 @@ import actrium.Local.TextMessage
 import actrium.Local.TextMessageResponse
 import actrium.Local.VoiceChunkMessage
 import actrium.Local.VoiceChunkMessageResponse
-import io.actor_rtc.actr.ActrException
-import io.actor_rtc.actr.ActrId
-import io.actor_rtc.actr.ContextBridge
-import io.actor_rtc.actr.DataStream
-import io.actor_rtc.actr.MetadataEntry
-import io.actor_rtc.actr.PayloadType
+import io.actrium.actr.ActrException
+import io.actrium.actr.ActrId
+import io.actrium.actr.ContextBridge
+import io.actrium.actr.DataChunk
+import io.actrium.actr.MetadataEntry
+import io.actrium.actr.PayloadType
 import io.actrium.app.datastream.generated.UnifiedHandler
 import io.actrium.app.rust.ActriumCore
 
@@ -49,7 +49,7 @@ class MyUnifiedHandler : UnifiedHandler {
      * Handle send_text request for AskLocalService service
      *
      * @param request The TextMessage request message
-     * @param ctx Context bridge for actor operations
+     * @param ctx Context bridge for actr operations
      * @return TextMessageResponse response message
      */
     override suspend fun send_text(request: TextMessage, ctx: ContextBridge): TextMessageResponse {
@@ -127,7 +127,7 @@ class MyUnifiedHandler : UnifiedHandler {
      * Handle start_send_voice request for AskLocalService service
      *
      * @param request The StartVoiceMessage request message
-     * @param ctx Context bridge for actor operations
+     * @param ctx Context bridge for actr operations
      * @return StartVoiceMessageResponse response message
      */
     override suspend fun start_send_voice(request: StartVoiceMessage, ctx: ContextBridge): StartVoiceMessageResponse {
@@ -205,7 +205,7 @@ class MyUnifiedHandler : UnifiedHandler {
      * Handle send_voice_chunk request for AskLocalService service
      *
      * @param request The VoiceChunkMessage request message
-     * @param ctx Context bridge for actor operations
+     * @param ctx Context bridge for actr operations
      * @return VoiceChunkMessageResponse response message
      */
     override suspend fun send_voice_chunk(request: VoiceChunkMessage, ctx: ContextBridge): VoiceChunkMessageResponse {
@@ -217,7 +217,7 @@ class MyUnifiedHandler : UnifiedHandler {
             val seq = request.chunkId.toULongOrNull() ?: 0UL
             val metadataEntries = request.metadataMap.map { MetadataEntry(it.key, it.value) }
 
-            val chunk = DataStream(
+            val chunk = DataChunk(
                 streamId = request.streamId,
                 sequence = seq,
                 payload = request.chunkData.toByteArray(),
@@ -225,7 +225,7 @@ class MyUnifiedHandler : UnifiedHandler {
                 timestampMs = System.currentTimeMillis()
             )
 
-            ctx.sendDataStream(target, chunk, PayloadType.STREAM_RELIABLE)
+            ctx.sendDataChunk(target, chunk, PayloadType.STREAM_RELIABLE)
 
             VoiceChunkMessageResponse.newBuilder().apply {
                 streamId = request.streamId

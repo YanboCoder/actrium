@@ -94,7 +94,7 @@ wait_log() {
   return 1
 }
 
-wait_actor_registered() {
+wait_actr_registered() {
   local name="$1"
   wait_log "$LOG_DIR/mock-loran.log" "name=\"$name\""
 }
@@ -354,7 +354,7 @@ exports = ["protos/local/echo.proto"]
 name = "EchoService"
 publisher = "demo1"
 version = "1.0.0"
-description = "Actor-RTC TypeScript EchoService provider"
+description = "Actr TypeScript EchoService provider"
 authors = []
 license = "Apache-2.0"
 tags = ["dev", "service"]
@@ -466,7 +466,7 @@ exports = ["protos/local/relay.proto"]
 name = "RelayService"
 publisher = "demo1"
 version = "1.0.0"
-description = "Actor-RTC RelayService workload package"
+description = "Actr RelayService workload package"
 authors = []
 license = "Apache-2.0"
 tags = ["dev", "service"]
@@ -507,13 +507,13 @@ service RelayService {
 EOF_PROTO
 
   cat >"$RELAY/src/lib.rs" <<'EOF_LIB'
-//! relay-service -- package-backed Actor-RTC RelayService workload.
+//! relay-service -- package-backed Actr RelayService workload.
 
 pub mod generated;
 pub mod echo_service;
 
 use actr_framework::entry;
-use generated::relay_actor::RelayServiceWorkload;
+use generated::relay_actr::RelayServiceWorkload;
 
 pub use crate::echo_service::RelayServiceImpl;
 
@@ -529,9 +529,9 @@ use crate::generated::echo::{
     StreamReleaseResponse,
 };
 use crate::generated::relay::{RelayRequest, RelayResponse};
-use crate::generated::relay_actor::RelayServiceHandler;
+use crate::generated::relay_actr::RelayServiceHandler;
 use actr_framework::{Context, DataChunk, Dest};
-use actr_protocol::{ActrError, ActrId, ActrType, ActorResult, MetadataEntry, PayloadType};
+use actr_protocol::{ActrError, ActrId, ActrType, ActrResult, MetadataEntry, PayloadType};
 use bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -545,18 +545,18 @@ impl RelayServiceHandler for RelayServiceImpl {
         &self,
         req: RelayRequest,
         ctx: &C,
-    ) -> ActorResult<RelayResponse> {
+    ) -> ActrResult<RelayResponse> {
         eprintln!("relay: process {}", req.message);
         let echo_type = echo_type();
-        let echo_actor = ctx.discover_route_candidate(&echo_type).await?;
-        eprintln!("relay: discovered echo actor {echo_actor:?}");
+        let echo_actr = ctx.discover_route_candidate(&echo_type).await?;
+        eprintln!("relay: discovered echo actr {echo_actr:?}");
 
         if req.message == "check-stream" {
             eprintln!("relay: checking stream results");
             let reliable = check_stream_result("reliable", "hello-stream-reliable")?;
             let latency_first = check_stream_result("latency", "hello-stream-latency")?;
-            release_echo_stream(ctx, echo_actor.clone(), "reliable").await?;
-            release_echo_stream(ctx, echo_actor, "latency").await?;
+            release_echo_stream(ctx, echo_actr.clone(), "reliable").await?;
+            release_echo_stream(ctx, echo_actr, "latency").await?;
             eprintln!("relay: stream check complete");
             return Ok(RelayResponse {
                 reply: format!("relay: echo: hello; stream: {reliable}, {latency_first}"),
@@ -567,7 +567,7 @@ impl RelayServiceHandler for RelayServiceImpl {
         eprintln!("relay: calling echo");
         let echo_response: EchoResponse = ctx
             .call(
-                &Dest::Peer(echo_actor.clone()),
+                &Dest::Peer(echo_actr.clone()),
                 EchoRequest {
                     message: req.message,
                 },
@@ -577,7 +577,7 @@ impl RelayServiceHandler for RelayServiceImpl {
         eprintln!("relay: echo replied {}", echo_response.reply);
         start_stream_round_trip(
             ctx,
-            echo_actor.clone(),
+            echo_actr.clone(),
             PayloadType::StreamReliable,
             "reliable",
             "hello-stream-reliable",
@@ -586,7 +586,7 @@ impl RelayServiceHandler for RelayServiceImpl {
         eprintln!("relay: reliable stream started");
         start_stream_round_trip(
             ctx,
-            echo_actor,
+            echo_actr,
             PayloadType::StreamLatencyFirst,
             "latency",
             "hello-stream-latency",
@@ -620,7 +620,7 @@ fn stream_results() -> &'static Mutex<HashMap<String, String>> {
     STREAM_RESULTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn clear_stream_results() -> ActorResult<()> {
+fn clear_stream_results() -> ActrResult<()> {
     stream_results()
         .lock()
         .map_err(|_| ActrError::Internal("stream result mutex poisoned".to_string()))?
@@ -628,7 +628,7 @@ fn clear_stream_results() -> ActorResult<()> {
     Ok(())
 }
 
-fn check_stream_result(label: &str, outbound_message: &str) -> ActorResult<String> {
+fn check_stream_result(label: &str, outbound_message: &str) -> ActrResult<String> {
     let expected = format!("echo-stream-{label}: {outbound_message}");
     let actual = stream_results()
         .lock()
@@ -646,13 +646,13 @@ fn check_stream_result(label: &str, outbound_message: &str) -> ActorResult<Strin
 
 async fn release_echo_stream<C: Context>(
     ctx: &C,
-    echo_actor: ActrId,
+    echo_actr: ActrId,
     label: &str,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let inbound_stream_id = format!("demo1-{label}-to-echo");
     let release: StreamReleaseResponse = ctx
         .call(
-            &Dest::Peer(echo_actor),
+            &Dest::Peer(echo_actr),
             StreamReleaseRequest {
                 stream_id: inbound_stream_id.clone(),
             },
@@ -670,11 +670,11 @@ async fn release_echo_stream<C: Context>(
 
 async fn start_stream_round_trip<C: Context>(
     ctx: &C,
-    echo_actor: ActrId,
+    echo_actr: ActrId,
     payload_type: PayloadType,
     label: &str,
     outbound_message: &str,
-) -> ActorResult<()> {
+) -> ActrResult<()> {
     let inbound_stream_id = format!("demo1-{label}-to-echo");
     let reply_stream_id = format!("demo1-{label}-to-relay");
     let label = label.to_string();
@@ -701,7 +701,7 @@ async fn start_stream_round_trip<C: Context>(
 
     let prepare: StreamPrepareResponse = ctx
         .call(
-            &Dest::Peer(echo_actor.clone()),
+            &Dest::Peer(echo_actr.clone()),
             StreamPrepareRequest {
                 inbound_stream_id: inbound_stream_id.clone(),
                 reply_stream_id: reply_stream_id.clone(),
@@ -718,7 +718,7 @@ async fn start_stream_round_trip<C: Context>(
     }
 
     ctx.send_data_chunk(
-        &Dest::Peer(echo_actor),
+        &Dest::Peer(echo_actr),
         DataChunk {
             stream_id: inbound_stream_id,
             sequence: 1,
@@ -851,8 +851,8 @@ pub mod generated;
 use actr_framework::entry;
 use async_trait::async_trait;
 
-use generated::local_actor::ClientAppClientAppHandler;
-use generated::local_actor::ClientAppClientAppWorkload;
+use generated::local_actr::ClientAppClientAppHandler;
+use generated::local_actr::ClientAppClientAppWorkload;
 
 pub struct ClientAppBridge;
 
@@ -941,7 +941,7 @@ async fn main() -> Result<()> {
     };
     info!("Discovering demo1/RelayService@1.0.0");
     eprintln!("client phase: discover RelayService");
-    let relay_actor = tokio::time::timeout(OP_TIMEOUT, async {
+    let relay_actr = tokio::time::timeout(OP_TIMEOUT, async {
         actr_ref
             .discover_route_candidates(&relay_type, 1)
             .await
@@ -957,7 +957,7 @@ async fn main() -> Result<()> {
     let start_response = tokio::time::timeout(OP_TIMEOUT, async {
         actr_ref
             .call_remote(
-                relay_actor.clone(),
+                relay_actr.clone(),
                 RelayRequest {
                     message: "hello".to_string(),
                 },
@@ -977,7 +977,7 @@ async fn main() -> Result<()> {
     let response = tokio::time::timeout(OP_TIMEOUT, async {
         actr_ref
             .call_remote(
-                relay_actor,
+                relay_actr,
                 RelayRequest {
                     message: "check-stream".to_string(),
                 },
@@ -1157,7 +1157,7 @@ write_runtime_config "$TS_ECHO" "dist/echo-service-ts.actr" "true" "typescript-s
 log "Start EchoService for dependency discovery"
 (cd "$TS_ECHO" && NO_COLOR=1 "$ACTR_BIN" run --config actr.toml --hyper-dir "$RUN_ROOT/hyper/echo" >"$LOG_DIR/echo-run.log" 2>&1) &
 ECHO_PID=$!
-wait_actor_registered "EchoService"
+wait_actr_registered "EchoService"
 
 log "Generate Rust RelayService from fixture source"
 write_relay_project
@@ -1173,7 +1173,7 @@ write_runtime_config "$RELAY" "dist/relay-service.actr" "true" "typescript-strea
 log "Start RelayService for dependency discovery"
 (cd "$RELAY" && NO_COLOR=1 "$ACTR_BIN" run --config actr.toml --hyper-dir "$RUN_ROOT/hyper/relay" >"$LOG_DIR/relay-run.log" 2>&1) &
 RELAY_PID=$!
-wait_actor_registered "RelayService"
+wait_actr_registered "RelayService"
 
 log "Generate Rust ClientApp from fixture source"
 write_client_project

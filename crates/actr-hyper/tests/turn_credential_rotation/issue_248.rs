@@ -115,7 +115,7 @@ async fn allocate_retransmission_replays_success() {
         .unwrap()
         .as_secs()
         + 300;
-    let credential = turn_credential(&make_actor_id(46_541), expires);
+    let credential = turn_credential(&make_actr_id(46_541), expires);
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let local = socket.local_addr().unwrap();
     let mut client = raw_turn_client(address, local, &credential);
@@ -301,7 +301,7 @@ async fn allocation_lifecycle(restarts: usize) {
         harness
             .add_peer_with_rtc_configuration(
                 serial,
-                relay_configuration(address, &turn_credential(&make_actor_id(serial), expires)),
+                relay_configuration(address, &turn_credential(&make_actr_id(serial), expires)),
             )
             .await;
     }

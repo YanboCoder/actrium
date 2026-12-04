@@ -254,8 +254,8 @@ if [ ! -f "android/android/app/src/main/java/io/actrium/app/datastream/UnifiedWo
 "
 fi
 
-if [ ! -f "android/android/app/src/main/java/io/actrium/app/datastream/generated/unified_actor.kt" ]; then
-  android_datastream_failures="${android_datastream_failures}android/android/app/src/main/java/io/actrium/app/datastream/generated/unified_actor.kt is missing
+if [ ! -f "android/android/app/src/main/java/io/actrium/app/datastream/generated/unified_actr.kt" ]; then
+  android_datastream_failures="${android_datastream_failures}android/android/app/src/main/java/io/actrium/app/datastream/generated/unified_actr.kt is missing
 "
 fi
 

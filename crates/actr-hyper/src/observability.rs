@@ -6,7 +6,7 @@
 //! providing a sensible default (stderr fmt layer) when none is provided.
 
 use actr_config::ObservabilityConfig;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 #[cfg(feature = "opentelemetry")]
 use opentelemetry::{KeyValue, trace::TracerProvider as _};
 #[cfg(feature = "opentelemetry")]
@@ -70,7 +70,7 @@ impl Drop for ObservabilityGuard {
 /// - Invalid endpoints fail fast; runtime delivery errors log but do not abort.
 pub fn init_observability(
     cfg: &actr_config::ObservabilityConfig,
-) -> ActorResult<ObservabilityGuard> {
+) -> ActrResult<ObservabilityGuard> {
     init_observability_with_layer(cfg, None::<BoxedLayer<tracing_subscriber::Registry>>)
 }
 
@@ -96,7 +96,7 @@ pub fn init_observability(
 pub fn init_observability_with_layer<L>(
     cfg: &ObservabilityConfig,
     platform_layer: Option<L>,
-) -> ActorResult<ObservabilityGuard>
+) -> ActrResult<ObservabilityGuard>
 where
     L: Layer<tracing_subscriber::Registry> + Send + Sync + 'static,
 {
@@ -119,7 +119,7 @@ fn init_subscriber_internal<L>(
     _cfg: &ObservabilityConfig,
     env_filter: EnvFilter,
     platform_layer: Option<L>,
-) -> ActorResult<ObservabilityGuard>
+) -> ActrResult<ObservabilityGuard>
 where
     L: Layer<tracing_subscriber::Registry> + Send + Sync + 'static,
 {
@@ -143,7 +143,7 @@ fn init_subscriber_internal<L>(
     cfg: &ObservabilityConfig,
     env_filter: EnvFilter,
     platform_layer: Option<L>,
-) -> ActorResult<ObservabilityGuard>
+) -> ActrResult<ObservabilityGuard>
 where
     L: Layer<tracing_subscriber::Registry> + Send + Sync + 'static,
 {
@@ -215,7 +215,7 @@ where
 }
 
 #[cfg(feature = "opentelemetry")]
-fn build_otel_provider(config: &ObservabilityConfig) -> ActorResult<SdkTracerProvider> {
+fn build_otel_provider(config: &ObservabilityConfig) -> ActrResult<SdkTracerProvider> {
     let tls = build_tls_config(config)?;
     let builder = opentelemetry_otlp::SpanExporter::builder()
         .with_tonic()
@@ -249,7 +249,7 @@ fn build_otel_provider(config: &ObservabilityConfig) -> ActorResult<SdkTracerPro
 /// log records carry the same resource (service.name) as traces, so the backend
 /// can correlate logs with spans.
 #[cfg(feature = "opentelemetry")]
-fn build_logs_provider(config: &ObservabilityConfig) -> ActorResult<SdkLoggerProvider> {
+fn build_logs_provider(config: &ObservabilityConfig) -> ActrResult<SdkLoggerProvider> {
     let tls = build_tls_config(config)?;
     let builder = opentelemetry_otlp::LogExporter::builder()
         .with_tonic()
@@ -279,7 +279,7 @@ fn build_logs_provider(config: &ObservabilityConfig) -> ActorResult<SdkLoggerPro
 ///
 /// Returns `Ok(None)` when no `ca_cert_path` is configured (plaintext endpoint).
 #[cfg(feature = "opentelemetry")]
-fn build_tls_config(config: &ObservabilityConfig) -> ActorResult<Option<ClientTlsConfig>> {
+fn build_tls_config(config: &ObservabilityConfig) -> ActrResult<Option<ClientTlsConfig>> {
     match &config.ca_cert_path {
         Some(path) => {
             let pem = std::fs::read(path).map_err(|e| {

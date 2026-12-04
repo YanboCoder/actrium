@@ -106,7 +106,7 @@ impl ServiceProbe {
                 .with_context(|| {
                     format!("Service {service_type} did not pass the readiness RPC")
                 })?;
-            tracing::info!(actor_id = %target, %service_type, "Service readiness RPC passed");
+            tracing::info!(actr_id = %target, %service_type, "Service readiness RPC passed");
             Ok(())
         }
         .await;

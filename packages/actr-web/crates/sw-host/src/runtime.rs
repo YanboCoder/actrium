@@ -18,7 +18,7 @@
 //! ```text
 //! WebRTC → handle_fast_path → InboundPacketDispatcher.dispatch()
 //!   -> RPC response: match the pending request directly and return to the DOM
-//!   -> RPC request: `Mailbox` -> `MailboxProcessor` -> actor handling
+//!   -> RPC request: `Mailbox` -> `MailboxProcessor` -> actr handling
 //! ```
 
 #[path = "relay_security.rs"]
@@ -41,8 +41,8 @@ use actr_protocol::{
 };
 use actr_protocol::{IceCandidate, IceRestartRejected, SessionDescription, ice_restart_rejected};
 use actr_web_common::{
-    ACTOR_SIGNING_KEY_STORAGE_KEY, ExponentialBackoff, MessageFormat, PayloadType, RenewError,
-    WebActorKey, WebIssuerClient,
+    ACTR_SIGNING_KEY_STORAGE_KEY, ExponentialBackoff, MessageFormat, PayloadType, RenewError,
+    WebActrKey, WebIssuerClient,
 };
 use bytes::Bytes;
 use futures::StreamExt;
@@ -322,7 +322,7 @@ impl SignalingClient {
     /// Close the underlying WebSocket connection.
     ///
     /// This triggers cleanup on the signaling host side (which removes
-    /// the actor from the ServiceRegistry) and causes background loops
+    /// the actr from the ServiceRegistry) and causes background loops
     /// (heartbeat, relay) to naturally terminate.
     fn close(&self) {
         let _ = self.ws.close();
@@ -404,7 +404,7 @@ struct SwConfig {
     target_actr_type: Option<String>,
     service_fingerprint: String,
     /// ACL: list of actr_types (e.g. "acme:echo-client-app") that are allowed
-    /// to discover and communicate with this actor. Sent in RegisterRequest.
+    /// to discover and communicate with this actr. Sent in RegisterRequest.
     #[serde(default)]
     acl_allow_types: Vec<String>,
     /// Reconnection configuration for the initial signaling WebSocket connection.
@@ -574,12 +574,12 @@ struct SwRuntime {
     service_fingerprint: String,
     acl: Option<Acl>,
     signaling: SignalingClient,
-    actor_id: Option<ActrId>,
+    actr_id: Option<ActrId>,
     credential: Option<AIdCredential>,
-    /// Credential digest already tried against the Actor-key-binding heal, so
+    /// Credential digest already tried against the Actr-key-binding heal, so
     /// a persistent relay enrollment rejection cannot rotate credentials in a
     /// loop.
-    actor_binding_heal_attempted: Option<[u8; 32]>,
+    actr_binding_heal_attempted: Option<[u8; 32]>,
     /// TURN credential from Issuer registration (time-limited HMAC)
     turn_credential: Option<actr_protocol::TurnCredential>,
     /// Platform provider for crypto and KV storage
@@ -642,10 +642,10 @@ impl SwRuntime {
         //   perform a fresh Issuer HTTP registration.
         //
         // TD-004: partition the namespace by `client_id` so each tab performs
-        // an independent Issuer registration and receives its own `actor_id`.
+        // an independent Issuer registration and receives its own `actr_id`.
         let cred_kv_ns = Self::build_cred_kv_namespace(&client_actr_type, &client_id);
         let issuer = Self::load_issuer_client(&config, &platform).await?;
-        let (actor_id, credential, turn_credential) = Self::obtain_credential_from_issuer(
+        let (actr_id, credential, turn_credential) = Self::obtain_credential_from_issuer(
             &issuer,
             &client_actr_type,
             &config.realm,
@@ -658,7 +658,7 @@ impl SwRuntime {
         // Step 2: Build signaling URL with credential query params
         let signaling_url_with_cred = Self::build_signaling_url_with_identity_static(
             &config.signaling_url,
-            &actor_id,
+            &actr_id,
             &credential,
         );
 
@@ -686,9 +686,9 @@ impl SwRuntime {
             service_fingerprint: config.service_fingerprint,
             acl,
             signaling,
-            actor_id: Some(actor_id),
+            actr_id: Some(actr_id),
             credential: Some(credential),
-            actor_binding_heal_attempted: None,
+            actr_binding_heal_attempted: None,
             turn_credential,
             platform,
             discovered_targets: HashMap::new(),
@@ -748,35 +748,35 @@ impl SwRuntime {
         Ok(WebIssuerClient::new(&config.issuer_endpoint, key))
     }
 
-    /// Load the installation's long-term Actor key from IndexedDB, generating
-    /// and durably storing it once when absent. Its Realm + Actor-type namespace
+    /// Load the installation's long-term Actr key from IndexedDB, generating
+    /// and durably storing it once when absent. Its Realm + Actr-type namespace
     /// deliberately excludes the random per-tab client ID, so browser reloads
     /// retain the key. Invalid stored keys fail closed rather than rotating it.
-    async fn load_actor_key(
+    async fn load_actr_key(
         platform: &WebPlatformProvider,
         client_actr_type: &ActrType,
         realm: &str,
-    ) -> Result<WebActorKey, JsValue> {
-        let namespace = Self::build_actor_key_namespace(client_actr_type, realm);
+    ) -> Result<WebActrKey, JsValue> {
+        let namespace = Self::build_actr_key_namespace(client_actr_type, realm);
         let kv = platform
             .secret_store(&namespace)
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to open Actor key store: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Failed to open Actr key store: {e}")))?;
         if let Some(bytes) = kv
-            .get(ACTOR_SIGNING_KEY_STORAGE_KEY)
+            .get(ACTR_SIGNING_KEY_STORAGE_KEY)
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to load Actor key: {e}")))?
+            .map_err(|e| JsValue::from_str(&format!("Failed to load Actr key: {e}")))?
         {
-            return WebActorKey::from_bytes(&bytes)
-                .map_err(|e| JsValue::from_str(&format!("Invalid persisted Actor key: {e}")));
+            return WebActrKey::from_bytes(&bytes)
+                .map_err(|e| JsValue::from_str(&format!("Invalid persisted Actr key: {e}")));
         }
 
-        let key = WebActorKey::generate()
-            .map_err(|e| JsValue::from_str(&format!("Failed to generate Actor key: {e}")))?;
-        kv.set(ACTOR_SIGNING_KEY_STORAGE_KEY, &key.private_key_bytes())
+        let key = WebActrKey::generate()
+            .map_err(|e| JsValue::from_str(&format!("Failed to generate Actr key: {e}")))?;
+        kv.set(ACTR_SIGNING_KEY_STORAGE_KEY, &key.private_key_bytes())
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to persist Actor key: {e}")))?;
-        log::info!("[SW] generated and persisted a new independent Actor key in IndexedDB");
+            .map_err(|e| JsValue::from_str(&format!("Failed to persist Actr key: {e}")))?;
+        log::info!("[SW] generated and persisted a new independent Actr key in IndexedDB");
         Ok(key)
     }
 
@@ -785,7 +785,7 @@ impl SwRuntime {
     /// Web always uses Linked registration (realm authorization). Credential
     /// renewal is handled by the Web Credential Manager via POST /issuer/renew.
     async fn register_via_issuer(&mut self) -> Result<(), JsValue> {
-        let (actor_id, credential, turn_credential) = Self::obtain_credential_from_issuer(
+        let (actr_id, credential, turn_credential) = Self::obtain_credential_from_issuer(
             &self.issuer,
             &self.client_actr_type,
             &self.realm,
@@ -794,31 +794,31 @@ impl SwRuntime {
             &self.cred_kv_namespace(),
         )
         .await?;
-        self.actor_id = Some(actor_id);
+        self.actr_id = Some(actr_id);
         self.credential = Some(credential);
         self.turn_credential = turn_credential;
         Ok(())
     }
 
-    /// Heal an unbound Actor key by reissuing the credential, one attempt per
-    /// credential generation. `/reissue` establishes the Actor-key binding
-    /// Issuer-side for identities registered before Actor keys existed; the
-    /// refreshed credential then carries the key claim the relay Actor-channel
+    /// Heal an unbound Actr key by reissuing the credential, one attempt per
+    /// credential generation. `/reissue` establishes the Actr-key binding
+    /// Issuer-side for identities registered before Actr keys existed; the
+    /// refreshed credential then carries the key claim the relay Actr-channel
     /// enrollment requires. Returns whether the credential was replaced.
-    async fn heal_actor_binding(&mut self) -> Result<bool, JsValue> {
+    async fn heal_actr_binding(&mut self) -> Result<bool, JsValue> {
         let Some(credential) = self.credential.clone() else {
             return Ok(false);
         };
-        let Some(actor_id) = self.actor_id.clone() else {
+        let Some(actr_id) = self.actr_id.clone() else {
             return Ok(false);
         };
-        let digest = actr_relay_security::actor_credential_digest(&credential.encode_to_vec());
-        if self.actor_binding_heal_attempted == Some(digest) {
+        let digest = actr_relay_security::actr_credential_digest(&credential.encode_to_vec());
+        if self.actr_binding_heal_attempted == Some(digest) {
             return Ok(false);
         }
-        self.actor_binding_heal_attempted = Some(digest);
-        let actor_key =
-            Self::load_actor_key(&self.platform, &self.client_actr_type, &self.realm).await?;
+        self.actr_binding_heal_attempted = Some(digest);
+        let actr_key =
+            Self::load_actr_key(&self.platform, &self.client_actr_type, &self.realm).await?;
         let mut registration = RegisterRequest {
             actr_type: self.client_actr_type.clone(),
             realm: self.realm.clone(),
@@ -826,9 +826,9 @@ impl SwRuntime {
             auth_mode: Some(RegisterAuthMode::Linked as i32),
             ..Default::default()
         };
-        actor_key
+        actr_key
             .sign_reissue_request(&mut registration)
-            .map_err(|e| JsValue::from_str(&format!("Cannot sign Actor reissue proof: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Cannot sign Actr reissue proof: {e}")))?;
         let cred_kv_ns = self.cred_kv_namespace();
         let kv = self
             .platform
@@ -841,12 +841,12 @@ impl SwRuntime {
             .map_err(|e| JsValue::from_str(&format!("Failed to load renewal proof: {e}")))?
             .ok_or_else(|| JsValue::from_str("Missing private renewal proof"))?;
         let request = actr_protocol::ReissueCredentialRequest {
-            actr_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             registration,
             renewal_proof: Some(renewal_token.into()),
             attempt_id: uuid::Uuid::new_v4().as_bytes().to_vec().into(),
         };
-        log::info!("[SW] reissuing credential to bind the Actor key (relay enrollment rejected)");
+        log::info!("[SW] reissuing credential to bind the Actr key (relay enrollment rejected)");
         let response = self
             .issuer
             .reissue_credential(request)
@@ -855,14 +855,14 @@ impl SwRuntime {
         let Some(actr_protocol::register_response::Result::Success(ok)) = response.result else {
             return Ok(false);
         };
-        if ok.actr_id != actor_id {
+        if ok.actr_id != actr_id {
             return Err(JsValue::from_str("Issuer reissue changed the ActrId"));
         }
         if !self.issuer.accepts_credential(&ok.credential)
-            || !actor_key.accepts_credential(&ok.credential)
+            || !actr_key.accepts_credential(&ok.credential)
         {
             return Err(JsValue::from_str(
-                "Issuer reissue returned a credential not bound to this Realm client and Actor key",
+                "Issuer reissue returned a credential not bound to this Realm client and Actr key",
             ));
         }
         Self::persist_credentials_static(&self.platform, &cred_kv_ns, &ok.actr_id, &ok.credential)
@@ -883,15 +883,15 @@ impl SwRuntime {
         }
         self.credential = Some(ok.credential);
         self.turn_credential = Some(ok.turn_credential);
-        log::info!("[SW] credential reissued; Actor key binding established");
+        log::info!("[SW] credential reissued; Actr key binding established");
         Ok(true)
     }
 
     /// Obtain a credential from Issuer via HTTP.
     ///
     /// 1. Perform Linked registration (no manifest for web clients)
-    /// 2. Persist credential and actor_id to IndexedDB
-    /// 3. Return (actor_id, credential, turn_credential)
+    /// 2. Persist credential and actr_id to IndexedDB
+    /// 3. Return (actr_id, credential, turn_credential)
     async fn obtain_credential_from_issuer(
         issuer: &WebIssuerClient,
         client_actr_type: &ActrType,
@@ -900,32 +900,32 @@ impl SwRuntime {
         platform: &WebPlatformProvider,
         cred_kv_ns: &StorageNamespace,
     ) -> Result<(ActrId, AIdCredential, Option<actr_protocol::TurnCredential>), JsValue> {
-        let actor_key = Self::load_actor_key(platform, client_actr_type, realm).await?;
+        let actr_key = Self::load_actr_key(platform, client_actr_type, realm).await?;
         // Try to restore persisted credential if still valid
-        if let Some((actor_id, credential)) =
-            Self::try_restore_credential_static(platform, cred_kv_ns, &actor_key).await?
+        if let Some((actr_id, credential)) =
+            Self::try_restore_credential_static(platform, cred_kv_ns, &actr_key).await?
         {
             log::info!(
-                "[SW] credentials restored from IndexedDB (actor_id={})",
-                actor_id
+                "[SW] credentials restored from IndexedDB (actr_id={})",
+                actr_id
             );
-            if issuer.accepts_credential(&credential) && actor_id.realm == realm {
+            if issuer.accepts_credential(&credential) && actr_id.realm == realm {
                 let turn_credential =
                     Self::try_restore_turn_credential_static(platform, cred_kv_ns).await?;
-                return Ok((actor_id, credential, turn_credential));
+                return Ok((actr_id, credential, turn_credential));
             }
             Self::clear_persisted_identity_static(platform, cred_kv_ns).await?;
         }
 
-        if let Some((actor_id, credential, turn_credential)) =
-            Self::try_renew_persisted_credential_static(issuer, platform, cred_kv_ns, &actor_key)
+        if let Some((actr_id, credential, turn_credential)) =
+            Self::try_renew_persisted_credential_static(issuer, platform, cred_kv_ns, &actr_key)
                 .await?
         {
             log::info!(
-                "[SW] credentials renewed from persisted identity lease (actor_id={})",
-                actor_id
+                "[SW] credentials renewed from persisted identity lease (actr_id={})",
+                actr_id
             );
-            return Ok((actor_id, credential, turn_credential));
+            return Ok((actr_id, credential, turn_credential));
         }
 
         // Web registration always uses Linked auth (realm authorization).
@@ -942,13 +942,13 @@ impl SwRuntime {
             publisher_signature: None,
             target: None,
             signing_public_key: None,
-            actor_public_key: None,
-            actor_key_proof: None,
+            actr_public_key: None,
+            actr_key_proof: None,
             auth_mode: Some(RegisterAuthMode::Linked as i32),
         };
-        actor_key
+        actr_key
             .sign_register_request(&mut request)
-            .map_err(|e| JsValue::from_str(&format!("Cannot sign Actor registration: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Cannot sign Actr registration: {e}")))?;
 
         log::info!(
             "[SW] register via Issuer HTTP (linked): actr_type={}",
@@ -962,22 +962,22 @@ impl SwRuntime {
 
         match response.result {
             Some(actr_protocol::register_response::Result::Success(ok)) => {
-                let actor_id = ok.actr_id.clone();
+                let actr_id = ok.actr_id.clone();
                 let credential = ok.credential.clone();
                 let turn_credential = Some(ok.turn_credential.clone());
 
                 if !issuer.accepts_credential(&credential)
-                    || !actor_key.accepts_credential(&credential)
+                    || !actr_key.accepts_credential(&credential)
                 {
                     return Err(JsValue::from_str(
-                        "Issuer registration returned a credential not bound to this Realm client and Actor key",
+                        "Issuer registration returned a credential not bound to this Realm client and Actr key",
                     ));
                 }
 
-                log::info!("[SW] Issuer registration success: actr_id={}", actor_id);
+                log::info!("[SW] Issuer registration success: actr_id={}", actr_id);
 
-                // Persist credential and actor_id
-                Self::persist_credentials_static(platform, cred_kv_ns, &actor_id, &credential)
+                // Persist credential and actr_id
+                Self::persist_credentials_static(platform, cred_kv_ns, &actr_id, &credential)
                     .await?;
 
                 // Persist TurnCredential
@@ -998,7 +998,7 @@ impl SwRuntime {
                     .await?;
                 }
 
-                Ok((actor_id, credential, turn_credential))
+                Ok((actr_id, credential, turn_credential))
             }
             Some(actr_protocol::register_response::Result::Error(err)) => {
                 log::warn!("[SW] Issuer register error: {}", err.message);
@@ -1013,36 +1013,36 @@ impl SwRuntime {
 
     /// Build signaling URL with credential query params for authenticated WS connection.
     fn build_signaling_url_with_identity(&self) -> String {
-        let actor_id = self.actor_id.as_ref().expect("actor_id must be set");
+        let actr_id = self.actr_id.as_ref().expect("actr_id must be set");
         let credential = self.credential.as_ref().expect("credential must be set");
-        Self::build_signaling_url_with_identity_static(&self.signaling_url, actor_id, credential)
+        Self::build_signaling_url_with_identity_static(&self.signaling_url, actr_id, credential)
     }
 
     /// Build signaling URL with identity params (static version, no &self needed).
     fn build_signaling_url_with_identity_static(
         base_url: &str,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         credential: &AIdCredential,
     ) -> String {
-        let actor_str = actor_id.to_string_repr();
+        let actr_str = actr_id.to_string_repr();
         let claims_b64 = bytes_to_base64(&credential.claims);
         let sig_b64 = bytes_to_base64(&credential.signature);
 
         let separator = if base_url.contains('?') { "&" } else { "?" };
         format!(
-            "{base_url}{separator}actor_id={}&key_id={}&claims={}&signature={}",
-            js_encode_uri_component(&actor_str),
+            "{base_url}{separator}actr_id={}&key_id={}&claims={}&signature={}",
+            js_encode_uri_component(&actr_str),
             credential.key_id,
             js_encode_uri_component(&claims_b64),
             js_encode_uri_component(&sig_b64),
         )
     }
 
-    /// Persist credential and actor_id to IndexedDB (static version).
+    /// Persist credential and actr_id to IndexedDB (static version).
     async fn persist_credentials_static(
         platform: &WebPlatformProvider,
         cred_kv_ns: &StorageNamespace,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         credential: &AIdCredential,
     ) -> Result<(), JsValue> {
         let kv = platform
@@ -1055,10 +1055,10 @@ impl SwRuntime {
             .await
             .map_err(|e| JsValue::from_str(&format!("Failed to persist credential: {e}")))?;
 
-        let id_str = actor_id.to_string_repr();
-        kv.set("actor_id", id_str.as_bytes())
+        let id_str = actr_id.to_string_repr();
+        kv.set("actr_id", id_str.as_bytes())
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to persist actor_id: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Failed to persist actr_id: {e}")))?;
 
         log::info!("[SW] credentials persisted to IndexedDB");
         Ok(())
@@ -1118,12 +1118,12 @@ impl SwRuntime {
 
         for key in [
             "credential",
-            "actor_id",
+            "actr_id",
             "turn_credential",
             "renewal_token",
             "renewal_token_expires_at",
             "renewal_attempt_id",
-            "renewal_attempt_actor_id",
+            "renewal_attempt_actr_id",
             "renewal_attempt_token_hash",
         ] {
             let _ = kv.delete(key).await;
@@ -1136,7 +1136,7 @@ impl SwRuntime {
         issuer: &WebIssuerClient,
         platform: &WebPlatformProvider,
         cred_kv_ns: &StorageNamespace,
-        actor_key: &WebActorKey,
+        actr_key: &WebActrKey,
     ) -> Result<Option<(ActrId, AIdCredential, Option<actr_protocol::TurnCredential>)>, JsValue>
     {
         let kv = platform
@@ -1150,7 +1150,7 @@ impl SwRuntime {
             .map_err(|e| JsValue::from_str(&format!("Failed to read credential: {e}")))?;
         if !credential.as_ref().is_some_and(|bytes| {
             AIdCredential::decode(bytes.as_slice()).is_ok_and(|credential| {
-                issuer.accepts_credential(&credential) && actor_key.accepts_credential(&credential)
+                issuer.accepts_credential(&credential) && actr_key.accepts_credential(&credential)
             })
         }) {
             Self::clear_persisted_identity_static(platform, cred_kv_ns).await?;
@@ -1158,9 +1158,9 @@ impl SwRuntime {
         }
 
         let Some(id_bytes) = kv
-            .get("actor_id")
+            .get("actr_id")
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to read actor_id: {e}")))?
+            .map_err(|e| JsValue::from_str(&format!("Failed to read actr_id: {e}")))?
         else {
             return Ok(None);
         };
@@ -1193,32 +1193,33 @@ impl SwRuntime {
         }
 
         let id_str = String::from_utf8(id_bytes)
-            .map_err(|e| JsValue::from_str(&format!("Invalid actor_id UTF-8: {e}")))?;
-        let actor_id = ActrId::from_string_repr(&id_str)
-            .map_err(|e| JsValue::from_str(&format!("Failed to parse actor_id: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Invalid actr_id UTF-8: {e}")))?;
+        let actr_id = ActrId::from_string_repr(&id_str)
+            .map_err(|e| JsValue::from_str(&format!("Failed to parse actr_id: {e}")))?;
 
         // Persist the exact attempt identity across outer Service Worker
         // recovery rounds (and worker restarts). It is replaced only when the
-        // actor/token binding changes or Issuer returns a definitive result.
+        // actr/token binding changes or Issuer returns a definitive result.
         let token_hash = Sha256::digest(&token).to_vec();
         let stored_attempt_id = kv
             .get("renewal_attempt_id")
             .await
             .map_err(|e| JsValue::from_str(&format!("Failed to read renewal attempt: {e}")))?;
-        let stored_attempt_actor = kv.get("renewal_attempt_actor_id").await.map_err(|e| {
-            JsValue::from_str(&format!("Failed to read renewal attempt actor: {e}"))
-        })?;
+        let stored_attempt_actr = kv
+            .get("renewal_attempt_actr_id")
+            .await
+            .map_err(|e| JsValue::from_str(&format!("Failed to read renewal attempt actr: {e}")))?;
         let stored_attempt_token_hash =
             kv.get("renewal_attempt_token_hash").await.map_err(|e| {
                 JsValue::from_str(&format!("Failed to read renewal attempt token: {e}"))
             })?;
         let attempt_id = match (
             stored_attempt_id,
-            stored_attempt_actor,
+            stored_attempt_actr,
             stored_attempt_token_hash,
         ) {
-            (Some(attempt), Some(actor), Some(hash))
-                if attempt.len() == 16 && actor == id_str.as_bytes() && hash == token_hash =>
+            (Some(attempt), Some(actr), Some(hash))
+                if attempt.len() == 16 && actr == id_str.as_bytes() && hash == token_hash =>
             {
                 Bytes::from(attempt)
             }
@@ -1229,10 +1230,10 @@ impl SwRuntime {
                     .map_err(|e| {
                         JsValue::from_str(&format!("Failed to persist renewal attempt: {e}"))
                     })?;
-                kv.set("renewal_attempt_actor_id", id_str.as_bytes())
+                kv.set("renewal_attempt_actr_id", id_str.as_bytes())
                     .await
                     .map_err(|e| {
-                        JsValue::from_str(&format!("Failed to persist renewal attempt actor: {e}"))
+                        JsValue::from_str(&format!("Failed to persist renewal attempt actr: {e}"))
                     })?;
                 kv.set("renewal_attempt_token_hash", &token_hash)
                     .await
@@ -1245,7 +1246,7 @@ impl SwRuntime {
 
         let response = match issuer
             .renew_credential(RenewCredentialRequest {
-                actr_id: actor_id.clone(),
+                actr_id: actr_id.clone(),
                 renewal_token: token.into(),
                 attempt_id,
             })
@@ -1264,7 +1265,7 @@ impl SwRuntime {
             ) => {
                 for key in [
                     "renewal_attempt_id",
-                    "renewal_attempt_actor_id",
+                    "renewal_attempt_actr_id",
                     "renewal_attempt_token_hash",
                 ] {
                     let _ = kv.delete(key).await;
@@ -1291,20 +1292,20 @@ impl SwRuntime {
             }
         };
 
-        if ok.actr_id != actor_id {
+        if ok.actr_id != actr_id {
             return Err(JsValue::from_str(
                 "Issuer renew returned a different ActrId",
             ));
         }
 
         let credential = ok.credential.clone();
-        if !issuer.accepts_credential(&credential) || !actor_key.accepts_credential(&credential) {
+        if !issuer.accepts_credential(&credential) || !actr_key.accepts_credential(&credential) {
             return Err(JsValue::from_str(
-                "Issuer renewal returned a credential not bound to this Realm client and Actor key",
+                "Issuer renewal returned a credential not bound to this Realm client and Actr key",
             ));
         }
         let turn_credential = Some(ok.turn_credential.clone());
-        Self::persist_credentials_static(platform, cred_kv_ns, &actor_id, &credential).await?;
+        Self::persist_credentials_static(platform, cred_kv_ns, &actr_id, &credential).await?;
         if let Some(ref tc) = turn_credential {
             Self::persist_turn_credential_static(platform, cred_kv_ns, tc).await?;
         }
@@ -1322,13 +1323,13 @@ impl SwRuntime {
         }
         for key in [
             "renewal_attempt_id",
-            "renewal_attempt_actor_id",
+            "renewal_attempt_actr_id",
             "renewal_attempt_token_hash",
         ] {
             let _ = kv.delete(key).await;
         }
 
-        Ok(Some((actor_id, credential, turn_credential)))
+        Ok(Some((actr_id, credential, turn_credential)))
     }
 
     /// Try to restore a valid TurnCredential from IndexedDB (static version).
@@ -1407,7 +1408,7 @@ impl SwRuntime {
     async fn try_restore_credential_static(
         platform: &WebPlatformProvider,
         cred_kv_ns: &StorageNamespace,
-        actor_key: &WebActorKey,
+        actr_key: &WebActrKey,
     ) -> Result<Option<(ActrId, AIdCredential)>, JsValue> {
         let kv = platform
             .secret_store(cred_kv_ns)
@@ -1423,9 +1424,9 @@ impl SwRuntime {
         };
 
         let Some(id_bytes) = kv
-            .get("actor_id")
+            .get("actr_id")
             .await
-            .map_err(|e| JsValue::from_str(&format!("Failed to read actor_id: {e}")))?
+            .map_err(|e| JsValue::from_str(&format!("Failed to read actr_id: {e}")))?
         else {
             return Ok(None);
         };
@@ -1436,8 +1437,8 @@ impl SwRuntime {
 
         let claims = actr_protocol::IdentityClaims::decode(&*credential.claims)
             .map_err(|e| JsValue::from_str(&format!("Failed to decode identity claims: {e}")))?;
-        if !actor_key.accepts_credential(&credential) {
-            log::warn!("[SW] persisted credential is not bound to the persisted Actor key");
+        if !actr_key.accepts_credential(&credential) {
+            log::warn!("[SW] persisted credential is not bound to the persisted Actr key");
             return Ok(None);
         }
 
@@ -1455,11 +1456,11 @@ impl SwRuntime {
         }
 
         let id_str = String::from_utf8(id_bytes)
-            .map_err(|e| JsValue::from_str(&format!("Invalid actor_id UTF-8: {e}")))?;
-        let actor_id = ActrId::from_string_repr(&id_str)
-            .map_err(|e| JsValue::from_str(&format!("Failed to parse actor_id: {e}")))?;
+            .map_err(|e| JsValue::from_str(&format!("Invalid actr_id UTF-8: {e}")))?;
+        let actr_id = ActrId::from_string_repr(&id_str)
+            .map_err(|e| JsValue::from_str(&format!("Failed to parse actr_id: {e}")))?;
 
-        Ok(Some((actor_id, credential)))
+        Ok(Some((actr_id, credential)))
     }
 
     /// KV namespace for persisting credentials across SW restarts.
@@ -1468,7 +1469,7 @@ impl SwRuntime {
     /// Rationale: within a same-origin Service Worker, multiple client pages
     /// share the SW instance. If the namespace only included `actr_type`, a
     /// second client page would restore the first client's credential from
-    /// IndexedDB, both WS sessions would land on the same `actor_id`, and the
+    /// IndexedDB, both WS sessions would land on the same `actr_id`, and the
     /// mock-loran registry rebind would steal the relay binding from the
     /// original client. Partitioning by `client_id` guarantees every client
     /// page performs its own Issuer registration and persists its own credential.
@@ -1504,10 +1505,10 @@ impl SwRuntime {
         StorageNamespace::actr_v1(digest)
     }
 
-    /// Installation-level Actor key storage is stable across tabs and reloads,
+    /// Installation-level Actr key storage is stable across tabs and reloads,
     /// unlike credentials, which remain partitioned by random per-tab client ID.
-    fn build_actor_key_namespace(client_actr_type: &ActrType, realm: &str) -> StorageNamespace {
-        const DOMAIN: &[u8] = b"actr-web-actor-key-namespace\0v1";
+    fn build_actr_key_namespace(client_actr_type: &ActrType, realm: &str) -> StorageNamespace {
+        const DOMAIN: &[u8] = b"actr-web-actr-key-namespace\0v1";
         fn field(h: &mut Sha256, tag: u8, bytes: &[u8]) {
             h.update([tag]);
             h.update((bytes.len() as u32).to_be_bytes());
@@ -1541,12 +1542,12 @@ impl SwRuntime {
 
         // 3. Obtain credential: try restore from IndexedDB, else re-register via Issuer HTTP.
         let cred_kv_ns = self.cred_kv_namespace();
-        let actor_key =
-            Self::load_actor_key(&self.platform, &self.client_actr_type, &self.realm).await?;
-        match Self::try_restore_credential_static(&self.platform, &cred_kv_ns, &actor_key).await {
-            Ok(Some((actor_id, credential))) => {
+        let actr_key =
+            Self::load_actr_key(&self.platform, &self.client_actr_type, &self.realm).await?;
+        match Self::try_restore_credential_static(&self.platform, &cred_kv_ns, &actr_key).await {
+            Ok(Some((actr_id, credential))) => {
                 log::info!("[SW] restored credentials from IndexedDB, skipping Issuer re-register");
-                self.actor_id = Some(actor_id);
+                self.actr_id = Some(actr_id);
                 self.credential = Some(credential);
                 // Also try to restore TurnCredential
                 if let Ok(tc) =
@@ -1603,15 +1604,15 @@ impl SwRuntime {
 
     async fn renew_current_credential(&mut self) -> Result<(), JsValue> {
         let cred_kv_ns = self.cred_kv_namespace();
-        let actor_key =
-            Self::load_actor_key(&self.platform, &self.client_actr_type, &self.realm).await?;
+        let actr_key =
+            Self::load_actr_key(&self.platform, &self.client_actr_type, &self.realm).await?;
 
-        let Some((actor_id, credential, turn_credential)) =
+        let Some((actr_id, credential, turn_credential)) =
             Self::try_renew_persisted_credential_static(
                 &self.issuer,
                 &self.platform,
                 &cred_kv_ns,
-                &actor_key,
+                &actr_key,
             )
             .await?
         else {
@@ -1630,7 +1631,7 @@ impl SwRuntime {
             return Ok(());
         };
 
-        self.actor_id = Some(actor_id);
+        self.actr_id = Some(actr_id);
         self.credential = Some(credential);
         self.turn_credential = turn_credential;
         if let Some(ref tc) = self.turn_credential {
@@ -1643,10 +1644,10 @@ impl SwRuntime {
     /// Send a signaling heartbeat (Ping) to keep the connection alive
     /// and the service registration active.
     async fn send_heartbeat(&self) -> Result<(), JsValue> {
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
@@ -1665,7 +1666,7 @@ impl SwRuntime {
             traceparent: None,
             tracestate: None,
             flow: Some(signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                source: actor_id,
+                source: actr_id,
                 credential,
                 payload: Some(actr_to_signaling::Payload::Ping(ping)),
             })),
@@ -1706,7 +1707,7 @@ impl SwRuntime {
     /// a fresh `RouteCandidatesRequest`.
     ///
     /// Intended for the active / initiator role: callers that need to open an
-    /// outbound connection. Passive actors never call this path; they learn the
+    /// outbound connection. Passive actrs never call this path; they learn the
     /// remote peer identity from inbound signaling envelopes (`relay.source`).
     async fn discover_target(&mut self) -> Result<ActrId, JsValue> {
         let target_type = self.target_actr_type.clone().ok_or_else(|| {
@@ -1718,10 +1719,10 @@ impl SwRuntime {
         if let Some(target) = self.discovered_targets.get(&target_type_key).cloned() {
             return Ok(target);
         }
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
@@ -1748,7 +1749,7 @@ impl SwRuntime {
             traceparent: None,
             tracestate: None,
             flow: Some(signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                source: actor_id,
+                source: actr_id,
                 credential,
                 payload: Some(
                     actr_protocol::actr_to_signaling::Payload::RouteCandidatesRequest(request),
@@ -1815,7 +1816,7 @@ impl SwRuntime {
         }
     }
 
-    /// Discover a target actor using an explicit `ActrType`.
+    /// Discover a target actr using an explicit `ActrType`.
     ///
     /// Similar to `discover_target`, but allows the caller to provide the
     /// target type instead of relying on the configured default.
@@ -1823,10 +1824,10 @@ impl SwRuntime {
         &mut self,
         target_type: &ActrType,
     ) -> Result<ActrId, JsValue> {
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
@@ -1860,7 +1861,7 @@ impl SwRuntime {
             traceparent: None,
             tracestate: None,
             flow: Some(signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                source: actor_id,
+                source: actr_id,
                 credential,
                 payload: Some(
                     actr_protocol::actr_to_signaling::Payload::RouteCandidatesRequest(request),
@@ -1942,16 +1943,16 @@ impl SwRuntime {
         target: &ActrId,
         sdp_exchange_id: &str,
     ) -> Result<(), JsValue> {
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
             .ok_or_else(|| JsValue::from_str("Missing credential"))?;
         let relay = actr_protocol::ActrRelay {
-            source: actor_id,
+            source: actr_id,
             credential,
             target: target.clone(),
             delivery_context: None,
@@ -1975,21 +1976,21 @@ impl SwRuntime {
     }
 
     async fn send_role_negotiation(&self, target: &ActrId) -> Result<(), JsValue> {
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
             .ok_or_else(|| JsValue::from_str("Missing credential"))?;
-        log::info!("[SW] role_negotiation: from={} to={}", actor_id, target);
+        log::info!("[SW] role_negotiation: from={} to={}", actr_id, target);
         let payload = actr_relay::Payload::RoleNegotiation(RoleNegotiation {
-            from: actor_id.clone(),
+            from: actr_id.clone(),
             to: target.clone(),
         });
         let relay = actr_protocol::ActrRelay {
-            source: actor_id,
+            source: actr_id,
             credential,
             target: target.clone(),
             delivery_context: None,
@@ -2037,7 +2038,7 @@ impl SwRuntime {
     /// Mirrors the `create_connection_inner` retry logic from the native `actr`
     /// runtime: retries `ensure_peer()` up to `P2P_CONNECTION_MAX_RETRIES` times
     /// with exponential backoff. This handles transient failures such as:
-    /// - Target actor not yet registered ("No candidates")
+    /// - Target actr not yet registered ("No candidates")
     /// - Signaling network errors during role negotiation
     async fn ensure_peer_with_retry(&mut self) -> Result<String, JsValue> {
         let mut backoff =
@@ -2082,11 +2083,11 @@ impl SwRuntime {
         }
     }
 
-    /// Discover the target actor with retry and exponential backoff.
+    /// Discover the target actr with retry and exponential backoff.
     ///
     /// This is a standalone retry wrapper for `discover_target()`, used by
     /// callers that need discovery but not the full `ensure_peer()` flow.
-    /// Handles the common case where the server actor hasn't registered yet.
+    /// Handles the common case where the server actr hasn't registered yet.
     async fn discover_target_with_retry(&mut self) -> Result<ActrId, JsValue> {
         let mut backoff =
             ExponentialBackoff::new(P2P_RETRY_INITIAL_DELAY_MS, P2P_RETRY_MAX_DELAY_MS)
@@ -2449,7 +2450,7 @@ impl SwRuntime {
                 // by the signaling server). Determine the actual remote peer:
                 // if source == self, use relay.target; otherwise use relay.source.
                 let is_self = self
-                    .actor_id
+                    .actr_id
                     .as_ref()
                     .map(|id| id.to_string_repr() == peer_id)
                     .unwrap_or(false);
@@ -2518,10 +2519,10 @@ impl SwRuntime {
     }
 
     async fn handle_webrtc_event(&mut self, event: DomWebRtcEvent) -> Result<(), JsValue> {
-        let actor_id = self
-            .actor_id
+        let actr_id = self
+            .actr_id
             .clone()
-            .ok_or_else(|| JsValue::from_str("Actor not registered"))?;
+            .ok_or_else(|| JsValue::from_str("Actr not registered"))?;
         let credential = self
             .credential
             .clone()
@@ -2597,7 +2598,7 @@ impl SwRuntime {
                     sdp_exchange_id: Some(sdp_exchange_id),
                 };
                 let relay = actr_protocol::ActrRelay {
-                    source: actor_id,
+                    source: actr_id,
                     credential,
                     target,
                     delivery_context: None,
@@ -2627,7 +2628,7 @@ impl SwRuntime {
                     username_fragment: data.candidate.username_fragment,
                 };
                 let relay = actr_protocol::ActrRelay {
-                    source: actor_id,
+                    source: actr_id,
                     credential,
                     target,
                     delivery_context: None,
@@ -2874,7 +2875,7 @@ impl SwRuntime {
                     sdp_exchange_id: Some(sdp_exchange_id),
                 };
                 let relay = actr_protocol::ActrRelay {
-                    source: actor_id,
+                    source: actr_id,
                     credential,
                     target,
                     delivery_context: None,
@@ -3296,7 +3297,7 @@ use crate::workload::WasmWorkload;
 
 /// Per-client context stored in the SW.
 /// Each browser tab gets its own independent client context with
-/// its own signaling connection, actor registration, and WebRTC state.
+/// its own signaling connection, actr registration, and WebRTC state.
 struct ClientContext {
     runtime: Rc<Mutex<SwRuntime>>,
     system: Rc<crate::System>,
@@ -3343,17 +3344,17 @@ impl RuntimeBridge for SwRuntimeBridge {
         }
     }
 
-    async fn discover_target(&self, target_type: &ActrType) -> actr_protocol::ActorResult<ActrId> {
+    async fn discover_target(&self, target_type: &ActrType) -> actr_protocol::ActrResult<ActrId> {
         let mut rt = self.runtime.lock().await;
         rt.discover_target_for_type(target_type)
             .await
             .map_err(|e| actr_protocol::ActrError::Unavailable(format!("Discover failed: {:?}", e)))
     }
 
-    async fn ensure_connection(&self, target_id: &ActrId) -> actr_protocol::ActorResult<()> {
+    async fn ensure_connection(&self, target_id: &ActrId) -> actr_protocol::ActrResult<()> {
         let peer_id = target_id.to_string_repr();
         request_relay_peer(&self.client_id, target_id);
-        self.peer_gate.register_actor(
+        self.peer_gate.register_actr(
             target_id.clone(),
             actr_web_common::Dest::Peer(peer_id.clone()),
         );
@@ -3388,7 +3389,7 @@ impl RuntimeBridge for SwRuntimeBridge {
         &self,
         stream_id: String,
         callback: Box<dyn FnMut(Bytes) + 'static>,
-    ) -> actr_protocol::ActorResult<()> {
+    ) -> actr_protocol::ActrResult<()> {
         CLIENTS.with(|cell| {
             let map = cell.borrow();
             let Some(ctx) = map.get(&self.client_id) else {
@@ -3411,7 +3412,7 @@ impl RuntimeBridge for SwRuntimeBridge {
         })
     }
 
-    fn unregister_stream_handler(&self, stream_id: &str) -> actr_protocol::ActorResult<()> {
+    fn unregister_stream_handler(&self, stream_id: &str) -> actr_protocol::ActrResult<()> {
         CLIENTS.with(|cell| {
             let map = cell.borrow();
             let Some(ctx) = map.get(&self.client_id) else {
@@ -3585,7 +3586,7 @@ pub fn init_global() -> Result<(), JsValue> {
 /// Register a new client (browser tab) with the SW runtime.
 ///
 /// Each call creates an independent runtime with its own signaling connection,
-/// actor registration, and WebRTC state. This enables multiple browser tabs
+/// actr registration, and WebRTC state. This enables multiple browser tabs
 /// to work simultaneously without interfering with each other.
 /// Returns the actual imported or restored Realm client key ID after success.
 #[wasm_bindgen]
@@ -3620,13 +3621,13 @@ pub async fn register_client(
         }
     }
 
-    // Fetch `actor_id` for the `System`.
-    let actor_id = runtime.actor_id.clone();
+    // Fetch `actr_id` for the `System`.
+    let actr_id = runtime.actr_id.clone();
 
     let runtime = Rc::new(Mutex::new(runtime));
 
     // ==================== State Path Initialization ====================
-    // Documented architecture: `InboundDispatcher -> Mailbox -> MailboxProcessor -> Scheduler -> Actor`
+    // Documented architecture: `InboundDispatcher -> Mailbox -> MailboxProcessor -> Scheduler -> Actr`
     log::info!("[SW] [{}] Initializing State Path components...", client_id);
 
     // 1. Create the mailbox (`IndexedDB`).
@@ -3646,11 +3647,11 @@ pub async fn register_client(
     let dispatcher =
         Rc::new(InboundPacketDispatcher::new(mailbox_arc.clone()).with_notifier(notifier));
 
-    // 4. Create the `Scheduler`, which serializes execution per actor.
+    // 4. Create the `Scheduler`, which serializes execution per actr.
     let scheduler = Scheduler::new();
 
-    // 5. Install the scheduler's actor-processing callback.
-    //    Documented flow: `Scheduler -> actor business logic -> response`
+    // 5. Install the scheduler's actr-processing callback.
+    //    Documented flow: `Scheduler -> actr business logic -> response`
     let runtime_for_scheduler = Rc::clone(&runtime);
     let client_id_for_scheduler = client_id.clone();
     scheduler.set_handler(Rc::new(move |record: MessageRecord| {
@@ -3703,7 +3704,7 @@ pub async fn register_client(
                     let map = cell.borrow();
                     if let Some(ctx) = map.get(&client_id) {
                         if let Some(caller_id) = caller_id.clone() {
-                            ctx.peer_gate.register_actor(
+                            ctx.peer_gate.register_actr(
                                 caller_id,
                                 actr_web_common::Dest::Peer(peer_id.clone()),
                             );
@@ -3736,13 +3737,13 @@ pub async fn register_client(
                         (gate, bridge)
                     }
                 });
-                let actor_id = {
+                let actr_id = {
                     let rt = runtime.lock().await;
-                    rt.actor_id.clone().unwrap_or_default()
+                    rt.actr_id.clone().unwrap_or_default()
                 };
                 let handler_ctx: Rc<RuntimeContext> = Rc::new(
                     RuntimeContext::new(
-                        actor_id,
+                        actr_id,
                         caller_id,
                         envelope.traceparent.clone().unwrap_or_default(),
                         envelope.tracestate.clone().unwrap_or_default(),
@@ -3752,7 +3753,7 @@ pub async fn register_client(
                     .with_bridge(bridge),
                 );
 
-                // Execute the actor business logic via workload dispatch.
+                // Execute the actr business logic via workload dispatch.
                 let result = workload
                     .dispatch(
                         &route_key,
@@ -3860,15 +3861,15 @@ pub async fn register_client(
     }));
 
     // 6. Install the `MailboxProcessor` callback.
-    //    Documented flow: `MailboxProcessor -> Scheduler` into the actor's serialized queue.
+    //    Documented flow: `MailboxProcessor -> Scheduler` into the actr's serialized queue.
     let scheduler_for_processor = scheduler.clone();
-    let local_actor_id_for_processor = actor_id.clone().unwrap_or_else(|| {
-        log::warn!("[SW] actor_id not set after register, using default for Scheduler");
+    let local_actr_id_for_processor = actr_id.clone().unwrap_or_else(|| {
+        log::warn!("[SW] actr_id not set after register, using default for Scheduler");
         ActrId::default()
     });
     processor.set_handler(Rc::new(move |record: MessageRecord| {
         let sched = scheduler_for_processor.clone();
-        let aid = local_actor_id_for_processor.clone();
+        let aid = local_actr_id_for_processor.clone();
         Box::pin(async move {
             sched.schedule(aid, record);
             Ok(())
@@ -3882,8 +3883,8 @@ pub async fn register_client(
     // ==================== System Initialization ====================
 
     let system = Rc::new(crate::System::new());
-    if let Some(actor_id) = actor_id {
-        system.set_local_actor_id(actor_id);
+    if let Some(actr_id) = actr_id {
+        system.set_local_actr_id(actr_id);
     }
 
     // Build the full transport stack: `PeerGate -> PeerTransport -> DestTransport -> WirePool`.
@@ -4052,7 +4053,7 @@ pub async fn register_client(
 /// Unregister a client (browser tab) from the SW runtime.
 ///
 /// Closes the signaling WebSocket (so the signaling server removes
-/// the actor from its ServiceRegistry) and removes the client context.
+/// the actr from its ServiceRegistry) and removes the client context.
 /// Background tasks (signaling relay, heartbeat) will naturally stop
 /// when the signaling connection drops.
 #[wasm_bindgen]
@@ -4082,7 +4083,7 @@ pub async fn unregister_client(client_id: String) {
 /// Message flow in unified-dispatcher mode:
 /// - With `WORKLOAD`: `DOM -> workload.dispatch(route_key, payload, ctx) -> response`
 ///   - Local route: the workload processes locally and may call remote targets via `ctx.call_raw()`
-///   - Remote route: the workload forwards to a remote actor via `ctx.call_raw()`
+///   - Remote route: the workload forwards to a remote actr via `ctx.call_raw()`
 /// - Without `WORKLOAD`: `DOM -> HostGate -> Gate -> WebRTC`
 #[wasm_bindgen]
 pub async fn handle_dom_control(client_id: String, payload: JsValue) -> Result<(), JsValue> {
@@ -4127,9 +4128,9 @@ pub async fn handle_dom_control(client_id: String, payload: JsValue) -> Result<(
         );
 
         // Build RuntimeContext for the handler
-        let actor_id = {
+        let actr_id = {
             let rt = runtime.lock().await;
-            rt.actor_id.clone().unwrap_or_default()
+            rt.actr_id.clone().unwrap_or_default()
         };
         // Use the peer gate directly for handler-initiated outbound traffic.
         // `call_raw()` still registers pending RPCs through the bridge, while
@@ -4143,7 +4144,7 @@ pub async fn handle_dom_control(client_id: String, payload: JsValue) -> Result<(
         });
         let handler_ctx: Rc<RuntimeContext> = Rc::new(
             RuntimeContext::new(
-                actor_id,
+                actr_id,
                 None,
                 String::new(),
                 String::new(),
@@ -4254,7 +4255,7 @@ pub async fn handle_dom_control(client_id: String, payload: JsValue) -> Result<(
                 e
             })?;
             ctx.peer_gate
-                .register_actor(target_id.clone(), actr_web_common::Dest::Peer(peer_id));
+                .register_actr(target_id.clone(), actr_web_common::Dest::Peer(peer_id));
             rt.pending_rpcs
                 .insert(request_id.clone(), PendingRpcTarget::Dom);
         }
@@ -4516,7 +4517,7 @@ pub async fn relay_connection_info(client_id: String) -> Result<JsValue, JsValue
     let (secure_expiry, security_epoch) = relay_security::ensure_identity(&ctx).await?;
     let rt = ctx.runtime.lock().await;
     let identity = rt
-        .actor_id
+        .actr_id
         .as_ref()
         .ok_or_else(|| JsValue::from_str("Client identity not ready"))?;
     let credential = rt
@@ -4547,7 +4548,7 @@ pub async fn relay_peer_identity(client_id: String, endpoint: String) -> Result<
         .ok_or_else(|| JsValue::from_str("Client not registered"))?;
     let rt = ctx.runtime.lock().await;
     if rt
-        .actor_id
+        .actr_id
         .as_ref()
         .is_none_or(|local| local.realm != peer.realm)
     {
@@ -4729,51 +4730,51 @@ mod cred_ns_tests {
 
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen_test::wasm_bindgen_test]
-    async fn actor_key_survives_reload_and_never_rotates_after_corruption() {
-        let actor_type = ty("example.com", "browser", "1.0.0");
-        let root = format!("actor-key-test-{}", uuid::Uuid::new_v4());
-        let first = SwRuntime::load_actor_key(
+    async fn actr_key_survives_reload_and_never_rotates_after_corruption() {
+        let actr_type = ty("example.com", "browser", "1.0.0");
+        let root = format!("actr-key-test-{}", uuid::Uuid::new_v4());
+        let first = SwRuntime::load_actr_key(
             &WebPlatformProvider::new(&root),
-            &actor_type,
-            "actors@example.com",
+            &actr_type,
+            "actrs@example.com",
         )
         .await
         .unwrap();
         let public = first.public_key();
 
         // A new provider simulates a browser reload; no in-memory key survives.
-        let restored = SwRuntime::load_actor_key(
+        let restored = SwRuntime::load_actr_key(
             &WebPlatformProvider::new(&root),
-            &actor_type,
-            "actors@example.com",
+            &actr_type,
+            "actrs@example.com",
         )
         .await
         .unwrap();
         assert_eq!(restored.public_key(), public);
 
-        let other_realm = SwRuntime::load_actor_key(
+        let other_realm = SwRuntime::load_actr_key(
             &WebPlatformProvider::new(&root),
-            &actor_type,
+            &actr_type,
             "other@example.com",
         )
         .await
         .unwrap();
         assert_ne!(other_realm.public_key(), public);
 
-        let namespace = SwRuntime::build_actor_key_namespace(&actor_type, "actors@example.com");
+        let namespace = SwRuntime::build_actr_key_namespace(&actr_type, "actrs@example.com");
         let store = WebPlatformProvider::new(&root)
             .secret_store(&namespace)
             .await
             .unwrap();
         store
-            .set(ACTOR_SIGNING_KEY_STORAGE_KEY, &[0; 31])
+            .set(ACTR_SIGNING_KEY_STORAGE_KEY, &[0; 31])
             .await
             .unwrap();
         assert!(
-            SwRuntime::load_actor_key(
+            SwRuntime::load_actr_key(
                 &WebPlatformProvider::new(&root),
-                &actor_type,
-                "actors@example.com",
+                &actr_type,
+                "actrs@example.com",
             )
             .await
             .is_err()

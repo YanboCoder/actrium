@@ -122,10 +122,10 @@ try {
   pass("Registry mutations still require an Admin session");
 
   await page.goto(url(appList));
-  const appRow = table("Apps").getByRole("row").filter({ has: page.getByText(realm, { exact: true }) });
-  const listTitle = heading("Apps");
+  const appRow = table("Applications").getByRole("row").filter({ has: page.getByText(realm, { exact: true }) });
+  const listTitle = heading("Applications");
   const appsHeadingStyle = await style(listTitle, headingStyle);
-  const appsHeaderStyle = await style(table("Apps").getByRole("columnheader").first(), thStyle);
+  const appsHeaderStyle = await style(table("Applications").getByRole("columnheader").first(), thStyle);
   const appTitleX = (await listTitle.boundingBox()).x;
   const appsBadgeStyle = await style(statusText(appRow, "Active"), badgeStyle);
   const appsRowHeight = (await appRow.boundingBox()).height;
@@ -148,13 +148,13 @@ try {
   await button("Submit signed request").click();
   assert.equal((await invalidSigned).status(), 400);
   await page.getByRole("alert").filter({ hasText: "Invalid signed Realm request" }).waitFor();
-  pass("Apps disclosure supports keyboard and retains the signed request workflow");
+  pass("Applications disclosure supports keyboard and retains the signed request workflow");
 
   await button(appName, appRow).click();
   await heading(appName).waitFor();
   const danger = await style(button("Retire app"), buttonStyle);
-  await page.getByRole("link", { name: "All apps", exact: true }).click();
-  await heading("Apps").waitFor();
+  await page.getByRole("link", { name: "All applications", exact: true }).click();
+  await heading("Applications").waitFor();
   await page.goto(url(registry));
   assert.deepEqual(await style(heading("Publisher Registry"), headingStyle), appsHeadingStyle);
   assert.equal((await heading("Publisher Registry").boundingBox()).x, appTitleX);
@@ -183,7 +183,7 @@ try {
   await button("Collapse sidebar menu").click();
   await page.goto(url(appList));
   await appRow.waitFor();
-  await checkNarrowTable("Apps");
+  await checkNarrowTable("Applications");
   await button("Create app").click();
   await page.getByRole("heading", { name: "Create app", exact: true }).waitFor();
   await button("Cancel").click();

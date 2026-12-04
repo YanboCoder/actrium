@@ -154,7 +154,7 @@ export function Overview2Page() {
                   <text x={60} y={52} textAnchor="start" fontSize={9} fill="#94a3b8">Admin Web UI · Control gRPC API</text>
                 </g>
 
-                {/* Actor Peers  (w=560) */}
+                {/* Actr Peers  (w=560) */}
                 <g transform="translate(292,10)">
                   <rect width={560} height={80} rx={10} fill="#fafbfc" stroke="#e2e8f0" />
                   {/* Honeycomb icon 32×32 */}
@@ -163,8 +163,8 @@ export function Overview2Page() {
                     <polygon points="7,16 15,20.5 15,29.5 7,34 -1,29.5 -1,20.5" fill="none" stroke="#94a3b8" strokeWidth={1.6} />
                     <polygon points="25,16 33,20.5 33,29.5 25,34 17,29.5 17,20.5" fill="none" stroke="#94a3b8" strokeWidth={1.6} />
                   </g>
-                  <text x={60} y={34} textAnchor="start" fontSize={12} fontWeight={600} fill="#475569">Actor Peers</text>
-                  <text x={60} y={52} textAnchor="start" fontSize={9} fill="#94a3b8">App (Realm) · Signaling · Actor credentials · STUN / TURN · WSS Relay</text>
+                  <text x={60} y={34} textAnchor="start" fontSize={12} fontWeight={600} fill="#475569">Actr Peers</text>
+                  <text x={60} y={52} textAnchor="start" fontSize={9} fill="#94a3b8">App (Realm) · Signaling · Actr credentials · STUN / TURN · WSS Relay</text>
                 </g>
 
                 {/* Metrics  (w=168) */}
@@ -297,7 +297,7 @@ export function Overview2Page() {
                   {/* ACL(134,64) → Realm(78,148): exit ACL ~(115,93), enter Realm ~(96,121) */}
                   <line x1={115} y1={93} x2={96} y2={121} stroke="#86efac" strokeWidth={1} />
                   <text x={94} y={110} fontSize={6.5} fill="#6ee7b7">realm</text>
-                  {/* ACL(134,64) → ActorType(242,120): exit ACL ~(180,88), enter ActorType ~(197,96) */}
+                  {/* ACL(134,64) → ActrType(242,120): exit ACL ~(180,88), enter ActrType ~(197,96) */}
                   <line x1={180} y1={88} x2={197} y2={96} stroke="#86efac" strokeWidth={1} strokeDasharray="3,3" />
 
                   {/* ACL ellipse — upper center-left */}
@@ -312,9 +312,9 @@ export function Overview2Page() {
                   <text x={78} y={152} textAnchor="middle" fontSize={7} fill="#475569">id · name · status · enabled</text>
                   <text x={78} y={162} textAnchor="middle" fontSize={7} fill="#475569">secret · expires</text>
 
-                  {/* ActorType ellipse — right, higher than Realm */}
+                  {/* ActrType ellipse — right, higher than Realm */}
                   <ellipse cx={242} cy={120} rx={76} ry={32} fill="#bbf7d0" fillOpacity={0.35} stroke="#86efac" strokeWidth={0.8} />
-                  <text x={242} y={112} textAnchor="middle" fontSize={11} fontWeight={700} fill="#166534">ActorType</text>
+                  <text x={242} y={112} textAnchor="middle" fontSize={11} fontWeight={700} fill="#166534">ActrType</text>
                   <text x={242} y={124} textAnchor="middle" fontSize={7} fill="#475569">publisher / program @ version</text>
                   <text x={242} y={134} textAnchor="middle" fontSize={7} fill="#475569">ServiceSpec · fingerprint</text>
                   </g>

@@ -1,4 +1,4 @@
-# Actor-RTC Web Requirements
+# Actr Web Requirements
 
 ## Document Status
 
@@ -9,17 +9,17 @@
 
 ## Overview
 
-Actor-RTC Web adapts the Actrium runtime to browser environments. The current browser path is Option U / wasm-bindgen: the wasm-bindgen `*_bg.wasm` is stored as the signed `.actr` package binary, its JavaScript glue is stored as the signed `resources/glue.js` resource, and `actor.sw.js` verifies and extracts both before calling `register_guest_workload`.
+Actr Web adapts the Actrium runtime to browser environments. The current browser path is Option U / wasm-bindgen: the wasm-bindgen `*_bg.wasm` is stored as the signed `.actr` package binary, its JavaScript glue is stored as the signed `resources/glue.js` resource, and `actr.sw.js` verifies and extracts both before calling `register_guest_workload`.
 
 Component Model and jco remain useful historical context, but they are not the current browser runtime consumption path.
 
 ## Goals
 
-- Bring core Actor-RTC capabilities to web browsers through WebAssembly.
+- Bring core Actr capabilities to web browsers through WebAssembly.
 - Reuse existing Rust runtime logic where practical.
 - Provide JavaScript and TypeScript-friendly SDK surfaces.
-- Preserve the same actor mental model across native and browser runtimes.
-- Support browser-hosted actor workloads where the current examples and runtime path allow it.
+- Preserve the same actr mental model across native and browser runtimes.
+- Support browser-hosted actr workloads where the current examples and runtime path allow it.
 
 ## Non-Goals
 
@@ -39,19 +39,19 @@ The browser runtime is split into cooperating execution domains:
 
 ### Client Mode
 
-The browser discovers and calls remote actors. This remains the simplest starting point for application developers.
+The browser discovers and calls remote actrs. This remains the simplest starting point for application developers.
 
 ### Browser-Hosted Workload Mode
 
-The browser can host actor workload behavior through the current signed `.actr` wasm-bindgen guest path. The echo example exercises browser-hosted service behavior. The legacy data-stream peer concurrent example is excluded until it migrates away from loose, unverified assets.
+The browser can host actr workload behavior through the current signed `.actr` wasm-bindgen guest path. The echo example exercises browser-hosted service behavior. The legacy data-stream peer concurrent example is excluded until it migrates away from loose, unverified assets.
 
 ### Runtime/Contributor Mode
 
-Framework contributors may work directly with `crates/sw-host`, `packages/web-sdk/src/actor.sw.js`, `packages/actr-dom`, and the CLI asset sync path.
+Framework contributors may work directly with `crates/sw-host`, `packages/web-sdk/src/actr.sw.js`, `packages/actr-dom`, and the CLI asset sync path.
 
 ## Functional Requirements
 
-- Remote actor discovery from the browser.
+- Remote actr discovery from the browser.
 - Request-response RPC calls.
 - Stream subscription support.
 - Typed code generation for browser clients where generated bindings exist.
@@ -59,7 +59,7 @@ Framework contributors may work directly with `crates/sw-host`, `packages/web-sd
 - Signaling and Issuer integration through local or remote loran-compatible services.
 - IndexedDB-backed mailbox support where persistence is required.
 - Separation between State Path and Fast Path processing.
-- Service Worker based guest loading through `actor.sw.js`.
+- Service Worker based guest loading through `actr.sw.js`.
 - wasm-bindgen browser guest dispatch through `register_guest_workload`.
 
 ## Developer Experience Requirements
@@ -68,7 +68,7 @@ Framework contributors may work directly with `crates/sw-host`, `packages/web-sd
 - Current web runtime asset builds through `bash crates/sw-host/build.sh`.
 - CLI asset refresh through `bash scripts/sync-cli-assets.sh --build`.
 - Current example smoke path through `bash examples/echo/start-mock.sh`.
-- React integration through the currently exported hooks: `useActorClient`, `useServiceCall`, and `useSubscription`.
+- React integration through the currently exported hooks: `useActrClient`, `useServiceCall`, and `useSubscription`.
 - Documentation that clearly separates current setup steps from historical architecture notes.
 
 ## Runtime and Platform Constraints

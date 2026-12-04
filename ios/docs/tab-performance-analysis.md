@@ -446,12 +446,12 @@ Current `viewCache` Keep All Tab It's... `RCTRootView` It's a permanent, so it's
 **Link A: Actr Real time message (%1)AI ♪ Talk to the ♪**
 
 ```
-ActrBridge.actorInstances[tabId] → StreamPrintCallback.onStream()
+ActrBridge.actrInstances[tabId] → StreamPrintCallback.onStream()
   → bridge.sendStreamEventToRN("ActrStreamMessage")
   → Current Full Screen Tab RN Component Receives and Renders
 ```
 
-Key points:**ActrBridge It's independent. Native Module, don't depend RCTRootView**.`actorInstances` Press `tabId` Manage connections, through `RCTEventEmitter` Radio incident. Even if it was a certain one. Tab It's... RootView Released, just... Bridge Exists, events still send——Just no components in the listening.
+Key points:**ActrBridge It's independent. Native Module, don't depend RCTRootView**.`actrInstances` Press `tabId` Manage connections, through `RCTEventEmitter` Radio incident. Even if it was a certain one. Tab It's... RootView Released, just... Bridge Exists, events still send——Just no components in the listening.
 
 **Link B: Tab Notify unread red dots**
 
@@ -493,7 +493,7 @@ Yes. Native Creates a message agent for background labels even RootView Released
 │                  Native Layer                    │
 │                                                  │
 │  ActrBridge (Independent RootViewAlways alive.)           │
-│    ├─ actorInstances[tabId] → Connection maintenance           │
+│    ├─ actrInstances[tabId] → Connection maintenance           │
 │    ├─ We got a current. → Determines whether fullscreen labels are available              │
 │    │     ├─ Fullscreen:forwardToRN(msg) Normal delivery.       │
 │    │     └─ Non-fullscreen: deposit message queue + Trigger Red Point        │
@@ -526,7 +526,7 @@ Yes. Native Creates a message agent for background labels even RootView Released
    - RN Component by `sessionId` The paragraph should be re-emphasized and the dialogue should resume in its context.
 
 3. **ActrBridge Life cycle and RootView Undo the coupling.**:
-   - `actorInstances` I don't want to. RootView Released and cleared.
+   - `actrInstances` I don't want to. RootView Released and cleared.
    - Only `closeTab` Times Call `shutdown(tabId:)`
    - Do not call when exit fullscreen `shutdown`, keep the connection active
 
@@ -556,7 +556,7 @@ Combined A and B, in phases:
 ### 6.4 Issues to be identified
 
 1. **RN Where's the side-talking status stored?** If within the component state, RootView It's lost after release. If you're in the whole world, Store(Redux/Zustand) can be restored.
-2. **ActrBridge It's... `actorInstances` Can you step over? RootView Life cycle survival?** Current `shutdown` Only RN The side-active call triggers, theoretically.
+2. **ActrBridge It's... `actrInstances` Can you step over? RootView Life cycle survival?** Current `shutdown` Only RN The side-active call triggers, theoretically.
 3. **Is the missing frame of the current message acceptable?** AI The final text can be passed in the dialogue setting Store Recovery; mid-situation in real-time collaboration is not lost and requires a programme A The news agent.
 
 ---

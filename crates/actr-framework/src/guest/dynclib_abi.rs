@@ -132,7 +132,7 @@ pub struct InitPayloadV1 {
     #[prost(bytes = "vec", tag = "3")]
     pub credential: Vec<u8>,
     #[prost(bytes = "vec", tag = "4")]
-    pub actor_id: Vec<u8>,
+    pub actr_id: Vec<u8>,
     /// Realm name `<realm_id>@<domain>`.
     #[prost(string, tag = "5")]
     pub realm: String,

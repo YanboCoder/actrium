@@ -36,7 +36,7 @@ export default function EchoAtActrium() {
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<EchoHistoryItem[]>([]);
-  const { request: callActor } = useEventBridge<
+  const { request: callActr } = useEventBridge<
     ActrCallRequest,
     ActrCallResponse
   >('ACTR_CALL', 'ACTR_CALL_RESULT', { timeoutMs: 35_000 });
@@ -50,16 +50,16 @@ export default function EchoAtActrium() {
     try {
       console.log(
         '[EchoAtActrium] sending ACTR_CALL',
-        typeof callActor,
+        typeof callActr,
       );
-      const result = await callActor({
+      const result = await callActr({
         requestId: `echo-${Date.now()}`,
         routeKey: 'echo.EchoService.Echo',
         payloadBase64: encodeEchoRequest(trimmed),
         timeoutMs: 30_000,
       });
       if (!result.success || !result.payloadBase64) {
-        throw new Error(result.error || 'Actor call failed');
+        throw new Error(result.error || 'Actr call failed');
       }
 
       const response = decodeEchoResponse(result.payloadBase64);
@@ -74,7 +74,7 @@ export default function EchoAtActrium() {
     } finally {
       setIsSending(false);
     }
-  }, [callActor, isSending, message]);
+  }, [callActr, isSending, message]);
 
   useEffect(() => {
     if (initialProbeSent.current) return;
@@ -92,7 +92,7 @@ export default function EchoAtActrium() {
           Echo at Actrium
         </Text>
         <Text style={{ color: '#94a3b8', fontSize: 15, marginTop: 8 }}>
-          Keel Guest → Actrium Host → Loran → Echo Actor
+          Keel Guest → Actrium Host → Loran → Echo Actr
         </Text>
 
         <View
@@ -123,7 +123,7 @@ export default function EchoAtActrium() {
           />
           <View style={{ marginTop: 14 }}>
             <Button
-              title={isSending ? 'Sending…' : 'Send to Actor'}
+              title={isSending ? 'Sending…' : 'Send to Actr'}
               onPress={send}
               disabled={isSending || !message.trim()}
               color='#2563eb'
@@ -149,7 +149,7 @@ export default function EchoAtActrium() {
         </Text>
         {history.length === 0 ? (
           <Text style={{ color: '#64748b', fontSize: 14 }}>
-            Send a message to exercise the complete Actor path.
+            Send a message to exercise the complete Actr path.
           </Text>
         ) : (
           history.map((item, index) => (

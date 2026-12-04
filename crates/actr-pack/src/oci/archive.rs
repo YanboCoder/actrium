@@ -12,11 +12,11 @@ use zip::read::{ArchiveOffset, Config};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use super::{OCI_PROFILE, image, invalid, layout::ImageLayout, require};
-use crate::actor_package::InspectedActorPackage;
+use super::{CONTAINER_PROFILE, image, invalid, layout::ImageLayout, require};
+use crate::actr_package::{InspectedActrPackage, read_actr_package_manifest};
 use crate::util::read_zip_entry_bounded;
 use crate::{
-    ActorPackageManifest, PackError, RuntimePackageManifest, ValidatedActorIdentity,
+    ActrPackageManifest, PackError, RuntimePackageManifest, ValidatedActrIdentity,
     VerifiedRuntimePackage, runtime::parse_runtime_manifest,
 };
 
@@ -45,7 +45,7 @@ impl Default for OciLimits {
 
 pub struct OciArchive {
     archive: ZipArchive<File>,
-    metadata: InspectedActorPackage,
+    metadata: InspectedActrPackage,
     digest: [u8; 32],
     limits: OciLimits,
 }
@@ -53,21 +53,33 @@ pub struct OciArchive {
 impl OciArchive {
     /// Capture input in an engine-owned, seekable file before interpreting it.
     pub fn snapshot(source: impl Read, limits: OciLimits) -> Result<Self, PackError> {
-        let mut file = tempfile::tempfile()?;
+        Self::snapshot_with(source, limits, tempfile::tempfile()?)
+    }
+
+    pub(crate) fn snapshot_in(
+        source: impl Read,
+        limits: OciLimits,
+        directory: &Path,
+    ) -> Result<Self, PackError> {
+        Self::snapshot_with(source, limits, tempfile::tempfile_in(directory)?)
+    }
+
+    fn snapshot_with(
+        source: impl Read,
+        limits: OciLimits,
+        mut file: File,
+    ) -> Result<Self, PackError> {
         let (digest, _) = hash_and_copy(source, &mut file, limits.archive_bytes)?;
         file.rewind()?;
         let mut archive = open_zip(file)?;
-        let (manifest, manifest_raw) = read_manifest(&mut archive)?;
-        let RuntimePackageManifest::V2(manifest) = manifest else {
-            return Err(invalid("OCI requires a versioned package"));
-        };
+        let (manifest, manifest_raw) = read_actr_package_manifest(&mut archive)?;
         require(
-            manifest.workload.profile == OCI_PROFILE,
-            "expected actr.oci/1",
+            manifest.workload.profile == CONTAINER_PROFILE,
+            "expected actr.container/1",
         )?;
         let signature_raw = read_zip_entry_bounded(&mut archive, "manifest.sig", 64)?;
-        let metadata = InspectedActorPackage {
-            manifest: *manifest,
+        let metadata = InspectedActrPackage {
+            manifest,
             manifest_raw,
             signature_raw,
         };
@@ -79,8 +91,12 @@ impl OciArchive {
         })
     }
 
+    pub(crate) fn archive_digest(&self) -> [u8; 32] {
+        self.digest
+    }
+
     /// Unverified signed metadata for the trust provider's key selection.
-    pub fn metadata(&self) -> &InspectedActorPackage {
+    pub fn metadata(&self) -> &InspectedActrPackage {
         &self.metadata
     }
 
@@ -92,11 +108,9 @@ impl OciArchive {
     ) -> Result<VerifiedOciPackage, PackError> {
         self.metadata.verify_signature(public_key)?;
         let manifest = RuntimePackageManifest::V2(Box::new(self.metadata.manifest));
-        ValidatedActorIdentity::from_actor_type(manifest.actor_type())
+        ValidatedActrIdentity::from_actr_type(manifest.actr_type())
             .map_err(|error| invalid(error.to_string()))?;
-        let RuntimePackageManifest::V2(package) = &manifest else {
-            unreachable!();
-        };
+        let RuntimePackageManifest::V2(package) = &manifest;
         verify_entries(&mut self.archive, package)?;
         let staging = match staging_parent {
             Some(parent) => tempfile::tempdir_in(parent)?,
@@ -150,10 +164,8 @@ impl VerifiedOciPackage {
         &self.verified
     }
 
-    pub fn manifest(&self) -> &ActorPackageManifest {
-        let RuntimePackageManifest::V2(manifest) = &self.verified.manifest else {
-            unreachable!();
-        };
+    pub fn manifest(&self) -> &ActrPackageManifest {
+        let RuntimePackageManifest::V2(manifest) = &self.verified.manifest;
         manifest
     }
 
@@ -203,15 +215,15 @@ fn read_manifest(
 
 /// Pack an OCI image tar and its declared metadata from private snapshots.
 pub fn pack_oci_package<W: Write + Seek>(
-    mut manifest: ActorPackageManifest,
+    mut manifest: ActrPackageManifest,
     payload_root: &Path,
     signing_key: &SigningKey,
     writer: W,
     limits: OciLimits,
 ) -> Result<W, PackError> {
     require(
-        manifest.workload.profile == OCI_PROFILE,
-        "expected actr.oci/1",
+        manifest.workload.profile == CONTAINER_PROFILE,
+        "expected actr.container/1",
     )?;
     manifest.signature.algorithm = "ed25519".into();
     manifest.signature.key_id = crate::compute_key_id(&signing_key.verifying_key().to_bytes());
@@ -275,7 +287,7 @@ pub fn pack_oci_package<W: Write + Seek>(
 
 fn verify_entries(
     archive: &mut ZipArchive<File>,
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
 ) -> Result<(), PackError> {
     let declared: BTreeSet<_> = manifest
         .files
@@ -316,7 +328,7 @@ fn verify_entries(
     Ok(())
 }
 
-fn open_zip<R: Read + Seek>(mut file: R) -> Result<ZipArchive<R>, PackError> {
+pub(crate) fn open_zip<R: Read + Seek>(mut file: R) -> Result<ZipArchive<R>, PackError> {
     let (start, count) = preflight_directory(&mut file)?;
     let archive = ZipArchive::with_config(
         Config {
@@ -332,7 +344,7 @@ fn open_zip<R: Read + Seek>(mut file: R) -> Result<ZipArchive<R>, PackError> {
 }
 
 fn preflight_directory(file: &mut (impl Read + Seek)) -> Result<(u64, u64), PackError> {
-    // Actor packages produced by the packer have no archive comment.
+    // Actr packages produced by the packer have no archive comment.
     let end = file
         .seek(SeekFrom::End(0))?
         .checked_sub(END_SIZE)
@@ -428,7 +440,7 @@ fn read_u64(bytes: &[u8], start: usize) -> u64 {
     u64::from_le_bytes(bytes[start..start + 8].try_into().unwrap())
 }
 
-pub(super) fn hash_and_copy(
+pub(crate) fn hash_and_copy(
     reader: impl Read,
     mut writer: impl Write,
     limit: u64,
@@ -461,7 +473,11 @@ mod tests {
     use super::*;
     use crate::RegistrationManifest;
 
-    fn image_fixture(folder: &Path, diff_id: String) -> ActorPackageManifest {
+    fn image_fixture(folder: &Path, diff_id: String) -> ActrPackageManifest {
+        image_with_layer(folder, diff_id, &[0; 1024])
+    }
+
+    fn image_with_layer(folder: &Path, diff_id: String, layer_bytes: &[u8]) -> ActrPackageManifest {
         const IMAGE_MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
         const IMAGE_CONFIG: &str = "application/vnd.oci.image.config.v1+json";
         const LAYER: &str = "application/vnd.oci.image.layer.v1.tar";
@@ -473,7 +489,7 @@ mod tests {
             append(&mut tar, &format!("blobs/sha256/{hash}"), bytes);
             json!({"mediaType": media_type, "digest": format!("sha256:{hash}"), "size": bytes.len()})
         };
-        let layer = blob(LAYER, &[0; 1024]);
+        let layer = blob(LAYER, layer_bytes);
         let config = blob(
             IMAGE_CONFIG,
             &serde_json::to_vec(&json!({
@@ -498,15 +514,15 @@ mod tests {
         append(&mut tar, "oci-layout", br#"{"imageLayoutVersion":"1.0.0"}"#);
         tar.finish().unwrap();
         let digest = image["digest"].as_str().unwrap();
-        ActorPackageManifest::from_toml(&format!(
+        ActrPackageManifest::from_toml(&format!(
             r#"
 format = "actr-package/2"
-[actor]
+[actr]
 publisher = "example.com"
 name = "OciEcho"
 version = "1.0.0"
 [workload]
-profile = "actr.oci/1"
+profile = "actr.container/1"
 entry = "bin/echo.oci.tar"
 [workload.oci]
 digest = "{digest}"
@@ -537,6 +553,133 @@ sha256 = "{zero_hash}"
         header.set_size(bytes.len() as u64);
         header.set_mode(0o644);
         tar.append_data(&mut header, name, bytes).unwrap();
+    }
+
+    #[test]
+    fn delta_reuses_a_layer_across_signed_package_versions() {
+        use crate::oci::delta::{Index, Store};
+
+        let directory = tempfile::tempdir().unwrap();
+        let layer = vec![7_u8; 128 * 1024];
+        let layer_digest = hex::encode(Sha256::digest(&layer));
+        let mut manifest =
+            image_with_layer(directory.path(), format!("sha256:{layer_digest}"), &layer);
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let store = Store::new(directory.path().join("store"));
+        let mut indexes = Vec::new();
+
+        for version in ["1.0.0", "1.0.1"] {
+            manifest.actr.version = version.into();
+            let mut package = tempfile::tempfile().unwrap();
+            pack_oci_package(
+                manifest.clone(),
+                directory.path(),
+                &key,
+                &mut package,
+                OciLimits::default(),
+            )
+            .unwrap();
+            let index = Index::from_oci(&mut package).unwrap();
+            assert!(
+                index
+                    .segments
+                    .iter()
+                    .any(|segment| segment.sha256 == layer_digest)
+            );
+
+            for segment in &index.segments {
+                package.seek(SeekFrom::Start(segment.offset)).unwrap();
+                store
+                    .cache_segment(segment, (&mut package).take(segment.length))
+                    .unwrap();
+            }
+            store.publish(&index).unwrap();
+            let mut assembled = tempfile::tempfile().unwrap();
+            store
+                .assemble(&store.index(&index.archive_sha256).unwrap(), &mut assembled)
+                .unwrap();
+            assembled.rewind().unwrap();
+            let verified = OciArchive::snapshot(assembled, OciLimits::default())
+                .unwrap()
+                .verify(&key.verifying_key(), None)
+                .unwrap();
+            assert_eq!(verified.manifest().actr.version, version);
+            indexes.push(index);
+        }
+        assert_ne!(indexes[0].archive_sha256, indexes[1].archive_sha256);
+        assert_eq!(
+            fs::metadata(store.blob_path(&layer_digest).unwrap())
+                .unwrap()
+                .len(),
+            layer.len() as u64
+        );
+        let mut invalid_index = indexes.pop().unwrap();
+        invalid_index.segments[0].offset += 1;
+        assert!(
+            invalid_index
+                .validate(&invalid_index.archive_sha256)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn realm_verifier_accepts_a_signed_oci_archive_larger_than_64_mib() {
+        use actr_protocol::{PackageSigningKey, realm_profile::RealmPackage};
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+        let folder = tempfile::tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let public_key = key.verifying_key();
+        let limit = 64 * 1024 * 1024;
+        let layer = {
+            let mut tar = tar::Builder::new(Vec::new());
+            let mut header = tar::Header::new_ustar();
+            header.set_mode(0o444);
+            header.set_size(limit);
+            tar.append_data(
+                &mut header,
+                "app/model.gguf",
+                std::io::repeat(0).take(limit),
+            )
+            .unwrap();
+            tar.into_inner().unwrap()
+        };
+        let diff_id = format!("sha256:{}", hex::encode(Sha256::digest(&layer)));
+        let manifest = image_with_layer(folder.path(), diff_id, &layer);
+        let actr_type = manifest.actr_type();
+        let mut file = tempfile::tempfile().unwrap();
+        let limits = OciLimits {
+            archive_bytes: 2 * limit,
+            unpacked_layer_bytes: 2 * limit,
+        };
+        pack_oci_package(manifest, folder.path(), &key, &mut file, limits).unwrap();
+        assert!(file.metadata().unwrap().len() > limit);
+        file.rewind().unwrap();
+        let (digest, _) = hash_and_copy(&mut file, std::io::sink(), limits.archive_bytes).unwrap();
+        let reference: RealmPackage = serde_json::from_value(json!({
+            "type": actr_type,
+            "href": "https://cdn.example/echo.actr",
+            "sha256": hex::encode(digest),
+        }))
+        .unwrap();
+        let publisher_key: PackageSigningKey = serde_json::from_value(json!({
+            "id": actr_protocol::package_key_id(public_key.as_bytes()),
+            "status": "active",
+            "algorithm": "Ed25519",
+            "public_key": STANDARD.encode(public_key.as_bytes()),
+        }))
+        .unwrap();
+        file.rewind().unwrap();
+        let verified = crate::realm::verify_realm_oci_archive(
+            &reference,
+            file,
+            &[publisher_key],
+            limits,
+            folder.path(),
+        )
+        .unwrap();
+        assert_eq!(verified.archive_digest(), digest);
+        assert_eq!(verified.manifest().actr_type(), actr_type);
     }
 
     #[test]
@@ -571,8 +714,8 @@ sha256 = "{zero_hash}"
         assert_eq!(fs::read_dir(image.join("blobs/sha256")).unwrap().count(), 3);
         let registration =
             RegistrationManifest::parse(&verified.verification().manifest_raw).unwrap();
-        assert_eq!(registration.actor_type().name, "OciEcho");
-        assert!(crate::verify_actor_package(&bytes, &key.verifying_key()).is_err());
+        assert_eq!(registration.actr_type().name, "OciEcho");
+        assert!(crate::verify_actr_package(&bytes, &key.verifying_key()).is_err());
     }
 
     #[test]

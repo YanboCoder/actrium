@@ -57,7 +57,7 @@ test('a read-only package can only bind the declared storage method', async () =
   const authorizeCapability = async (name: string) => { checked.push(name); };
   const implementations = createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     authorizeCapability,
     writeClipboardText: async () => {},
     localStorage: async (operation, input) => {
@@ -77,7 +77,7 @@ test('storage validates inputs and authorizes each method before calling the bac
   const sent: string[] = [];
   const implementations = createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     writeClipboardText: async () => {},
     authorizeCapability: async (name) => {
       if (name === 'host:local-storage.removeItem') throw new Error('denied');
@@ -102,7 +102,7 @@ test.each([
 ] as const)('storage enforces UTF-8 byte limits for %s', async (_, character, bytes) => {
   const methods = createHostModuleDispatch(contract, createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     writeClipboardText: async () => {},
     authorizeCapability: async () => {},
     localStorage: async () => null,
@@ -122,7 +122,7 @@ test.each([
 test.each(['\ud800', '\udc00'])('storage rejects unpaired UTF-16 surrogates', (surrogate) => {
   const methods = createHostModuleDispatch(contract, createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     writeClipboardText: async () => {},
     authorizeCapability: async () => {},
     localStorage: async () => { throw new Error('Invalid input reached storage.'); },
@@ -137,7 +137,7 @@ test('storage checks replacement limits before calling the native bridge', async
   let calls = 0;
   const { replaceItems } = createHostModuleDispatch(contract, createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     writeClipboardText: async () => {},
     authorizeCapability: async () => {},
     localStorage: async () => { calls += 1; return null; },
@@ -197,7 +197,7 @@ test('a v1 Guest observes the native storage conflict and quota error codes', as
   const authorizeCapability = async () => {};
   const implementations = createHostModules({
     hasServiceCapability: false, hasServiceOnCapability: false,
-    callActor: async () => ({ success: false }),
+    callActr: async () => ({ success: false }),
     writeClipboardText: async () => {},
     authorizeCapability,
     localStorage,
@@ -249,7 +249,7 @@ test('the v1 CLI and Guest Engine round-trip all three named storage methods', a
     const authorizeCapability = async () => {};
     const implementations = createHostModules({
       hasServiceCapability: false, hasServiceOnCapability: false,
-      callActor: async () => ({ success: false }),
+      callActr: async () => ({ success: false }),
       writeClipboardText: async () => {},
       authorizeCapability,
       localStorage: async (operation, input) => {

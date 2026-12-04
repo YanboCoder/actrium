@@ -138,7 +138,7 @@ async function cleanupContext(context) {
     for (const p of pages) {
         try { await p.close({ runBeforeUnload: true }); } catch { }
     }
-    // Let signaling process disconnections before next test creates new actors
+    // Let signaling process disconnections before next test creates new actrs
     await sleep(3000);
     try { await context.close(); } catch { }
 }
@@ -1192,7 +1192,7 @@ async function suiteIdleRecovery(browser) {
                 // Wait 5 minutes
                 await sleep(5 * 60 * 1000);
 
-                // After 5 min, signaling server may have cleaned up actor registration
+                // After 5 min, signaling server may have cleaned up actr registration
                 // Try to send — expect failure or very slow recovery
                 let success = false;
                 for (let attempt = 0; attempt < 3; attempt++) {
@@ -2386,7 +2386,7 @@ async function startRustServer() {
 
     // Kill any stale echo-real-server processes from previous runs
     killStaleRustServers();
-    // Wait for signaling server to deregister stale actors
+    // Wait for signaling server to deregister stale actrs
     await sleep(3000);
 
     // Start with cargo run in a process group so we can kill the whole tree
@@ -2916,7 +2916,7 @@ async function suiteCrossplatformEnv(browser) {
     await runTest('14-0-2', 'realm Alignment Check', async () => {
         // Read the Rust server config (actr.toml) and Web client SW config
         const rustTomlPath = path.join(ACTR_EXAMPLES_DIR, 'shell-actr-echo', 'server', 'actr.toml');
-        const clientSwPath = path.join(SCRIPT_DIR, 'client', 'public', 'actor.sw.js');
+        const clientSwPath = path.join(SCRIPT_DIR, 'client', 'public', 'actr.sw.js');
 
         let rustRealm = null;
         let webRealm = null;
@@ -2943,7 +2943,7 @@ async function suiteCrossplatformEnv(browser) {
     // 14-0-3 signaling URL Alignment Check
     await runTest('14-0-3', 'signaling URL Alignment Check', async () => {
         const rustTomlPath = path.join(ACTR_EXAMPLES_DIR, 'shell-actr-echo', 'server', 'actr.toml');
-        const clientSwPath = path.join(SCRIPT_DIR, 'client', 'public', 'actor.sw.js');
+        const clientSwPath = path.join(SCRIPT_DIR, 'client', 'public', 'actr.sw.js');
 
         let rustUrl = null;
         let webUrl = null;

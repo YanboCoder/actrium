@@ -5,7 +5,7 @@
 # and ports, then read directly as runtime configuration by the C# host's
 # ActrCabiNode.FromConfig.
 #
-# The actor type is declared in manifest.toml (actrium/EchoApp@0.1.0).
+# The actr type is declared in manifest.toml (actrium/EchoApp@0.1.0).
 
 [signaling]
 url = "ws://__HOST__:__HTTP_PORT__/signaling/ws"

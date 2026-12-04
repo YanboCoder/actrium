@@ -8,7 +8,7 @@
 | Realm Profile | HTTPS | `/actr/realms/{domain}/{realm_id}` | 公开、由 Realm 签名 key 签名；`active`/`retired` 提供，其余 `404` |
 | Realm 管理请求 | HTTPS | `/actr/realm-management` | Actr 管理信封（Realm 签名 key 或 Publisher Profile 签名 key 签名） |
 | Issuer | HTTPS + protobuf | `/issuer` | Realm capability + workload proof |
-| Signaling | WSS | `/signaling/ws` | Actor credential |
+| Signaling | WSS | `/signaling/ws` | Actr credential |
 | Issuer Signer | gRPC/HTTP2 | `/signer.v1.Signer/*` | nonce-auth；建议内网或 mTLS |
 | Publisher Registry | HTTPS | `/registry` | 查询公开；发布需 Publisher nonce/signature |
 | Admin | HTTPS | `/admin`、`/admin/api` | Argon2id login + Bearer session |
@@ -25,7 +25,7 @@ HTTP 服务在一个 listener 上组合。STUN/TURN 使用独立 UDP socket；TU
 1. 解析配置并执行 fail-closed 校验；
 2. 打开 SQLite，验证 `PRAGMA user_version = 10`；
 3. 初始化 recording、监控与控制面；
-4. 构建 Issuer Signer、Issuer、Signaling（含 Actor Registry）、Publisher Registry 和
+4. 构建 Issuer Signer、Issuer、Signaling（含 Actr Registry）、Publisher Registry 和
    descriptor router；
 5. 绑定 HTTPS 与 ICE listener；
 6. 报告 readiness。
@@ -34,7 +34,7 @@ HTTP 服务在一个 listener 上组合。STUN/TURN 使用独立 UDP socket；TU
 Realm descriptor/Issuer 不会伪造默认 Realm。任何 schema 或生产安全校验失败都会在监听前退出。
 
 关闭时先停止接受新请求，取消后台 renewal/cleanup task，关闭 ICE listener，再等待
-已有 task 的有界退出。服务重启不得清空已签发 Actor 身份登记或 renewal 状态。
+已有 task 的有界退出。服务重启不得清空已签发 Actr 身份登记或 renewal 状态。
 
 ## 健康与 readiness
 
@@ -89,13 +89,13 @@ database 文件。恢复演练应验证：
 - Realm 签名 key：由 Realm 签名 key 持有方轮换，不在 Loran 内完成（持有方就是本 Actr Facility
   Provider 时除外）；Loran 周期性重新获取 `realm_signing_keys`，Realm Profile 的签名 key 被
   移除时丢弃该 Realm Profile，找不到有效 Realm Profile 的 Realm 会被挂起；新 Realm Profile
-  不再以 `active` 列出该 Realm 的 issuer key 时，Realm 同样被挂起，不再签发 Actor credential。
+  不再以 `active` 列出该 Realm 的 issuer key 时，Realm 同样被挂起，不再签发 Actr credential。
 - Publisher key：Publisher 发布新的签名 Publisher Profile（`sequence` 更高），再以
   `register_publisher` 登记后启用；Publisher Registry 周期刷新后自动启用尚未实现（见架构
   契约第 9 节）。正常退休 key 仍可验历史包，泄露 key 必须显式 revoke。
 - TURN secret：是 Actr Facility Provider 主密钥，轮换会同时影响全部 Realm 由它经 HKDF 派生的
   secret，并影响未过期凭证，需协调 Issuer 与 TURN 并观察 allocation。
-- renewal secret：直接替换会破坏稳定 ActorId 恢复，必须按迁移方案处理。
+- renewal secret：直接替换会破坏稳定 ActrId 恢复，必须按迁移方案处理。
 - Issuer Signer KEK：应通过受测 rewrap 流程，不允许把明文私钥作为中间状态落盘。
 
 所有轮换与撤销动作必须进入 audit channel。
@@ -106,7 +106,7 @@ v1 不承诺 HA。单节点容量取决于：
 
 - Signaling 并发连接与 frame/message rate；
 - TURN allocation、permission、bandwidth 与 relay ports；
-- auth/Actor credential cache 上限；
+- auth/Actr credential cache 上限；
 - SQLite 写入延迟、WAL/磁盘空间；
 - Publisher Profile 外联超时与大小上限；
 - 承载的 Realm 数（`[realm] max_realms`/`max_realms_per_domain`）、已登记 Publisher 数
@@ -119,12 +119,12 @@ v1 不承诺 HA。单节点容量取决于：
 
 1. 先检查配置校验和 schema version，不要让进程自动「修复」生产数据。
 2. 对照 Realm Profile 中的实际 endpoint 与证书/SAN/防火墙。
-3. Actor credential 错误按 issuer、Actr Facility Provider、audience、Realm、Actor、expiry 与 Realm
+3. Actr credential 错误按 issuer、Actr Facility Provider、audience、Realm、Actr、expiry 与 Realm
    状态是否为 `active` 逐项核对。
 4. Signaling 连接成功但无法发现时检查连接 ACL；v1 默认拒绝是预期。
 5. STUN 成功而 WebRTC 失败时检查 TURN credential、relay range 和对称 NAT。
 6. Publisher 失败时检查 DNS 规范化、公网解析、well-known body、key ID 和 nonce。
-7. 日志中若出现 secret/Actor credential，先按泄露事件处置，再修复日志。
+7. 日志中若出现 secret/Actr credential，先按泄露事件处置，再修复日志。
 
 互操作与滥用测试见
 [`TURN_STUN_INTEROP_TESTING.zh.md`](TURN_STUN_INTEROP_TESTING.zh.md)，发布条件见

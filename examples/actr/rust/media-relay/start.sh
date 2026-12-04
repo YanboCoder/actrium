@@ -17,9 +17,9 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 # Determine paths and switch to workspace root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-ACTOR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
-ACTR_DIR="$ACTOR_RTC_DIR"
-LORAN_DIR="$ACTOR_RTC_DIR"
+ACTR_RTC_DIR="$(cd "$WORKSPACE_ROOT/../../.." && pwd)"
+ACTR_DIR="$ACTR_RTC_DIR"
+LORAN_DIR="$ACTR_RTC_DIR"
 # Try multiple config locations
 LORAN_CONFIG=""
 for candidate in "$SCRIPT_DIR/loran-config.toml" "$WORKSPACE_ROOT/loran-config.toml" "$LORAN_DIR/loran/config/loran.example.toml"; do
@@ -217,10 +217,10 @@ if [ -z "$REALM" ]; then REALM=media-relay@example.com; fi
 
 sqlite3 "$LORAN_DB" <<EOF
 INSERT OR IGNORE INTO realm (name, status, enabled, created_at) VALUES ('$REALM', 'active', 1, strftime('%s','now'));
-DELETE FROM actoracl WHERE realm = '$REALM';
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+DELETE FROM actr_acl WHERE realm = '$REALM';
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'actr-example/RelayClient@1.0.0', 'actr-example/RelayService@1.0.0', 1);
-INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
 VALUES ('$REALM', '$REALM', 'actr-example/RelayService@1.0.0', 'actr-example/RelayClient@1.0.0', 1);
 EOF
 
@@ -366,7 +366,7 @@ echo ""
 echo "🔍 Checking results..."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-# Show last output from both actors
+# Show last output from both actrs
 echo ""
 echo "📋 Actr B Output (last 15 lines):"
 tail -15 "$LOG_DIR/actr-b.log" | grep -E "(Received frame|started|success|register)" || tail -15 "$LOG_DIR/actr-b.log"
@@ -390,7 +390,7 @@ if grep -q "Received frame" "$LOG_DIR/actr-b.log"; then
     echo "   • Real WebRTC P2P connection establishment"
     echo "   • Real RPC message routing and dispatch"
     echo "   • Real protobuf encode/decode"
-    echo "   • Real distributed Actor communication"
+    echo "   • Real distributed Actr communication"
     echo "   • Using loran as signaling server"
     echo ""
     echo "📖 View full logs:"

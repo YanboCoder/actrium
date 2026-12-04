@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Actor-RTC Web Common Library (shared between SW and DOM)"
+description = "Actr Web Common Library (shared between SW and DOM)"
 
 [lints]
 workspace = true
@@ -47,7 +47,7 @@ web-sys = { workspace = true, features = [
     "WorkerGlobalScope",
 ] }
 
-# Actor-RTC Core
+# Actr Core
 actr-protocol.workspace = true
 ed25519-dalek = "3"
 uuid.workspace = true

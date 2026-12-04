@@ -15,7 +15,7 @@ fn identity_with_expiry(
     let claims = serde_json::to_vec(&IdentityClaims {
         domain: CERTIFICATE_DOMAIN.into(),
         endpoint: endpoint.into(),
-        actor_type: "example/Client@1.0.0".into(),
+        actr_type: "example/Client@1.0.0".into(),
         client_key: "fixture-key".into(),
         public_key: key.public,
         admission_commitment: key.admission_commitment(),
@@ -34,7 +34,7 @@ fn identity_with_expiry(
             public_key: *issuer.verifying_key().as_bytes(),
             expires_at: issuer_expiry,
         },
-        actor_certificate: None,
+        actr_certificate: None,
     };
     key.certify(issued, endpoint, 1000).unwrap()
 }

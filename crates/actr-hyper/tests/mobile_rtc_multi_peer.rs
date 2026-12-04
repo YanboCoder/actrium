@@ -9,12 +9,12 @@ use actr_hyper::lifecycle::{NetworkAvailability, NetworkTransportFlags};
 use actr_hyper::test_support::{
     LinkDirection, LoranTestServices, MobileEventDriver, PacketRule, SignalingFaultRule,
     SignalingMessageClass, TestEvidenceFailureGuard, TestHarness, bindable_non_loopback_ipv4,
-    make_actor_id,
+    make_actr_id,
 };
 use actr_protocol::RpcEnvelope;
 
 const WAIT: Duration = Duration::from_secs(30);
-// Production Loran assigns the offerer by reverse ActorId order when neither
+// Production Loran assigns the offerer by reverse ActrId order when neither
 // endpoint declares an answer preference. Keep hub A above all remotes so the
 // MP matrix's A-originated restart-offer assertions exercise the intended side.
 const A: u64 = 52_010;
@@ -98,8 +98,8 @@ impl MultiPeerTopology {
             harness
                 .add_peer_with_rtc_configuration_and_credential(
                     serial,
-                    services.rtc_configuration(&make_actor_id(serial), false),
-                    services.aid_credential(&make_actor_id(serial)),
+                    services.rtc_configuration(&make_actr_id(serial), false),
+                    services.aid_credential(&make_actr_id(serial)),
                 )
                 .await;
         }

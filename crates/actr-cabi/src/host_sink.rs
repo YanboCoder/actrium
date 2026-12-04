@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
-use actr_protocol::{ActorResult, ActrError, ActrId, DataChunk};
+use actr_protocol::{ActrError, ActrId, ActrResult, DataChunk};
 use bytes::Bytes;
 use tokio::sync::oneshot;
 
@@ -176,7 +176,7 @@ fn insert_pending_ask(sender: oneshot::Sender<Result<Bytes, i32>>, deadline: Ins
     }
 }
 
-fn map_host_response(result: Result<Bytes, i32>) -> ActorResult<Bytes> {
+fn map_host_response(result: Result<Bytes, i32>) -> ActrResult<Bytes> {
     match result {
         Ok(bytes) => Ok(bytes),
         Err(host_status) => Err(ActrError::Unavailable(format!(
@@ -192,7 +192,7 @@ fn map_host_response(result: Result<Bytes, i32>) -> ActorResult<Bytes> {
 fn finish_timed_out_ask(
     request_id: u64,
     receiver: &mut oneshot::Receiver<Result<Bytes, i32>>,
-) -> ActorResult<Bytes> {
+) -> ActrResult<Bytes> {
     let timeout_cleanup_won = pending_requests().0.remove(&request_id).is_some();
     match receiver.try_recv() {
         Ok(result) => map_host_response(result),
@@ -334,7 +334,7 @@ pub fn forward_chunk_to_host(chunk: &DataChunk, sender: &ActrId) -> bool {
 /// when no reverse-RPC sink is registered, the host answered with a failure
 /// status, or the pending entry was dropped; `TimedOut` when the host does
 /// not answer in time.
-pub async fn ask_host(route: &str, payload: Bytes, timeout_ms: i64) -> ActorResult<Bytes> {
+pub async fn ask_host(route: &str, payload: Bytes, timeout_ms: i64) -> ActrResult<Bytes> {
     if timeout_ms <= 0 {
         return Err(ActrError::InvalidArgument(format!(
             "ask_host timeout_ms must be > 0, got {timeout_ms}"

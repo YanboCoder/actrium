@@ -106,7 +106,7 @@ impl SignalingClient for ForceReconnectFakeSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -115,7 +115,7 @@ impl SignalingClient for ForceReconnectFakeSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -126,7 +126,7 @@ impl SignalingClient for ForceReconnectFakeSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -135,7 +135,7 @@ impl SignalingClient for ForceReconnectFakeSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -162,7 +162,7 @@ impl SignalingClient for ForceReconnectFakeSignalingClient {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -1991,7 +1991,7 @@ impl SignalingClient for TeardownFakeSignaling {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -2000,7 +2000,7 @@ impl SignalingClient for TeardownFakeSignaling {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: ServiceAvailabilityState,
         _power_reserve: f32,
@@ -2011,7 +2011,7 @@ impl SignalingClient for TeardownFakeSignaling {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -2020,7 +2020,7 @@ impl SignalingClient for TeardownFakeSignaling {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -2047,7 +2047,7 @@ impl SignalingClient for TeardownFakeSignaling {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 
@@ -2264,17 +2264,17 @@ mod inv33_peer_coverage {
         }
         async fn send_unregister_request(
             &self,
-            actor_id: ActrId,
+            actr_id: ActrId,
             credential: AIdCredential,
             reason: Option<String>,
         ) -> NetworkResult<UnregisterResponse> {
             self.inner
-                .send_unregister_request(actor_id, credential, reason)
+                .send_unregister_request(actr_id, credential, reason)
                 .await
         }
         async fn send_heartbeat(
             &self,
-            actor_id: ActrId,
+            actr_id: ActrId,
             credential: AIdCredential,
             availability: ServiceAvailabilityState,
             power_reserve: f32,
@@ -2282,7 +2282,7 @@ mod inv33_peer_coverage {
         ) -> NetworkResult<Pong> {
             self.inner
                 .send_heartbeat(
-                    actor_id,
+                    actr_id,
                     credential,
                     availability,
                     power_reserve,
@@ -2292,22 +2292,22 @@ mod inv33_peer_coverage {
         }
         async fn send_route_candidates_request(
             &self,
-            actor_id: ActrId,
+            actr_id: ActrId,
             credential: AIdCredential,
             request: RouteCandidatesRequest,
         ) -> NetworkResult<RouteCandidatesResponse> {
             self.inner
-                .send_route_candidates_request(actor_id, credential, request)
+                .send_route_candidates_request(actr_id, credential, request)
                 .await
         }
         async fn get_signing_key(
             &self,
-            actor_id: ActrId,
+            actr_id: ActrId,
             credential: AIdCredential,
             key_id: u32,
         ) -> NetworkResult<(u32, Vec<u8>)> {
             self.inner
-                .get_signing_key(actor_id, credential, key_id)
+                .get_signing_key(actr_id, credential, key_id)
                 .await
         }
         async fn send_envelope(&self, envelope: SignalingEnvelope) -> NetworkResult<()> {
@@ -2325,8 +2325,8 @@ mod inv33_peer_coverage {
         fn subscribe_events(&self) -> broadcast::Receiver<SignalingEvent> {
             self.inner.subscribe_events()
         }
-        async fn set_actor_id(&self, actor_id: ActrId) {
-            self.inner.set_actor_id(actor_id).await
+        async fn set_actr_id(&self, actr_id: ActrId) {
+            self.inner.set_actr_id(actr_id).await
         }
         async fn set_credential_state(&self, credential_state: CredentialState) {
             self.inner.set_credential_state(credential_state).await

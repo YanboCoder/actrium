@@ -42,7 +42,7 @@ pub struct ManifestConfig {
 
 /// Runtime configuration — parsed from `actr.toml`.
 ///
-/// Carries all deployment and networking settings needed by the actor runtime.
+/// Carries all deployment and networking settings needed by the actr runtime.
 /// Required fields (`signaling_url`, `realm`, `issuer_endpoint`) are **non-Option**;
 /// the parser validates their presence before construction.
 #[derive(Debug, Clone)]
@@ -104,11 +104,11 @@ pub struct RuntimeConfig {
     /// Web server configuration for `actr run --web`
     pub web: Option<WebConfig>,
 
-    /// Filesystem root for per-actor storage, from the `[hyper]` section.
+    /// Filesystem root for per-actr storage, from the `[hyper]` section.
     ///
     /// Resolved to an absolute path against the config file's directory (with a
     /// leading `~` expanded) by the parser. `None` means the host uses its
-    /// default (`<data_dir>/storage`). Actor storage uses a fixed hashed layout
+    /// default (`<data_dir>/storage`). Actr storage uses a fixed hashed layout
     /// under this root (CWE-22 / CWE-73).
     pub storage_root: Option<PathBuf>,
 
@@ -132,7 +132,7 @@ pub struct RuntimeConfig {
 ///
 /// v1 compatibility is exact: a Service accepts Attach from one Front
 /// package. The Front package is verified with the same trust anchors as the
-/// Service package, and all session metadata (Front Actor type, Guest digest,
+/// Service package, and all session metadata (Front Actr type, Guest digest,
 /// routes, protocol fingerprint) is derived from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActriumConfig {
@@ -194,7 +194,7 @@ pub struct PackageInfo {
     /// Package name
     pub name: String,
 
-    /// Actor type
+    /// Actr type
     pub actr_type: ActrType,
 
     /// Description
@@ -213,8 +213,11 @@ pub struct BinaryConfig {
     /// Final artifact path on disk
     pub path: PathBuf,
 
-    /// Target triple written into the package manifest
+    /// Target triple of the packaged artifact.
     pub target: Option<String>,
+
+    /// Filename of the exported Proto published by a Component.
+    pub rpc_contract: Option<String>,
 }
 
 /// Build tool kind
@@ -269,7 +272,7 @@ pub struct Dependency {
     /// Realm name `<realm_id>@<domain>`
     pub realm: String,
 
-    /// Actor type (publisher/program@version)
+    /// Actr type (publisher/program@version)
     pub actr_type: Option<ActrType>,
 
     /// Strict service reference for exact fingerprint matching.

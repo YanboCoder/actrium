@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Hyper — Actor platform infrastructure: sandbox, transport, scheduler, WASM engine, signing, Issuer bootstrap, persistence & crypto primitives"
+description = "Hyper — Actr platform infrastructure: sandbox, transport, scheduler, WASM engine, signing, Issuer bootstrap, persistence & crypto primitives"
 keywords = ["actor", "sandbox", "webassembly", "transport", "platform"]
 categories = ["asynchronous", "cryptography", "network-programming"]
 
@@ -202,7 +202,7 @@ wat = "1"
 prost.workspace = true
 tempfile.workspace = true
 tokio-test = "0.4"
-actr-pack.workspace = true
+actr-pack = { workspace = true, features = ["legacy-test-fixtures"] }
 actr-config.workspace = true
 actr-hyper = { path = ".", features = ["test-utils"] }
 actr-framework = { workspace = true, features = ["test-utils"] }

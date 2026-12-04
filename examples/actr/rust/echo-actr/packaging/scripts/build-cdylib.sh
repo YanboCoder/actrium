@@ -84,7 +84,7 @@ cat > "$TMP_CONFIG" <<EOF
 publisher = "actrium"
 name = "EchoService"
 version = "$VERSION"
-description = "Signed Echo guest actor distributed as an ActrPackage"
+description = "Signed Echo guest actr distributed as an ActrPackage"
 license = "Apache-2.0"
 EOF
 

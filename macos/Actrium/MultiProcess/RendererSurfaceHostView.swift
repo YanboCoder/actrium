@@ -51,6 +51,10 @@ struct PersistentRendererProcessView: NSViewRepresentable {
 }
 
 final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
+    static let failureMessage = NSLocalizedString(
+        "This page could not start. Reload the tab to try again.",
+        comment: "Tab renderer failure"
+    )
     weak var coordinator: ViewBridgeCoordinator?
     var tabId: UUID? {
         didSet { if tabId != oldValue { documentInteraction.reset() } }
@@ -100,6 +104,8 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
     private var lastConfigIdentityData: Data?
     private var lastConfiguredFingerprint: String?
     private var lastSentSize: CGSize?
+    private var recoveryAttempts = RendererRecoveryAttempts()
+    private var failureLabel: NSTextField?
 
     /// Latest size not yet handed to the renderer. Window animations deliver a
     /// size per display frame for EVERY mounted tab; without coalescing the
@@ -116,7 +122,6 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
     /// flush on mouse-up. Checking elapsed time on each geometry callback
     /// keeps the ~30fps cadence throughout the drag.
     private var lastViewportSendTime: Date = .distantPast
-    private var recoveryAttempt = 0
     private var accessibilityObserver: NSObjectProtocol?
     private var caretObserver: NSObjectProtocol?
     private var focusObserver: NSObjectProtocol?
@@ -310,10 +315,18 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
         let identityUnchanged = identityData == lastConfigIdentityData
             && requestedFingerprint == lastConfiguredFingerprint
 
+        let isNewLoad = requestedFingerprint != lastConfiguredFingerprint
+            || (config["reloadKey"] as? Int) != (lastConfig?["reloadKey"] as? Int)
         // Keep the full config (size included) current even when the identity
         // matches, so replay paths (left-panel toggle, crash recovery) always
         // hand off the latest size.
         lastConfig = config
+        if isNewLoad {
+            recoveryAttempts = RendererRecoveryAttempts()
+            failureLabel?.isHidden = true
+        } else if failureLabel?.isHidden == false {
+            return
+        }
         guard !identityUnchanged else { return }
         lastConfigIdentityData = identityData
         lastConfiguredFingerprint = requestedFingerprint
@@ -351,7 +364,6 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
                 self.installContext(contextId)
                 RendererProcessPool.shared.requestAccessibilityTree(for: tabId)
                 self.sendViewport(size: self.bounds.size)
-                self.recoveryAttempt = 0
                 self.coordinator?.xpcServiceReady = true
                 self.coordinator?.hasConnection = true
                 // Do not call onConnectionEstablished here. This runs after
@@ -361,16 +373,20 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
             } catch is CancellationError {
                 return
             } catch {
+                guard !Task.isCancelled,
+                      self.tabId == tabId,
+                      self.fingerprint == requestedFingerprint else { return }
                 NSLog(
                     "Renderer configuration failed for %@: %@",
                     tabId.uuidString,
                     error.localizedDescription
                 )
-                if self.fingerprint == requestedFingerprint {
-                    self.lastConfigIdentityData = nil
-                    self.lastConfiguredFingerprint = nil
-                }
                 self.coordinator?.xpcServiceReady = false
+                if self.recoveryAttempts.count > 0 {
+                    self.recoverRendererAfterCrash()
+                } else {
+                    self.showRendererFailure()
+                }
             }
         }
     }
@@ -543,6 +559,8 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
         layer?.addSublayer(newLayer)
         hostLayer = newLayer
         contextId = newContextId
+        recoveryAttempts.recordReady()
+        failureLabel?.isHidden = true
         // The host may have gained focus before the new surface became ready.
         syncKeyboardFocus()
         if let tabId {
@@ -564,23 +582,42 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
         hostLayer = nil
     }
 
+    private func showRendererFailure() {
+        showPlaceholder()
+        if let failureLabel {
+            failureLabel.isHidden = false
+            return
+        }
+        let label = NSTextField(wrappingLabelWithString: Self.failureMessage)
+        label.alignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16)
+        ])
+        failureLabel = label
+    }
+
     private func recoverRendererAfterCrash() {
-        guard recoveryAttempt < 3,
-              let tabId,
+        guard let tabId,
               !fingerprint.isEmpty,
-              let config = lastConfig else {
+              lastConfig != nil,
+              let attempt = recoveryAttempts.begin() else {
+            showRendererFailure()
             return
         }
 
-        recoveryAttempt += 1
-        let attempt = recoveryAttempt
+        failureLabel?.isHidden = true
         configureTask?.cancel()
         configureTask = Task { @MainActor [weak self] in
             guard let self else { return }
             if attempt > 1 {
                 try? await Task.sleep(for: .milliseconds(200 * attempt))
             }
-            guard !Task.isCancelled, self.tabId == tabId else { return }
+            guard !Task.isCancelled, self.tabId == tabId, let config = self.lastConfig else { return }
 
             do {
                 let rendererId = try RendererProcessPool.shared.allocateRenderer(
@@ -589,7 +626,6 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
                 )
                 self.coordinator?.allocatedServiceId = rendererId
                 self.lastConfigIdentityData = nil
-                self.lastConfiguredFingerprint = nil
                 self.apply(config: config)
                 NSLog(
                     "Renderer recovery scheduled: tab=%@ attempt=%d renderer=%@",
@@ -727,7 +763,8 @@ final class RendererSurfaceHostView: NSView, NSMenuItemValidation {
     }
 
     override func accessibilityChildren() -> [Any]? {
-        accessibilityElements
+        if let failureLabel, !failureLabel.isHidden { return [failureLabel] }
+        return accessibilityElements
     }
 
     override func accessibilityHitTest(_ point: NSPoint) -> Any? {

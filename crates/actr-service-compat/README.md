@@ -1,7 +1,7 @@
 # actr-version
 
 [![CI](https://github.com/actor-rtc/actr-version/workflows/CI/badge.svg)](https://github.com/actor-rtc/actr-version/actions)
-[![codecov](https://codecov.io/gh/actor-rtc/actr-version/branch/main/graph/badge.svg)](https://codecov.io/gh/actor-rtc/actr-version)
+[![codecov](https://codecov.io/gh/actr/actr-version/branch/main/graph/badge.svg)](https://codecov.io/gh/actr/actr-version)
 [![Crates.io](https://img.shields.io/crates/v/actr-version.svg)](https://crates.io/crates/actr-version)
 [![Documentation](https://docs.rs/actr-version/badge.svg)](https://docs.rs/actr-version)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)

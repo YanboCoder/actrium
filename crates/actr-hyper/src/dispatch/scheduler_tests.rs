@@ -3,7 +3,7 @@
 
 use super::conflict_key::ConflictKey;
 use super::scheduler::{DispatchFn, SchedulerHandle};
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use bytes::Bytes;
 use futures_util::poll;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ fn gated(value: &'static [u8]) -> Gate {
         Box::pin(async move {
             let _ = started_tx.send(());
             let _ = release_rx.await;
-            ActorResult::Ok(Bytes::from_static(value))
+            ActrResult::Ok(Bytes::from_static(value))
         })
     });
     Gate {

@@ -7,8 +7,8 @@
 //! transaction, which rechecks the signing key, its member and the Realm.
 //!
 //! Revoking a key revokes the unused invites it signed and disables the
-//! Actors bound to it; [`super::changes::announce_actor`] tells Signaling and
-//! TURN to drop their connections. The Actors are not revoked: another key
+//! Actrs bound to it; [`super::changes::announce_actr`] tells Signaling and
+//! TURN to drop their connections. The Actrs are not revoked: another key
 //! of the same member reissues them with their renewal token.
 
 use actr_protocol::ActrId;
@@ -272,16 +272,16 @@ pub async fn check_key_on(
     signer_of(key)
 }
 
-/// Check on `conn` that `actor` is bound to an unrevoked key of an active
+/// Check on `conn` that `actr` is bound to an unrevoked key of an active
 /// member.
-pub async fn check_actor_key_on(
+pub async fn check_actr_key_on(
     conn: &mut SqliteConnection,
-    actor: &ActrId,
+    actr: &ActrId,
 ) -> Result<(), MembershipError> {
-    let binding = actor_binding_on(conn, actor).await?.ok_or_else(|| {
-        MembershipError::new(Code::ClientUnknown, "the Actor has no Realm client key")
+    let binding = actr_binding_on(conn, actr).await?.ok_or_else(|| {
+        MembershipError::new(Code::ClientUnknown, "the Actr has no Realm client key")
     })?;
-    check_key_on(conn, &actor.realm, &binding.client_key_id)
+    check_key_on(conn, &actr.realm, &binding.client_key_id)
         .await
         .map(|_| ())
 }
@@ -326,17 +326,17 @@ pub fn require_owner(signer: &Signer) -> Result<(), MembershipError> {
 }
 
 /// Revoke `key_ids` of `realm` and the unused invites they signed. The
-/// Actors bound to them are disabled: every Issuer, Signaling and TURN check
-/// refuses an Actor bound to a revoked key. Their renewal tokens stay, as
+/// Actrs bound to them are disabled: every Issuer, Signaling and TURN check
+/// refuses an Actr bound to a revoked key. Their renewal tokens stay, as
 /// the proof with which another key of the member reissues them. Returns
-/// those Actors, to announce once the transaction commits.
+/// those Actrs, to announce once the transaction commits.
 pub async fn revoke_keys_in(
     tx: &mut Transaction<'_, Sqlite>,
     realm: &str,
     key_ids: &[String],
     now: i64,
 ) -> Result<Vec<ActrId>, MembershipError> {
-    let mut actors = Vec::new();
+    let mut actrs = Vec::new();
     for key_id in key_ids {
         sqlx::query(
             "UPDATE realm_client_key SET revoked_at = ?
@@ -357,24 +357,24 @@ pub async fn revoke_keys_in(
         .execute(&mut **tx)
         .await?;
         let serials: Vec<i64> = sqlx::query_scalar(
-            "SELECT serial_number FROM issued_actor_identity
+            "SELECT serial_number FROM issued_actr_identity
              WHERE realm = ? AND client_key_id = ?",
         )
         .bind(realm)
         .bind(key_id)
         .fetch_all(&mut **tx)
         .await?;
-        actors.extend(serials.into_iter().map(|serial| ActrId {
+        actrs.extend(serials.into_iter().map(|serial| ActrId {
             realm: realm.to_string(),
             serial_number: serial as u64,
         }));
     }
-    Ok(actors)
+    Ok(actrs)
 }
 
-fn announce(actors: &[ActrId]) {
-    for actor in actors {
-        changes::announce_actor(actor);
+fn announce(actrs: &[ActrId]) {
+    for actr in actrs {
+        changes::announce_actr(actr);
     }
 }
 
@@ -728,7 +728,7 @@ async fn redeem_invite(
         }));
     }
 
-    let mut revoked_actors = Vec::new();
+    let mut revoked_actrs = Vec::new();
     let (member_id, role) = match (role.as_deref().and_then(Role::parse), target) {
         (Some(Role::Owner), _) => {
             let owner: Option<String> = sqlx::query_scalar(
@@ -745,7 +745,7 @@ async fn redeem_invite(
                 // Owner recovery: the new key replaces all the owner's keys.
                 Some(owner) => {
                     let keys = member_keys(&mut tx, realm, &owner).await?;
-                    revoked_actors = revoke_keys_in(&mut tx, realm, &keys, now).await?;
+                    revoked_actrs = revoke_keys_in(&mut tx, realm, &keys, now).await?;
                     (owner, Role::Owner)
                 }
                 None => (
@@ -789,7 +789,7 @@ async fn redeem_invite(
         .await?;
     }
     tx.commit().await?;
-    announce(&revoked_actors);
+    announce(&revoked_actrs);
     Ok(json!({
         "realm": realm, "member_id": member_id, "role": role.as_str(), "key_id": key_id,
     }))
@@ -1054,7 +1054,7 @@ pub async fn revoke_client(signer: &Signer, key_id: &str) -> Result<Value, Membe
     let Some(target) = target else {
         return fail(Code::NotFound, "no such client");
     };
-    let mut actors = Vec::new();
+    let mut actrs = Vec::new();
     if !target.revoked {
         if own && signer.role == Role::Owner {
             let keys = member_keys(&mut tx, &signer.realm, &signer.member_id).await?;
@@ -1065,7 +1065,7 @@ pub async fn revoke_client(signer: &Signer, key_id: &str) -> Result<Value, Membe
                 );
             }
         }
-        actors = revoke_keys_in(
+        actrs = revoke_keys_in(
             &mut tx,
             &signer.realm,
             std::slice::from_ref(&target.key_id),
@@ -1074,7 +1074,7 @@ pub async fn revoke_client(signer: &Signer, key_id: &str) -> Result<Value, Membe
         .await?;
     }
     tx.commit().await?;
-    announce(&actors);
+    announce(&actrs);
     Ok(json!({ "realm": signer.realm, "key_id": key_id }))
 }
 
@@ -1125,9 +1125,9 @@ pub async fn remove_member(signer: &Signer, member_id: &str) -> Result<Value, Me
     {
         return fail(Code::NotFound, "no such member");
     }
-    let actors = remove_in(&mut tx, &signer.realm, member_id, now).await?;
+    let actrs = remove_in(&mut tx, &signer.realm, member_id, now).await?;
     tx.commit().await?;
-    announce(&actors);
+    announce(&actrs);
     Ok(json!({ "realm": signer.realm, "member_id": member_id }))
 }
 
@@ -1142,9 +1142,9 @@ pub async fn leave(signer: &Signer) -> Result<Value, MembershipError> {
             "the owner cannot leave; transfer ownership first",
         );
     }
-    let actors = remove_in(&mut tx, &signer.realm, &signer.member_id, now).await?;
+    let actrs = remove_in(&mut tx, &signer.realm, &signer.member_id, now).await?;
     tx.commit().await?;
-    announce(&actors);
+    announce(&actrs);
     Ok(json!({ "realm": signer.realm, "member_id": signer.member_id }))
 }
 
@@ -1341,75 +1341,75 @@ pub async fn list_members(realm: &str, viewer: Option<&Signer>) -> Result<Value,
     Ok(json!({ "realm": realm, "members": members, "invites": invites }))
 }
 
-/// The member and client key an Actor is bound to.
+/// The member and client key an Actr is bound to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActorBinding {
+pub struct ActrBinding {
     pub member_id: String,
     pub client_key_id: String,
 }
 
-/// The binding of `actor`, if it was issued here.
-pub async fn actor_binding_on(
+/// The binding of `actr`, if it was issued here.
+pub async fn actr_binding_on(
     conn: &mut SqliteConnection,
-    actor: &ActrId,
-) -> Result<Option<ActorBinding>, sqlx::Error> {
+    actr: &ActrId,
+) -> Result<Option<ActrBinding>, sqlx::Error> {
     let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT member_id, client_key_id FROM issued_actor_identity
+        "SELECT member_id, client_key_id FROM issued_actr_identity
          WHERE realm = ? AND serial_number = ?",
     )
-    .bind(&actor.realm)
-    .bind(actor.serial_number as i64)
+    .bind(&actr.realm)
+    .bind(actr.serial_number as i64)
     .fetch_optional(conn)
     .await?;
-    Ok(row.map(|(member_id, client_key_id)| ActorBinding {
+    Ok(row.map(|(member_id, client_key_id)| ActrBinding {
         member_id,
         client_key_id,
     }))
 }
 
-/// Whether `actor` is disabled: revoked, or bound to a revoked Realm client
+/// Whether `actr` is disabled: revoked, or bound to a revoked Realm client
 /// key (section 4.3 step 5).
-pub async fn actor_disabled_on(
+pub async fn actr_disabled_on(
     conn: &mut SqliteConnection,
-    actor: &ActrId,
+    actr: &ActrId,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM revoked_actor WHERE realm = ?1 AND serial_number = ?2)
+        "SELECT EXISTS(SELECT 1 FROM revoked_actr WHERE realm = ?1 AND serial_number = ?2)
              OR EXISTS(
-                SELECT 1 FROM issued_actor_identity i
+                SELECT 1 FROM issued_actr_identity i
                 JOIN realm_client_key k ON k.realm = i.realm AND k.key_id = i.client_key_id
                 WHERE i.realm = ?1 AND i.serial_number = ?2 AND k.revoked_at IS NOT NULL)",
     )
-    .bind(&actor.realm)
-    .bind(actor.serial_number as i64)
+    .bind(&actr.realm)
+    .bind(actr.serial_number as i64)
     .fetch_one(conn)
     .await
 }
 
-/// [`actor_disabled_on`] on a pooled connection.
-pub async fn actor_disabled(actor: &ActrId) -> Result<bool, sqlx::Error> {
+/// [`actr_disabled_on`] on a pooled connection.
+pub async fn actr_disabled(actr: &ActrId) -> Result<bool, sqlx::Error> {
     let mut conn = get_database().get_pool().acquire().await?;
-    actor_disabled_on(&mut conn, actor).await
+    actr_disabled_on(&mut conn, actr).await
 }
 
-/// Whether Signaling refuses a credential of `actor` issued to the Realm
-/// client key `client_key`: the Actor is disabled, or a reissue has since
+/// Whether Signaling refuses a credential of `actr` issued to the Realm
+/// client key `client_key`: the Actr is disabled, or a reissue has since
 /// moved it to another key, so a credential of the old key (perhaps revoked
 /// by now) does not connect.
-pub async fn credential_refused(actor: &ActrId, client_key: &str) -> Result<bool, sqlx::Error> {
+pub async fn credential_refused(actr: &ActrId, client_key: &str) -> Result<bool, sqlx::Error> {
     let mut conn = get_database().get_pool().acquire().await?;
-    if actor_disabled_on(&mut conn, actor).await? {
+    if actr_disabled_on(&mut conn, actr).await? {
         return Ok(true);
     }
-    Ok(actor_binding_on(&mut conn, actor)
+    Ok(actr_binding_on(&mut conn, actr)
         .await?
         .is_some_and(|binding| binding.client_key_id != client_key))
 }
 
 /// Current TURN bindings of active members and unrevoked client keys.
-pub async fn turn_actor_bindings() -> Result<Vec<(ActrId, String)>, sqlx::Error> {
+pub async fn turn_actr_bindings() -> Result<Vec<(ActrId, String)>, sqlx::Error> {
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT i.realm, i.serial_number, i.client_key_id FROM issued_actor_identity i
+        "SELECT i.realm, i.serial_number, i.client_key_id FROM issued_actr_identity i
          JOIN realm_client_key k ON k.realm = i.realm AND k.key_id = i.client_key_id
          JOIN realm_member m ON m.realm = k.realm AND m.member_id = k.member_id
          WHERE k.revoked_at IS NULL AND m.status = 'active'",
@@ -1430,12 +1430,12 @@ pub async fn turn_actor_bindings() -> Result<Vec<(ActrId, String)>, sqlx::Error>
         .collect())
 }
 
-/// Every disabled Actor.
-pub async fn disabled_actors() -> Result<Vec<ActrId>, sqlx::Error> {
+/// Every disabled Actr.
+pub async fn disabled_actrs() -> Result<Vec<ActrId>, sqlx::Error> {
     let rows: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT realm, serial_number FROM revoked_actor
+        "SELECT realm, serial_number FROM revoked_actr
          UNION
-         SELECT i.realm, i.serial_number FROM issued_actor_identity i
+         SELECT i.realm, i.serial_number FROM issued_actr_identity i
          JOIN realm_client_key k ON k.realm = i.realm AND k.key_id = i.client_key_id
          WHERE k.revoked_at IS NOT NULL",
     )

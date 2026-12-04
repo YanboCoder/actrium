@@ -1,7 +1,7 @@
 //! IndexedDB-backed KvStore implementation
 //!
 //! Each namespace maps to a separate IndexedDB database (`actr_kv_{namespace}`),
-//! providing per-Actor storage isolation. Values are stored as JS objects with
+//! providing per-Actr storage isolation. Values are stored as JS objects with
 //! shape `{ key: String, value: Uint8Array }`.
 
 use actr_platform_traits::{KvOp, KvStore, PlatformError};

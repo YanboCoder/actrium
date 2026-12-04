@@ -1,17 +1,17 @@
-//! Realms and Actors whose TURN credentials are refused.
+//! Realms and Actrs whose TURN credentials are refused.
 //!
 //! TURN authentication is synchronous and has no database access, so it
 //! consults these in-memory sets: the Realms that are not served (pending,
-//! suspended, expired or retired) and the disabled Actors (revoked, or bound
+//! suspended, expired or retired) and the disabled Actrs (revoked, or bound
 //! to a revoked Realm client key). They are loaded from the database,
-//! updated as soon as a Realm or Actor change is announced, and reloaded
+//! updated as soon as a Realm or Actr change is announced, and reloaded
 //! every [`RELOAD_INTERVAL`] because expiry is not announced.
-//! [`InactiveRealms::deactivated`] wakes when a Realm or Actor joins a set,
+//! [`InactiveRealms::deactivated`] wakes when a Realm or Actr joins a set,
 //! so the TURN service can close their allocations.
 
 use actr_protocol::ActrId;
 use platform::realm::Realm;
-use platform::realm::membership::{actor_disabled, disabled_actors};
+use platform::realm::membership::{actr_disabled, disabled_actrs};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -32,25 +32,25 @@ impl Drop for WatchGuard {
     }
 }
 
-/// The Realms that are not served and the disabled Actors; empty until
+/// The Realms that are not served and the disabled Actrs; empty until
 /// [`InactiveRealms::watch`].
 #[derive(Debug, Clone, Default)]
 pub struct InactiveRealms {
     realms: Arc<RwLock<HashSet<String>>>,
-    /// Text form of the disabled ActorIds.
-    actors: Arc<RwLock<HashSet<String>>>,
+    /// Text form of the disabled ActrIds.
+    actrs: Arc<RwLock<HashSet<String>>>,
     bindings: Arc<RwLock<HashMap<String, String>>>,
     deactivated: Arc<Notify>,
 }
 
 impl InactiveRealms {
     /// Unknown identities fail closed, as do credentials from a previous
-    /// device after an Actor moves to another client key.
-    pub fn matches_binding(&self, actor_id: &str, client_key: &str) -> bool {
+    /// device after an Actr moves to another client key.
+    pub fn matches_binding(&self, actr_id: &str, client_key: &str) -> bool {
         self.bindings
             .read()
             .expect("TURN bindings poisoned")
-            .get(actor_id)
+            .get(actr_id)
             .is_some_and(|current| current == client_key)
     }
 
@@ -62,15 +62,15 @@ impl InactiveRealms {
             .contains(realm)
     }
 
-    /// Whether credentials of the Actor `actor_id` (text form) are refused
-    pub fn contains_actor(&self, actor_id: &str) -> bool {
-        self.actors
+    /// Whether credentials of the Actr `actr_id` (text form) are refused
+    pub fn contains_actr(&self, actr_id: &str) -> bool {
+        self.actrs
             .read()
-            .expect("inactive actors poisoned")
-            .contains(actor_id)
+            .expect("inactive actrs poisoned")
+            .contains(actr_id)
     }
 
-    /// Wait until a Realm or Actor becomes inactive (returns at once if one
+    /// Wait until a Realm or Actr becomes inactive (returns at once if one
     /// did since the last call).
     pub async fn deactivated(&self) {
         self.deactivated.notified().await;
@@ -80,7 +80,7 @@ impl InactiveRealms {
     /// stops when the returned guard is dropped.
     pub async fn watch(&self) -> WatchGuard {
         let mut changes = platform::realm::changes::subscribe();
-        let mut actor_changes = platform::realm::changes::subscribe_actors();
+        let mut actr_changes = platform::realm::changes::subscribe_actrs();
         self.reload_all().await;
         let this = self.clone();
         WatchGuard(tokio::spawn(async move {
@@ -93,8 +93,8 @@ impl InactiveRealms {
                         Err(RecvError::Lagged(_)) => this.reload_all().await,
                         Err(RecvError::Closed) => break,
                     },
-                    change = actor_changes.recv() => match change {
-                        Ok(actor) => this.reload_actor(&actor).await,
+                    change = actr_changes.recv() => match change {
+                        Ok(actr) => this.reload_actr(&actr).await,
                         Err(RecvError::Lagged(_)) => this.reload_all().await,
                         Err(RecvError::Closed) => break,
                     },
@@ -116,12 +116,12 @@ impl InactiveRealms {
             }
             Err(e) => platform::recording::warn!("Failed to load Realm states for TURN: {}", e),
         }
-        match disabled_actors().await {
-            Ok(actors) => {
-                let disabled = actors.iter().map(ActrId::to_string_repr).collect();
-                self.replace(&self.actors, disabled);
+        match disabled_actrs().await {
+            Ok(actrs) => {
+                let disabled = actrs.iter().map(ActrId::to_string_repr).collect();
+                self.replace(&self.actrs, disabled);
             }
-            Err(e) => platform::recording::warn!("Failed to load disabled Actors for TURN: {}", e),
+            Err(e) => platform::recording::warn!("Failed to load disabled Actrs for TURN: {}", e),
         }
     }
 
@@ -156,30 +156,30 @@ impl InactiveRealms {
         }
     }
 
-    async fn reload_actor(&self, actor: &ActrId) {
-        // Publish the new binding before clearing an Actor's disabled flag.
+    async fn reload_actr(&self, actr: &ActrId) {
+        // Publish the new binding before clearing an Actr's disabled flag.
         self.reload_bindings().await;
-        match actor_disabled(actor).await {
-            Ok(disabled) => self.update(&self.actors, &actor.to_string_repr(), disabled),
+        match actr_disabled(actr).await {
+            Ok(disabled) => self.update(&self.actrs, &actr.to_string_repr(), disabled),
             Err(e) => platform::recording::warn!(
-                "Failed to load Actor {} for TURN: {}",
-                actor.to_string_repr(),
+                "Failed to load Actr {} for TURN: {}",
+                actr.to_string_repr(),
                 e
             ),
         }
     }
 
     async fn reload_bindings(&self) {
-        match platform::realm::membership::turn_actor_bindings().await {
+        match platform::realm::membership::turn_actr_bindings().await {
             Ok(bindings) => {
                 let next: HashMap<_, _> = bindings
                     .into_iter()
-                    .map(|(actor, key)| (actor.to_string_repr(), key))
+                    .map(|(actr, key)| (actr.to_string_repr(), key))
                     .collect();
                 let mut current = self.bindings.write().expect("TURN bindings poisoned");
                 let changed = current
                     .iter()
-                    .any(|(actor, key)| next.get(actor) != Some(key));
+                    .any(|(actr, key)| next.get(actr) != Some(key));
                 *current = next;
                 if changed {
                     self.deactivated.notify_one();
@@ -192,23 +192,23 @@ impl InactiveRealms {
                     .expect("TURN bindings poisoned")
                     .clear();
                 self.deactivated.notify_one();
-                platform::recording::warn!("Failed to load TURN Actor bindings: {error}");
+                platform::recording::warn!("Failed to load TURN Actr bindings: {error}");
             }
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn actors_for_test_resume(&self, actor: &str) {
-        self.update(&self.actors, actor, false);
+    pub(crate) fn actrs_for_test_resume(&self, actr: &str) {
+        self.update(&self.actrs, actr, false);
     }
 
     /// Install an authorized binding in a deterministic test fixture.
     #[cfg(any(test, feature = "test-utils"))]
-    pub fn bind_actor(&self, actor: &str, client_key: &str) {
+    pub fn bind_actr(&self, actr: &str, client_key: &str) {
         self.bindings
             .write()
             .unwrap()
-            .insert(actor.to_string(), client_key.to_string());
+            .insert(actr.to_string(), client_key.to_string());
     }
 
     #[cfg(test)]
@@ -217,7 +217,7 @@ impl InactiveRealms {
     }
 
     #[cfg(test)]
-    pub(crate) fn insert_actor(&self, actor_id: &str) {
-        self.update(&self.actors, actor_id, true);
+    pub(crate) fn insert_actr(&self, actr_id: &str) {
+        self.update(&self.actrs, actr_id, true);
     }
 }

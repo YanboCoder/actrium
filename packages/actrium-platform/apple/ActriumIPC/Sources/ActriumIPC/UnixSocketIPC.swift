@@ -176,7 +176,7 @@ final class IPCSocket: @unchecked Sendable {
     }
 }
 
-/// Bridges synchronous sends from any thread to the main-actor lifecycle.
+/// Bridges synchronous sends from any thread to the main-actr lifecycle.
 /// Every access to the current socket is protected by the lock. I/O keeps a
 /// strong snapshot so replacement cannot close a descriptor in use.
 private final class IPCSocketSlot: @unchecked Sendable {
@@ -206,7 +206,7 @@ private final class IPCSocketSlot: @unchecked Sendable {
 
 // MARK: - IPC Server (Actrium side)
 
-/// Lifecycle and callbacks are main-actor isolated; blocking I/O owns a socket snapshot.
+/// Lifecycle and callbacks are main-actr isolated; blocking I/O owns a socket snapshot.
 @MainActor
 final class IPCServer {
     static let frameWriteTimeout: DispatchTimeInterval = .seconds(10)

@@ -15,17 +15,17 @@ Evidence / Attestation (how the remote side knows the constraint took effect)
   ↓
 Policy Appraisal (whether the current data may enter)
   ↓
-Privacy Graph Aggregation (whether the whole Actor data path holds)
+Privacy Graph Aggregation (whether the whole Actr data path holds)
 ```
 
 This chapter answers:
 
-- What "end-to-end encryption across the Actor network" actually guarantees;
+- What "end-to-end encryption across the Actr network" actually guarantees;
 - What problems WASM, Native Capsule, and Confidential Computing each solve;
 - How an Agent proves its runtime environment when using CPU, GPU, NPU, or edge compute;
 - How different vendors' attestations map to unified Actrium claims;
 - When keys may be released;
-- How multiple pieces of evidence enter the fact fields of `ActorAssurance` (`CONTROLLED / UNKNOWN / UNCONTROLLED`).
+- How multiple pieces of evidence enter the fact fields of `ActrAssurance` (`CONTROLLED / UNKNOWN / UNCONTROLLED`).
 
 ## 2. Accurate product claims
 
@@ -41,19 +41,19 @@ The recommended wording is consistent with the [overview](../../architecture/sec
 
 | Data state | Primary mechanism |
 |---|---|
-| in transit | Actor Secure Channel, AEAD, identity binding, forward secrecy, replay protection |
+| in transit | Actr Secure Channel, AEAD, identity binding, forward secrecy, replay protection |
 | at rest | Workspace envelope encryption, device Keystore/KMS, backup key policy |
 | in use | WASM/Native confinement; policy may require TEE/CC for highly sensitive data |
 | on output | typed results, data labels, declassification, rate limiting/aggregation/audit |
 
 ### 2.2 The boundary of "end-to-end network encryption"
 
-Actr must guarantee, for every network Actor edge:
+Actr must guarantee, for every network Actr edge:
 
 - mutual authentication;
 - confidentiality and integrity;
 - replay protection;
-- the session key bound to both endpoints' Actor/runtime identity;
+- the session key bound to both endpoints' Actr/runtime identity;
 - use of ephemeral keys with support for rekeying;
 - signaling, TURN, and ordinary relays do not hold the payload key;
 - the transport cannot be downgraded to unauthenticated plaintext.
@@ -61,10 +61,10 @@ Actr must guarantee, for every network Actor edge:
 But a distinction must be made:
 
 ```text
-Actor A ── encrypted edge ── Actor B ── encrypted edge ── Actor C
+Actr A ── encrypted edge ── Actr B ── encrypted edge ── Actr C
 ```
 
-If B has to process the data, B is a plaintext execution endpoint and a necessary Actor in the privacy closure. A→C cannot skip the evaluation of B just because both links are encrypted.
+If B has to process the data, B is a plaintext execution endpoint and a necessary Actr in the privacy closure. A→C cannot skip the evaluation of B just because both links are encrypted.
 
 Only a signaling/TURN/relay that does not process the payload is not a data execution endpoint. It can still see IP addresses, timing, packet length, and connection relationships, so "payload encryption" does not equal "metadata anonymity".
 
@@ -72,7 +72,7 @@ Only a signaling/TURN/relay that does not process the payload is not a data exec
 
 | Primitive | Primary adversary | What it can prove | What it cannot prove |
 |---|---|---|---|
-| Actor Secure Channel | network eavesdropping, tampering, replay, relay | the payload is decrypted only by an authenticated endpoint | the endpoint won't leak the plaintext once it has it |
+| Actr Secure Channel | network eavesdropping, tampering, replay, relay | the payload is decrypted only by an authenticated endpoint | the endpoint won't leak the plaintext once it has it |
 | `.actr` signature and provenance | CDN, mirror tampering, supply-chain substitution | the source and digest of the running artifact | the artifact itself has no malicious logic |
 | WASM capability sandbox | malicious/buggy workload | imports, memory boundaries, and possible egress are enumerable and enforceable | the Actr Host/kernel won't peek; a permitted egress recipient won't misuse it |
 | Native Capsule | third-party native workload | the native process cannot bypass the broker to use raw resources | zero kernel vulnerabilities; portability and verifiability equal to WASM |
@@ -97,7 +97,7 @@ The best high-privacy combination is usually:
 ```text
 signed WASM workload
 inside attested confidential execution environment
-+ Actor end-to-end channel
++ Actr end-to-end channel
 + attestation-gated key release
 + Host-enforced capability/egress closure
 ```
@@ -106,10 +106,10 @@ inside attested confidential execution environment
 
 Users still see only green / yellow / red (or "cannot be established"), but internally a single boolean is not enough.
 
-Every Actor runtime produces at least:
+Every Actr runtime produces at least:
 
 ```text
-ActorAssuranceVector {
+ActrAssuranceVector {
   identity
   artifact_provenance
   workload_confinement
@@ -138,7 +138,7 @@ Mapping:
 
 Display: all `CONTROLLED`, `Ready`, and the channel valid → green; no red but some unknown → yellow; any `UNCONTROLLED` → red; facet not ready → no color shown.
 
-Not every Actor or every piece of data mandates CC. For example, `public` data may be allowed to run on an ordinary WASM Actr Host; an organization's policy for `secret` data may require `compute_confidentiality=pass`.
+Not every Actr or every piece of data mandates CC. For example, `public` data may be allowed to run on an ordinary WASM Actr Host; an organization's policy for `secret` data may require `compute_confidentiality=pass`.
 
 ### 4.1 The subject of the green mark: Application Instance Snapshot
 
@@ -149,10 +149,10 @@ ApplicationStateDigest =
   H(actrium/application-state/v1,
     structureDigest,          # EncGraph
     principal,
-    MerkleRoot(ActorId + ActorStateDigest + H(ActorAssurance)))
+    MerkleRoot(ActrId + ActrStateDigest + H(ActrAssurance)))
 ```
 
-A change in `ActorStateDigest`, evidence, or policy invalidates the old `ApplicationAssurance`. A Tab reconnect or a direct/TURN switch (the relay never has plaintext) does not change the graph.
+A change in `ActrStateDigest`, evidence, or policy invalidates the old `ApplicationAssurance`. A Tab reconnect or a direct/TURN switch (the relay never has plaintext) does not change the graph.
 
 A Program release may provide an audited static Contract and evidence to help form the conclusion, but the Catalog can only show "which verifiable profiles are supported"; it cannot stand in for the current facet.
 
@@ -162,21 +162,21 @@ An application instance's structure may change dynamically, but its structural t
 
 ```text
 static graph grammar
-→ dynamic actor instances
+→ dynamic actr instances
 ```
 
 The Contract freezes at least:
 
-- the Actor role/type/release or assurance profile allowed to appear;
+- the Actr role/type/release or assurance profile allowed to appear;
 - required/optional, cardinality, and the edges that may be established;
 - the data classes and operations each edge may carry;
-- Actor/network/Workspace/storage/compute/audit capabilities;
+- Actr/network/Workspace/storage/compute/audit capabilities;
 - terminal egress, purpose, retention, and consent;
 - the required sandbox, CC, Verifier, and trusted Privacy Domain profile;
 - output/declassification rules;
 - the action to take on unknown or invalid evidence.
 
-A Service with a Program Privacy Contract includes `contracts/privacy.toml` as a `contract` in its signed manifest. Before granting capabilities, verify the file's size and SHA-256, match `release_id` to the selected Service type, and check the selected Actors against the contract. Bind the authorization decision to the contract digest and both verified archive digests. Re-evaluate it when either selection changes.
+A Service with a Program Privacy Contract includes `contracts/privacy.toml` as a `contract` in its signed manifest. Before granting capabilities, verify the file's size and SHA-256, match `release_id` to the selected Service type, and check the selected Actrs against the contract. Bind the authorization decision to the contract digest and both verified archive digests. Re-evaluate it when either selection changes.
 
 ```toml
 [privacy_contract]
@@ -184,13 +184,13 @@ schema_version = 1
 contract_id = "notes.example/team-notes@1.4.2#privacy"
 release_id = "notes.example/team-notes@1.4.2"
 
-[[privacy_contract.actor_role]]
+[[privacy_contract.actr_role]]
 role = "service"
 actr_type = "notes.example/team-notes@1.4.2"
 cardinality = "1"
 required = true
 
-[[privacy_contract.actor_role]]
+[[privacy_contract.actr_role]]
 role = "ai-inference"
 cardinality = "0..n"
 required_assurance_profile = "confidential-ai-v1"
@@ -199,15 +199,15 @@ required_assurance_profile = "confidential-ai-v1"
 source = "service"
 target = "ai-inference"
 data_classes = ["private"]
-capabilities = ["actor.call:infer.v1"]
+capabilities = ["actr.call:infer.v1"]
 ```
 
 Scoped WASM egress extends this structure with two rule forms:
 
 | Rule | Fields and enforcement |
 | --- | --- |
-| Scoped Actor RPC | Add `dependency_alias` and `rpc_routes` to an `edge` with the `actor.call` capability and a nonempty `data_classes` list. The source and target roles must identify exact `actr_type` values. The alias must refer to a declared dependency of the source package. Each distinct route must identify a unary method in its signed dependency Proto, and the signed lock must pin the target Actor type and archive SHA-256. |
-| Fixed HTTPS | Add a `[[privacy_contract.terminal]]` entry with `alias`, `source`, `url`, `method`, `data_classes`, and `required`. The source names an Actor role with an exact `actr_type`. The alias identifies a fixed HTTPS URL and HTTP method, with a DNS host on port 443 and a nonempty data-class list. Redirects are disabled. The Host policy can use `required` when evaluating whether the instance can operate without the terminal. |
+| Scoped Actr RPC | Add `dependency_alias` and `rpc_routes` to an `edge` with the `actr.call` capability and a nonempty `data_classes` list. The source and target roles must identify exact `actr_type` values. The alias must refer to a declared dependency of the source package. Each distinct route must identify a unary method in its signed dependency Proto, and the signed lock must pin the target Actr type and archive SHA-256. |
+| Fixed HTTPS | Add a `[[privacy_contract.terminal]]` entry with `alias`, `source`, `url`, `method`, `data_classes`, and `required`. The source names an Actr role with an exact `actr_type`. The alias identifies a fixed HTTPS URL and HTTP method, with a DNS host on port 443 and a nonempty data-class list. Redirects are disabled. The Host policy can use `required` when evaluating whether the instance can operate without the terminal. |
 
 The source package must list the Privacy Contract as a signed `contract` file. Only rules whose source role matches that package's `release_id` can authorize its local operations. A package with local scoped egress must identify exactly one role for its own release. For example, Notebook's contract scopes its RPCs to Index and Weather, while Weather's signed contract authorizes Weather's HTTPS request. A remote role's declaration in Notebook's graph does not grant Weather access. The embedding Host evaluates the selected graph and current grant when authorizing each operation.
 
@@ -221,13 +221,13 @@ Effective Capability =
   ∩ Instance Grant
 ```
 
-An undeclared Actor role, edge, audit sink, terminal, file, network, or compute capability must not obtain a handle. The runtime must not expand the Contract by "connect first, report later".
+An undeclared Actr role, edge, audit sink, terminal, file, network, or compute capability must not obtain a handle. The runtime must not expand the Contract by "connect first, report later".
 
 The Contract's role is to make every graph change interceptable before the capability is created. It is a boundary, not the application's green mark itself.
 
 ### 4.3 State changes
 
-There is no full-graph distributed commit. The changed Actor atomically switches `ActorStateDigest` locally, revoking the old key, old channel, and old Actor Grant in the same step, and enters assurance suspension. Events may be lost. `ActorState` carries a monotonic revision number: a configuration rollback also gets a new state root, revocation is durable, and old authority is not revived by a rollback.
+There is no full-graph distributed commit. The changed Actr atomically switches `ActrStateDigest` locally, revoking the old key, old channel, and old Actr Grant in the same step, and enters assurance suspension. Events may be lost. `ActrState` carries a monotonic revision number: a configuration rollback also gets a new state root, revocation is durable, and old authority is not revived by a rollback.
 
 ```text
 Change → SUSPENDED → forensics / appraisal → Resume (requires current AA) → attempt Publish
@@ -263,20 +263,20 @@ Risk acceptance is bound to the Principal, the object, the reason, the scope, th
 
 Events that change structural identity or the current state (and thus invalidate the old conclusion):
 
-- an Actor/Privacy Domain joining, being replaced, migrating, or being removed;
-- a change in Actor workload/config/Host/compute/accelerator assurance;
-- adding or expanding an Actor edge, data class, purpose, or terminal;
+- an Actr/Privacy Domain joining, being replaced, migrating, or being removed;
+- a change in Actr workload/config/Host/compute/accelerator assurance;
+- adding or expanding an Actr edge, data class, purpose, or terminal;
 - a change to an audit/log/telemetry sink, its fields, the reading subject, or retention;
 - a change of Workspace or Workspace Provider;
 - an expansion of capability or declassification.
 
 Events that do not change the graph structure (but may still trigger re-evaluation because evidence expired):
 
-- a transport reconnect under the same Actor/runtime/evidence;
+- a transport reconnect under the same Actr/runtime/evidence;
 - a direct/relay/TURN path switch, provided the relay never holds the payload key;
 - health, latency, or scaling metric changes that don't affect privacy claims.
 
-An unchanged graph doesn't mean the conclusion never changes. Evidence expiry, Verifier / TCB / credential revocation, or a policy update invalidates the old `ActorAssurance` and requires re-evaluation. Display still requires `Ready`.
+An unchanged graph doesn't mean the conclusion never changes. Evidence expiry, Verifier / TCB / credential revocation, or a policy update invalidates the old `ActrAssurance` and requires re-evaluation. Display still requires `Ready`.
 
 ### 4.6 UI
 
@@ -285,8 +285,8 @@ An unchanged graph doesn't mean the conclusion never changes. Evidence expiry, V
 | Catalog/install page | the privacy profiles a Program supports, the Contract, and static audit information; no instance green mark shown |
 | App Library | each app's most recent `ApplicationAssurance`, state root, and update time (must indicate whether it is still Ready) |
 | Active Tab address bar | green / yellow / red for the current ready facet; shows "re-verifying / communication blocked" while re-evaluating or suspended |
-| Downgrade confirmation page | added/replaced Actor, audit/terminal changes, the weakest dimension, and the affected data and functionality |
-| Details panel | current Actor/Edge, Assured Domain, Evidence, authorization history, and expiry time |
+| Downgrade confirmation page | added/replaced Actr, audit/terminal changes, the weakest dimension, and the affected data and functionality |
+| Details panel | current Actr/Edge, Assured Domain, Evidence, authorization history, and expiry time |
 
 ## 5. Data Policy determines the required evidence
 
@@ -329,21 +329,21 @@ required = [
 
 A Publisher may declare a minimum requirement; the user/organization may tighten it. A Publisher cannot relax the platform's or organization's floor.
 
-## 6. Actor Secure Channel
+## 6. Actr Secure Channel
 
 ### 6.1 Two layers of protection
 
 The Actr network should provide, together:
 
 1. transport protection: e.g., TLS 1.3, QUIC, or WebRTC DTLS;
-2. Actor Secure Envelope: an end-to-end AEAD bound to Actor semantics.
+2. Actr Secure Envelope: an end-to-end AEAD bound to Actr semantics.
 
 The second layer's purpose is to:
 
 - ensure that even if signaling, TURN, a proxy, or some transport segment is substituted, the relay still cannot obtain the payload;
-- bind the cryptographic endpoint to `ActorId + runtimeInstanceId`;
+- bind the cryptographic endpoint to `ActrId + runtimeInstanceId`;
 - bind the privacy policy, attestation result, and the specific session together;
-- prevent a single legitimate Actor credential alone from redirecting traffic to a different workload.
+- prevent a single legitimate Actr credential alone from redirecting traffic to a different workload.
 
 ### 6.2 Handshake binding
 
@@ -351,26 +351,26 @@ The handshake transcript covers at least:
 
 ```text
 protocolVersion
-sourceActorId
-targetActorId
-sourceActorStateDigest
-targetActorStateDigest
+sourceActrId
+targetActrId
+sourceActrStateDigest
+targetActrStateDigest
 sourceRuntimeInstanceId
 targetRuntimeInstanceId
 sourceCredentialDigest
 targetCredentialDigest
 sourceEphemeralKey
 targetEphemeralKey
-requestedServiceActorId
+requestedServiceActrId
 policyDigest
 attestationResultDigest
 channelNonce
 roles
 ```
 
-Both parties' current `ActorStateDigest` must enter the joint transcript and be mutually authenticated: MACing only one's own fields is not enough to resist a replay of an old-state greeting (see [security protocol](../../architecture/security/actrium/03-protocol.zh.md) §3 and formal model F-CHAN-01). Once either party's `ActorStateDigest` changes, the old channel must not carry application data and must re-handshake for the new state.
+Both parties' current `ActrStateDigest` must enter the joint transcript and be mutually authenticated: MACing only one's own fields is not enough to resist a replay of an old-state greeting (see [security protocol](../../architecture/security/actrium/03-protocol.zh.md) §3 and formal model F-CHAN-01). Once either party's `ActrStateDigest` changes, the old channel must not carry application data and must re-handshake for the new state.
 
-The Actor's Actr Host must prove possession of the Actor key and the ephemeral session key. If the target runs inside a TEE, the ephemeral decryption public key must be generated inside the TEE, or be securely held by the TEE, and enter the attestation Evidence/Result.
+The Actr's Actr Host must prove possession of the Actr key and the ephemeral session key. If the target runs inside a TEE, the ephemeral decryption public key must be generated inside the TEE, or be securely held by the TEE, and enter the attestation Evidence/Result.
 
 ### 6.3 Data plane
 
@@ -378,7 +378,7 @@ Every encrypted record:
 
 - uses AEAD;
 - carries a session id, direction, epoch, and sequence;
-- treats the Actor edge id, data class, and message type as authenticated additional data;
+- treats the Actr edge id, data class, and message type as authenticated additional data;
 - rejects nonce/sequence reuse;
 - detects duplication, reordering, and epoch rollback;
 - rekeys periodically or by data volume;
@@ -390,12 +390,12 @@ Every encrypted record:
 {
   "schemaVersion": 1,
   "edgeId": "edge_01...",
-  "sourceActorId": "<ActorId>",
-  "targetActorId": "<ActorId>",
+  "sourceActrId": "<ActrId>",
+  "targetActrId": "<ActrId>",
   "sourceRuntimeInstanceId": "runtime_01...",
   "targetRuntimeInstanceId": "runtime_02...",
   "suite": "actr-channel-v1",
-  "payloadProtection": "actor-aead-envelope",
+  "payloadProtection": "actr-aead-envelope",
   "forwardSecrecy": true,
   "antiReplay": true,
   "relayCanDecrypt": false,
@@ -407,7 +407,7 @@ Every encrypted record:
 }
 ```
 
-"TLS is connected" by itself is not enough to produce an Actor channel `pass`; Actor identity and runtime/session binding must also be completed.
+"TLS is connected" by itself is not enough to produce an Actr channel `pass`; Actr identity and runtime/session binding must also be completed.
 
 ## 7. Confidential Computing
 
@@ -481,7 +481,7 @@ Actrium adopts the standard remote attestation roles:
 |---|---|---|
 | Attester | Actr Host TEE, device, GPU/NPU, trusted launcher | produces Evidence about the Target Environment |
 | Verifier | a Realm's/organization's/local trusted Verifier and vendor adapter | verifies signatures, certificate chains, measurements, reference values, revocation, and freshness |
-| Relying Party | the data-sending Actor's Actr Host, Privacy Agent, Key Broker | makes the authorization decision based on the Attestation Result and local policy |
+| Relying Party | the data-sending Actr's Actr Host, Privacy Agent, Key Broker | makes the authorization decision based on the Attestation Result and local policy |
 
 A strict distinction is required:
 
@@ -497,19 +497,19 @@ Attestation Result
   → allow | unknown | block
 ```
 
-An Attester cannot issue the final `ActorAssurance` to itself (`issuer ≠ subject`). A Verifier only gives an attestation assessment; the final data release decision is still made by the relying party under current policy. The same appraisal context takes the weakest item.
+An Attester cannot issue the final `ActrAssurance` to itself (`issuer ≠ subject`). A Verifier only gives an attestation assessment; the final data release decision is still made by the relying party under current policy. The same appraisal context takes the weakest item.
 
 Evidence encoding should preferentially be compatible with EAT/CWT/COSE; a vendor's native quote/report/document may be wrapped, but the original signature material and verification result must remain traceable.
 
-### 8.1 Assured Actor Edge and Certified Privacy Domain
+### 8.1 Assured Actr Edge and Certified Privacy Domain
 
-A cross-organization or large cloud service does not necessarily disclose its full internal Actor graph to the caller. Actrium allows a trusted Verifier to encapsulate an already-closed internal subgraph as a `CertifiedPrivacyDomain`:
+A cross-organization or large cloud service does not necessarily disclose its full internal Actr graph to the caller. Actrium allows a trusted Verifier to encapsulate an already-closed internal subgraph as a `CertifiedPrivacyDomain`:
 
 ```text
-Actor A
-  └── AssuredActorEdge
+Actr A
+  └── AssuredActrEdge
       └── Certified Privacy Domain B
-          └── internal Actor graph (not expanded to A)
+          └── internal Actr graph (not expanded to A)
 ```
 
 The boundary certificate contains at least:
@@ -537,8 +537,8 @@ So the attestation challenge binds at least:
 
 ```text
 fresh nonce
-+ ActorId
-+ current ActorStateDigest
++ ActrId
++ current ActrStateDigest
 + runtimeInstanceId
 + workload/package digest
 + policy digest
@@ -551,12 +551,12 @@ fresh nonce
 For private/secret data, the recommended flow is:
 
 ```text
-1. Scheduler selects a candidate Compute Actor
+1. Scheduler selects a candidate Compute Actr
 2. Relying Party sends the nonce and policy digest
 3. an ephemeral key is generated inside the TEE
 4. Attester generates Evidence binding the workload, key, and nonce
 5. Verifier generates a short-lived Attestation Result
-6. Relying Party checks Actor/edge/data policy
+6. Relying Party checks Actr/edge/data policy
 7. Key Broker wraps the Workspace/session DEK for the attested ephemeral key
 8. unwrapping happens inside the TEE and processing begins
 9. re-attest/rekey when the Result expires, the TCB is revoked, or the graph changes
@@ -650,11 +650,11 @@ DEK ── KEK in local Keystore / organization KMS / Realm-approved KMS
 
 Requirements:
 
-- the ActorId is not the decryption key;
+- the ActrId is not the decryption key;
 - the DB stores only ciphertext, key id, and necessary metadata;
 - backups/snapshots stay encrypted;
 - Service deletion, device revocation, or a policy change can revoke KEK/DEK access;
-- key rotation does not require reissuing the ActorId;
+- key rotation does not require reissuing the ActrId;
 - logs, indexes, caches, and temporary files follow the same data class.
 
 ### 11.2 CC scenarios
@@ -674,7 +674,7 @@ A server retaining audit logs must itself be an explicit storage/audit sink in t
 ```toml
 [[privacy_contract.audit_sink]]
 kind = "security-audit"
-fields = ["actor-pseudonym", "operation", "decision", "timestamp"]
+fields = ["actr-pseudonym", "operation", "decision", "timestamp"]
 payload = false
 data_classes = ["metadata"]
 retention = "30d"
@@ -694,7 +694,7 @@ Attestation can prove that a workload/environment running a given log configurat
 For an LLM Server and GPU/NPU in particular, distinguish:
 
 - accelerator Attestation typically proves device identity, firmware, CC mode, and device state; it does not automatically prove that the LLM Server above it isn't writing prompts/responses to a log;
-- if the log leaves the attested boundary through a controlled file, object storage, network, or Actor capability, the Actr Host must observe the audit edge;
+- if the log leaves the attested boundary through a controlled file, object storage, network, or Actr capability, the Actr Host must observe the audit edge;
 - if the log logic sits inside the measured workload, the workload/config digest can prove "which logging code and configuration is running", but proving there is no other outlet still requires combining it with closed egress and a trusted Verifier;
 - if it is an opaque third-party LLM API, an external caller cannot technically detect its internal retention just from GPU attestation; it can only rely on a Certified Privacy Domain's scoped proof of retention/audit. Without that proof, this item is `UNKNOWN`.
 
@@ -702,7 +702,7 @@ So "the server keeps an audit log" is not naturally observable from outside. It 
 
 ## 12. Output and secondary leakage
 
-"No raw socket" does not stop a workload from stuffing a secret into a legitimate Actor response.
+"No raw socket" does not stop a workload from stuffing a secret into a legitimate Actr response.
 
 So highly sensitive data also needs:
 
@@ -718,14 +718,14 @@ This still does not automatically prove data minimization for an arbitrary busin
 
 ## 13. Evidence Bundle
 
-`ActorAssurance` references, rather than inlines, all the raw proofs:
+`ActrAssurance` references, rather than inlines, all the raw proofs:
 
 ```json
 {
   "schemaVersion": 1,
   "bundleId": "aeb_01...",
   "subject": {
-    "actorId": "<ActorId>",
+    "actrId": "<ActrId>",
     "runtimeInstanceId": "runtime_01...",
     "packageDigest": "sha256:...",
     "workloadDigest": "sha256:..."
@@ -752,12 +752,12 @@ This still does not automatically prove data minimization for an arbitrary busin
       "digest": "sha256:..."
     },
     {
-      "kind": "actor-channel-evidence",
+      "kind": "actr-channel-evidence",
       "digest": "sha256:..."
     }
   ],
   "binding": {
-    "actorStateDigest": "…",
+    "actrStateDigest": "…",
     "structureDigest": "…"
   },
   "issuedAt": "2026-07-29T12:00:00Z",
@@ -788,9 +788,9 @@ For an edge `e = A → B` carrying data class `d`:
 Required(d, operation, organizationPolicy)
 
 EdgePrivacy(e, d) = meet(
-  RequiredClaims(SourceActor A),
+  RequiredClaims(SourceActr A),
   ChannelEvidence(e),
-  RequiredClaims(TargetActor B),
+  RequiredClaims(TargetActr B),
   ComputeEvidence(B, d),
   StorageEvidence(B, d),
   EgressAndOutputPolicy(B, d)
@@ -805,7 +805,7 @@ Rules:
 - missing / expired / unsupported Evidence is `UNKNOWN`;
 - a signature failure, a measurement mismatch, revocation, or an explicit policy rejection is `UNCONTROLLED`;
 - a strong item cannot offset any required fail / indeterminate;
-- a change to the graph, workload, device, or session material changes `ActorStateDigest` / `ApplicationStateDigest`;
+- a change to the graph, workload, device, or session material changes `ActrStateDigest` / `ApplicationStateDigest`;
 - an Attestation Result bound to an old state cannot authorize a new edge.
 
 ## 15. Control-plane components
@@ -838,24 +838,24 @@ The Realm signing key holder (the Realm domain owner), or an Actr Facility Provi
 The following events must trigger re-evaluation:
 
 - a change to the workload, package, guest image, driver, or firmware digest;
-- the Actor runtime being rebuilt or migrated;
+- the Actr runtime being rebuilt or migrated;
 - an accelerator being added/removed;
 - a channel re-handshake or an endpoint key change;
 - Attestation Result/Endorsement expiry;
 - a vendor TCB advisory or key revocation;
 - an organization policy change;
 - Workspace key rotation;
-- a change to `ActorStateDigest` or `structureDigest`.
+- a change to `ActrStateDigest` or `structureDigest`.
 
 Actions:
 
 ```text
 indeterminate → stop sending new private/secret data, enter re-attestation
 fail          → close the edge, revoke the capability, stop key release
-recovered     → new nonce, new Result, channel and keys bound to the new `ActorStateDigest`
+recovered     → new nonce, new Result, channel and keys bound to the new `ActrStateDigest`
 ```
 
-A temporarily unavailable Verifier is not grounds to keep relying on an indefinitely cached attestation. The local clock used to check `expiresAt`, the Attestation Result, and the Actor Grant's validity period must not be set back — both the enforcing party and the appraising party are bound by this; a clock that can be set back would let expired material be accepted again.
+A temporarily unavailable Verifier is not grounds to keep relying on an indefinitely cached attestation. The local clock used to check `expiresAt`, the Attestation Result, and the Actr Grant's validity period must not be set back — both the enforcing party and the appraising party are bound by this; a clock that can be set back would let expired material be accepted again.
 
 ## 17. Stable error codes
 
@@ -903,7 +903,7 @@ PRIVACY_AUDIT_SINK_NOT_DECLARED
 
 ### P0: Unified semantics
 
-- Actor Secure Channel requirements;
+- Actr Secure Channel requirements;
 - Assurance Vector;
 - RATS roles and Evidence Bundle;
 - data class→required claims policy;
@@ -914,7 +914,7 @@ PRIVACY_AUDIT_SINK_NOT_DECLARED
 - WASM egress closure;
 - Workspace envelope encryption;
 - package provenance;
-- a non-self-signed `ActorAssurance` (the Actr Host may assess the Guest, but must not self-sign the Actr Host);
+- a non-self-signed `ActrAssurance` (the Actr Host may assess the Guest, but must not self-sign the Actr Host);
 - a public/private policy that does not require CC.
 
 ### P2: Confidential CPU

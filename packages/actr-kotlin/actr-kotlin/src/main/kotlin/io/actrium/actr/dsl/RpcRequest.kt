@@ -35,7 +35,7 @@ import io.actrium.actr.PayloadType
  * Type-safe RPC contract that binds a request type to its response type and route.
  *
  * Implement this interface once per RPC method to get compile-time type safety
- * when calling remote actors.
+ * when calling remote actrs.
  *
  * @param Req The request message type
  * @param Resp The response message type

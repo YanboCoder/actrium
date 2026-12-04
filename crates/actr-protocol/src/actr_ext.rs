@@ -1,4 +1,4 @@
-//! Actor identity formatting and parsing utilities
+//! Actr identity formatting and parsing utilities
 //!
 //! This module provides string formatting and parsing helpers for `ActrType` and `ActrId`.
 //! String forms are stable for logging, configuration, and CLI interactions.
@@ -10,11 +10,11 @@
 //! | Program identity | `publisher/program@version` | `apps.example.com/echo@1.0.0` |
 //! | ActrId | `<serial_hex>.<realm_id>@<domain>` | `2af01.k7m2q9xh@acme.com` |
 
-use crate::uri::{ActrUri, ActrUriError, parse_actor_serial};
+use crate::uri::{ActrUri, ActrUriError, parse_actr_serial};
 use crate::{ActrId, ActrType, name::Name};
 use thiserror::Error;
 
-fn validate_actor_namespace(value: &str) -> Result<(), ActrIdError> {
+fn validate_actr_namespace(value: &str) -> Result<(), ActrIdError> {
     if value.is_empty()
         || value.len() > 253
         || value.starts_with('-')
@@ -26,7 +26,7 @@ fn validate_actor_namespace(value: &str) -> Result<(), ActrIdError> {
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '.'))
     {
         return Err(ActrIdError::InvalidComponent(format!(
-            "Invalid actor namespace: {value}"
+            "Invalid actr namespace: {value}"
         )));
     }
     Ok(())
@@ -35,7 +35,7 @@ fn validate_actor_namespace(value: &str) -> Result<(), ActrIdError> {
 /// Validate the publisher of an `ActrType` parsed by
 /// [`ActrType::from_string_repr`].
 ///
-/// This is deliberately more permissive than [`validate_actor_namespace`]: DNS
+/// This is deliberately more permissive than [`validate_actr_namespace`]: DNS
 /// labels may start with a digit, and linked-workload namespaces may use
 /// interior underscores, so the general parser must not reintroduce the old
 /// "starts with a letter" rule. A leading or trailing `-`, `_`, or `.` is
@@ -46,7 +46,7 @@ fn validate_type_publisher(value: &str) -> Result<(), ActrIdError> {
     let mut chars = value.chars();
     let Some(first) = chars.next() else {
         return Err(ActrIdError::InvalidComponent(format!(
-            "Invalid actor namespace: {value}"
+            "Invalid actr namespace: {value}"
         )));
     };
     if value.len() > 253
@@ -55,7 +55,7 @@ fn validate_type_publisher(value: &str) -> Result<(), ActrIdError> {
         || !value.ends_with(|c: char| c.is_ascii_alphanumeric())
     {
         return Err(ActrIdError::InvalidComponent(format!(
-            "Invalid actor namespace: {value}"
+            "Invalid actr namespace: {value}"
         )));
     }
     Ok(())
@@ -67,20 +67,20 @@ fn validate_type_publisher(value: &str) -> Result<(), ActrIdError> {
 /// [`ActrType::validate`].
 pub const MAX_ACTR_VERSION_BYTES: usize = 64;
 
-/// Errors for actor identity parsing and formatting.
+/// Errors for actr identity parsing and formatting.
 ///
 /// Covers only syntactic/structural validity of `ActrId` and `ActrType` strings.
 /// Runtime and RPC errors belong to `ActrIdError` in the `error` module.
 #[derive(Error, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ActrIdError {
-    #[error("Invalid Actor ID format: '{0}'. Expected: <serial_hex>.<realm_id>@<domain>")]
+    #[error("Invalid Actr ID format: '{0}'. Expected: <serial_hex>.<realm_id>@<domain>")]
     InvalidFormat(String),
 
-    #[error("Invalid component in actor identity: {0}")]
+    #[error("Invalid component in actr identity: {0}")]
     InvalidComponent(String),
 
-    #[error("Invalid actor type format: '{0}'. Expected: <publisher>/<program>@<version>")]
+    #[error("Invalid actr type format: '{0}'. Expected: <publisher>/<program>@<version>")]
     InvalidTypeFormat(String),
 }
 
@@ -88,7 +88,7 @@ impl ActrType {
     /// Validate a Publisher domain, retaining short local namespaces for linked workloads.
     pub fn validate_publisher(publisher: &str) -> Result<(), ActrIdError> {
         if publisher.contains('.') {
-            validate_actor_namespace(publisher)?;
+            validate_actr_namespace(publisher)?;
             // URL-based Registry lookup interprets a numeric final label as an
             // IPv4 address (including shorthand and hexadecimal forms), not DNS.
             let last = publisher.rsplit('.').next().unwrap_or_default();
@@ -144,7 +144,7 @@ impl ActrType {
         }
         Name::new(program.to_string())
             .map_err(|error| ActrIdError::InvalidComponent(error.to_string()))?;
-        // This parser feeds from untrusted wire input (WS actor_id query
+        // This parser feeds from untrusted wire input (WS actr_id query
         // params, TURN usernames); an unvalidated version could smuggle the
         // protocol separators ':' '@' '/' plus control characters into
         // server-side identity strings and logs.
@@ -264,19 +264,19 @@ impl std::fmt::Display for ActrType {
     }
 }
 
-/// Formats an ActorId `<serial_hex>.<realm_id>@<domain>` from a Realm name and
-/// an Actor serial.
-pub fn format_actor_id(realm: &str, serial_number: u64) -> String {
+/// Formats an ActrId `<serial_hex>.<realm_id>@<domain>` from a Realm name and
+/// an Actr serial.
+pub fn format_actr_id(realm: &str, serial_number: u64) -> String {
     format!("{serial_number:x}.{realm}")
 }
 
-/// Parses an ActorId `<serial_hex>.<realm_id>@<domain>` into its Realm name and
-/// Actor serial.
+/// Parses an ActrId `<serial_hex>.<realm_id>@<domain>` into its Realm name and
+/// Actr serial.
 ///
 /// The serial is lowercase hexadecimal without leading zeros and at most 54
 /// bits, so the text form is canonical. The legacy
 /// `<serial_hex>@<realm_id>/<type>` form is rejected.
-pub fn parse_actor_id(s: &str) -> Result<(String, u64), ActrIdError> {
+pub fn parse_actr_id(s: &str) -> Result<(String, u64), ActrIdError> {
     let expected = "expected <serial_hex>.<realm_id>@<domain>";
     let (local, _) = s
         .split_once('@')
@@ -290,8 +290,8 @@ pub fn parse_actor_id(s: &str) -> Result<(String, u64), ActrIdError> {
         .split_once('.')
         .filter(|(serial, _)| !serial.contains('@'))
         .ok_or_else(|| ActrIdError::InvalidFormat(format!("{s} ({expected})")))?;
-    let serial_number = parse_actor_serial(serial)
-        .ok_or_else(|| ActrIdError::InvalidComponent(format!("Invalid Actor serial: {serial}")))?;
+    let serial_number = parse_actr_serial(serial)
+        .ok_or_else(|| ActrIdError::InvalidComponent(format!("Invalid Actr serial: {serial}")))?;
     crate::uri::parse_realm_name(realm)
         .map_err(|error| ActrIdError::InvalidComponent(error.to_string()))?;
     Ok((realm.to_string(), serial_number))
@@ -300,12 +300,12 @@ pub fn parse_actor_id(s: &str) -> Result<(String, u64), ActrIdError> {
 impl ActrId {
     /// Convert to `"<serial_hex>.<realm_id>@<domain>"`.
     pub fn to_string_repr(&self) -> String {
-        format_actor_id(&self.realm, self.serial_number)
+        format_actr_id(&self.realm, self.serial_number)
     }
 
-    /// Parse from `"<serial_hex>.<realm_id>@<domain>"`; see [`parse_actor_id`].
+    /// Parse from `"<serial_hex>.<realm_id>@<domain>"`; see [`parse_actr_id`].
     pub fn from_string_repr(s: &str) -> Result<Self, ActrIdError> {
-        let (realm, serial_number) = parse_actor_id(s)?;
+        let (realm, serial_number) = parse_actr_id(s)?;
         Ok(ActrId {
             realm,
             serial_number,
@@ -324,7 +324,7 @@ impl ActrId {
         self.realm.split_once('@').map_or("", |(_, domain)| domain)
     }
 
-    /// Actor link `actr://<domain>/<serial_hex>.<realm_id>`.
+    /// Actr link `actr://<domain>/<serial_hex>.<realm_id>`.
     pub fn to_uri(&self) -> Result<ActrUri, ActrUriError> {
         format!(
             "actr://{}/{:x}.{}",
@@ -335,10 +335,10 @@ impl ActrId {
         .parse()
     }
 
-    /// The Actor named by an Actor link, if the URI names one.
+    /// The Actr named by an Actr link, if the URI names one.
     pub fn from_uri(uri: &ActrUri) -> Option<Self> {
-        let serial_number = parse_actor_serial(uri.serial()?)
-            .expect("ActrUri validates Actor serials while parsing");
+        let serial_number =
+            parse_actr_serial(uri.serial()?).expect("ActrUri validates Actr serials while parsing");
         Some(Self {
             realm: uri.realm_name()?,
             serial_number,
@@ -357,7 +357,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_actor_id_roundtrip() {
+    fn test_actr_id_roundtrip() {
         let original = ActrId {
             realm: "k7m2q9xh@acme.com".to_string(),
             serial_number: 0x2af01,
@@ -379,30 +379,28 @@ mod tests {
     }
 
     #[test]
-    fn actor_id_text_vectors() {
+    fn actr_id_text_vectors() {
         assert_eq!(
-            format_actor_id("k7m2q9xh@acme.com", 0x2af01),
+            format_actr_id("k7m2q9xh@acme.com", 0x2af01),
             "2af01.k7m2q9xh@acme.com"
         );
         assert_eq!(
-            parse_actor_id("2af01.k7m2q9xh@acme.com").unwrap(),
+            parse_actr_id("2af01.k7m2q9xh@acme.com").unwrap(),
             ("k7m2q9xh@acme.com".to_string(), 0x2af01)
         );
         let local = "h3x8p2wq@abcdefghijklmnopqrstuvwxyz.actr.alt";
         assert_eq!(
-            parse_actor_id(&format!("0.{local}")).unwrap(),
+            parse_actr_id(&format!("0.{local}")).unwrap(),
             (local.to_string(), 0)
         );
         assert_eq!(
-            parse_actor_id("3fffffffffffff.k7m2q9xh@acme.com")
-                .unwrap()
-                .1,
+            parse_actr_id("3fffffffffffff.k7m2q9xh@acme.com").unwrap().1,
             (1 << 54) - 1
         );
     }
 
     #[test]
-    fn actor_id_text_rejects_invalid() {
+    fn actr_id_text_rejects_invalid() {
         for value in [
             "k7m2q9xh@acme.com",
             "2af01k7m2q9xh",
@@ -420,9 +418,9 @@ mod tests {
             "2af01.k7m.q9xh@acme.com",
             "2af01.k7m2q9xh@acme.com/x",
         ] {
-            assert!(parse_actor_id(value).is_err(), "{value}");
+            assert!(parse_actr_id(value).is_err(), "{value}");
         }
-        let legacy = parse_actor_id("1a2b3c@101/apps.example.com/echo@1.0.0");
+        let legacy = parse_actr_id("1a2b3c@101/apps.example.com/echo@1.0.0");
         assert!(
             matches!(&legacy, Err(ActrIdError::InvalidFormat(message)) if message.contains("no longer supported")),
             "{legacy:?}"
@@ -446,9 +444,9 @@ mod tests {
             "a-very-long-publisher-domain-name.example.com",
         ] {
             let identity = format!("{publisher}/echo@1.0.0");
-            let actor_type = ActrType::from_program_identity(&identity).unwrap();
-            actor_type.validate().unwrap();
-            assert_eq!(ActrType::from_string_repr(&identity).unwrap(), actor_type);
+            let actr_type = ActrType::from_program_identity(&identity).unwrap();
+            actr_type.validate().unwrap();
+            assert_eq!(ActrType::from_string_repr(&identity).unwrap(), actr_type);
         }
         for publisher in [
             "acme_example.com",
@@ -466,9 +464,9 @@ mod tests {
             );
         }
         ActrType::validate_publisher("linked_src").unwrap();
-        let mut actor_type = ActrType::from_program_identity("1acme.example/echo@1.0.0").unwrap();
-        actor_type.name = "1invalid".into();
-        assert!(actor_type.validate().is_err());
+        let mut actr_type = ActrType::from_program_identity("1acme.example/echo@1.0.0").unwrap();
+        actr_type.name = "1invalid".into();
+        assert!(actr_type.validate().is_err());
     }
 
     #[test]

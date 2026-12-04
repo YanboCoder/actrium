@@ -22,7 +22,7 @@
   创建，其 owner 以 membership 请求 `update_realm` 更新或退役。
 - Realm 成员凭一次性 Realm 邀请加入，每个客户端登记一把 Realm 客户端 key（协议
   `actr/protocols/realm-membership`）。成员管理是 `POST /issuer/membership`（见下文「Realm
-  membership」）；Actor credential 的注册、重签与续期带 `x-actr-client-proof`。没有共享的
+  membership」）；Actr credential 的注册、重签与续期带 `x-actr-client-proof`。没有共享的
   Realm secret，也没有 Realm 管理 token。
 - Issuer Signer 是内部信任平面；规范入口是同一 HTTP/2 监听器上的 gRPC，
   不是公开 REST 密钥下载服务。
@@ -77,7 +77,7 @@ descriptor，按 key pin 接受 `realm_signing_keys`（Actr Authority Discovery 
 `requester` 与各操作的字段，加上 `signature`（`{"key_id", "algorithm": "Ed25519", "value"}`，
 对去掉 `signature` 的请求按 JCS 规范化后的 detached 签名，与 Realm Profile 相同）：
 
-- `create_realm` 携带 `primary_package`、`front_package` 和完整 `packages`。两个引用指向不同的 Service 和 Front 条目，每项给出 HTTPS `href`、整包 `sha256` 和精确 Actor `type`。建为
+- `create_realm` 携带 `primary_package`、`front_package` 和完整 `packages`。两个引用指向不同的 Service 和 Front 条目，每项给出 HTTPS `href`、整包 `sha256` 和精确 Actr `type`。建为
   `pending`，在 Signer 中生成该 Realm 的首把 issuer key `issuer:<realm>`，响应
   `{"realm", "status": "pending", "pending_expires_at", "profile"}`，`profile` 是 `sequence = 1`、
   指明本 Actr Facility Provider 的 Issuer、issuer key 与端点的未签名首份 Realm Profile。以
@@ -134,26 +134,26 @@ nonce 不对返回 `400`（`invalid_request: …`）；key 未在该 Realm 登�
 （`member_removed: …`）。之后才报告 Realm 不可用的原因。错误以 protobuf `ErrorResponse` 返回，
 `message` 以上述稳定错误码开头。其余规则：
 
-- 注册记下 Actor 所属的成员与 Realm 客户端 key；Actor 类型的 publisher 与程序名等于 Realm
+- 注册记下 Actr 所属的成员与 Realm 客户端 key；Actr 类型的 publisher 与程序名等于 Realm
   Profile `packages[primary_package].type` 的（不论版本）时只接受 owner 的 key（`403 service_owner_only: …`）；
-- 续期须用该 Actor 当前绑定的 key，重签须用同一成员的某把 key，成功后 Actor 改绑到这把 key，否则
+- 续期须用该 Actr 当前绑定的 key，重签须用同一成员的某把 key，成功后 Actr 改绑到这把 key，否则
   `403 client_unknown: …`；
 - 提交事务内重查该 key 未撤销、成员 active；撤销先提交则签发失败；
 - key 的 `last_used_at` 至多每分钟更新一次。
 
-签发的 Actor credential claims 固定包含：
+签发的 Actr credential claims 固定包含：
 
 - `protocol_version = 1`
 - `issuer`：Realm 名，例如 `k7m2q9xh@acme.com`
 - `provider`：Actr Facility Provider ID，即 `[authority] uri` 的规范化 DNS 域名，例如
   `provider.example`
 - `audience = actr.signaling`
-- `realm`（Realm 名，与 `issuer` 相同）、完整 ActorId 与过期时间
-- `actor_type`：注册时声明并经验证的 Actor 类型 `publisher/program@version`
+- `realm`（Realm 名，与 `issuer` 相同）、完整 ActrId 与过期时间
+- `actr_type`：注册时声明并经验证的 Actr 类型 `publisher/program@version`
 - `member`、`client_key`、`role`：成员 id、所用 Realm 客户端 key id 与签发时的角色（每次签发按当时
   记录写入）
 
-Actor credential 由该 Realm 的当前 issuer key（Realm Profile `issuer.keys` 中 `id` 为其十进制的
+Actr credential 由该 Realm 的当前 issuer key（Realm Profile `issuer.keys` 中 `id` 为其十进制的
 key）签名，`key_id` 与注册响应的 `signing_key_id` 为该 key 的 Signer key id；
 Signaling 与 TURN 按 `(realm, key_id)` 查验证 key，轮换后退役 key 的缓存项在其可移除时刻失效。Issuer 没有全局签名 key；`GET /issuer/health` 报告
 数据库与 Signer 是否可用（`database`、`signer_service`）以及已加载的 Realm issuer key 数
@@ -161,9 +161,9 @@ Signaling 与 TURN 按 `(realm, key_id)` 查验证 key，轮换后退役 key 的
 
 TURN credential 的 password 为 `base64(HMAC-SHA1(k, username))`，`k` 为该 Realm 的 TURN
 secret：`HKDF-SHA256(turn_secret, salt = "actr.turn", info = "<realm>|<provider>")`。TURN 拒绝
-不可用（pending、停用、过期或已退役）Realm 与停用的 Actor（已撤销，或绑定的 Realm 客户端 key 已
+不可用（pending、停用、过期或已退役）Realm 与停用的 Actr（已撤销，或绑定的 Realm 客户端 key 已
 撤销）的 credential，缓存命中也不例外：变更即时生效，过期最迟 10 秒后生效；它们已建立的 allocation
-同时被关闭（按 TURN username 中的 Realm 名与 ActorId）。TURN credential 只随 Actor credential 由
+同时被关闭（按 TURN username 中的 Realm 名与 ActrId）。TURN credential 只随 Actr credential 由
 Issuer 签发；`/actr/ice-config` 只返回 ICE URL，不签发 credential。
 
 `/issuer/renew` 与 `/issuer/reissue` 带客户端生成的 16 字节 `attempt_id`（UUID），网络失败时
@@ -172,7 +172,7 @@ Issuer 签发；`/actr/ice-config` 只返回 ICE URL，不签发 credential。
 `issuer_control_attempt`。之后用同一 `attempt_id`：
 
 - 请求体相同：返回首次的响应原文（成功响应保留到 credential 或 renewal token 到期，拒绝保留
-  5 分钟）；重放成功响应前仍重查 Actor 撤销与 Realm、publisher 状态，已不允许则返回该错误；
+  5 分钟）；重放成功响应前仍重查 Actr 撤销与 Realm、publisher 状态，已不允许则返回该错误；
 - 请求体不同：`409`；
 - 超过响应保留期：`410`，客户端应以新 `attempt_id` 重来；
 - 另一个请求仍在处理：`425`，带 `Retry-After`（秒）；
@@ -181,14 +181,14 @@ Issuer 签发；`/actr/ice-config` 只返回 ICE URL，不签发 credential。
 这些以 HTTP 状态返回；`/reissue` 的其他结果仍放在 `RegisterResponse` body 中、HTTP 200，只有提交时
 才发现的失败例外：另一个 attempt 先消耗了同一持有证明（`422`），或存储
 出错（`500`）；这时 attempt 被释放，同一 attempt 可以重试。
-`/reissue` 与 `/renew` 先校验客户端证明再看 `attempt_id`；重放已存响应前还检查证明的 key 与 Actor
+`/reissue` 与 `/renew` 先校验客户端证明再看 `attempt_id`；重放已存响应前还检查证明的 key 与 Actr
 的绑定（续期为同一把 key，重签为同一成员）。一个持有证明只能成功 reissue 一次：此后用它
 发起的新 attempt 返回 `422`（持有证明不成立），丢失响应只能靠同一 attempt 重试取回。
 
 `/renew` 先只读校验 renewal token（无效或过期返回 `401`），通过后才报告 Realm 不可用的原因，
 未持有有效 token 的调用方探知不到 Realm 是否停用或退役。renewal token 的后继已存在（它已被
 `/renew` 轮换或被 `/reissue` 消耗）时，`/renew` 只在后继生成后 5 分钟内接受它，且只返回这个
-后继及其到期时间；此后返回 `401`。`/renew` 与 `/reissue` 在提交事务内重查 Actor 撤销、Realm 客户端 key 撤销与成员移除、Realm
+后继及其到期时间；此后返回 `401`。`/renew` 与 `/reissue` 在提交事务内重查 Actr 撤销、Realm 客户端 key 撤销与成员移除、Realm
 状态与 publisher 停用，首次检查之后落地的变更同样阻止签发：此时 attempt 被释放，
 按该错误返回（`/renew` 以 HTTP 状态，`/reissue` 在 body 中）。
 
@@ -227,8 +227,8 @@ Realm）或本 Realm 名；写成其他 Realm 名或不合法的 Realm 名时注
 `Cache-Control: no-store`。
 
 撤销 Realm 客户端 key（`revoke_client`、`remove_member`、`leave`、owner 恢复）在同一事务中撤销该
-key 与它签发的未用邀请；绑定到它的 Actor 停用：不再续期、签发 TURN credential，Signaling 与 TURN
-立即断开，不能重连。renewal token 保留：同一成员的另一把 key 可凭它 `/reissue` 取回 ActorId 并改绑。
+key 与它签发的未用邀请；绑定到它的 Actr 停用：不再续期、签发 TURN credential，Signaling 与 TURN
+立即断开，不能重连。renewal token 保留：同一成员的另一把 key 可凭它 `/reissue` 取回 ActrId 并改绑。
 改角色只改记录，在下一份 credential 生效。
 
 成员工具：`actr realm join | invite | members | revoke-invite | revoke-client | remove-member |
@@ -239,14 +239,14 @@ set-role | transfer-owner | leave`。`join` 从 stdin（`-`）或参数读邀请
 ## Signaling
 
 `GET /signaling/ws` 升级到 WebSocket。身份只从原生 upgrade headers 或上述浏览器
-子协议项读取；连接身份、Actor credential 中的 Actor 与每条 envelope 的 source 必须完全一致。
-单帧最大 1 MiB，并执行连接/消息速率限制。连接绑定其身份所属的 Actor 与 Realm：envelope 的
-`source` 不是该 Actor、或 relay 的 `target` 不属于该 Realm 时返回 `403`。Actor Registry 与 presence 按
-Realm 分区，发现、路由候选、ServiceSpec 查询与上线通知只涉及同 Realm 的 Actor；
+子协议项读取；连接身份、Actr credential 中的 Actr 与每条 envelope 的 source 必须完全一致。
+单帧最大 1 MiB，并执行连接/消息速率限制。连接绑定其身份所属的 Actr 与 Realm：envelope 的
+`source` 不是该 Actr、或 relay 的 `target` 不属于该 Realm 时返回 `403`。Actr Registry 与 presence 按
+Realm 分区，发现、路由候选、ServiceSpec 查询与上线通知只涉及同 Realm 的 Actr；
 `GetSigningKey` 只返回本 Realm 的 issuer key。Realm 不可用（不存在、pending、停用、过期或已
-退役）或 Actor 已停用（已撤销，或绑定的 Realm 客户端 key 已撤销）时 upgrade 返回 `403`；Realm 退役
-时其在线连接以 close code 1008（`realm retired`）关闭；Realm 客户端 key 撤销时，绑定到它的 Actor 的
-连接以 close code 1008（`client revoked`）关闭，其 Actor Registry 记录与 presence 订阅被删除。
+退役）或 Actr 已停用（已撤销，或绑定的 Realm 客户端 key 已撤销）时 upgrade 返回 `403`；Realm 退役
+时其在线连接以 close code 1008（`realm retired`）关闭；Realm 客户端 key 撤销时，绑定到它的 Actr 的
+连接以 close code 1008（`client revoked`）关闭，其 Actr Registry 记录与 presence 订阅被删除。
 按 Realm 分别计的速率限制尚未实现，见架构契约第 9 节。
 
 ## Publisher Registry
@@ -291,12 +291,12 @@ Issuer 关闭时取消扫描及尚未完成的抓取。
 没有由管理员登记 Publisher 的入口。包的长期真实性由 publisher key、signature 与 digest 决定，下载 origin/包 registry
 不是信任根。
 
-ActorId 的字符串形式为：
+ActrId 的字符串形式为：
 
 `<serial_hex>.<realm_id>@<domain>`
 
-例如 `2af01.k7m2q9xh@acme.com`。程序类型 `publisher/program@version` 不在 ActorId 中，
-由注册与 Actor credential 携带。
+例如 `2af01.k7m2q9xh@acme.com`。程序类型 `publisher/program@version` 不在 ActrId 中，
+由注册与 Actr credential 携带。
 
 可下载 package 的 publisher 必须是规范 DNS 域名；linked/local workload 可以使用
 Actr Host 管理的非 DNS publisher 值，但不能借此进入 Publisher Registry。
@@ -356,7 +356,7 @@ Realm 以 Realm 名寻址，`@` 编码为 `%40`：
   作为 Actr Facility Provider tombstone，Realm 名不复用。没有硬删除。Actr Facility Provider 域名下的 Realm 由
   Loran 签发退役 Realm Profile 并在同一事务中退役；其他域名的 Realm 若已有 key 持有方签名的
   Realm Profile，运营者不能退役（只能停用），退役只由持有方发布的退役 Realm Profile 触发。
-  事务提交后，Signaling 删除该 Realm 的 Actor Registry 记录（内存与缓存）与 presence 订阅并
+  事务提交后，Signaling 删除该 Realm 的 Actr Registry 记录（内存与缓存）与 presence 订阅并
   关闭其在线连接，Issuer 在 Signer 中退役该 Realm 的全部 issuer key（此后不再签名）；这两步幂等，进程
   重启时对已退役 Realm 重做，Signer 暂不可用时每分钟重试。
 

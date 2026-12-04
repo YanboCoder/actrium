@@ -55,13 +55,13 @@ use super::runtime_limits::{
     wait_for_quota_release_after,
 };
 use crate::config::{WasiDataGrant, WasmRuntimeLimits};
-use crate::executor::{ActorCmd, LifecyclePhase};
+use crate::executor::{ActrCmd, LifecyclePhase};
 use crate::package_runtime::{WASI_DATA_READ_ONLY, WASI_DATA_READ_WRITE};
 use crate::request_scope::RequestScope;
 use crate::workload::{
     HostAbiFn, HostOperation, HostOperationResult, InvocationContext, PackageHookEvent,
 };
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use bytes::Bytes;
 use futures_util::FutureExt as _;
 use futures_util::future::{BoxFuture, poll_fn};
@@ -179,7 +179,7 @@ impl EgressInFlight {
         })
     }
 
-    fn complete(&mut self, result: &ActorResult<Vec<u8>>) {
+    fn complete(&mut self, result: &ActrResult<Vec<u8>>) {
         if let Err(ActrError::DeliveryUncertain { operation_id, .. }) = result
             && self.id.get() == Some(operation_id)
         {
@@ -241,7 +241,7 @@ impl HostWithStore<HostState> for HostState {
                 "an egress operation is already active".into(),
             ))));
         };
-        let call = broker.actor_call(
+        let call = broker.actr_call(
             &invocation,
             bridge,
             &alias,
@@ -261,7 +261,7 @@ impl HostWithStore<HostState> for HostState {
             None => call.await,
         };
         guard.complete(&result);
-        tracing::info!(succeeded = result.is_ok(), "scoped Actor egress result");
+        tracing::info!(succeeded = result.is_ok(), "scoped Actr egress result");
         Ok(result.map_err(actr_error_to_wit))
     }
 
@@ -1075,7 +1075,7 @@ async fn instantiate_parts_v2(
 // WasmWorkloadV2
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Single 0.6.0 async-world wasm actor instance.
+/// Single 0.6.0 async-world wasm actr instance.
 ///
 /// Owns the engine/component/store lifecycle (plus poison/rebuild); every
 /// guest entry runs inside a single-task `Store::run_concurrent` region. The
@@ -1351,8 +1351,8 @@ impl WasmWorkloadV2 {
             payload_type = "RpcReliable",
             direction = ?envelope.direction.and_then(|raw| Direction::try_from(raw).ok()),
             payload_len = envelope.payload.as_ref().map_or(0, |p| p.len()),
-            source_actor = ?ctx.caller_id,
-            target_actor = %ctx.self_id,
+            source_actr = ?ctx.caller_id,
+            target_actr = %ctx.self_id,
             "wasm host dispatch entered: RpcEnvelope delivered into wasm guest (serial path)"
         );
         let wit_envelope = rpc_envelope_to_wit(&envelope);
@@ -1990,7 +1990,7 @@ impl WasmWorkloadV2 {
     ///
     /// Ownership contract (kept transparent to [`crate::executor`]): `self` is
     /// consumed and moved into the runner task; `cmd_rx` is the *same* command
-    /// channel the serial `run_loop` would own, carrying frozen [`ActorCmd`]s.
+    /// channel the serial `run_loop` would own, carrying frozen [`ActrCmd`]s.
     /// A `Dispatch` is pushed into a `FuturesUnordered` inside the live region;
     /// every other command is a **barrier** (drain in-flight, run alone,
     /// resume), preserving lifecycle ordering and the single-runner invariant.
@@ -2016,13 +2016,13 @@ impl WasmWorkloadV2 {
     /// trap cannot destroy).
     pub(crate) async fn run_interleaved(
         mut self,
-        mut cmd_rx: mpsc::Receiver<ActorCmd>,
+        mut cmd_rx: mpsc::Receiver<ActrCmd>,
         dispatch_timeout: Option<Duration>,
     ) {
         // Region-external reply ledger (hard constraint): survives a region
         // trap so no caller is left hanging when the whole region collapses.
         let ledger: Arc<Mutex<HashMap<u64, PendingReply>>> = Arc::new(Mutex::new(HashMap::new()));
-        let pending_barrier: Arc<Mutex<Option<ActorCmd>>> = Arc::new(Mutex::new(None));
+        let pending_barrier: Arc<Mutex<Option<ActrCmd>>> = Arc::new(Mutex::new(None));
         let (deadline_tx, mut deadline_rx) = mpsc::unbounded_channel();
         let mut region_generation = 0_u64;
 
@@ -2046,7 +2046,7 @@ impl WasmWorkloadV2 {
                      and failing all pending replies"
                 );
                 let error =
-                    ActrError::Unavailable("actor instance unrecoverable after trap".to_string());
+                    ActrError::Unavailable("actr instance unrecoverable after trap".to_string());
                 drain_and_fail(&ledger, error.clone());
                 fail_pending_command(&pending_barrier, error);
                 return;
@@ -2054,8 +2054,7 @@ impl WasmWorkloadV2 {
 
             if let Err(error) = self.reseed_fuel() {
                 tracing::error!(%error, "v2 interleaved runner: failed to arm execution budget");
-                let error =
-                    ActrError::Unavailable("actor execution budget unavailable".to_string());
+                let error = ActrError::Unavailable("actr execution budget unavailable".to_string());
                 drain_and_fail(&ledger, error.clone());
                 fail_pending_command(&pending_barrier, error);
                 return;
@@ -2183,7 +2182,7 @@ impl WasmWorkloadV2 {
         }
         let failed = drain_and_fail(
             ledger,
-            ActrError::Unavailable("actor instance timed out; message may be retried".to_string()),
+            ActrError::Unavailable("actr instance timed out; message may be retried".to_string()),
         );
         record_timeout();
         tracing::error!(
@@ -2234,7 +2233,7 @@ impl WasmWorkloadV2 {
         let failed = drain_and_fail(
             ledger,
             ActrError::Unavailable(
-                "actor instance canceled; in-flight message may be retried".to_string(),
+                "actr instance canceled; in-flight message may be retried".to_string(),
             ),
         );
         tracing::warn!(
@@ -2277,7 +2276,7 @@ enum PendingReply {
 /// borrows the sender momentarily, so trap recovery can still take and resolve
 /// it after every future in the region has been dropped.
 struct ReplySlot<T> {
-    sender: Arc<Mutex<Option<oneshot::Sender<ActorResult<T>>>>>,
+    sender: Arc<Mutex<Option<oneshot::Sender<ActrResult<T>>>>>,
 }
 
 impl<T> Clone for ReplySlot<T> {
@@ -2289,13 +2288,13 @@ impl<T> Clone for ReplySlot<T> {
 }
 
 impl<T> ReplySlot<T> {
-    fn new(sender: oneshot::Sender<ActorResult<T>>) -> Self {
+    fn new(sender: oneshot::Sender<ActrResult<T>>) -> Self {
         Self {
             sender: Arc::new(Mutex::new(Some(sender))),
         }
     }
 
-    fn send(&self, result: ActorResult<T>) {
+    fn send(&self, result: ActrResult<T>) {
         let sender = self
             .sender
             .lock()
@@ -2365,7 +2364,7 @@ struct DeadlineExpired {
 enum RegionExit {
     /// `cmd_rx` closed (all handles dropped) and in-flight drained.
     Closed,
-    /// Explicit `ActorCmd::Shutdown` barrier.
+    /// Explicit `ActrCmd::Shutdown` barrier.
     Shutdown,
     /// The caller dropped a reply while its guest entry was still active.
     CallerCanceled(u64),
@@ -2430,7 +2429,7 @@ fn drain_and_fail(ledger: &Arc<Mutex<HashMap<u64, PendingReply>>>, err: ActrErro
     n
 }
 
-fn fail_pending_command(pending: &Arc<Mutex<Option<ActorCmd>>>, error: ActrError) {
+fn fail_pending_command(pending: &Arc<Mutex<Option<ActrCmd>>>, error: ActrError) {
     let command = pending
         .lock()
         .expect("pending barrier mutex poisoned")
@@ -2439,15 +2438,15 @@ fn fail_pending_command(pending: &Arc<Mutex<Option<ActorCmd>>>, error: ActrError
         return;
     };
     match command {
-        ActorCmd::Dispatch { reply, .. } => {
+        ActrCmd::Dispatch { reply, .. } => {
             let _ = reply.send(Err(error));
         }
-        ActorCmd::Lifecycle { reply, .. }
-        | ActorCmd::DataChunk { reply, .. }
-        | ActorCmd::Hook { reply, .. } => {
+        ActrCmd::Lifecycle { reply, .. }
+        | ActrCmd::DataChunk { reply, .. }
+        | ActrCmd::Hook { reply, .. } => {
             let _ = reply.send(Err(error));
         }
-        ActorCmd::Shutdown { done } => {
+        ActrCmd::Shutdown { done } => {
             if let Some(done) = done {
                 let _ = done.send(());
             }
@@ -2458,20 +2457,20 @@ fn fail_pending_command(pending: &Arc<Mutex<Option<ActorCmd>>>, error: ActrError
 /// Commands abandoned while queued must never enter guest code. Shutdown has
 /// no caller result and remains executable even if its optional completion
 /// observer disappeared.
-fn command_reply_is_closed(command: &ActorCmd) -> bool {
+fn command_reply_is_closed(command: &ActrCmd) -> bool {
     match command {
-        ActorCmd::Dispatch { reply, .. } => reply.is_closed(),
-        ActorCmd::Lifecycle { reply, .. } => reply.is_closed(),
-        ActorCmd::DataChunk { reply, .. } => reply.is_closed(),
-        ActorCmd::Hook { reply, .. } => reply.is_closed(),
-        ActorCmd::Shutdown { .. } => false,
+        ActrCmd::Dispatch { reply, .. } => reply.is_closed(),
+        ActrCmd::Lifecycle { reply, .. } => reply.is_closed(),
+        ActrCmd::DataChunk { reply, .. } => reply.is_closed(),
+        ActrCmd::Hook { reply, .. } => reply.is_closed(),
+        ActrCmd::Shutdown { .. } => false,
     }
 }
 
-/// Map a completed dispatch outcome to the caller-facing [`ActorResult`],
+/// Map a completed dispatch outcome to the caller-facing [`ActrResult`],
 /// matching the serial `handle` path's error shaping so gate-off and gate-on
 /// are behaviourally identical for the same guest.
-fn classify_dispatch(outcome: Result<Vec<u8>, WitActrError>) -> ActorResult<Bytes> {
+fn classify_dispatch(outcome: Result<Vec<u8>, WitActrError>) -> ActrResult<Bytes> {
     match outcome {
         Ok(bytes) => Ok(Bytes::from(bytes)),
         Err(wit_err) => Err(ActrError::Internal(format!(
@@ -2483,7 +2482,7 @@ fn classify_dispatch(outcome: Result<Vec<u8>, WitActrError>) -> ActorResult<Byte
 
 /// Map a completed barrier (lifecycle / data-chunk) outcome to a unit reply,
 /// mirroring the serial path's `workload {label} failed: ...` shaping.
-fn classify_unit(label: &str, res: Result<(), WitActrError>) -> ActorResult<()> {
+fn classify_unit(label: &str, res: Result<(), WitActrError>) -> ActrResult<()> {
     match res {
         Ok(()) => Ok(()),
         Err(wit_err) => Err(ActrError::Internal(format!(
@@ -2502,9 +2501,9 @@ fn classify_unit(label: &str, res: Result<(), WitActrError>) -> ActorResult<()> 
 async fn resident_region(
     accessor: &Accessor<HostState>,
     bindings: &ActrWorkloadGuestV2,
-    cmd_rx: &mut mpsc::Receiver<ActorCmd>,
+    cmd_rx: &mut mpsc::Receiver<ActrCmd>,
     ledger: &Arc<Mutex<HashMap<u64, PendingReply>>>,
-    pending_barrier: &Arc<Mutex<Option<ActorCmd>>>,
+    pending_barrier: &Arc<Mutex<Option<ActrCmd>>>,
     deadline_tx: &mpsc::UnboundedSender<DeadlineExpired>,
     generation: u64,
     dispatch_timeout: Option<Duration>,
@@ -2577,7 +2576,7 @@ async fn resident_region(
                 match maybe_cmd {
                     None => open = false,
                     Some(command) if command_reply_is_closed(&command) => continue,
-                    Some(ActorCmd::Dispatch { envelope, ctx, invocation, host_abi, span, reply }) => {
+                    Some(ActrCmd::Dispatch { envelope, ctx, invocation, host_abi, span, reply }) => {
                         // #390: scope-ended dispatch replies TimedOut without
                         // entering the guest (queued-work cancellation).
                         if let Some(scope) = ctx.scope.as_ref() {
@@ -2603,8 +2602,8 @@ async fn resident_region(
                             payload_type = "RpcReliable",
                             direction = ?envelope.direction.and_then(|raw| Direction::try_from(raw).ok()),
                             payload_len = envelope.payload.as_ref().map_or(0, |p| p.len()),
-                            source_actor = ?invocation.caller_id,
-                            target_actor = %invocation.self_id,
+                            source_actr = ?invocation.caller_id,
+                            target_actr = %invocation.self_id,
                             "wasm host dispatch entered: RpcEnvelope delivered into wasm guest"
                         );
                         let reply_deliver = ctx.reply_deliver();
@@ -2876,12 +2875,12 @@ async fn run_barrier(
     ledger: &Arc<Mutex<HashMap<u64, PendingReply>>>,
     deadline_tx: &mpsc::UnboundedSender<DeadlineExpired>,
     generation: u64,
-    cmd: ActorCmd,
+    cmd: ActrCmd,
     limits: WasmRuntimeLimits,
     fuel_budget: &mut RegionFuelBudget,
 ) -> BarrierNext {
     match cmd {
-        ActorCmd::Lifecycle {
+        ActrCmd::Lifecycle {
             phase,
             ctx,
             invocation,
@@ -2952,7 +2951,7 @@ async fn run_barrier(
             }
             BarrierNext::Continue
         }
-        ActorCmd::DataChunk {
+        ActrCmd::DataChunk {
             chunk,
             sender,
             invocation,
@@ -3029,7 +3028,7 @@ async fn run_barrier(
             }
             BarrierNext::Continue
         }
-        ActorCmd::Hook {
+        ActrCmd::Hook {
             event,
             invocation,
             host_abi,
@@ -3099,14 +3098,14 @@ async fn run_barrier(
             }
             BarrierNext::Continue
         }
-        ActorCmd::Shutdown { done } => {
+        ActrCmd::Shutdown { done } => {
             if let Some(done) = done {
                 let _ = done.send(());
             }
             BarrierNext::Shutdown
         }
         // `Dispatch` is never routed here — it is handled in the select loop.
-        ActorCmd::Dispatch { reply, .. } => {
+        ActrCmd::Dispatch { reply, .. } => {
             let _ = reply.send(Err(ActrError::Internal(
                 "internal: dispatch reached the barrier path".to_string(),
             )));
@@ -3335,7 +3334,7 @@ mod resident_tests {
 
         struct DenyEgress;
         impl EgressPolicy for DenyEgress {
-            fn authorize(&self, _: EgressRequest<'_>) -> actr_protocol::ActorResult<EgressPermit> {
+            fn authorize(&self, _: EgressRequest<'_>) -> actr_protocol::ActrResult<EgressPermit> {
                 Err(ActrError::PermissionDenied("no outbound grants".into()))
             }
 
@@ -3345,14 +3344,14 @@ mod resident_tests {
                 _: &str,
                 _: &str,
                 _: &str,
-            ) -> actr_protocol::ActorResult<()> {
+            ) -> actr_protocol::ActrResult<()> {
                 Ok(())
             }
         }
 
         let limits = WasmRuntimeLimits::default();
         let host = crate::wasm::WasmHost::compile_with_limits(
-            include_bytes!(concat!(env!("OUT_DIR"), "/wasm_actor_fixture.wasm")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/wasm_actr_fixture.wasm")),
             &limits,
         )
         .unwrap();

@@ -1,5 +1,5 @@
 //! Background and registration-time freshness of Publisher Profiles
-//! (`actr/protocols/actor-package.zh.md` section 6.8): the package signing
+//! (`actr/protocols/actr-package.zh.md` section 6.8): the package signing
 //! key a registration resolves in this Loran's Publisher Registry must still
 //! be listed by the publisher domain's current Publisher Profile.
 //!
@@ -7,7 +7,7 @@
 //! refresher re-checks the domain within [`DEFAULT_TTL`] and accepts the
 //! fetched Profile into the registry, which enforces the pins stored when the
 //! publisher registered: a key the domain has removed is revoked here on the
-//! next check, even without another Actor registration.
+//! next check, even without another Actr registration.
 //! Checks fail closed — a registration whose Publisher Profile cannot be
 //! re-checked is refused rather than verified against a stale projection.
 

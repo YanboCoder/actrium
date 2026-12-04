@@ -30,7 +30,7 @@
 ### 3.2 signaling（访问控制与数据路径）
 
 - 服务注册时接收 `RegisterRequest.acl`，落地到 `actoracl`。
-- discovery / relay / route-candidates / presence 通过 `ActorAcl::can_discover` 决策。
+- discovery / relay / route-candidates / presence 通过 `ActrAcl::can_discover` 决策。
 
 ### 3.3 admin + realm secret（鉴权链路）
 
@@ -63,7 +63,7 @@
 - 兼容迁移：
   - 若旧表无该列，自动 `ALTER TABLE` 增列。
   - 历史数据回填 `source_realm_id = realm_id`，保留原“同 realm”语义。
-- `ActorAcl` 新增能力：
+- `ActrAcl` 新增能力：
   - `new_with_source_realm(...)`
   - `delete_by_target(realm_id, to_type)`
   - `can_discover(source_realm_id, target_realm_id, from_type, to_type)`

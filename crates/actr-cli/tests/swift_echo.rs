@@ -234,8 +234,8 @@ fn swift_echo_full_workflow_init_install_gen() {
     // The swift template sets generated files in $PROJECT_NAME/Generated
     let gen_dir = project_dir.join(project_name).join("Generated");
     assert!(
-        gen_dir.join("local.actor.swift").exists(),
-        "actr gen should produce local.actor.swift"
+        gen_dir.join("local.actr.swift").exists(),
+        "actr gen should produce local.actr.swift"
     );
     assert!(
         gen_dir.join("echo.pb.swift").exists(),

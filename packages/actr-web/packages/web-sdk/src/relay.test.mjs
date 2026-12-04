@@ -4,7 +4,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-const worker = readFileSync(new URL('./actor.sw.js', import.meta.url), 'utf8');
+const worker = readFileSync(new URL('./actr.sw.js', import.meta.url), 'utf8');
 const begin = worker.indexOf('// @relay-client begin');
 const end = worker.indexOf('// @relay-client end', begin);
 assert.ok(begin >= 0 && end > begin);
@@ -409,6 +409,6 @@ test('trusted AIS requests normalize TLS schemes, forbid redirects and bound pro
 });
 
 test('CLI worker template matches the SDK worker', () => {
-  const template = readFileSync(new URL('../../../../../crates/actr-cli/assets/web-runtime/actor.sw.js', import.meta.url), 'utf8');
+  const template = readFileSync(new URL('../../../../../crates/actr-cli/assets/web-runtime/actr.sw.js', import.meta.url), 'utf8');
   assert.equal(template, worker);
 });

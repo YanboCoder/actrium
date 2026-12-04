@@ -1,7 +1,7 @@
 //! Service Worker System Module
 //!
-//! Service Worker-side ActorSystem implementation.
-//! Responsible for the State Path: mailbox, scheduler, and actor execution.
+//! Service Worker-side ActrSystem implementation.
+//! Responsible for the State Path: mailbox, scheduler, and actr execution.
 //!
 //! # Architecture
 //!
@@ -18,8 +18,8 @@
 //!     v
 //!   ┌─────────────────────────────────────────────────┐
 //!   │ System decides the target:                     │
-//!   │ - Local actor?  -> Mailbox -> Scheduler -> Actor │
-//!   │ - Remote actor? -> Gate -> Transport -> Remote   │
+//!   │ - Local actr?  -> Mailbox -> Scheduler -> Actr │
+//!   │ - Remote actr? -> Gate -> Transport -> Remote   │
 //!   └─────────────────────────────────────────────────┘
 //!     v
 //!   Response returns
@@ -44,7 +44,7 @@ use crate::outbound::{Gate, HostGate, PeerGate};
 
 /// Service Worker System
 ///
-/// Central message-processing hub connecting the DOM side and remote actors.
+/// Central message-processing hub connecting the DOM side and remote actrs.
 ///
 /// Note: WASM/Service Worker runs in a single-threaded environment, so this uses
 /// `Rc`/`RefCell` instead of `Arc`/`Mutex`.
@@ -61,8 +61,8 @@ pub struct System {
     /// DOM communication port.
     dom_port: Rc<RefCell<Option<MessagePort>>>,
 
-    /// Local actor ID in client mode.
-    local_actor_id: Rc<RefCell<Option<ActrId>>>,
+    /// Local actr ID in client mode.
+    local_actr_id: Rc<RefCell<Option<ActrId>>>,
 
     /// Pending requests used for response matching.
     pending_requests: Rc<RefCell<HashMap<String, oneshot::Sender<Bytes>>>>,
@@ -78,7 +78,7 @@ impl System {
             host_gate,
             outgate: Rc::new(RefCell::new(None)),
             dom_port: Rc::new(RefCell::new(None)),
-            local_actor_id: Rc::new(RefCell::new(None)),
+            local_actr_id: Rc::new(RefCell::new(None)),
             pending_requests: Rc::new(RefCell::new(HashMap::new())),
         }
     }
@@ -108,9 +108,9 @@ impl System {
         *self.dom_port.borrow_mut() = Some(port);
     }
 
-    /// Set the local actor ID.
-    pub fn set_local_actor_id(&self, actor_id: ActrId) {
-        *self.local_actor_id.borrow_mut() = Some(actor_id);
+    /// Set the local actr ID.
+    pub fn set_local_actr_id(&self, actr_id: ActrId) {
+        *self.local_actr_id.borrow_mut() = Some(actr_id);
     }
 
     /// Register a pending request.
@@ -123,10 +123,10 @@ impl System {
     /// Initialize the message handler.
     ///
     /// Installs the HostGate message handler and routes messages to the correct target:
-    /// - Local actor -> TODO (Phase 2)
-    /// - Remote actor -> `Gate.relay_envelope_with_type()`
+    /// - Local actr -> TODO (Phase 2)
+    /// - Remote actr -> `Gate.relay_envelope_with_type()`
     pub fn init_message_handler(&self) {
-        let local_actor_id = Rc::clone(&self.local_actor_id);
+        let local_actr_id = Rc::clone(&self.local_actr_id);
         let outgate = Rc::clone(&self.outgate);
         let host_gate_for_reject = Arc::clone(&self.host_gate);
 
@@ -138,7 +138,7 @@ impl System {
                     target_id
                 );
 
-                let local_id = local_actor_id.borrow().clone();
+                let local_id = local_actr_id.borrow().clone();
                 let gate = outgate.borrow().clone();
                 let envelope = envelope.clone();
                 let host_gate = Arc::clone(&host_gate_for_reject);
@@ -151,15 +151,15 @@ impl System {
                         .unwrap_or(false);
 
                     if is_local {
-                        // In-SW local actor invocations are intentionally
-                        // unsupported on the web target: every actor lives in
+                        // In-SW local actr invocations are intentionally
+                        // unsupported on the web target: every actr lives in
                         // its own browser tab / Service Worker pair, and
-                        // "local" addressing collapses to "same actor calling
+                        // "local" addressing collapses to "same actr calling
                         // itself" — which is a programming error. Reject loud
                         // through the host gate so the caller's `await` returns
                         // an error instead of hanging.
                         log::warn!(
-                            "[System] Local actor invocation rejected (unsupported on web), request_id={}",
+                            "[System] Local actr invocation rejected (unsupported on web), request_id={}",
                             envelope.request_id
                         );
                         host_gate.reject_request(&envelope.request_id);
@@ -197,11 +197,11 @@ impl System {
     /// Handle a response from a remote target.
     ///
     /// Routing order:
-    /// 1. Gate (DomBridge/Peer pending requests for actor-initiated calls)
+    /// 1. Gate (DomBridge/Peer pending requests for actr-initiated calls)
     /// 2. System pending_requests
     /// 3. HostGate (for DOM-initiated calls)
     pub fn handle_remote_response(&self, request_id: &str, response: Bytes) {
-        // 1. Try Gate first for actor-initiated call() responses.
+        // 1. Try Gate first for actr-initiated call() responses.
         if let Some(ref gate) = *self.outgate.borrow() {
             if gate.try_handle_response(request_id, response.clone()) {
                 return;

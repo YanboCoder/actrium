@@ -6,9 +6,10 @@ use axum::{
     extract::{ConnectInfo, Path, State},
     response::{IntoResponse, Response},
 };
+use platform::realm::PACKAGE_VERIFICATION_TIMEOUT;
 use serde::Deserialize;
 use serde_json::json;
-use std::{net::SocketAddr, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
+use std::{net::SocketAddr, path::PathBuf, process::Stdio, sync::Arc};
 use tokio::{process::Command, sync::Semaphore};
 use tonic::Status;
 
@@ -217,7 +218,7 @@ async fn check_service_readiness(
     {
         command.arg("--probe-request").arg(request);
     }
-    let output = tokio::time::timeout(Duration::from_secs(180), command.output())
+    let output = tokio::time::timeout(PACKAGE_VERIFICATION_TIMEOUT, command.output())
         .await
         .map_err(|_| Status::unavailable("Service readiness verification timed out."))?
         .map_err(|_| Status::unavailable("Could not run the Service readiness verifier."))?;

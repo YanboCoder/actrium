@@ -35,7 +35,7 @@ Each crate is a workspace member (see root `Cargo.toml`) and targets Rust editio
 
 ## Service Discovery
 
-- **Use proper discovery APIs** instead of sleep workarounds. The examples now use the service discovery API to find remote actors via the signaling server.
+- **Use proper discovery APIs** instead of sleep workarounds. The examples now use the service discovery API to find remote actrs via the signaling server.
 - **Context-based discovery** (in `on_start`): Use `ctx.discover_route_candidate(&target_type).await?` to discover a single candidate.
   - Example: `data-stream/sender` uses this in `SenderWorkload::on_start` to find the receiver.
 - **ActrRef-based discovery** (after node start): Use `actr_ref.discover_route_candidates(&target_type, count).await?` to discover multiple candidates.

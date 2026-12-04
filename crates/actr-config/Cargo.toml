@@ -8,7 +8,7 @@ version = "0.10.7"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Configuration file parser and project manifest support for Actor-RTC framework"
+description = "Configuration file parser and project manifest support for Actr framework"
 repository = "https://github.com/Actrium/actrium"
 
 [lints]

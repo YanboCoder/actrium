@@ -1,6 +1,6 @@
 # Echo Server
 
-Actor-RTC 浏览器端服务器示例，演示如何使用 `@actrium/actr-web` 统一 Actor API 创建运行在浏览器中的服务。
+Actr 浏览器端服务器示例，演示如何使用 `@actrium/actr-web` 统一 Actr API 创建运行在浏览器中的服务。
 
 ## 架构
 
@@ -11,7 +11,7 @@ Actor-RTC 浏览器端服务器示例，演示如何使用 `@actrium/actr-web` �
 │  │                         DOM                                │  │
 │  │  ┌──────────────────┐   ┌──────────────────────────────┐ │  │
 │  │  │  main.ts         │   │  @actrium/actr-dom                   │ │  │
-│  │  │  - createActor   │   │  - WebRTC 管理               │ │  │
+│  │  │  - createActr   │   │  - WebRTC 管理               │ │  │
 │  │  │  - UI 更新       │   │  - DataChannel               │ │  │
 │  │  └──────────────────┘   └──────────────────────────────┘ │  │
 │  └──────────────────────────────────────────────────────────┘  │
@@ -58,22 +58,22 @@ pnpm dev
 pnpm build
 ```
 
-## Actor 创建方式
+## Actr 创建方式
 
 ```typescript
-import { createActor } from '@actrium/actr-web';
+import { createActr } from '@actrium/actr-web';
 
-const actor = await createActor({
+const actr = await createActr({
   signalingUrl: 'wss://signal.example.com',
   realm: 'web-echo@example.com',
-  serviceWorkerPath: '/actor.sw.js',
+  serviceWorkerPath: '/actr.sw.js',
 });
 
 console.log('Echo Server started successfully');
 ```
 
 实际 RPC 处理由 WASM Service Worker 中的 Rust EchoService Workload 完成，
-TypeScript 侧只需创建 Actor 并初始化 SW Bridge + WebRTC 连接。
+TypeScript 侧只需创建 Actr 并初始化 SW Bridge + WebRTC 连接。
 
 ## 文件结构
 
@@ -83,7 +83,7 @@ server/
 ├── package.json         # NPM 配置
 ├── vite.config.ts       # Vite 配置
 ├── tsconfig.json        # TypeScript 配置
-├── actr.toml            # Actor 配置
+├── actr.toml            # Actr 配置
 ├── proto/
 │   └── echo.proto       # Protobuf 定义
 └── src/

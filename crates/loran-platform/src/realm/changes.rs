@@ -22,19 +22,19 @@ pub(crate) fn announce(name: &str) {
     let _ = CHANGES.send(name.to_string());
 }
 
-static ACTOR_CHANGES: LazyLock<broadcast::Sender<actr_protocol::ActrId>> =
+static ACTR_CHANGES: LazyLock<broadcast::Sender<actr_protocol::ActrId>> =
     LazyLock::new(|| broadcast::channel(1024).0);
 
-/// Receive the Actors whose Realm client key binding changed: the key was
-/// revoked (the Actor is disabled) or a reissue moved it to another key. A
+/// Receive the Actrs whose Realm client key binding changed: the key was
+/// revoked (the Actr is disabled) or a reissue moved it to another key. A
 /// receiver that falls behind gets `RecvError::Lagged` and should re-read
-/// every Actor it tracks.
-pub fn subscribe_actors() -> broadcast::Receiver<actr_protocol::ActrId> {
-    ACTOR_CHANGES.subscribe()
+/// every Actr it tracks.
+pub fn subscribe_actrs() -> broadcast::Receiver<actr_protocol::ActrId> {
+    ACTR_CHANGES.subscribe()
 }
 
-/// Announce that `actor`'s binding changed; called after the write
+/// Announce that `actr`'s binding changed; called after the write
 /// committed.
-pub fn announce_actor(actor: &actr_protocol::ActrId) {
-    let _ = ACTOR_CHANGES.send(actor.clone());
+pub fn announce_actr(actr: &actr_protocol::ActrId) {
+    let _ = ACTR_CHANGES.send(actr.clone());
 }

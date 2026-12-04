@@ -1,9 +1,9 @@
-# Actor-RTC Web 架构总览
+# Actr Web 架构总览
 
 **版本**: 2025-11-11 (更新: 2026-01-08)
 **状态**: 当前实现总览（Option U / wasm-bindgen guest path）
 
-> 当前源码事实：浏览器 guest 只走 Option U。`actor.sw.js` 加载 sw-host WASM，验证 `.actr`，并从包内提取 wasm-bindgen binary 与签名资源 `resources/glue.js`；不执行 sibling `.wbg`。DOM 侧只负责 WebRTC 与固定转发；Fast Path 不是 DOM 本地 registry/callback，而是 DOM WebRTC coordinator → `FastPathForwarder` → SW `handle_dom_fast_path` → SW runtime / stream handlers。
+> 当前源码事实：浏览器 guest 只走 Option U。`actr.sw.js` 加载 sw-host WASM，验证 `.actr`，并从包内提取 wasm-bindgen binary 与签名资源 `resources/glue.js`；不执行 sibling `.wbg`。DOM 侧只负责 WebRTC 与固定转发；Fast Path 不是 DOM 本地 registry/callback，而是 DOM WebRTC coordinator → `FastPathForwarder` → SW `handle_dom_fast_path` → SW runtime / stream handlers。
 
 ## 架构全览图
 
@@ -31,7 +31,7 @@ graph TB
             IN2["Mailbox<br/>(IndexedDB)"]
             IN3["MailboxProcessor<br/>dequeue + ack"]
             IN4["Scheduler<br/>串行调度"]
-            IN5["Actor Logic<br/>业务处理"]
+            IN5["Actr Logic<br/>业务处理"]
 
             IN1 --> IN2 --> IN3 --> IN4 --> IN5
         end
@@ -151,7 +151,7 @@ graph TB
 │  │  InboundPacketDispatcher                   │   │
 │  │    → Mailbox (IndexedDB)                   │   │
 │  │      → MailboxProcessor                    │   │
-│  │        → Scheduler → Actor                 │   │
+│  │        → Scheduler → Actr                 │   │
 │  └────────────────────────────────────────────┘   │
 │                                                    │
 └─────────────────┬──────────────────────────────────┘
@@ -200,7 +200,7 @@ MailboxProcessor (dequeue 循环)
   ├─ handler(msg)
   └─ ack(msg_id)  ✅ 可靠处理
       ↓
-Scheduler → Actor
+Scheduler → Actr
 ```
 
 **延迟**: 受持久化、调度和浏览器运行状态影响，具体数值需以当前 benchmark 为准。
@@ -214,7 +214,7 @@ FastPathForwarder.forward(stream_id, data)
   ↓
 ServiceWorkerBridge.sendToSW({ type: "fast_path_data" }, [buffer])
   ↓
-SW actor.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
+SW actr.sw.js → wasm_bindgen.handle_dom_fast_path(client_id, payload)
   ↓
 Runtime.handle_fast_path()
   ↓
@@ -244,7 +244,7 @@ loop {
 - **SW (主控)**:
   - PeerTransport (发送)
   - InboundPacketDispatcher (接收 RPC)
-  - Mailbox + Scheduler (Actor)
+  - Mailbox + Scheduler (Actr)
 
 - **DOM (辅助)**:
   - WebRtcCoordinator (创建 P2P)
@@ -293,7 +293,7 @@ loop {
 
 ## 后续工作
 
-- [x] Actor Scheduler 完整实现
+- [x] Actr Scheduler 完整实现
 - [x] WebRTC 连接逻辑完善（完整传输栈 + ICE restart + MessagePort 桥接）
 - [ ] 端到端测试
 - [ ] 性能优化（批量、压缩）

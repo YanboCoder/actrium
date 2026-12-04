@@ -19,7 +19,7 @@ use crate::wire::webrtc::rtc::signaling::router::SignalingTransport;
 
 const WAIT: Duration = Duration::from_secs(5);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -181,7 +181,7 @@ fn network(
 #[tokio::test]
 async fn drop_rule_loses_the_message_deterministically() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(1), test_actor_id(2));
+    let (a, b) = (test_actr_id(1), test_actr_id(2));
     let net_a = network(&hub, a.clone(), |_, _, _| NetworkFault::Drop);
     let transport_b = hub.connect(b.clone());
 
@@ -198,7 +198,7 @@ async fn drop_rule_loses_the_message_deterministically() {
 #[tokio::test]
 async fn duplicate_rule_delivers_twice() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(1), test_actor_id(2));
+    let (a, b) = (test_actr_id(1), test_actr_id(2));
     let net_a = network(&hub, a.clone(), |_, _, _| NetworkFault::Duplicate);
     let transport_b = hub.connect(b.clone());
 
@@ -220,7 +220,7 @@ async fn duplicate_rule_delivers_twice() {
 #[tokio::test]
 async fn delay_rule_delivers_late_via_the_timer_facade() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(1), test_actor_id(2));
+    let (a, b) = (test_actr_id(1), test_actr_id(2));
     let net_a = network(&hub, a.clone(), |_, _, _| {
         NetworkFault::Delay(Duration::from_millis(50))
     });
@@ -239,7 +239,7 @@ async fn delay_rule_delivers_late_via_the_timer_facade() {
 #[tokio::test]
 async fn partition_drops_until_healed() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(1), test_actor_id(2));
+    let (a, b) = (test_actr_id(1), test_actr_id(2));
     let net_a = network(&hub, a.clone(), |_, _, _| NetworkFault::Deliver);
     let transport_b = hub.connect(b.clone());
 
@@ -270,7 +270,7 @@ async fn partition_drops_until_healed() {
 #[tokio::test]
 async fn directed_signaling_fault_records_ordered_typed_evidence() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(31), test_actor_id(32));
+    let (a, b) = (test_actr_id(31), test_actr_id(32));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_rule(
         a.clone(),
@@ -312,7 +312,7 @@ async fn directed_signaling_fault_records_ordered_typed_evidence() {
 #[tokio::test]
 async fn directed_signaling_nth_rule_targets_only_the_selected_message() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(33), test_actor_id(34));
+    let (a, b) = (test_actr_id(33), test_actr_id(34));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_nth_rule(
         a.clone(),
@@ -362,7 +362,7 @@ async fn directed_signaling_nth_rule_targets_only_the_selected_message() {
 #[tokio::test]
 async fn directed_signaling_exchange_rule_records_request_identity_and_attempt() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(35), test_actor_id(36));
+    let (a, b) = (test_actr_id(35), test_actr_id(36));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_exchange_rule(
         a.clone(),
@@ -401,7 +401,7 @@ async fn directed_signaling_exchange_rule_records_request_identity_and_attempt()
 #[tokio::test]
 async fn directed_signaling_fault_can_drop_restart_request_ack() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(39), test_actor_id(40));
+    let (a, b) = (test_actr_id(39), test_actr_id(40));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_rule(
         a.clone(),
@@ -439,7 +439,7 @@ async fn directed_signaling_fault_can_drop_restart_request_ack() {
 #[tokio::test]
 async fn directed_signaling_fault_can_duplicate_restart_request_ack() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(41), test_actor_id(42));
+    let (a, b) = (test_actr_id(41), test_actr_id(42));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_rule(
         a.clone(),
@@ -482,7 +482,7 @@ async fn directed_signaling_fault_can_duplicate_restart_request_ack() {
 #[tokio::test]
 async fn held_signaling_waits_for_explicit_release() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(43), test_actor_id(44));
+    let (a, b) = (test_actr_id(43), test_actr_id(44));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_rule(
         a.clone(),
@@ -533,7 +533,7 @@ async fn held_signaling_waits_for_explicit_release() {
 #[tokio::test]
 async fn healing_cancels_held_signaling_before_release() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(45), test_actor_id(46));
+    let (a, b) = (test_actr_id(45), test_actr_id(46));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_rule(
         a.clone(),
@@ -566,7 +566,7 @@ async fn healing_cancels_held_signaling_before_release() {
 #[tokio::test]
 async fn directed_signaling_reorder_allows_the_next_message_to_overtake() {
     let hub = InMemorySignalingHub::new();
-    let (a, b) = (test_actor_id(37), test_actor_id(38));
+    let (a, b) = (test_actr_id(37), test_actr_id(38));
     let faults = DirectedSignalingFaultRegistry::default();
     faults.set_nth_rule(
         a.clone(),
@@ -611,7 +611,7 @@ async fn directed_signaling_reorder_allows_the_next_message_to_overtake() {
 #[tokio::test]
 async fn healing_one_signaling_pair_does_not_cancel_another_pairs_deferred_message() {
     let hub = InMemorySignalingHub::new();
-    let (a, b, c) = (test_actor_id(39), test_actor_id(40), test_actor_id(41));
+    let (a, b, c) = (test_actr_id(39), test_actr_id(40), test_actr_id(41));
     let faults = DirectedSignalingFaultRegistry::default();
     for target in [&b, &c] {
         faults.set_rule(
@@ -677,7 +677,7 @@ async fn runtime_override_flows_into_peer_connection_build() {
     );
 
     let (mailbox, _rx) = peer_event_mailbox();
-    let handler = Arc::new(WebRtcEventHandler::new(test_actor_id(1), 1, mailbox));
+    let handler = Arc::new(WebRtcEventHandler::new(test_actr_id(1), 1, mailbox));
     let pc = factory
         .build(handler)
         .await
@@ -699,7 +699,7 @@ async fn runtime_override_flows_into_peer_connection_build() {
 #[test]
 fn deliver_overrides_broader_faults_without_counting_as_an_active_lease() {
     let faults = DirectedSignalingFaultRegistry::default();
-    let (a, b) = (test_actor_id(41), test_actor_id(42));
+    let (a, b) = (test_actr_id(41), test_actr_id(42));
     faults.set_rule(
         a.clone(),
         b.clone(),
@@ -774,10 +774,10 @@ async fn healing_rebound_identity_cancels_only_its_deferred_peer_route() {
     use crate::wire::webrtc::rtc::signaling::SharedLocalId;
     let hub = InMemorySignalingHub::new();
     let (a, b, c, rebound) = (
-        test_actor_id(71),
-        test_actor_id(72),
-        test_actor_id(73),
-        test_actor_id(74),
+        test_actr_id(71),
+        test_actr_id(72),
+        test_actr_id(73),
+        test_actr_id(74),
     );
     let faults = DirectedSignalingFaultRegistry::default();
     for target in [&b, &c] {

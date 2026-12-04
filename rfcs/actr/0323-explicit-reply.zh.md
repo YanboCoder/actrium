@@ -70,14 +70,14 @@ service MediaService {
 ```rust
 // RETURN (unchanged)
 async fn probe<C: Context>(&self, req: ProbeRequest, ctx: &C)
-    -> ActorResult<ProbeResponse>;
+    -> ActrResult<ProbeResponse>;
 
 // EXPLICIT (new)
 async fn transcode<C: Context>(&self, req: TranscodeRequest, ctx: &C,
-    reply: Reply<TranscodeResponse>) -> ActorResult<()>;
+    reply: Reply<TranscodeResponse>) -> ActrResult<()>;
 ```
 
-EXPLICIT 的返回值 `ActorResult<()>` 表示**受理结果**。handler 返回 `Err` 时，框架依 §3 的幂等 completer 决定行为：若 reply 尚未完成，框架用该错误发送错误回复并 complete dedup（`?` 运算符在校验前缀里可直接使用）；若已被 `send` 完成，仅记日志。**注意 §2 自身的 spawn 模式会制造双回复竞态**，由 §3/§5 的 first-write-wins completer 消解，而非仅靠“句柄已消费”的编译期检查。
+EXPLICIT 的返回值 `ActrResult<()>` 表示**受理结果**。handler 返回 `Err` 时，框架依 §3 的幂等 completer 决定行为：若 reply 尚未完成，框架用该错误发送错误回复并 complete dedup（`?` 运算符在校验前缀里可直接使用）；若已被 `send` 完成，仅记日志。**注意 §2 自身的 spawn 模式会制造双回复竞态**，由 §3/§5 的 first-write-wins completer 消解，而非仅靠“句柄已消费”的编译期检查。
 
 ### 3. `Reply<T>` 句柄
 
@@ -86,7 +86,7 @@ pub struct Reply<T> { /* request_id, return route, trace context, deadline, dedu
 
 impl<T: prost::Message> Reply<T> {
     /// Enqueues a reply synchronously and consumes the handle.
-    pub fn send(self, result: ActorResult<T>);
+    pub fn send(self, result: ActrResult<T>);
 
     /// Returns the caller's deadline: arrival time plus timeout_ms.
     /// Sending after the deadline remains valid; the caller discards the
@@ -169,13 +169,13 @@ call（TELL 只完成 dedup、不发 RESPONSE），并同时回收 Component inv
 
 ```rust
 // 1. Simple method: unchanged RETURN mode with no migration cost
-async fn probe<C: Context>(&self, req: ProbeRequest, _ctx: &C) -> ActorResult<ProbeResponse> {
+async fn probe<C: Context>(&self, req: ProbeRequest, _ctx: &C) -> ActrResult<ProbeResponse> {
     Ok(ProbeResponse { alive: true })
 }
 
 // 2. Slow method: serial validation followed by concurrent execution
 async fn transcode<C: Context>(&self, req: TranscodeRequest, ctx: &C,
-    reply: Reply<TranscodeResponse>) -> ActorResult<()> {
+    reply: Reply<TranscodeResponse>) -> ActrResult<()> {
     let job = self.validate_and_reserve(&req)?;   // Serial prefix: validate and reserve state
     let ctx = ctx.clone();
     tokio::spawn(async move {                     // Concurrent body: budget C / key slot released at Ok(())
@@ -187,7 +187,7 @@ async fn transcode<C: Context>(&self, req: TranscodeRequest, ctx: &C,
 
 // 3. Long polling or event-driven response: retain Reply until the event arrives
 async fn wait_for_update<C: Context>(&self, req: WaitRequest, _ctx: &C,
-    reply: Reply<UpdateEvent>) -> ActorResult<()> {
+    reply: Reply<UpdateEvent>) -> ActrResult<()> {
     self.waiters.lock().insert(req.session_id, reply);   // Reply: Send + 'static; subject to TTL/sweep
     Ok(())
 }
@@ -241,4 +241,4 @@ C（本案：按方法双签名 + 显式句柄）在“简单场景零成本”�
 
 - 在 Phase 1 的指标与背压机制稳定后，可基于未决回复数量、deadline 与取消信号提供更细粒度的资源治理策略。
 - FFI 与 WIT 获得同等的显式回复能力后，可评估将 `Reply<T>` 扩展为进度通知或流式回复抽象；这些语义需要独立 RFC，不属于本提案。
-- 显式回复建立的“准入有序、应用控制并发”契约可作为后续 actor 调度与公平性设计的共同基础。
+- 显式回复建立的“准入有序、应用控制并发”契约可作为后续 actr 调度与公平性设计的共同基础。

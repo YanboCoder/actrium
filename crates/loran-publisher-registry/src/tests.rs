@@ -80,7 +80,7 @@ async fn setup_test_pool() -> SqlitePool {
 
 fn test_manifest(publisher: &str, name: &str, version: &str, target: &str) -> String {
     format!(
-        "publisher = \"{publisher}\"\nname = \"{name}\"\nversion = \"{version}\"\n\n[binary]\npath = \"bin/actor.wasm\"\ntarget = \"{target}\"\nhash = \"sha256:abc123\"\n"
+        "publisher = \"{publisher}\"\nname = \"{name}\"\nversion = \"{version}\"\n\n[binary]\npath = \"bin/actr.wasm\"\ntarget = \"{target}\"\nhash = \"sha256:abc123\"\n"
     )
 }
 

@@ -1,7 +1,14 @@
 //! Fetch the archives named by a verified Realm Profile. No fetched code executes here.
+use actr_config::lock::LockFile;
 use actr_pack::{
-    ActorPackageManifest,
-    realm::{check_realm_dependencies, check_realm_pair, verify_realm_archive},
+    ActrPackageManifest,
+    egress::PackagePrivacyContract,
+    oci::{CONTAINER_PROFILE, OciLimits, delta::MAX_ARCHIVE_BYTES},
+    read_actr_package_file_manifest,
+    realm::{
+        check_realm_dependencies, check_realm_pair, verify_realm_archive,
+        verify_realm_archive_file, verify_realm_oci_archive,
+    },
 };
 use actr_protocol::{
     AuthorityDescriptor, KeyPinOutcome, KeyPins, PublisherKeys, RealmSigningKeys,
@@ -17,21 +24,24 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs::File,
     future::Future,
-    io::{Read, Write},
+    io::{Read, Seek, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
 use tempfile::NamedTempFile;
+use tokio::io::AsyncWriteExt;
 
 use super::realm_members::resolve_profile;
 
+mod delta;
 mod front;
 mod probe;
 pub(super) use front::release;
 use probe::ServiceProbeArgs;
 
 const DOCUMENT_LIMIT: usize = actr_protocol::realm_profile::MAX_REALM_PROFILE_BYTES;
-const ARCHIVE_LIMIT: usize = 64 * 1024 * 1024;
+const LOCAL_FRONT_ARCHIVE_LIMIT: usize = 64 * 1024 * 1024;
+const PACKAGE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Args, Debug)]
 pub struct FetchArgs {
@@ -78,7 +88,11 @@ struct Cache {
 }
 
 // Resolve and pin every target before connecting. This also applies to cross-origin redirects.
-async fn download(address: &str, limit: usize) -> Result<Vec<u8>> {
+async fn download_response(
+    address: &str,
+    limit: u64,
+    timeout: Duration,
+) -> Result<reqwest::Response> {
     let mut url = url::Url::parse(address)?;
     for _ in 0..=5 {
         ensure!(
@@ -107,9 +121,10 @@ async fn download(address: &str, limit: usize) -> Result<Vec<u8>> {
             .redirect(reqwest::redirect::Policy::none())
             .resolve_to_addrs(host, &addresses)
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(30))
+            .read_timeout(Duration::from_secs(30))
+            .timeout(timeout)
             .build()?;
-        let mut response = client
+        let response = client
             .get(url.clone())
             .header(reqwest::header::CACHE_CONTROL, "no-cache")
             .send()
@@ -129,20 +144,68 @@ async fn download(address: &str, limit: usize) -> Result<Vec<u8>> {
             response.status()
         );
         ensure!(
-            response.content_length().is_none_or(|n| n <= limit as u64),
+            response.content_length().is_none_or(|n| n <= limit),
             "download exceeds size limit"
         );
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await? {
-            ensure!(
-                chunk.len() <= limit - bytes.len(),
-                "download exceeds size limit"
-            );
-            bytes.extend_from_slice(&chunk);
-        }
-        return Ok(bytes);
+        return Ok(response);
     }
     bail!("too many redirects")
+}
+
+async fn download(address: &str, limit: usize) -> Result<Vec<u8>> {
+    let mut response = download_response(address, limit as u64, Duration::from_secs(30)).await?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        ensure!(
+            chunk.len() <= limit - bytes.len(),
+            "download exceeds size limit"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+async fn download_archive(
+    address: &str,
+    expected: &str,
+    limit: u64,
+    mut file: File,
+    output: &Path,
+) -> Result<()> {
+    match delta::fetch(address, expected, &mut file, output, limit).await {
+        Ok(Some(())) => return Ok(()),
+        Ok(None) => {}
+        Err(error) => {
+            tracing::debug!(%error, "delta download failed; fetching the full archive");
+            file.set_len(0)?;
+            file.rewind()?;
+        }
+    }
+    let mut response = download_response(address, limit, PACKAGE_DOWNLOAD_TIMEOUT).await?;
+    let mut remaining = limit;
+    let mut file = tokio::fs::File::from_std(file);
+    while let Some(chunk) = response.chunk().await? {
+        remaining = remaining
+            .checked_sub(chunk.len() as u64)
+            .context("download exceeds size limit")?;
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+fn buffered_archive_download<F, Fut>(
+    get: &F,
+) -> impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()> + '_
+where
+    F: Fn(String, usize) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>>>,
+{
+    async move |url: &str, _: &str, limit: u64, mut file: File, _: &Path| {
+        file.write_all(&get(url.to_owned(), limit as usize).await?)?;
+        Ok(())
+    }
 }
 
 fn publisher_keys(
@@ -164,32 +227,126 @@ fn publisher_keys(
     Ok(keys)
 }
 
-async fn archive<F, Fut>(
+struct ArchiveMetadata {
+    manifest: ActrPackageManifest,
+    privacy: Option<PackagePrivacyContract>,
+    lock: Option<LockFile>,
+}
+
+fn declares_lock(manifest: &ActrPackageManifest) -> bool {
+    manifest
+        .files
+        .iter()
+        .any(|file| file.role == "lock" || file.path == "manifest.lock.toml")
+}
+
+fn buffered_metadata(
+    reference: &RealmPackage,
+    keys: &PublisherKeys,
+    bytes: &[u8],
+) -> Result<ArchiveMetadata> {
+    let manifest =
+        verify_realm_archive(reference, bytes, &keys.keys, LOCAL_FRONT_ARCHIVE_LIMIT)?.manifest;
+    ensure!(
+        manifest.workload.profile != CONTAINER_PROFILE,
+        "OCI packages require file-backed verification"
+    );
+    let privacy = manifest.read_privacy_contract(bytes, LOCAL_FRONT_ARCHIVE_LIMIT)?;
+    let lock = if declares_lock(&manifest) {
+        actr_hyper::verified_package_lock(bytes, &manifest, LOCAL_FRONT_ARCHIVE_LIMIT)?
+    } else {
+        None
+    };
+    Ok(ArchiveMetadata {
+        manifest,
+        privacy,
+        lock,
+    })
+}
+
+fn file_metadata(
+    reference: &RealmPackage,
+    keys: &PublisherKeys,
+    mut file: File,
+    directory: &Path,
+    limit: u64,
+) -> Result<ArchiveMetadata> {
+    let size = file.metadata()?.len();
+    ensure!(size <= limit, "archive exceeds its size limit");
+    let is_oci = read_actr_package_file_manifest(&file)
+        .is_ok_and(|manifest| manifest.workload.profile == CONTAINER_PROFILE);
+    file.rewind()?;
+    if is_oci {
+        let limits = OciLimits {
+            archive_bytes: limit,
+            ..OciLimits::default()
+        };
+        let verified = verify_realm_oci_archive(reference, file, &keys.keys, limits, directory)?;
+        let manifest = verified.manifest().clone();
+        let privacy = verified.privacy_contract()?;
+        let lock = if declares_lock(&manifest) {
+            actr_hyper::verified_package_lock_with(&manifest, |name| {
+                verified
+                    .read_metadata(name)
+                    .map_err(|error| actr_hyper::HyperError::InvalidManifest(error.to_string()))
+            })?
+        } else {
+            None
+        };
+        return Ok(ArchiveMetadata {
+            manifest,
+            privacy,
+            lock,
+        });
+    }
+
+    let verified =
+        verify_realm_archive_file(reference, file, &keys.keys, limit as usize, directory)?;
+    let privacy = verified.privacy_contract()?;
+    let lock = if declares_lock(&verified.manifest) {
+        actr_hyper::verified_package_lock_with(&verified.manifest, |name| {
+            verified
+                .read_metadata(name)
+                .map_err(|error| actr_hyper::HyperError::InvalidManifest(error.to_string()))
+        })?
+    } else {
+        None
+    };
+    Ok(ArchiveMetadata {
+        manifest: verified.manifest,
+        privacy,
+        lock,
+    })
+}
+
+async fn archive(
     reference: &RealmPackage,
     keys: &PublisherKeys,
     path: &Path,
-    get: &F,
-) -> Result<(ActorPackageManifest, Vec<u8>)>
-where
-    F: Fn(String, usize) -> Fut,
-    Fut: Future<Output = Result<Vec<u8>>>,
-{
-    let bytes = match File::open(path) {
-        Ok(file) => {
-            let mut bytes = Vec::new();
-            file.take(ARCHIVE_LIMIT as u64 + 1)
-                .read_to_end(&mut bytes)?;
-            bytes
+    limit: u64,
+    get_archive: &impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()>,
+) -> Result<ArchiveMetadata> {
+    let directory = path.parent().context("missing cache directory")?;
+    match File::open(path) {
+        Ok(file) => file_metadata(reference, keys, file, directory, limit),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let temp = NamedTempFile::new_in(directory)?;
+            get_archive(
+                &reference.href,
+                &reference.sha256,
+                limit,
+                temp.reopen()?,
+                directory,
+            )
+            .await
+            .with_context(|| format!("Could not download {}.", reference.r#type))?;
+            let metadata = file_metadata(reference, keys, temp.reopen()?, directory, limit)?;
+            temp.as_file().sync_all()?;
+            temp.persist(path)?;
+            Ok(metadata)
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            get(reference.href.clone(), ARCHIVE_LIMIT)
-                .await
-                .with_context(|| format!("Could not download {}.", reference.r#type))?
-        }
-        Err(e) => return Err(e.into()),
-    };
-    let verified = verify_realm_archive(reference, &bytes, &keys.keys, ARCHIVE_LIMIT)?;
-    Ok((verified.manifest, bytes))
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn read_local_front(path: &Path) -> Result<Vec<u8>> {
@@ -213,7 +370,7 @@ fn read_local_front(path: &Path) -> Result<Vec<u8>> {
         "The selected local Front must be a regular file."
     );
     let mut bytes = Vec::new();
-    file.take(ARCHIVE_LIMIT as u64 + 1)
+    file.take(LOCAL_FRONT_ARCHIVE_LIMIT as u64 + 1)
         .read_to_end(&mut bytes)?;
     Ok(bytes)
 }
@@ -277,14 +434,28 @@ impl Cache {
 }
 
 pub async fn fetch(args: &FetchArgs) -> Result<Value> {
-    fetch_with(
+    fetch_using(
         args,
-        |url, limit| async move { download(&url, limit).await },
+        &|url, limit| async move { download(&url, limit).await },
+        &download_archive,
     )
     .await
 }
 
+#[cfg(test)]
 pub(super) async fn fetch_with<F, Fut>(args: &FetchArgs, get: F) -> Result<Value>
+where
+    F: Fn(String, usize) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>>>,
+{
+    fetch_using(args, &get, &buffered_archive_download(&get)).await
+}
+
+async fn fetch_using<F, Fut>(
+    args: &FetchArgs,
+    get: &F,
+    get_archive: &impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()>,
+) -> Result<Value>
 where
     F: Fn(String, usize) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
@@ -340,7 +511,7 @@ where
         &path,
         roots,
         None,
-        &get,
+        (get, get_archive),
     )
     .await?;
     result["realm"] = json!(args.realm);
@@ -349,14 +520,28 @@ where
 }
 
 pub async fn check_selection(args: &CheckArgs) -> Result<Value> {
-    check_selection_with(
+    check_selection_using(
         args,
-        |url, limit| async move { download(&url, limit).await },
+        &|url, limit| async move { download(&url, limit).await },
+        &download_archive,
     )
     .await
 }
 
+#[cfg(test)]
 pub(super) async fn check_selection_with<F, Fut>(args: &CheckArgs, get: F) -> Result<Value>
+where
+    F: Fn(String, usize) -> Fut,
+    Fut: Future<Output = Result<Vec<u8>>>,
+{
+    check_selection_using(args, &get, &buffered_archive_download(&get)).await
+}
+
+async fn check_selection_using<F, Fut>(
+    args: &CheckArgs,
+    get: &F,
+    get_archive: &impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()>,
+) -> Result<Value>
 where
     F: Fn(String, usize) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
@@ -403,7 +588,7 @@ where
         &path,
         roots,
         args.local_front.as_deref(),
-        &get,
+        (get, get_archive),
     )
     .await?;
     if let Some((realm, probe)) = args.probe_realm.as_ref().zip(probe) {
@@ -426,12 +611,16 @@ async fn prepare_selection<F, Fut>(
     path: &Path,
     roots: Vec<String>,
     local_front: Option<&Path>,
-    get: &F,
+    downloads: (
+        &F,
+        &impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()>,
+    ),
 ) -> Result<Value>
 where
     F: Fn(String, usize) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
 {
+    let (get, get_archive) = downloads;
     let mut publishers = BTreeMap::new();
     let mut privacy_contract = None;
     let mut manifests = BTreeMap::new();
@@ -464,7 +653,7 @@ where
             }
         };
         queue.extend(entry.dependencies.values().cloned());
-        let (destination, manifest, bytes) = if let Some(local) = &entry.local_path {
+        let (destination, metadata) = if let Some(local) = &entry.local_path {
             ensure!(
                 keys.keys
                     .iter()
@@ -476,15 +665,23 @@ where
                 continue;
             };
             let bytes = read_local_front(front_path)?;
-            let manifest = verify_realm_archive(entry, &bytes, &keys.keys, ARCHIVE_LIMIT)?.manifest;
+            let metadata = buffered_metadata(entry, keys, &bytes)?;
             let digest = hex::encode(Sha256::digest(&bytes));
-            (output.join(format!("{digest}.actr")), manifest, bytes)
+            let destination = output.join(format!("{digest}.actr"));
+            write_atomic(&destination, &bytes)?;
+            (destination, metadata)
         } else {
             let destination = output.join(format!("{}.actr", entry.sha256));
-            let (manifest, bytes) = archive(entry, keys, &destination, &get).await?;
-            (destination, manifest, bytes)
+            let metadata =
+                archive(entry, keys, &destination, MAX_ARCHIVE_BYTES, get_archive).await?;
+            (destination, metadata)
         };
-        if let Some(contract) = manifest.read_privacy_contract(&bytes, ARCHIVE_LIMIT)? {
+        let ArchiveMetadata {
+            manifest,
+            privacy,
+            lock,
+        } = metadata;
+        if let Some(contract) = privacy {
             if name == selection.primary_package {
                 privacy_contract = Some(contract.sha256);
             }
@@ -492,13 +689,7 @@ where
                 scoped_digests.insert(name.clone(), contract.dependency_digests);
             }
         }
-        if manifest
-            .files
-            .iter()
-            .any(|file| file.role == "lock" || file.path == "manifest.lock.toml")
-        {
-            let lock = actr_hyper::verified_package_lock(&bytes, &manifest, ARCHIVE_LIMIT)?
-                .context("missing declared package lock")?;
+        if let Some(lock) = lock {
             locks.insert(
                 name.clone(),
                 lock.dependencies
@@ -519,9 +710,6 @@ where
                     service.r#type
                 );
             }
-        }
-        if entry.local_path.is_some() || !destination.exists() {
-            write_atomic(&destination, &bytes)?;
         }
         manifests.insert(name.clone(), manifest);
         files.insert(name.clone(), destination);

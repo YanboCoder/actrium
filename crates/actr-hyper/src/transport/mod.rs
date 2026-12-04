@@ -120,7 +120,7 @@ pub(crate) struct RpcDeadline(tokio::time::Instant);
 
 impl RpcDeadline {
     /// Start a deadline from a validated RPC wire timeout.
-    pub(crate) fn from_timeout_ms(timeout_ms: i64) -> actr_protocol::ActorResult<Self> {
+    pub(crate) fn from_timeout_ms(timeout_ms: i64) -> actr_protocol::ActrResult<Self> {
         let timeout = validate_rpc_timeout_ms(timeout_ms)?;
         Ok(Self(tokio::time::Instant::now() + timeout))
     }
@@ -142,7 +142,7 @@ impl RpcDeadline {
     /// Guard admission points against a deadline that elapsed between two
     /// asynchronous stages.  This prevents a lower layer from registering or
     /// sending work during the one final poll of an already-expired timeout.
-    pub(crate) fn ensure_remaining(self) -> actr_protocol::ActorResult<()> {
+    pub(crate) fn ensure_remaining(self) -> actr_protocol::ActrResult<()> {
         if tokio::time::Instant::now() >= self.0 {
             Err(actr_protocol::ActrError::TimedOut)
         } else {
@@ -158,7 +158,7 @@ impl RpcDeadline {
     pub(crate) fn ensure_min_remaining(
         self,
         min: std::time::Duration,
-    ) -> actr_protocol::ActorResult<()> {
+    ) -> actr_protocol::ActrResult<()> {
         if self
             .0
             .saturating_duration_since(tokio::time::Instant::now())
@@ -186,7 +186,7 @@ impl RpcDeadline {
 /// from a buggy sender is still dispatched and answered.
 pub(crate) fn validate_rpc_timeout_ms(
     timeout_ms: i64,
-) -> actr_protocol::ActorResult<std::time::Duration> {
+) -> actr_protocol::ActrResult<std::time::Duration> {
     if timeout_ms <= 0 {
         return Err(actr_protocol::ActrError::InvalidArgument(format!(
             "RPC call timeout_ms must be > 0, got {timeout_ms} (fire-and-forget messaging must use tell, not a zero timeout)"

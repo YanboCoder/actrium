@@ -24,7 +24,7 @@ pub struct Principal {
 pub trait MembershipProvider: Send + Sync {
     async fn principal(
         &self,
-        front_actor_id: &str,
+        front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<Principal>, SessionError>;
@@ -77,7 +77,7 @@ pub struct RequestAuthorizationDecision {
 
 #[derive(Debug, Clone)]
 pub struct PrivacyContext {
-    pub front_actor_id: String,
+    pub front_actr_id: String,
     pub member: String,
     pub client_key: String,
     pub role: MemberRole,
@@ -101,7 +101,7 @@ pub trait PrivacyPolicy: Send + Sync {
 
 #[derive(Debug, Clone)]
 pub struct AttachQuotaContext {
-    pub front_actor_id: String,
+    pub front_actr_id: String,
     pub active_session_count: usize,
     pub retained_session_count: usize,
     pub requested_capabilities: BTreeSet<String>,

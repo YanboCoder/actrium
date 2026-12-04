@@ -11,7 +11,7 @@
 | **1 types.rs 生成** | ✓ | `tools/actr/wit-compile-web/` + `actr-web-abi/src/types.rs`（10 record + 3 variant） |
 | **2 guest.rs 生成** | ✓ | `actr-web-abi/src/guest.rs`（8 host imports + async wrappers） |
 | **3 host.rs 生成** | ✓ | `actr-web-abi/src/host.rs`（`Workload` trait + 17 `#[wasm_bindgen]` exports） |
-| **4 Echo 接入 + e2e** | ✓ | `server/client-guest-wbg` + `actor.sw.js`（Phase 8 后 WBG 即唯一）+ `start-mock.sh`；**BasicFunction 6/6 PASS** |
+| **4 Echo 接入 + e2e** | ✓ | `server/client-guest-wbg` + `actr.sw.js`（Phase 8 后 WBG 即唯一）+ `start-mock.sh`；**BasicFunction 6/6 PASS** |
 | **5 CI drift + 文档收尾** | ✓ | `.github/workflows/ci-web.yml` 接 `actr-wit-compile-web --check` + `sync-cli-assets.sh --check`；T18 doc 标"已绕开" |
 | **6a-I γ-unified 整合** | ✓ | 6 commits；BasicFunction 6/6 ✓；架构落地 |
 | **6b entry! 宏 + protoc 跨 target** | ✓ | 5 commits（WebWorkloadAdapter + 宏 + protoc-gen + smoke test crate；彼时的 ServiceHandler witness 无消费方，已于 #292 删除） |
@@ -21,11 +21,11 @@
 | **TD-004 α'** | ✓ | cred namespace 按 client_id；mock-loran rebind WARN |
 | **TD-006 multi-client RPC** | ✓ | mock-loran relay 精确投递 + sw-host stale peer cleanup + DOM/SW client lifecycle 修复（commit `301c58d6`） |
 | **Phase 7 data-stream 迁移** | 待完成 | `data-stream-peer-concurrent` 仍由自定义 Service Worker 直接执行松散、未验证的 wasm-bindgen JS/WASM；已降级为默认拒绝启动的 legacy 示例，迁入 signed `.actr` canonical loader 后才能恢复为当前示例 |
-| **Phase 8 CM 路径删除** | ✓ | 删除 `packages/actr-web/packages/web-sdk/src/actor.sw.js`（CM 旧版）+ `crates/actr-cli/assets/web-runtime/actor.sw.js`（同步副本）+ `packages/actr-web/scripts/transpile-component.sh`；将 `actor-wbg.sw.js` → `actor.sw.js`、`start-mock-wbg.sh` → `start-mock.sh`；`register_component_workload` → `register_guest_workload`；移除 `cli` 内 `ACTR_WEB_GUEST_MODE` env 选择器；保留 `host_*_async` 等 host imports（WBG 路径仍用） |
+| **Phase 8 CM 路径删除** | ✓ | 删除 `packages/actr-web/packages/web-sdk/src/actr.sw.js`（CM 旧版）+ `crates/actr-cli/assets/web-runtime/actr.sw.js`（同步副本）+ `packages/actr-web/scripts/transpile-component.sh`；将 `actr-wbg.sw.js` → `actr.sw.js`、`start-mock-wbg.sh` → `start-mock.sh`；`register_component_workload` → `register_guest_workload`；移除 `cli` 内 `ACTR_WEB_GUEST_MODE` env 选择器；保留 `host_*_async` 等 host imports（WBG 路径仍用） |
 
 **最终 MultiTab 结果**：**`SUITES='BasicFunction MultiTab' bash start-mock.sh` 12/12 全过**。`1-0 Basic Echo Connectivity` / `6-2 Concurrent Multi-Client` / `6-3 Close One Client` / `6-4 Refresh One Client` / `6-5 Multiple Server Instances` 全部包含在内。
 
-Option U 核心路径已跑通 —— jco / Component Model / JSPI 在浏览器主路径中全部绕开，echo 单 client + 多 client 都过。Phase 7 已复盘跳过，Phase 8 已完成。当前浏览器路径把 wasm-bindgen `*_bg.wasm` 作为 `.actr` 的签名 binary、把 JS glue 作为签名资源 `resources/glue.js`；单一 `actor.sw.js` 从验证后的包中提取二者并调用 `register_guest_workload`。早期 `.wbg/` sibling 布局仅是历史快照。
+Option U 核心路径已跑通 —— jco / Component Model / JSPI 在浏览器主路径中全部绕开，echo 单 client + 多 client 都过。Phase 7 已复盘跳过，Phase 8 已完成。当前浏览器路径把 wasm-bindgen `*_bg.wasm` 作为 `.actr` 的签名 binary、把 JS glue 作为签名资源 `resources/glue.js`；单一 `actr.sw.js` 从验证后的包中提取二者并调用 `register_guest_workload`。早期 `.wbg/` sibling 布局仅是历史快照。
 
 ---
 
@@ -140,16 +140,16 @@ WIT 类型 ↔ JsValue 映射由 `serde-wasm-bindgen` crate 提供，我们只�
 
 ```wit
 interface host {
-    call-raw: func(target: actor-id, body: list<u8>)
-        -> result<list<u8>, actor-error>;
-    discover: func(realm: u32, actor-type: string) -> actor-id;
+    call-raw: func(target: actr-id, body: list<u8>)
+        -> result<list<u8>, actr-error>;
+    discover: func(realm: u32, actr-type: string) -> actr-id;
     log: func(level: u32, msg: string);
 }
 
-record actor-id {
+record actr-id {
     realm: u32,
     serial-number: u64,
-    actr-type: actor-type,
+    actr-type: actr-type,
 }
 ```
 
@@ -157,10 +157,10 @@ record actor-id {
 ```rust
 // GENERATED — do not edit
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
-pub struct ActorId {
+pub struct ActrId {
     pub realm: u32,
     pub serial_number: u64,
-    pub actr_type: ActorType,
+    pub actr_type: ActrType,
 }
 ```
 
@@ -177,7 +177,7 @@ extern "C" {
         -> Result<js_sys::Promise, JsValue>;
 
     #[wasm_bindgen(js_name = actrHostDiscover, catch)]
-    fn __host_discover(realm: u32, actor_type: &str)
+    fn __host_discover(realm: u32, actr_type: &str)
         -> Result<js_sys::Promise, JsValue>;
 
     #[wasm_bindgen(js_name = actrHostLog)]
@@ -185,9 +185,9 @@ extern "C" {
 }
 
 pub async fn call_raw(
-    target: &super::types::ActorId,
+    target: &super::types::ActrId,
     body: Vec<u8>,
-) -> Result<Vec<u8>, super::types::ActorError> {
+) -> Result<Vec<u8>, super::types::ActrError> {
     let js_target = serde_wasm_bindgen::to_value(target)
         .map_err(serde_err)?;
     let js_body = serde_wasm_bindgen::to_value(&body)
@@ -199,8 +199,8 @@ pub async fn call_raw(
     serde_wasm_bindgen::from_value(js_result).map_err(serde_err)
 }
 
-pub async fn discover(realm: u32, actor_type: &str) -> ActorId {
-    let js_promise = __host_discover(realm, actor_type).unwrap();
+pub async fn discover(realm: u32, actr_type: &str) -> ActrId {
+    let js_promise = __host_discover(realm, actr_type).unwrap();
     let js_result = JsFuture::from(js_promise).await.unwrap();
     serde_wasm_bindgen::from_value(js_result).unwrap()
 }
@@ -214,7 +214,7 @@ pub fn log(level: u32, msg: &str) {
 ```rust
 use actr_web_abi::guest as host;
 
-async fn handle_echo(msg: &[u8]) -> Result<Vec<u8>, ActorError> {
+async fn handle_echo(msg: &[u8]) -> Result<Vec<u8>, ActrError> {
     host::log(INFO, "echo handler");
     let peer = host::discover(0, "acme/EchoService@0.1.0").await;
     host::call_raw(&peer, msg.to_vec()).await
@@ -329,7 +329,7 @@ Option U 核心路径已落地（Phase 0-4 完成，BasicFunction 6/6 PASS）。
 
 - **α（async mutex 串行化）**：改一处 `Mutex<()>` 加锁，快速止血。MultiTab 6-2/6-3/6-4 应全过。**不并发**。
 - **γ（request_id 多 ctx）**：WIT 层加 request-id 参数；host imports 按 id 查 ctx；真并发。改动面更大。
-- **建议先 α 再（如有需要）γ**。α 实际吞吐对 actor 场景可能够用 —— 每个 actor 一个 dispatch 排队不是大问题，除非有大量跨 actor 并发。
+- **建议先 α 再（如有需要）γ**。α 实际吞吐对 actr 场景可能够用 —— 每个 actr 一个 dispatch 排队不是大问题，除非有大量跨 actr 并发。
 
 **第二步：α 实施（如选 α）**
 

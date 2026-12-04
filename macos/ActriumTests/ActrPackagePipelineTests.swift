@@ -101,9 +101,9 @@ struct ActrPackagePipelineTests {
             idempotencyKey: "create-1"
         )
 
-        #expect(first.actorId == retried.actorId)
+        #expect(first.actrId == retried.actrId)
         #expect(retried.packageDigest == "sha256-a")
-        #expect(store.knownDigest(actorId: first.actorId) == "sha256-a")
+        #expect(store.knownDigest(actrId: first.actrId) == "sha256-a")
     }
 
     @Test func serviceCreate_newKeyCreatesDistinctInstance() async throws {
@@ -123,11 +123,11 @@ struct ActrPackagePipelineTests {
             idempotencyKey: "create-2"
         )
 
-        #expect(first.actorId != second.actorId)
-        #expect(first.actorId.hasPrefix("actr-local-"))
+        #expect(first.actrId != second.actrId)
+        #expect(first.actrId.hasPrefix("actr-local-"))
     }
 
-    @Test func serviceRecover_matchesPersistedActorAndDigest() async throws {
+    @Test func serviceRecover_matchesPersistedActrAndDigest() async throws {
         let (store, storeURL) = makeStore()
         defer { try? FileManager.default.removeItem(at: storeURL) }
 
@@ -138,11 +138,11 @@ struct ActrPackagePipelineTests {
             idempotencyKey: "create-1"
         )
         let recovered = try await store.serviceRecover(
-            actorId: created.actorId,
+            actrId: created.actrId,
             expectedPackageDigest: "sha256-a"
         )
 
-        #expect(recovered.actorId == created.actorId)
+        #expect(recovered.actrId == created.actrId)
         #expect(recovered.packageDigest == "sha256-a")
     }
 
@@ -159,25 +159,25 @@ struct ActrPackagePipelineTests {
 
         await #expect(throws: ActrServiceInstanceError.self) {
             try await store.serviceRecover(
-                actorId: created.actorId,
+                actrId: created.actrId,
                 expectedPackageDigest: "sha256-other"
             )
         }
     }
 
-    @Test func serviceRecover_unknownActorThrowsServiceNotFound() async {
+    @Test func serviceRecover_unknownActrThrowsServiceNotFound() async {
         let (store, storeURL) = makeStore()
         defer { try? FileManager.default.removeItem(at: storeURL) }
 
         await #expect(throws: ActrServiceInstanceError.self) {
             try await store.serviceRecover(
-                actorId: "actr-local-missing",
+                actrId: "actr-local-missing",
                 expectedPackageDigest: "sha256-a"
             )
         }
     }
 
-    @Test func resolveActorId_usesAddressLabelTail() async throws {
+    @Test func resolveActrId_usesAddressLabelTail() async throws {
         let (store, storeURL) = makeStore()
         defer { try? FileManager.default.removeItem(at: storeURL) }
 
@@ -188,12 +188,12 @@ struct ActrPackagePipelineTests {
             idempotencyKey: "create-1"
         )
         let address = try #require(URL(string:
-            "actr://test.actr.alt/\(created.actorId.suffix(12))"
+            "actr://test.actr.alt/\(created.actrId.suffix(12))"
         ))
 
-        #expect(store.resolveActorId(byAddressLabel: address.lastPathComponent) == created.actorId)
+        #expect(store.resolveActrId(byAddressLabel: address.lastPathComponent) == created.actrId)
         // The old `pathComponents.first` bug must not resolve anything.
-        #expect(store.resolveActorId(byAddressLabel: address.pathComponents.first ?? "") == nil)
+        #expect(store.resolveActrId(byAddressLabel: address.pathComponents.first ?? "") == nil)
     }
 
     @Test func instanceStore_persistsAcrossReopen() async throws {
@@ -208,12 +208,12 @@ struct ActrPackagePipelineTests {
         )
 
         let reopened = MockActrServiceInstanceStore(storeURL: storeURL)
-        #expect(reopened.knownDigest(actorId: created.actorId) == "sha256-a")
-        #expect(reopened.resolveActorId(byAddressLabel: String(created.actorId.suffix(12))) == created.actorId)
+        #expect(reopened.knownDigest(actrId: created.actrId) == "sha256-a")
+        #expect(reopened.resolveActrId(byAddressLabel: String(created.actrId.suffix(12))) == created.actrId)
     }
 
     @Test func errorDescriptions_useStableCodes() {
-        #expect(ActrServiceInstanceError.instanceNotFound(actorId: "a")
+        #expect(ActrServiceInstanceError.instanceNotFound(actrId: "a")
             .localizedDescription.contains("SERVICE_NOT_FOUND"))
         #expect(ActrServiceInstanceError.digestMismatch(expected: "a", actual: "b")
             .localizedDescription.contains("PACKAGE_DIGEST_MISMATCH"))
@@ -377,7 +377,7 @@ struct ActrPackagePipelineTests {
         try """
         format = "actr-package/2"
 
-        [actor]
+        [actr]
         publisher = "publisher.example"
         name = "demo"
         version = "0.0.1"

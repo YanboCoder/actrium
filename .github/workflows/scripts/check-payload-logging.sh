@@ -24,7 +24,7 @@ if ! [ -d crates/actr-hyper ]; then
 fi
 
 # Variables treated as payload (issue #484 scope: identifiers such as actr_id /
-# actor_id / realm_id and network metadata are intentionally NOT included).
+# actr_id / realm_id and network metadata are intentionally NOT included).
 PAYLOAD_VARS='envelope|payload|message|data|body'
 
 # The macro-name prefix is `tracing::` OR bare: several crates/actr-hyper modules

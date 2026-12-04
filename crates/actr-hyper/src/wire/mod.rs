@@ -23,11 +23,11 @@ pub(crate) fn ensure_tls_provider() {
 /// Adapter from SignalingClient to KeyFetcher
 ///
 /// `KeyFetcher::fetch_key` only accepts `key_id`, while `SignalingClient::get_signing_key` also
-/// requires `actor_id` and `credential`. This adapter holds the context and forwards calls to the
+/// requires `actr_id` and `credential`. This adapter holds the context and forwards calls to the
 /// underlying signaling client.
 pub(crate) struct SignalingKeyFetcher {
     pub(crate) client: std::sync::Arc<dyn webrtc::SignalingClient>,
-    pub(crate) actor_id: ActrId,
+    pub(crate) actr_id: ActrId,
     pub(crate) credential: AIdCredential,
 }
 
@@ -35,7 +35,7 @@ pub(crate) struct SignalingKeyFetcher {
 impl KeyFetcher for SignalingKeyFetcher {
     async fn fetch_key(&self, key_id: u32) -> crate::error::HyperResult<(u32, Vec<u8>)> {
         self.client
-            .get_signing_key(self.actor_id.clone(), self.credential.clone(), key_id)
+            .get_signing_key(self.actr_id.clone(), self.credential.clone(), key_id)
             .await
             .map_err(|e| {
                 tracing::warn!(key_id, error = ?e, "SignalingKeyFetcher: failed to fetch Issuer public key via signaling");

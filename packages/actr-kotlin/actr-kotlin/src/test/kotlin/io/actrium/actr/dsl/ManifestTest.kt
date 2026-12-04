@@ -25,7 +25,7 @@ class ManifestTest {
         override fun packageType(manifestPath: String): ActrType {
             packageTypePath = manifestPath
             packageTypeError?.let { throw it }
-            return ActrType("acme", "test-actor", "1.0.0")
+            return ActrType("acme", "test-actr", "1.0.0")
         }
 
         override fun resolveDependency(
@@ -58,7 +58,7 @@ class ManifestTest {
 
         assertEquals(path.pathString, resolver.packageTypePath)
         assertEquals("acme", pkgType.publisher)
-        assertEquals("test-actor", pkgType.name)
+        assertEquals("test-actr", pkgType.name)
         assertEquals("1.0.0", pkgType.version)
     }
 
@@ -88,7 +88,7 @@ class ManifestTest {
         val pkgType = manifest.packageType()
 
         assertEquals("acme", pkgType.publisher)
-        assertEquals("test-actor", pkgType.name)
+        assertEquals("test-actr", pkgType.name)
         assertEquals("1.0.0", pkgType.version)
     }
 
@@ -101,7 +101,7 @@ class ManifestTest {
 
         assertEquals(path.pathString, resolver.packageTypePath)
         assertEquals("acme", pkgType.publisher)
-        assertEquals("test-actor", pkgType.name)
+        assertEquals("test-actr", pkgType.name)
         assertEquals("1.0.0", pkgType.version)
     }
 
@@ -114,7 +114,7 @@ class ManifestTest {
 
         assertEquals(file.absolutePath, resolver.packageTypePath)
         assertEquals("acme", pkgType.publisher)
-        assertEquals("test-actor", pkgType.name)
+        assertEquals("test-actr", pkgType.name)
     }
 
     @Test

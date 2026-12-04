@@ -82,8 +82,8 @@ pub type ActrCallCallback = extern "C" fn(
 
 pub type ActrDiscoverCallback = extern "C" fn(
     status: i32,
-    actor_id_ptr: *const c_char,
-    actor_id_len: usize,
+    actr_id_ptr: *const c_char,
+    actr_id_len: usize,
     error_ptr: *const c_char,
     error_len: usize,
     user_data: *mut c_void,
@@ -451,42 +451,42 @@ pub unsafe extern "C" fn actr_node_from_config(
     })
 }
 
-// ── node: with_actor_type (synchronous) ─────────────────────────────────────
+// ── node: with_actr_type (synchronous) ─────────────────────────────────────
 
-/// Override a linked node's actor identity before attaching a workload.
+/// Override a linked node's actr identity before attaching a workload.
 ///
-/// Returns a replacement `ActrNodeInitHandle`, or null when the input actor
+/// Returns a replacement `ActrNodeInitHandle`, or null when the input actr
 /// type is invalid or the supplied handle is stale or has the wrong state. The
-/// actor type must be `publisher/program@version` and satisfies the protocol
+/// actr type must be `publisher/program@version` and satisfies the protocol
 /// identity validation rules.
 ///
 /// # Safety
 ///
 /// `init_handle` must be a valid `ActrNodeInitHandle` that has not been
-/// consumed. `actor_type_ptr` must point to `actor_type_len` valid UTF-8 bytes
-/// (or be null with `actor_type_len == 0`).
+/// consumed. `actr_type_ptr` must point to `actr_type_len` valid UTF-8 bytes
+/// (or be null with `actr_type_len == 0`).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn actr_node_with_actor_type(
+pub unsafe extern "C" fn actr_node_with_actr_type(
     init_handle: *mut c_void,
-    actor_type_ptr: *const c_char,
-    actor_type_len: usize,
+    actr_type_ptr: *const c_char,
+    actr_type_len: usize,
 ) -> *mut c_void {
     catch_unwind_ptr(|| {
-        // SAFETY: the function's contract requires `actor_type_ptr` to be
-        // readable for `actor_type_len` bytes whenever it is non-null.
-        let actor_type_str = match unsafe { decode_str(actor_type_ptr, actor_type_len) } {
-            Ok(actor_type) => actor_type,
+        // SAFETY: the function's contract requires `actr_type_ptr` to be
+        // readable for `actr_type_len` bytes whenever it is non-null.
+        let actr_type_str = match unsafe { decode_str(actr_type_ptr, actr_type_len) } {
+            Ok(actr_type) => actr_type,
             Err(_) => return std::ptr::null_mut(),
         };
-        let actor_type = match ActrType::from_string_repr(&actor_type_str) {
-            Ok(actor_type) => actor_type,
+        let actr_type = match ActrType::from_string_repr(&actr_type_str) {
+            Ok(actr_type) => actr_type,
             Err(_) => return std::ptr::null_mut(),
         };
         let node = match take_init(init_handle) {
             Some(node) => node,
             None => return std::ptr::null_mut(),
         };
-        box_init(node.with_actor_type(actor_type))
+        box_init(node.with_actr_type(actr_type))
     })
 }
 
@@ -897,7 +897,7 @@ pub unsafe extern "C" fn actr_ref_discover(
                         if ptr.is_null() {
                             emit_discover_error(
                                 GENERIC_ERROR,
-                                "failed to allocate actor ID buffer",
+                                "failed to allocate actr ID buffer",
                                 callback,
                                 ud as *mut c_void,
                             );
@@ -935,7 +935,7 @@ pub unsafe extern "C" fn actr_ref_discover(
 /// actr-cabi runtime worker threads, may re-enter actr-cabi, must not unwind,
 /// and every buffer it receives is valid only for the duration of the call —
 /// copy before returning. `chunk_flags` bit `0x01` indicates that
-/// `timestamp_ms` is set. `sender_id` is the sending actor's
+/// `timestamp_ms` is set. `sender_id` is the sending actr's
 /// `to_string_repr()` form. Metadata entries are forwarded as borrowed key /
 /// value pairs in the callback's `metadata_ptr` array.
 ///
@@ -1214,7 +1214,7 @@ pub unsafe extern "C" fn actr_free_bytes(ptr: *mut u8, len: usize) {
 ///
 /// `len` is the content length in bytes WITHOUT the NUL terminator — the
 /// same value the crate reported to the callback (e.g. `error_len`,
-/// `actor_id_len`). It matches `alloc_cstring`, which allocates
+/// `actr_id_len`). It matches `alloc_cstring`, which allocates
 /// `len + 1` bytes (content + implicit NUL); this function reconstructs
 /// the full allocation as `len + 1` before deallocating.
 ///

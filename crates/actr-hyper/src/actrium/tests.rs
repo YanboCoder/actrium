@@ -69,13 +69,13 @@ fn service_key() -> SigningKey {
 
 fn peer_context(local: &ActrId, peer: &ActrId, peer_key: &SigningKey) -> Arc<VerifiedPeerContext> {
     Arc::new(VerifiedPeerContext {
-        local_actor_id: local.clone(),
-        peer_actor_id: peer.clone(),
-        peer_actor_type: front_type(),
+        local_actr_id: local.clone(),
+        peer_actr_id: peer.clone(),
+        peer_actr_type: front_type(),
         peer_member: "member-1".into(),
         peer_client_key: "key-1".into(),
         peer_role: "owner".into(),
-        peer_actor_public_key: peer_key.verifying_key().to_bytes().to_vec(),
+        peer_actr_public_key: peer_key.verifying_key().to_bytes().to_vec(),
         channel_id: "channel-1".into(),
         channel_generation: 1,
         transcript_digest: vec![9; 32],
@@ -101,7 +101,7 @@ struct TestPolicies;
 impl actrium_runtime::MembershipProvider for TestPolicies {
     async fn principal(
         &self,
-        _front_actor_id: &str,
+        _front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<Principal>, SessionError> {
@@ -153,7 +153,7 @@ impl actrium_runtime::PrivacyPolicy for TestPolicies {
     async fn evaluate(&self, context: PrivacyContext) -> Result<PrivacyDecision, SessionError> {
         Ok(PrivacyDecision {
             state: PrivacyState {
-                actor_state_digest: vec![1; 32],
+                actr_state_digest: vec![1; 32],
                 application_state_digest: vec![2; 32],
                 assurance_digest: vec![3; 32],
                 expires_at_epoch_secs: now() + 3600,
@@ -188,10 +188,10 @@ impl actrium_runtime::ResourceQuota for TestPolicies {
 
 fn service() -> InMemorySessionService {
     let config = ServiceConfig {
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         runtime_instance_id: "runtime-1".into(),
         service_signing_key: service_key(),
-        allowed_front_actor_types: BTreeSet::from([front_type().to_string_repr()]),
+        allowed_front_actr_types: BTreeSet::from([front_type().to_string_repr()]),
         program: ProgramRelease {
             publisher: "example.com".into(),
             name: "documents".into(),
@@ -229,8 +229,8 @@ fn service() -> InMemorySessionService {
 fn attach_request(channel: &VerifiedPeerContext) -> AttachRequest {
     AttachRequest {
         attach_id: "attach-1".into(),
-        front_actor_id: front_id().to_string_repr(),
-        service_actor_id: service_id().to_string_repr(),
+        front_actr_id: front_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: channel.channel_id.clone(),
         channel_transcript_digest: channel.transcript_digest.clone(),
         program: ProgramRelease {
@@ -276,8 +276,8 @@ fn dispatch_request<'a>(
 ) -> IncomingDispatchRequest<'a> {
     let front = front_id();
     let caller = Box::leak(Box::new(front));
-    let actor_type = Box::leak(Box::new(front_type()));
-    IncomingDispatchRequest::new(envelope, Some((caller, Some(actor_type))))
+    let actr_type = Box::leak(Box::new(front_type()));
+    IncomingDispatchRequest::new(envelope, Some((caller, Some(actr_type))))
         .with_peer_context(context)
 }
 
@@ -344,7 +344,7 @@ fn signed_business_request_on_channel(
     let mut request = BusinessRequest {
         session_id: response.session_id.clone(),
         lease_epoch: response.lease_epoch,
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: channel_id.into(),
         route: route.into(),
         capability: READ.into(),
@@ -412,7 +412,7 @@ async fn attach_business_call_and_response_proof_round_trip() {
     let input = BusinessRequest {
         session_id: attach.session_id.clone(),
         lease_epoch: attach.lease_epoch,
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: "channel-1".into(),
         route: ROUTE.into(),
         capability: READ.into(),
@@ -512,8 +512,8 @@ async fn declared_front_event_reaches_listener_without_opening_rpcs() {
 
     let listener = Arc::new(RecordingListener::default());
     let router = crate::FrontEventRouter::new(["documents.changed".into()], listener.clone());
-    let service_actor = service_id();
-    router.set_service(Some(service_actor.clone()));
+    let service_actr = service_id();
+    router.set_service(Some(service_actr.clone()));
     let (_registry, guard) =
         ActriumServiceRegistry::new(service(), Arc::new(PeerShared::default()));
     let guard = guard.with_front_events(router.clone());
@@ -528,13 +528,13 @@ async fn declared_front_event_reaches_listener_without_opening_rpcs() {
     guard
         .check(IncomingDispatchRequest::new(
             &event,
-            Some((&service_actor, None)),
+            Some((&service_actr, None)),
         ))
         .await
-        .expect_err("events still require a verified Actor channel");
+        .expect_err("events still require a verified Actr channel");
     guard
         .check(
-            IncomingDispatchRequest::new(&event, Some((&service_actor, None)))
+            IncomingDispatchRequest::new(&event, Some((&service_actr, None)))
                 .with_peer_context(Some(front_context())),
         )
         .await
@@ -544,7 +544,7 @@ async fn declared_front_event_reaches_listener_without_opening_rpcs() {
         events: Some(router),
     };
     let context = actr_framework::test_support::DummyContext::new(front_id())
-        .with_caller_id(service_actor.clone());
+        .with_caller_id(service_actr.clone());
     <crate::FrontWorkload as actr_framework::MessageDispatcher>::dispatch(
         &workload,
         event.clone(),
@@ -566,7 +566,7 @@ async fn declared_front_event_reaches_listener_without_opening_rpcs() {
     };
     guard
         .check(
-            IncomingDispatchRequest::new(&rpc, Some((&service_actor, None)))
+            IncomingDispatchRequest::new(&rpc, Some((&service_actr, None)))
                 .with_peer_context(Some(front_context())),
         )
         .await
@@ -577,7 +577,7 @@ async fn declared_front_event_reaches_listener_without_opening_rpcs() {
     };
     guard
         .check(
-            IncomingDispatchRequest::new(&undeclared, Some((&service_actor, None)))
+            IncomingDispatchRequest::new(&undeclared, Some((&service_actr, None)))
                 .with_peer_context(Some(front_context())),
         )
         .await
@@ -686,7 +686,7 @@ async fn tampered_requests_and_responses_are_rejected() {
     let input = BusinessRequest {
         session_id: attach.session_id.clone(),
         lease_epoch: attach.lease_epoch,
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: "channel-1".into(),
         route: ROUTE.into(),
         capability: READ.into(),
@@ -787,7 +787,7 @@ async fn heartbeat_status_and_stream_chunks_use_the_same_guard() {
     let mut request = BusinessRequest {
         session_id: attach.session_id.clone(),
         lease_epoch: attach.lease_epoch,
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: "channel-1".into(),
         route: ROUTE.into(),
         capability: READ.into(),
@@ -825,7 +825,7 @@ fn pending_call(attach: &AttachResponse, secret: &SessionSecret) -> PendingCall 
     let request = BusinessRequest {
         session_id: attach.session_id.clone(),
         lease_epoch: attach.lease_epoch,
-        service_actor_id: service_id().to_string_repr(),
+        service_actr_id: service_id().to_string_repr(),
         channel_id: "channel-1".into(),
         route: ROUTE.into(),
         capability: READ.into(),

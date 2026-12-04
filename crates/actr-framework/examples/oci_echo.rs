@@ -6,7 +6,7 @@ mod guest {
     use std::sync::{Arc, Mutex};
 
     use actr_framework::{Context, Dest, MessageDispatcher, Workload};
-    use actr_protocol::{ActorResult, ActrError, DataChunk, PayloadType, RpcEnvelope};
+    use actr_protocol::{ActrError, ActrResult, DataChunk, PayloadType, RpcEnvelope};
     use async_trait::async_trait;
     use bytes::Bytes;
 
@@ -28,7 +28,7 @@ mod guest {
     impl Workload for Echo {
         type Dispatcher = Self;
 
-        async fn on_start<C: Context>(&self, _: &C) -> ActorResult<()> {
+        async fn on_start<C: Context>(&self, _: &C) -> ActrResult<()> {
             if std::env::var("ACTR_ECHO_EXHAUST_MEMORY").as_deref() == Ok("start") {
                 allocate_past_memory_limit();
             }
@@ -60,7 +60,7 @@ mod guest {
             workload: &Self,
             request: RpcEnvelope,
             context: &C,
-        ) -> ActorResult<Bytes> {
+        ) -> ActrResult<Bytes> {
             match request.route_key.as_str() {
                 "echo.Echo.Ping" => {
                     workload.calls.fetch_add(1, Ordering::Relaxed);
@@ -94,6 +94,12 @@ mod guest {
                     Ok(Bytes::new())
                 }
                 "echo.Echo.Fetch" => context.https_request("health", Bytes::new()).await,
+                "echo.Echo.OpenEventStream" => {
+                    let body = Bytes::from(vec![b' '; 3 * 1024 * 1024]);
+                    let handle = context.https_stream_open("events", body).await?;
+                    context.https_stream_close(&handle).await?;
+                    Ok(Bytes::new())
+                }
                 "echo.Echo.StreamListen" => {
                     let snapshot = Arc::clone(&workload.stream_snapshot);
                     context
@@ -131,7 +137,7 @@ mod guest {
 
 #[cfg(all(unix, feature = "oci-guest"))]
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> actr_protocol::ActorResult<()> {
+async fn main() -> actr_protocol::ActrResult<()> {
     if std::env::var("ACTR_ECHO_EXHAUST_MEMORY").as_deref() == Ok("handshake") {
         guest::allocate_past_memory_limit();
     }

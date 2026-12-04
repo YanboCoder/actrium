@@ -4,7 +4,7 @@
 //! for unit tests that need a context but do not exercise transport logic.
 
 use crate::{Context, Dest, MaybeSendBoxFuture, MaybeSendSync, MediaSample};
-use actr_protocol::{ActorResult, ActrError, ActrId, ActrType, RpcRequest};
+use actr_protocol::{ActrError, ActrId, ActrResult, ActrType, RpcRequest};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 
@@ -63,24 +63,24 @@ impl Context for DummyContext {
         _target: &Dest,
         _request: R,
         _timeout_ms: i64,
-    ) -> ActorResult<R::Response> {
+    ) -> ActrResult<R::Response> {
         Err(Self::not_implemented("DummyContext::call"))
     }
 
-    async fn tell<R: RpcRequest>(&self, _target: &Dest, _message: R) -> ActorResult<()> {
+    async fn tell<R: RpcRequest>(&self, _target: &Dest, _message: R) -> ActrResult<()> {
         Err(Self::not_implemented("DummyContext::tell"))
     }
 
-    async fn register_stream<F>(&self, _stream_id: String, _callback: F) -> ActorResult<()>
+    async fn register_stream<F>(&self, _stream_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(actr_protocol::DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActorResult<()>>
+        F: Fn(actr_protocol::DataChunk, ActrId) -> MaybeSendBoxFuture<'static, ActrResult<()>>
             + MaybeSendSync
             + 'static,
     {
         Ok(())
     }
 
-    async fn unregister_stream(&self, _stream_id: &str) -> ActorResult<()> {
+    async fn unregister_stream(&self, _stream_id: &str) -> ActrResult<()> {
         Ok(())
     }
 
@@ -89,11 +89,11 @@ impl Context for DummyContext {
         _target: &Dest,
         _chunk: actr_protocol::DataChunk,
         _payload_type: actr_protocol::PayloadType,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("DummyContext::send_data_chunk"))
     }
 
-    async fn discover_route_candidate(&self, _target_type: &ActrType) -> ActorResult<ActrId> {
+    async fn discover_route_candidate(&self, _target_type: &ActrType) -> ActrResult<ActrId> {
         Err(Self::not_implemented(
             "DummyContext::discover_route_candidate",
         ))
@@ -105,18 +105,18 @@ impl Context for DummyContext {
         _route_key: &str,
         _payload: bytes::Bytes,
         _timeout_ms: i64,
-    ) -> ActorResult<bytes::Bytes> {
+    ) -> ActrResult<bytes::Bytes> {
         Err(Self::not_implemented("DummyContext::call_raw"))
     }
 
-    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActorResult<()>
+    async fn register_media_track<F>(&self, _track_id: String, _callback: F) -> ActrResult<()>
     where
-        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActorResult<()>> + Send + Sync + 'static,
+        F: Fn(MediaSample, ActrId) -> BoxFuture<'static, ActrResult<()>> + Send + Sync + 'static,
     {
         Ok(())
     }
 
-    async fn unregister_media_track(&self, _track_id: &str) -> ActorResult<()> {
+    async fn unregister_media_track(&self, _track_id: &str) -> ActrResult<()> {
         Ok(())
     }
 
@@ -125,7 +125,7 @@ impl Context for DummyContext {
         _target: &Dest,
         _track_id: &str,
         _sample: MediaSample,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("DummyContext::send_media_sample"))
     }
 
@@ -135,11 +135,11 @@ impl Context for DummyContext {
         _track_id: &str,
         _codec: &str,
         _media_type: &str,
-    ) -> ActorResult<()> {
+    ) -> ActrResult<()> {
         Err(Self::not_implemented("DummyContext::add_media_track"))
     }
 
-    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActorResult<()> {
+    async fn remove_media_track(&self, _target: &Dest, _track_id: &str) -> ActrResult<()> {
         Err(Self::not_implemented("DummyContext::remove_media_track"))
     }
 }

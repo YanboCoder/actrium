@@ -47,19 +47,19 @@ struct TestMembership;
 impl MembershipProvider for TestMembership {
     async fn principal(
         &self,
-        front_actor_id: &str,
+        front_actr_id: &str,
         member: &str,
         client_key: &str,
     ) -> Result<Option<Principal>, SessionError> {
         Ok(
-            (front_actor_id == "front" && member == "member" && client_key == "client").then(
-                || Principal {
+            (front_actr_id == "front" && member == "member" && client_key == "client").then(|| {
+                Principal {
                     member: member.into(),
                     client_key: client_key.into(),
                     role: MemberRole::Owner,
                     capabilities: BTreeSet::from([READ.into()]),
-                },
-            ),
+                }
+            }),
         )
     }
 }
@@ -111,7 +111,7 @@ impl PrivacyPolicy for TestPrivacy {
     async fn evaluate(&self, context: PrivacyContext) -> Result<PrivacyDecision, SessionError> {
         Ok(PrivacyDecision {
             state: PrivacyState {
-                actor_state_digest: test_digest("actor-state"),
+                actr_state_digest: test_digest("actr-state"),
                 application_state_digest: test_digest("application-state"),
                 assurance_digest: test_digest("assurance"),
                 expires_at_epoch_secs: CREDENTIAL_EXPIRY,
@@ -179,12 +179,12 @@ impl Fixture {
         VerifiedChannel {
             channel_id: id.into(),
             channel_transcript_digest: test_digest(id),
-            peer_actor_id: "front".into(),
-            peer_actor_type: "actrium.front".into(),
+            peer_actr_id: "front".into(),
+            peer_actr_type: "actrium.front".into(),
             peer_member: "member".into(),
             peer_client_key: "client".into(),
             peer_role: MemberRole::Owner,
-            peer_actor_public_key: self.front_key.verifying_key().to_bytes().to_vec(),
+            peer_actr_public_key: self.front_key.verifying_key().to_bytes().to_vec(),
             peer_credential_expires_at_epoch_secs: CREDENTIAL_EXPIRY,
             local_runtime_instance_id: "runtime".into(),
             peer_runtime_instance_id: format!("front-runtime-{id}"),
@@ -195,8 +195,8 @@ impl Fixture {
     fn attach_request(&self, channel: &VerifiedChannel, id: &str) -> AttachRequest {
         let mut request = AttachRequest {
             attach_id: id.into(),
-            front_actor_id: "front".into(),
-            service_actor_id: "service".into(),
+            front_actr_id: "front".into(),
+            service_actr_id: "service".into(),
             channel_id: channel.channel_id.clone(),
             channel_transcript_digest: channel.channel_transcript_digest.clone(),
             program: program(),
@@ -223,7 +223,7 @@ impl Fixture {
         let mut request = BusinessRequest {
             session_id: outcome.response.session_id.clone(),
             lease_epoch: outcome.response.lease_epoch,
-            service_actor_id: "service".into(),
+            service_actr_id: "service".into(),
             channel_id: channel.channel_id.clone(),
             route: "documents/read".into(),
             capability: READ.into(),
@@ -269,10 +269,10 @@ impl Fixture {
 
 fn service_config() -> ServiceConfig {
     ServiceConfig {
-        service_actor_id: "service".into(),
+        service_actr_id: "service".into(),
         runtime_instance_id: "runtime".into(),
         service_signing_key: test_key("service"),
-        allowed_front_actor_types: BTreeSet::from(["actrium.front".into()]),
+        allowed_front_actr_types: BTreeSet::from(["actrium.front".into()]),
         program: program(),
         package_digest: test_digest("package"),
         guest_digest: test_digest("guest"),

@@ -1,6 +1,6 @@
-//! Actor access control list
+//! Actr access control list
 //!
-//! Defines data structures for actor permission control
+//! Defines data structures for actr permission control
 use anyhow::Result;
 
 use prost::Message;
@@ -12,16 +12,16 @@ use crate::storage::db::get_database;
 use actr_protocol::realm_membership::Role;
 use actr_protocol::{Acl, ActrId, acl_rule};
 
-const ANONYMOUS_ACTOR_TYPE: &str = "ANONCLNT";
-const VOICE_ACTOR_TYPE: &str = "VOICE";
-const CHAT_ACTOR_TYPE: &str = "CHAT";
+const ANONYMOUS_ACTR_TYPE: &str = "ANONCLNT";
+const VOICE_ACTR_TYPE: &str = "VOICE";
+const CHAT_ACTR_TYPE: &str = "CHAT";
 const MOCK_REALM: &str = "mock@example.com";
 
-/// Actor access control list
+/// Actr access control list
 ///
-/// Manages access permissions between different actor types
+/// Manages access permissions between different actr types
 #[derive(Debug, Serialize, Deserialize, Default)]
-pub struct ActorAcl {
+pub struct ActrAcl {
     pub rowid: Option<i64>,
     /// Target (accessed party) Realm name
     pub realm: String,
@@ -32,7 +32,7 @@ pub struct ActorAcl {
     pub access: bool,
 }
 
-impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for ActorAcl {
+impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for ActrAcl {
     fn from_row(row: &'r sqlx::sqlite::SqliteRow) -> Result<Self, sqlx::Error> {
         use sqlx::Row;
         Ok(Self {
@@ -46,7 +46,7 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for ActorAcl {
     }
 }
 
-impl ActorAcl {
+impl ActrAcl {
     /// Create a new access control rule
     pub fn new(realm: String, from_type: String, to_type: String, access: bool) -> Self {
         // When no source realm is explicitly specified, defaults to same-realm only
@@ -86,7 +86,7 @@ impl ActorAcl {
         if let Some(rowid) = self.rowid {
             // Update existing record
             sqlx::query(
-                "UPDATE actoracl
+                "UPDATE actr_acl
                  SET realm = ?, source_realm = ?, from_type = ?, to_type = ?, access = ?,
                      owner_key_id = NULL
                  WHERE rowid = ?",
@@ -105,7 +105,7 @@ impl ActorAcl {
             // A policy coordinate has exactly one effective rule. Repeated
             // registration replaces it instead of creating row-order semantics.
             let new_rowid: i64 = sqlx::query_scalar(
-                "INSERT INTO actoracl (realm, source_realm, from_type, to_type, access)
+                "INSERT INTO actr_acl (realm, source_realm, from_type, to_type, access)
                  VALUES (?, ?, ?, ?, ?)
                  ON CONFLICT DO UPDATE SET access = excluded.access, owner_key_id = NULL
                  RETURNING rowid",
@@ -136,7 +136,7 @@ impl ActorAcl {
         let db = get_database();
         let pool = db.get_pool();
 
-        let result = sqlx::query("DELETE FROM actoracl WHERE rowid = ?")
+        let result = sqlx::query("DELETE FROM actr_acl WHERE rowid = ?")
             .bind(id)
             .execute(pool)
             .await?;
@@ -162,9 +162,9 @@ impl ActorAcl {
         let db = get_database();
         let pool = db.get_pool();
 
-        let result = sqlx::query_as::<_, ActorAcl>(
+        let result = sqlx::query_as::<_, ActrAcl>(
             "SELECT rowid, realm, source_realm, from_type, to_type, access
-             FROM actoracl
+             FROM actr_acl
              WHERE rowid = ?",
         )
         .bind(id)
@@ -179,9 +179,9 @@ impl ActorAcl {
         let db = get_database();
         let pool = db.get_pool();
 
-        let acls = sqlx::query_as::<_, ActorAcl>(
+        let acls = sqlx::query_as::<_, ActrAcl>(
             "SELECT rowid, realm, source_realm, from_type, to_type, access
-             FROM actoracl
+             FROM actr_acl
              WHERE realm = ?",
         )
         .bind(realm)
@@ -201,9 +201,9 @@ impl ActorAcl {
         let db = get_database();
         let pool = db.get_pool();
 
-        let result = sqlx::query_as::<_, ActorAcl>(
+        let result = sqlx::query_as::<_, ActrAcl>(
             "SELECT rowid, realm, source_realm, from_type, to_type, access
-             FROM actoracl
+             FROM actr_acl
              WHERE realm = ?
                AND (source_realm = ? OR source_realm IS NULL)
                AND from_type = ?
@@ -222,7 +222,7 @@ impl ActorAcl {
         Ok(result)
     }
 
-    /// Atomically replace every ACL rule owned by one target actor type.
+    /// Atomically replace every ACL rule owned by one target actr type.
     pub async fn replace_for_target(
         realm: &str,
         to_type: &str,
@@ -276,7 +276,7 @@ impl ActorAcl {
             ));
         }
 
-        sqlx::query("DELETE FROM actoracl WHERE realm = ? AND to_type = ?")
+        sqlx::query("DELETE FROM actr_acl WHERE realm = ? AND to_type = ?")
             .bind(realm)
             .bind(to_type)
             .execute(&mut **transaction)
@@ -284,7 +284,7 @@ impl ActorAcl {
 
         for rule in rules {
             sqlx::query(
-                "INSERT INTO actoracl
+                "INSERT INTO actr_acl
                     (realm, source_realm, from_type, to_type, access, owner_key_id)
                  VALUES (?, ?, ?, ?, ?, ?)
                  ON CONFLICT DO UPDATE SET access = excluded.access,
@@ -312,7 +312,7 @@ impl ActorAcl {
         program: &str,
     ) -> Result<(), RealmError> {
         let unapproved: Option<String> = sqlx::query_scalar(
-            "SELECT a.to_type FROM actoracl a
+            "SELECT a.to_type FROM actr_acl a
              WHERE a.realm = ?1 AND substr(a.to_type, 1, length(?2) + 1) = (?2 || '@')
                AND NOT EXISTS (
                    SELECT 1 FROM realm_client_key k
@@ -326,18 +326,18 @@ impl ActorAcl {
         .bind(program)
         .fetch_optional(conn)
         .await?;
-        if let Some(actor_type) = unapproved {
+        if let Some(actr_type) = unapproved {
             return Err(RealmError::Conflict(format!(
-                "The ACL for {actor_type} needs approval from the current Realm owner. Register it with its ACL as the owner and try again."
+                "The ACL for {actr_type} needs approval from the current Realm owner. Register it with its ACL as the owner and try again."
             )));
         }
         Ok(())
     }
 
-    /// Delete every policy rule owned by one target actor type.
+    /// Delete every policy rule owned by one target actr type.
     pub async fn delete_by_target(realm: &str, to_type: &str) -> Result<u64, RealmError> {
         let db = get_database();
-        let result = sqlx::query("DELETE FROM actoracl WHERE realm = ? AND to_type = ?")
+        let result = sqlx::query("DELETE FROM actr_acl WHERE realm = ? AND to_type = ?")
             .bind(realm)
             .bind(to_type)
             .execute(db.get_pool())
@@ -349,21 +349,21 @@ impl ActorAcl {
         self.access
     }
 
-    /// Check if discovery is allowed between two actor types
+    /// Check if discovery is allowed between two actr types
     ///
     /// Used for Presence notification filtering and service discovery
     ///
     /// # Arguments
     ///
-    /// - `source_realm`: Source actor's Realm name
-    /// - `target_realm`: Target actor's Realm name
-    /// - `from_type`: Source actor type
-    /// - `to_type`: Target actor type
+    /// - `source_realm`: Source actr's Realm name
+    /// - `target_realm`: Target actr's Realm name
+    /// - `from_type`: Source actr type
+    /// - `to_type`: Target actr type
     ///
     /// # Returns
     ///
     /// Returns true if discovery is allowed, false otherwise.
-    /// Actors in different Realms never see each other, whatever the rules
+    /// Actrs in different Realms never see each other, whatever the rules
     /// say. Within a Realm the default is deny when no rule exists.
     pub async fn can_discover(
         source_realm: &str,
@@ -408,12 +408,12 @@ impl ActorAcl {
     /// Store Open Service rules under the issued instance's identity.
     pub async fn save_instance_policy(
         tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-        actor: &ActrId,
+        actr: &ActrId,
         acl: &Acl,
     ) -> Result<(), RealmError> {
-        sqlx::query("INSERT INTO actor_instance_acl (realm, serial_number, acl) VALUES (?, ?, ?)")
-            .bind(&actor.realm)
-            .bind(actor.serial_number as i64)
+        sqlx::query("INSERT INTO actr_instance_acl (realm, serial_number, acl) VALUES (?, ?, ?)")
+            .bind(&actr.realm)
+            .bind(actr.serial_number as i64)
             .bind(acl.encode_to_vec())
             .execute(&mut **tx)
             .await?;
@@ -422,7 +422,7 @@ impl ActorAcl {
 
     /// Check the actual target instance, falling back to the type policy for
     /// instances without their own rules. A type-wide denial still applies.
-    pub async fn can_discover_actor(
+    pub async fn can_discover_actr(
         source_realm: &str,
         from_type: &str,
         target: &ActrId,
@@ -432,7 +432,7 @@ impl ActorAcl {
             return Ok(false);
         }
         let instance_acl: Option<Vec<u8>> = sqlx::query_scalar(
-            "SELECT acl FROM actor_instance_acl WHERE realm = ? AND serial_number = ?",
+            "SELECT acl FROM actr_instance_acl WHERE realm = ? AND serial_number = ?",
         )
         .bind(&target.realm)
         .bind(target.serial_number as i64)
@@ -465,78 +465,78 @@ impl ActorAcl {
     }
 }
 
-pub fn mock_actor_acl() -> Vec<ActorAcl> {
+pub fn mock_actr_acl() -> Vec<ActrAcl> {
     vec![
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: ANONYMOUS_ACTOR_TYPE.to_string(),
-            to_type: VOICE_ACTOR_TYPE.to_string(),
+            from_type: ANONYMOUS_ACTR_TYPE.to_string(),
+            to_type: VOICE_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: ANONYMOUS_ACTOR_TYPE.to_string(),
-            to_type: CHAT_ACTOR_TYPE.to_string(),
+            from_type: ANONYMOUS_ACTR_TYPE.to_string(),
+            to_type: CHAT_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: ANONYMOUS_ACTOR_TYPE.to_string(),
-            to_type: ANONYMOUS_ACTOR_TYPE.to_string(),
+            from_type: ANONYMOUS_ACTR_TYPE.to_string(),
+            to_type: ANONYMOUS_ACTR_TYPE.to_string(),
             access: false,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: CHAT_ACTOR_TYPE.to_string(),
-            to_type: ANONYMOUS_ACTOR_TYPE.to_string(),
+            from_type: CHAT_ACTR_TYPE.to_string(),
+            to_type: ANONYMOUS_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: CHAT_ACTOR_TYPE.to_string(),
-            to_type: VOICE_ACTOR_TYPE.to_string(),
+            from_type: CHAT_ACTR_TYPE.to_string(),
+            to_type: VOICE_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: CHAT_ACTOR_TYPE.to_string(),
-            to_type: CHAT_ACTOR_TYPE.to_string(),
+            from_type: CHAT_ACTR_TYPE.to_string(),
+            to_type: CHAT_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: VOICE_ACTOR_TYPE.to_string(),
-            to_type: ANONYMOUS_ACTOR_TYPE.to_string(),
+            from_type: VOICE_ACTR_TYPE.to_string(),
+            to_type: ANONYMOUS_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: VOICE_ACTOR_TYPE.to_string(),
-            to_type: CHAT_ACTOR_TYPE.to_string(),
+            from_type: VOICE_ACTR_TYPE.to_string(),
+            to_type: CHAT_ACTR_TYPE.to_string(),
             access: true,
         },
-        ActorAcl {
+        ActrAcl {
             rowid: None,
             realm: MOCK_REALM.to_string(),
             source_realm: Some(MOCK_REALM.to_string()),
-            from_type: VOICE_ACTOR_TYPE.to_string(),
-            to_type: VOICE_ACTOR_TYPE.to_string(),
+            from_type: VOICE_ACTR_TYPE.to_string(),
+            to_type: VOICE_ACTR_TYPE.to_string(),
             access: true,
         },
     ]
@@ -559,7 +559,7 @@ mod tests {
         Realm::create(realm.into()).await?;
         let program = "acme.com/echo";
         let target = "acme.com/echo@1.0.0";
-        let rules = [ActorAcl::new(
+        let rules = [ActrAcl::new(
             realm.into(),
             "acme.com/ui@1.0.0".into(),
             target.into(),
@@ -582,11 +582,11 @@ mod tests {
         .bind(realm)
         .execute(&mut *tx)
         .await?;
-        ActorAcl::require_owner_policy(&mut tx, realm, program).await?;
+        ActrAcl::require_owner_policy(&mut tx, realm, program).await?;
         let editor = check_key_on(&mut tx, realm, "key-b").await?;
-        ActorAcl::replace_registration_policy(&mut tx, target, &rules, &editor).await?;
+        ActrAcl::replace_registration_policy(&mut tx, target, &rules, &editor).await?;
         assert!(
-            ActorAcl::require_owner_policy(&mut tx, realm, program)
+            ActrAcl::require_owner_policy(&mut tx, realm, program)
                 .await
                 .is_err()
         );
@@ -603,13 +603,13 @@ mod tests {
             .execute(&mut *tx)
             .await?;
         assert!(
-            ActorAcl::require_owner_policy(&mut tx, realm, program)
+            ActrAcl::require_owner_policy(&mut tx, realm, program)
                 .await
                 .is_err()
         );
         let owner = check_key_on(&mut tx, realm, "key-b").await?;
-        ActorAcl::replace_registration_policy(&mut tx, target, &rules, &owner).await?;
-        ActorAcl::require_owner_policy(&mut tx, realm, program).await?;
+        ActrAcl::replace_registration_policy(&mut tx, target, &rules, &owner).await?;
+        ActrAcl::require_owner_policy(&mut tx, realm, program).await?;
 
         sqlx::query(
             "UPDATE realm_member SET role = 'editor' WHERE realm = ? AND member_id = 'bob'",
@@ -624,13 +624,13 @@ mod tests {
         .execute(&mut *tx)
         .await?;
         assert!(
-            ActorAcl::require_owner_policy(&mut tx, realm, program)
+            ActrAcl::require_owner_policy(&mut tx, realm, program)
                 .await
                 .is_err()
         );
         let owner = check_key_on(&mut tx, realm, "key-a").await?;
-        ActorAcl::replace_registration_policy(&mut tx, target, &rules, &owner).await?;
-        ActorAcl::require_owner_policy(&mut tx, realm, program).await?;
+        ActrAcl::replace_registration_policy(&mut tx, target, &rules, &owner).await?;
+        ActrAcl::require_owner_policy(&mut tx, realm, program).await?;
         sqlx::query(
             "UPDATE realm_client_key SET revoked_at = 1 WHERE realm = ? AND key_id = 'key-a'",
         )
@@ -638,7 +638,7 @@ mod tests {
         .execute(&mut *tx)
         .await?;
         assert!(
-            ActorAcl::require_owner_policy(&mut tx, realm, program)
+            ActrAcl::require_owner_policy(&mut tx, realm, program)
                 .await
                 .is_err()
         );
@@ -647,7 +647,7 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn test_actor_acl_crud() -> anyhow::Result<()> {
+    async fn test_actr_acl_crud() -> anyhow::Result<()> {
         setup_test_db().await?;
 
         // Create a realm first
@@ -655,7 +655,7 @@ mod tests {
         let realm = realm.name;
 
         // Test create
-        let mut acl = ActorAcl::new(
+        let mut acl = ActrAcl::new(
             realm.clone(),
             "identified_client_user".to_string(),
             "identified_client_room".to_string(),
@@ -666,7 +666,7 @@ mod tests {
         assert_eq!(acl.rowid.unwrap(), acl_id);
 
         // Test get
-        let fetched_opt = ActorAcl::get(acl_id).await?;
+        let fetched_opt = ActrAcl::get(acl_id).await?;
         assert!(fetched_opt.is_some());
         let fetched = fetched_opt.unwrap();
         assert_eq!(fetched.realm, realm);
@@ -680,18 +680,18 @@ mod tests {
         let updated_acl_id = acl.save().await?;
         assert_eq!(updated_acl_id, acl_id);
 
-        let reloaded_opt = ActorAcl::get(acl_id).await?;
+        let reloaded_opt = ActrAcl::get(acl_id).await?;
         assert!(reloaded_opt.is_some());
         let reloaded = reloaded_opt.unwrap();
         assert!(!reloaded.access);
 
         // Test get_by_realm
-        let acls_for_realm = ActorAcl::get_by_realm(&realm).await?;
+        let acls_for_realm = ActrAcl::get_by_realm(&realm).await?;
         assert_eq!(acls_for_realm.len(), 1);
         assert_eq!(acls_for_realm[0].rowid, Some(acl_id));
 
         // Test get_by_types
-        let acl_by_types_opt = ActorAcl::get_by_types(
+        let acl_by_types_opt = ActrAcl::get_by_types(
             &realm,
             &realm,
             "identified_client_user",
@@ -703,8 +703,8 @@ mod tests {
         assert!(!acl_by_types.access);
 
         // Test delete
-        ActorAcl::delete_by_id(acl_id).await?;
-        let deleted_acl_opt = ActorAcl::get(acl_id).await?;
+        ActrAcl::delete_by_id(acl_id).await?;
+        let deleted_acl_opt = ActrAcl::get(acl_id).await?;
         assert!(deleted_acl_opt.is_none());
 
         Ok(())
@@ -718,29 +718,28 @@ mod tests {
         let target = Realm::create("acl-target@example.com".to_string()).await?;
         let target_realm = target.name.as_str();
 
-        let wildcard = ActorAcl::new_with_source_realm(
+        let wildcard = ActrAcl::new_with_source_realm(
             target_realm.to_string(),
             None,
             "acme:client".to_string(),
             "acme:worker".to_string(),
             false,
         );
-        let exact = ActorAcl::new_with_source_realm(
+        let exact = ActrAcl::new_with_source_realm(
             target_realm.to_string(),
             Some(target_realm.to_string()),
             "acme:client".to_string(),
             "acme:worker".to_string(),
             true,
         );
-        ActorAcl::replace_for_target(target_realm, "acme:worker", &[wildcard, exact]).await?;
+        ActrAcl::replace_for_target(target_realm, "acme:worker", &[wildcard, exact]).await?;
 
         let allowed =
-            ActorAcl::can_discover(target_realm, target_realm, "acme:client", "acme:worker")
-                .await?;
+            ActrAcl::can_discover(target_realm, target_realm, "acme:client", "acme:worker").await?;
         assert!(allowed, "the source-scoped rule wins over the wildcard");
 
         let denied_other_type =
-            ActorAcl::can_discover(target_realm, target_realm, "acme:other", "acme:worker").await?;
+            ActrAcl::can_discover(target_realm, target_realm, "acme:other", "acme:worker").await?;
         assert!(!denied_other_type);
 
         Ok(())
@@ -757,16 +756,16 @@ mod tests {
             Realm::create(name.to_string()).await?;
         }
         for source in [Some(source_realm.to_string()), None] {
-            let rule = ActorAcl::new_with_source_realm(
+            let rule = ActrAcl::new_with_source_realm(
                 target_realm.to_string(),
                 source,
                 "acme:client".to_string(),
                 "acme:worker".to_string(),
                 true,
             );
-            ActorAcl::replace_for_target(target_realm, "acme:worker", &[rule]).await?;
+            ActrAcl::replace_for_target(target_realm, "acme:worker", &[rule]).await?;
             let allowed =
-                ActorAcl::can_discover(source_realm, target_realm, "acme:client", "acme:worker")
+                ActrAcl::can_discover(source_realm, target_realm, "acme:client", "acme:worker")
                     .await?;
             assert!(!allowed, "cross-Realm discovery must be denied");
         }
@@ -784,14 +783,14 @@ mod tests {
         let target = "acme:worker";
         let untouched_target = "acme:other";
 
-        let mut old = ActorAcl::new(
+        let mut old = ActrAcl::new(
             realm.clone(),
             "acme:old-client".to_string(),
             target.to_string(),
             true,
         );
         old.save().await?;
-        let mut untouched = ActorAcl::new(
+        let mut untouched = ActrAcl::new(
             realm.clone(),
             "acme:client".to_string(),
             untouched_target.to_string(),
@@ -800,13 +799,13 @@ mod tests {
         untouched.save().await?;
 
         let replacements = vec![
-            ActorAcl::new(
+            ActrAcl::new(
                 realm.clone(),
                 "acme:new-client".to_string(),
                 target.to_string(),
                 true,
             ),
-            ActorAcl::new_with_source_realm(
+            ActrAcl::new_with_source_realm(
                 realm.clone(),
                 None,
                 "acme:federated-client".to_string(),
@@ -814,9 +813,9 @@ mod tests {
                 false,
             ),
         ];
-        ActorAcl::replace_for_target(&realm, target, &replacements).await?;
+        ActrAcl::replace_for_target(&realm, target, &replacements).await?;
 
-        let rules = ActorAcl::get_by_realm(&realm).await?;
+        let rules = ActrAcl::get_by_realm(&realm).await?;
         assert_eq!(
             rules.iter().filter(|rule| rule.to_type == target).count(),
             2
@@ -843,7 +842,7 @@ mod tests {
         let realm = Realm::create("acl-rollback@example.com".to_string()).await?;
         let realm = realm.name;
         let target = "acme:worker";
-        let mut old = ActorAcl::new(
+        let mut old = ActrAcl::new(
             realm.clone(),
             "acme:old-client".to_string(),
             target.to_string(),
@@ -851,18 +850,18 @@ mod tests {
         );
         old.save().await?;
 
-        let replacement = [ActorAcl::new(
+        let replacement = [ActrAcl::new(
             realm.clone(),
             "acme:new-client".to_string(),
             target.to_string(),
             true,
         )];
         let mut transaction = get_database().get_pool().begin().await?;
-        ActorAcl::replace_for_target_in_transaction(&mut transaction, &realm, target, &replacement)
+        ActrAcl::replace_for_target_in_transaction(&mut transaction, &realm, target, &replacement)
             .await?;
         transaction.rollback().await?;
 
-        let rules = ActorAcl::get_by_realm(&realm).await?;
+        let rules = ActrAcl::get_by_realm(&realm).await?;
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].from_type, "acme:old-client");
 

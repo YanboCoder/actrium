@@ -1,7 +1,7 @@
-//! Actor-RTC Service Worker Runtime
+//! Actr Service Worker Runtime
 //!
-//! Actor runtime for the Service Worker side. It is responsible for:
-//! - The State Path: mailbox, scheduler, and actor execution
+//! Actr runtime for the Service Worker side. It is responsible for:
+//! - The State Path: mailbox, scheduler, and actr execution
 //! - The WebSocket lane for server communication
 //! - The PostMessage lane for DOM communication
 //! - Stream control through the OpenStream/CloseStream control plane

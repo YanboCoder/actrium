@@ -72,7 +72,10 @@ export function v1ServiceLink(moduleId: string, exportName: string) {
     !SERVICE_NAME.test(name) ||
     (exportName !== 'call' && exportName !== 'tell' && exportName !== 'on')
   ) {
-    throw new Error(`capability_mismatch: invalid fixed route or event ${moduleId}.${exportName}`);
+    throw new V1CapabilityError(
+      'capability_mismatch',
+      `invalid fixed route or event ${moduleId}.${exportName}`
+    );
   }
   return { name, operation: exportName };
 }
@@ -94,7 +97,27 @@ function checkGuestEntry(entry: string): void {
     [...entry].some((character) => character < ' ') ||
     entry.split('/').some((segment) => !segment || segment === '.' || segment === '..')
   ) {
-    throw new Error('capability_mismatch: guestEntry must be a normalized package-relative path');
+    throw new V1CapabilityError(
+      'capability_mismatch',
+      'guestEntry must be a normalized package-relative path'
+    );
+  }
+}
+
+export class V1CapabilityError extends Error {
+  constructor(
+    readonly code: 'capability_mismatch' | 'unknown_capability' | 'component_not_allowed',
+    readonly detail: string
+  ) {
+    super(`${code}: ${detail}`);
+    this.name = 'V1CapabilityError';
+  }
+}
+
+export class V1ComponentNotAllowedError extends V1CapabilityError {
+  constructor(exportName: string) {
+    super('component_not_allowed', `keel/guest export "${exportName}" is unavailable in v1`);
+    this.name = 'V1ComponentNotAllowedError';
   }
 }
 
@@ -118,9 +141,7 @@ export function createV1CapabilityManifest(
       const component = v1ComponentName(exportName);
       // An unrecognized SDK export may expose a component outside the v1 registry.
       if (!component && !V1_SDK_UTILITIES.has(exportName)) {
-        throw new Error(
-          `component_not_allowed: keel/guest export "${exportName}" is unavailable in v1`
-        );
+        throw new V1ComponentNotAllowedError(exportName);
       }
       // SDK helpers and components share one public module ID.
       if (component) components.add(component);
@@ -131,13 +152,14 @@ export function createV1CapabilityManifest(
     // must use a fixed route import (`host:service/<name>`). Named imports
     // from the bare `host:service` module are rejected.
     if (moduleId === 'host:service' && exportName !== undefined) {
-      throw new Error(
-        'capability_mismatch: use a fixed route or event import from host:service/<name>'
+      throw new V1CapabilityError(
+        'capability_mismatch',
+        'use a fixed route or event import from host:service/<name>'
       );
     }
     // Host modules may only be acquired by named export.
     if (exportName === undefined) {
-      throw new Error(`unknown_capability: invalid v1 import "${moduleId}"`);
+      throw new V1CapabilityError('unknown_capability', `invalid v1 import "${moduleId}"`);
     }
     const service = moduleId.startsWith(V1_SERVICE_PREFIX)
       ? v1ServiceLink(moduleId, exportName)
@@ -146,13 +168,14 @@ export function createV1CapabilityManifest(
     const specifier = service?.operation ?? exportName;
     // Validate the original Host descriptor, even when the wire uses a fixed-route alias.
     if (!isHostModuleId(contractModule)) {
-      throw new Error(`unknown_capability: invalid v1 module "${contractModule}"`);
+      throw new V1CapabilityError('unknown_capability', `invalid v1 module "${contractModule}"`);
     }
     const spec = contract.hostModules[contractModule];
     // Check own exports to prevent inherited object names becoming capabilities.
     if (!spec || !Object.hasOwn(spec, specifier)) {
-      throw new Error(
-        `unknown_capability: "${contractModule}.${specifier}" is absent from the contract`
+      throw new V1CapabilityError(
+        'unknown_capability',
+        `"${contractModule}.${specifier}" is absent from the contract`
       );
     }
     imports.add(contractModule);
@@ -194,7 +217,7 @@ export function readV1Linkage(bundle: string): V1Linkage {
   const endOfHeader = bundle.indexOf('\n');
   // The loader recognizes exactly one versioned header at the beginning of the bundle.
   if (endOfHeader < 0 || !bundle.startsWith(HEADER)) {
-    throw new Error('capability_mismatch: missing v1 bundle linkage');
+    throw new V1CapabilityError('capability_mismatch', 'missing v1 bundle linkage');
   }
   const { guestEntry, links } = JSON.parse(bundle.slice(HEADER.length, endOfHeader)) as {
     // Reason: Guest-authored header fields require runtime validation.
@@ -214,7 +237,7 @@ export function readV1Linkage(bundle: string): V1Linkage {
     ) ||
     new Set(links.map((link) => JSON.stringify(link))).size !== links.length
   ) {
-    throw new Error('capability_mismatch: invalid v1 bundle linkage');
+    throw new V1CapabilityError('capability_mismatch', 'invalid v1 bundle linkage');
   }
   checkGuestEntry(guestEntry);
   return { guestEntry, links };

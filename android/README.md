@@ -23,6 +23,10 @@ Set `sdk.dir` in `android/local.properties` to the local Android SDK. If Node is
 not on Gradle's default path, also configure
 `reactNative.nodeExecutableAndArgs` for the current machine.
 
+Gradle builds the Actr JNI libraries from the checkout using the app's NDK.
+Install Rust's `aarch64-linux-android` and `x86_64-linux-android` targets, CMake,
+and `protoc` before building the APK.
+
 Start Metro and the application in separate terminals:
 
 ```sh

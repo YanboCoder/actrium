@@ -48,11 +48,11 @@ use actr_protocol::ActrId;
 use bytes::Bytes;
 use tokio::sync::{Mutex, mpsc};
 
-#[path = "wasm_actor_fixture.rs"]
-mod wasm_actor_fixture;
+#[path = "wasm_actr_fixture.rs"]
+mod wasm_actr_fixture;
 
 fn fixture_bytes() -> &'static [u8] {
-    wasm_actor_fixture::WASM_ACTOR_FIXTURE
+    wasm_actr_fixture::WASM_ACTR_FIXTURE
 }
 
 fn v2_fixture_host() -> &'static WasmHost {
@@ -583,7 +583,7 @@ async fn gate_off_is_serial_max_seen_1() {
 //      (node.rs:~1967), and the fixture's `on_start` is deliberately hardwired
 //      to return `Err` for exactly that id (it powers the on_start-abort test in
 //      `package_lifecycle.rs`). So `attach(pkg).register().start()` always aborts
-//      — there is no running wasm actor to drive `call` / `call_remote` against.
+//      — there is no running wasm actr to drive `call` / `call_remote` against.
 //   2. The probe's concurrency suspension point (`test/gate`) is a *harness
 //      bridge* import, not a dispatch route. Through a real node,
 //      `ctx.call_raw(self_id, "test/gate")` self-routes to `UnknownRoute`, so the
@@ -618,7 +618,7 @@ async fn admit_like(
     payload: Vec<u8>,
     caller_id: Option<ActrId>,
     bridge: &HostAbiFn,
-) -> actr_protocol::ActorResult<Bytes> {
+) -> actr_protocol::ActrResult<Bytes> {
     // admit_incoming step 1 — dedup on the node-level request_id.
     match dedup.lock().await.check_or_mark(request_id) {
         TestDedupOutcome::Fresh => {}

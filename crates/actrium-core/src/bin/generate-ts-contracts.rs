@@ -681,7 +681,7 @@ fn render_actr_bridge_contract() -> String {
   }},
   keys: {{
     tabId: '{key_tab_id}',
-    actorType: '{key_actor_type}',
+    actrType: '{key_actr_type}',
     path: '{key_path}',
     status: '{key_status}',
     messageId: '{key_message_id}',
@@ -749,7 +749,7 @@ fn render_actr_bridge_contract() -> String {
         error_actr = quote_ts(contract::ERROR_ACTR),
         error_generic = quote_ts(contract::ERROR_GENERIC),
         key_tab_id = quote_ts(key::TAB_ID),
-        key_actor_type = quote_ts(key::ACTOR_TYPE),
+        key_actr_type = quote_ts(key::ACTR_TYPE),
         key_path = quote_ts(key::PATH),
         key_status = quote_ts(key::STATUS),
         key_message_id = quote_ts(key::MESSAGE_ID),

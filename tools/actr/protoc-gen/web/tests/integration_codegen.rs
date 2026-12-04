@@ -28,7 +28,7 @@ fn reset_generated_dir(path: &std::path::Path) {
 }
 
 #[test]
-fn generates_rust_typescript_actor_ref_and_react_hook() {
+fn generates_rust_typescript_actr_ref_and_react_hook() {
     if !protoc_available() {
         eprintln!("skipping: protoc not on PATH");
         return;
@@ -57,16 +57,16 @@ fn generates_rust_typescript_actor_ref_and_react_hook() {
 
     assert_eq!(files.rust_files.len(), 2);
     assert_eq!(files.ts_types.len(), 2);
-    assert_eq!(files.ts_actor_refs.len(), 1);
+    assert_eq!(files.ts_actr_refs.len(), 1);
     assert_eq!(files.react_hooks.len(), 1);
     assert_eq!(files.total_count(), 6);
 
-    let rust_actor = std::fs::read_to_string(rust_out.join("user_service.rs"))
-        .expect("read generated rust actor");
-    assert!(rust_actor.contains("pub struct UserServiceActor"));
-    assert!(rust_actor.contains("pub age: Option<i32>"));
-    assert!(rust_actor.contains("pub tags: Vec<String>"));
-    assert!(rust_actor.contains("pub async fn list_users"));
+    let rust_actr = std::fs::read_to_string(rust_out.join("user_service.rs"))
+        .expect("read generated rust actr");
+    assert!(rust_actr.contains("pub struct UserServiceActr"));
+    assert!(rust_actr.contains("pub age: Option<i32>"));
+    assert!(rust_actr.contains("pub tags: Vec<String>"));
+    assert!(rust_actr.contains("pub async fn list_users"));
 
     let types_ts = std::fs::read_to_string(ts_out.join("user-service.types.ts"))
         .expect("read generated TS types");
@@ -76,17 +76,17 @@ fn generates_rust_typescript_actor_ref_and_react_hook() {
     assert!(types_ts.contains("export function encodeGetUserRequest"));
     assert!(types_ts.contains("export function decodeUserEvent"));
 
-    let actor_ref_ts = std::fs::read_to_string(ts_out.join("user-service.actor-ref.ts"))
-        .expect("read generated actor-ref");
-    assert!(actor_ref_ts.contains("export class UserServiceActorRef extends ActorRef"));
-    assert!(actor_ref_ts.contains("async getUser(request: GetUserRequest)"));
-    assert!(actor_ref_ts.contains("this.callRaw('UserService:GetUser'"));
-    assert!(actor_ref_ts.contains("subscribeListUsers(callback: (data: User) => void)"));
-    assert!(actor_ref_ts.contains("subscribeWatchUsers(callback: (data: UserEvent) => void)"));
+    let actr_ref_ts = std::fs::read_to_string(ts_out.join("user-service.actr-ref.ts"))
+        .expect("read generated actr-ref");
+    assert!(actr_ref_ts.contains("export class UserServiceActrRef extends ActrRef"));
+    assert!(actr_ref_ts.contains("async getUser(request: GetUserRequest)"));
+    assert!(actr_ref_ts.contains("this.callRaw('UserService:GetUser'"));
+    assert!(actr_ref_ts.contains("subscribeListUsers(callback: (data: User) => void)"));
+    assert!(actr_ref_ts.contains("subscribeWatchUsers(callback: (data: UserEvent) => void)"));
 
     let hook_ts = std::fs::read_to_string(ts_out.join("use-user-service.ts"))
         .expect("read generated React hook");
-    assert!(hook_ts.contains("export function useUserService(actorId: string)"));
+    assert!(hook_ts.contains("export function useUserService(actrId: string)"));
     assert!(hook_ts.contains("const getUser = useCallback("));
     assert!(hook_ts.contains("return {"));
 }

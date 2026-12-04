@@ -24,7 +24,7 @@ use unicode_normalization::UnicodeNormalization;
 /// contents you want fingerprinted and embedded into the resulting spec.
 #[derive(Debug, Clone)]
 pub struct ServiceSpecInput<'a> {
-    /// Actor / service name (becomes [`ServiceSpec::name`]).
+    /// Actr / service name (becomes [`ServiceSpec::name`]).
     pub name: &'a str,
     /// Optional human description.
     pub description: Option<String>,
@@ -207,7 +207,7 @@ pub fn validate_oci_rpc_routes(source: &str) -> Result<std::collections::BTreeSe
     }
     if routes.is_empty() {
         return Err(CompatibilityError::ProtoSignError(anyhow::anyhow!(
-            "OCI actor.receive requires at least one route"
+            "OCI actr.receive requires at least one route"
         )));
     }
     Ok(routes)

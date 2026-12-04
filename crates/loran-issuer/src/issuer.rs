@@ -52,7 +52,7 @@ use crate::sn::{AIdSerialNumberIssuer, SerialNumber};
 
 use actr_protocol::{
     AIdCredential, ActrId, ActrType, ErrorResponse, IdentityClaims, RegisterRequest,
-    RegisterResponse, actor_key_proof::ActorKeyProofOperation, register_response,
+    RegisterResponse, actr_key_proof::ActrKeyProofOperation, register_response,
 };
 use base64::prelude::*;
 use ed25519_dalek::VerifyingKey;
@@ -75,7 +75,7 @@ type HmacSha1 = Hmac<Sha1>;
 /// grace-expired binding proof).
 ///
 /// Deliberately distinct from the realm-denial `403`: a possession failure is a
-/// per-actor identity problem, not a realm-membership decision. Conflating the
+/// per-actr identity problem, not a realm-membership decision. Conflating the
 /// two behind `403` made the client treat a recoverable possession failure as a
 /// terminal realm denial and permanently stop recovery. The hyper membership
 /// controller maps this code to a retryable / identity-loss outcome, while `403`
@@ -144,21 +144,21 @@ pub(crate) enum Provenance {
     Development,
 }
 
-type IssuedActorRow = (String, Option<i32>, bool, Option<Vec<u8>>);
+type IssuedActrRow = (String, Option<i32>, bool, Option<Vec<u8>>);
 
-/// Verified Realm member and independent Actor public key bound to a new ActrId.
-struct ActorRegistrationIdentity<'a> {
+/// Verified Realm member and independent Actr public key bound to a new ActrId.
+struct ActrRegistrationIdentity<'a> {
     signer: &'a Signer,
-    actor_public_key: &'a [u8; 32],
+    actr_public_key: &'a [u8; 32],
 }
 
-/// What Issuer recorded when it issued an Actor identity.
-pub(crate) struct IssuedActor {
-    pub(crate) actor_type: ActrType,
+/// What Issuer recorded when it issued an Actr identity.
+pub(crate) struct IssuedActr {
+    pub(crate) actr_type: ActrType,
     pub(crate) auth_mode: Option<i32>,
     pub(crate) development: bool,
     /// `None` only for identities migrated from schema 10.
-    pub(crate) actor_public_key: Option<Vec<u8>>,
+    pub(crate) actr_public_key: Option<Vec<u8>>,
 }
 
 /// Reissue work prepared without writing identity state. The attempt journal
@@ -175,13 +175,13 @@ pub(crate) struct PreparedReissue {
     /// Package-auth reissue: the target to record.
     pub(crate) package: bool,
     pub(crate) target: Option<String>,
-    /// The key the Actor is bound to once the reissue commits.
+    /// The key the Actr is bound to once the reissue commits.
     pub(crate) signer: Signer,
-    /// The same Actor key verified during preparation. For a schema-10 legacy
-    /// identity, `previous_actor_public_key` is `None` and this first reissue
+    /// The same Actr key verified during preparation. For a schema-10 legacy
+    /// identity, `previous_actr_public_key` is `None` and this first reissue
     /// explicitly establishes the binding.
-    pub(crate) actor_public_key: Vec<u8>,
-    pub(crate) previous_actor_public_key: Option<Vec<u8>>,
+    pub(crate) actr_public_key: Vec<u8>,
+    pub(crate) previous_actr_public_key: Option<Vec<u8>>,
 }
 
 /// Result of preparing a reissue.
@@ -201,7 +201,7 @@ impl ReissueFailure {
             Self::Aid(err) => (aid_error_to_code(err), err.to_string()),
             Self::PossessionNotProven => (
                 REISSUE_POSSESSION_NOT_PROVEN_CODE,
-                "actor identity possession not proven".to_string(),
+                "actr identity possession not proven".to_string(),
             ),
         }
     }
@@ -259,7 +259,7 @@ fn now_secs() -> u64 {
         .as_secs()
 }
 
-/// AId Token issuer - focused on issuing new Actor Identity Tokens
+/// AId Token issuer - focused on issuing new Actr Identity Tokens
 pub struct AIdIssuer {
     signer_client: SignerClientWrapper,
     /// Each Realm's current issuer key, which signs that Realm's
@@ -341,26 +341,26 @@ impl AIdIssuer {
     }
 
     /// Re-authenticate a registration context and prepare fresh credentials
-    /// for an existing actor identity, without writing identity state.
+    /// for an existing actr identity, without writing identity state.
     ///
     /// This is deliberately separate from registration: callers must provide an
     /// `ActrId` whose realm and type exactly match the authenticated registration
     /// request, and no new serial number is allocated.
     ///
     /// `renewal_proof` is the caller's possession proof for exactly this
-    /// `actor_id`: the raw renewal token most recently issued to that actor.
+    /// `actr_id`: the raw renewal token most recently issued to that actr.
     /// Registration authentication alone only proves the caller may run this
     /// package/type in this realm — it must never be enough to mint
     /// credentials for an arbitrary serial number.
     pub(crate) async fn prepare_reissue(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         request: &RegisterRequest,
         renewal_proof: Option<&[u8]>,
         signer: &Signer,
     ) -> ReissuePreparation {
         match self
-            .prepare_reissue_inner(actor_id, request, renewal_proof, signer)
+            .prepare_reissue_inner(actr_id, request, renewal_proof, signer)
             .await
         {
             Ok(prepared) => ReissuePreparation::Ready(Box::new(prepared)),
@@ -383,64 +383,62 @@ impl AIdIssuer {
 
     async fn prepare_reissue_inner(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         request: &RegisterRequest,
         renewal_proof: Option<&[u8]>,
         signer: &Signer,
     ) -> Result<PreparedReissue, ReissueFailure> {
-        if actor_id.realm != request.realm {
+        if actr_id.realm != request.realm {
             platform::recording::warn!(
-                "Credential reissue Realm mismatch: actor={}, requested_realm={}",
-                actor_id.to_string_repr(),
+                "Credential reissue Realm mismatch: actr={}, requested_realm={}",
+                actr_id.to_string_repr(),
                 request.realm
             );
             return Err(AidError::InvalidFormat.into());
         }
 
         let provenance = self.verify_registration_identity(request).await?;
-        let proof = self
-            .verify_actor_possession(actor_id, renewal_proof)
-            .await?;
-        // A member moves only its own Actors to another of its keys.
-        let binding = platform::realm::membership::actor_binding_on(
+        let proof = self.verify_actr_possession(actr_id, renewal_proof).await?;
+        // A member moves only its own Actrs to another of its keys.
+        let binding = platform::realm::membership::actr_binding_on(
             &mut *Self::db_connection().await?,
-            actor_id,
+            actr_id,
         )
         .await
-        .map_err(|e| AidError::GenerationFailed(format!("actor binding lookup failed: {e}")))?;
+        .map_err(|e| AidError::GenerationFailed(format!("actr binding lookup failed: {e}")))?;
         if binding.is_none_or(|binding| binding.member_id != signer.member_id) {
             return Err(AidError::Membership(
-                "client_unknown: the Actor belongs to another member".to_string(),
+                "client_unknown: the Actr belongs to another member".to_string(),
             )
             .into());
         }
         // The requested type must be the one this identity was issued for.
-        let issued = Self::issued_actor(&mut *Self::db_connection().await?, actor_id).await?;
+        let issued = Self::issued_actr(&mut *Self::db_connection().await?, actr_id).await?;
         let open_service = Some(actr_protocol::RegisterAuthMode::OpenService as i32);
         if (issued.auth_mode == open_service) != (request.auth_mode == open_service) {
             return Err(AidError::InvalidFormat.into());
         }
-        if issued.actor_type != request.actr_type {
+        if issued.actr_type != request.actr_type {
             platform::recording::warn!(
-                "Credential reissue type mismatch: actor={}, requested_type={}",
-                actor_id.to_string_repr(),
+                "Credential reissue type mismatch: actr={}, requested_type={}",
+                actr_id.to_string_repr(),
                 request.actr_type.to_string_repr()
             );
             return Err(AidError::InvalidFormat.into());
         }
 
-        let actor_public_key = Self::verify_actor_key(request, ActorKeyProofOperation::Reissue)?;
+        let actr_public_key = Self::verify_actr_key(request, ActrKeyProofOperation::Reissue)?;
         if issued
-            .actor_public_key
+            .actr_public_key
             .as_deref()
-            .is_some_and(|bound| bound != actor_public_key)
+            .is_some_and(|bound| bound != actr_public_key)
         {
             platform::recording::warn!(
-                "Credential reissue rejected: Actor key changed for actor {}",
-                actor_id.to_string_repr()
+                "Credential reissue rejected: Actr key changed for actr {}",
+                actr_id.to_string_repr()
             );
             return Err(AidError::Membership(
-                "actor_key_mismatch: reissue must use the originally registered Actor key"
+                "actr_key_mismatch: reissue must use the originally registered Actr key"
                     .to_string(),
             )
             .into());
@@ -450,7 +448,7 @@ impl AIdIssuer {
         // and a Publisher identity whose publisher left it.
 
         let register_ok = self
-            .issue_credential_for_actor_with_key(actor_id, signer, Some(&actor_public_key))
+            .issue_credential_for_actr_with_key(actr_id, signer, Some(&actr_public_key))
             .await?;
 
         // Reissue accepts proofs that already expired (anything inside the
@@ -470,40 +468,40 @@ impl AIdIssuer {
             package: provenance.is_some(),
             target: request.target.clone(),
             signer: signer.clone(),
-            actor_public_key: actor_public_key.to_vec(),
-            previous_actor_public_key: issued.actor_public_key,
+            actr_public_key: actr_public_key.to_vec(),
+            previous_actr_public_key: issued.actr_public_key,
         })
     }
 
-    /// Verify that the reissue caller actually owns `actor_id`.
+    /// Verify that the reissue caller actually owns `actr_id`.
     ///
     /// `verify_registration_identity` authenticates the workload context
     /// (package proof or realm authorization) but does not bind the caller to
-    /// `actor_id.serial_number`. The binding proof is the renewal token Issuer
-    /// itself issued to that actor: its hash must match an issuer-recorded
+    /// `actr_id.serial_number`. The binding proof is the renewal token Issuer
+    /// itself issued to that actr: its hash must match an issuer-recorded
     /// token for exactly this `ActrId`. Expired tokens remain acceptable for
     /// [`crate::renewal::REISSUE_BINDING_GRACE_SECS`] so long-offline nodes can
     /// still recover their stable identity; unknown or unbound IDs are rejected
     /// with a distinct possession-failure code ([`REISSUE_POSSESSION_NOT_PROVEN_CODE`],
     /// not the realm-denial `403`) and no credential is signed.
-    async fn verify_actor_possession(
+    async fn verify_actr_possession(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         renewal_proof: Option<&[u8]>,
     ) -> Result<VerifiedPossession, ReissueFailure> {
         let Some(proof) = renewal_proof.filter(|proof| !proof.is_empty()) else {
             platform::recording::warn!(
-                "Credential reissue rejected: missing possession proof for actor {}; refusing to sign for an unproven serial",
-                actor_id.to_string_repr()
+                "Credential reissue rejected: missing possession proof for actr {}; refusing to sign for an unproven serial",
+                actr_id.to_string_repr()
             );
             return Err(ReissueFailure::PossessionNotProven);
         };
 
         if proof.len() != 32 {
             platform::recording::warn!(
-                "Credential reissue rejected: possession proof has invalid length {} for actor {}",
+                "Credential reissue rejected: possession proof has invalid length {} for actr {}",
                 proof.len(),
-                actor_id.to_string_repr()
+                actr_id.to_string_repr()
             );
             // A wrong-length proof cannot match any recorded binding, so it is
             // a possession failure (422) — same class as a missing/unknown
@@ -512,7 +510,7 @@ impl AIdIssuer {
         }
 
         let proof_hash = crate::renewal::hash_token(proof);
-        let binding_expires_at = crate::renewal::find_binding_token_expiry(actor_id, &proof_hash)
+        let binding_expires_at = crate::renewal::find_binding_token_expiry(actr_id, &proof_hash)
             .await
             .map_err(|e| {
                 AidError::GenerationFailed(format!("reissue binding lookup failed: {e}"))
@@ -521,8 +519,8 @@ impl AIdIssuer {
         let Some(binding_expires_at) = binding_expires_at else {
             // Never log the proof or its hash — treat them like credentials.
             platform::recording::warn!(
-                "Credential reissue rejected: possession proof does not match any recorded binding for actor {}; possible cross-actor credential minting attempt",
-                actor_id.to_string_repr()
+                "Credential reissue rejected: possession proof does not match any recorded binding for actr {}; possible cross-actr credential minting attempt",
+                actr_id.to_string_repr()
             );
             return Err(ReissueFailure::PossessionNotProven);
         };
@@ -535,7 +533,7 @@ impl AIdIssuer {
         let successor = crate::renewal::derive_successor_token(
             &self.config.renewal_token_secret,
             proof,
-            actor_id,
+            actr_id,
             binding_expires_at,
         );
         let consumed: bool = sqlx::query_scalar(
@@ -549,8 +547,8 @@ impl AIdIssuer {
         })?;
         if consumed {
             platform::recording::warn!(
-                "Credential reissue rejected: possession proof already consumed for actor {}",
-                actor_id.to_string_repr()
+                "Credential reissue rejected: possession proof already consumed for actr {}",
+                actr_id.to_string_repr()
             );
             return Err(ReissueFailure::PossessionNotProven);
         }
@@ -562,16 +560,16 @@ impl AIdIssuer {
         })
     }
 
-    /// Verify possession of the independent long-term Actor key and return its
+    /// Verify possession of the independent long-term Actr key and return its
     /// canonical 32-byte verifying key.
-    fn verify_actor_key(
+    fn verify_actr_key(
         request: &RegisterRequest,
-        operation: ActorKeyProofOperation,
+        operation: ActrKeyProofOperation,
     ) -> Result<[u8; 32], AidError> {
-        actr_protocol::actor_key_proof::verify_actor_key_proof(request, operation).map_err(
+        actr_protocol::actr_key_proof::verify_actr_key_proof(request, operation).map_err(
             |error| {
                 platform::recording::warn!(
-                    "Actor key proof rejected for realm={}, type={}: {}",
+                    "Actr key proof rejected for realm={}, type={}: {}",
                     request.realm,
                     request.actr_type.to_string_repr(),
                     error
@@ -580,12 +578,12 @@ impl AIdIssuer {
             },
         )?;
         let key = request
-            .actor_public_key
+            .actr_public_key
             .as_ref()
             .ok_or(AidError::InvalidFormat)?;
-        let mut actor_public_key = [0; 32];
-        actor_public_key.copy_from_slice(key);
-        Ok(actor_public_key)
+        let mut actr_public_key = [0; 32];
+        actr_public_key.copy_from_slice(key);
+        Ok(actr_public_key)
     }
 
     /// Internal processing logic (Ed25519 signing via the Signer Sign RPC).
@@ -595,9 +593,9 @@ impl AIdIssuer {
         signer: &Signer,
     ) -> Result<register_response::RegisterOk, AidError> {
         // The handler's Realm client proof (single-use nonce) authorized the
-        // request; this proves possession of the independent long-term Actor
+        // request; this proves possession of the independent long-term Actr
         // key before verifying where the workload comes from.
-        let actor_public_key = Self::verify_actor_key(request, ActorKeyProofOperation::Register)?;
+        let actr_public_key = Self::verify_actr_key(request, ActrKeyProofOperation::Register)?;
         let provenance = self.verify_registration_identity(request).await?;
         let development = provenance == Some(Provenance::Development);
 
@@ -618,9 +616,9 @@ impl AIdIssuer {
                     actr_protocol::RegisterAuthMode::Package
                 },
                 development,
-                ActorRegistrationIdentity {
+                ActrRegistrationIdentity {
                     signer,
-                    actor_public_key: &actor_public_key,
+                    actr_public_key: &actr_public_key,
                 },
             )
             .await?;
@@ -630,18 +628,18 @@ impl AIdIssuer {
         let expr_time = now_secs().saturating_add(self.config.token_ttl_secs);
         let claims_proto = IdentityClaims {
             realm: actr_id.realm.clone(),
-            actor_id: actr_id.to_string_repr(),
+            actr_id: actr_id.to_string_repr(),
             expires_at: expr_time,
             protocol_version: 1,
             issuer: actr_id.realm.clone(),
             provider: self.config.provider_id.clone(),
             audience: "actr.signaling".to_string(),
-            actor_type: request.actr_type.clone(),
+            actr_type: request.actr_type.clone(),
             member: signer.member_id.clone(),
             client_key: signer.key_id.clone(),
             role: actr_protocol::MemberRole::from(signer.role) as i32,
             development: development.then_some(true),
-            actor_public_key: Some(Bytes::copy_from_slice(&actor_public_key)),
+            actr_public_key: Some(Bytes::copy_from_slice(&actr_public_key)),
         };
 
         // Proto-encode the claims bytes.
@@ -739,8 +737,8 @@ impl AIdIssuer {
 
     /// Verify where a package registration comes from.
     ///
-    /// The signed manifest must name exactly the requested type. Unversioned
-    /// packages also bind `binary.target`; v2 must omit the request target.
+    /// The signed v2 manifest must name exactly the requested type, and the
+    /// registration request must omit the target.
     /// Its signing key id then decides the provenance: a key of a publisher
     /// in this Loran's Publisher Registry gives the Publisher's identity; a
     /// publisher name the registry does not hold gives a development identity,
@@ -771,30 +769,22 @@ impl AIdIssuer {
                 );
                 AidError::InvalidFormat
             })?;
-        // This shared parser selects the full v2 schema when versioned tables
-        // are present. An invalid v2 never retries the legacy/linked path.
+        // Package registration requires the signed v2 schema.
         let manifest = actr_pack::RegistrationManifest::parse(manifest_bytes).map_err(|_| {
             platform::recording::warn!("Package manifest format rejected: type_str={}", type_str);
             AidError::InvalidFormat
         })?;
         // A valid signed manifest of one type must not register another.
-        if manifest.actor_type() != actr_type {
+        if manifest.actr_type() != actr_type {
             platform::recording::warn!(
                 "Package manifest identity mismatch: manifest={}, request={}",
-                manifest.actor_type().to_program_identity(),
+                manifest.actr_type().to_program_identity(),
                 type_str
             );
             return Err(AidError::PublisherNotVerified);
         }
-        match (manifest.target(), request.target.as_deref()) {
-            (None, None) => {} // v2: signed profiles, not a binary target triple
-            (None, Some(_)) | (Some(_), None | Some("")) => {
-                return Err(AidError::InvalidFormat);
-            }
-            (Some(expected), Some(actual)) if expected != actual => {
-                return Err(AidError::PublisherNotVerified);
-            }
-            (Some(_), Some(_)) => {}
+        if request.target.is_some() {
+            return Err(AidError::InvalidFormat);
         }
 
         let signature = request.publisher_signature.as_ref().ok_or_else(|| {
@@ -844,9 +834,8 @@ impl AIdIssuer {
             .map_err(|_| AidError::PublisherNotVerified)?;
 
         platform::recording::debug!(
-            "Package provenance verified: type_str={}, target={:?}, key_id={}, provenance={:?}",
+            "Package provenance verified: type_str={}, key_id={}, provenance={:?}",
             type_str,
-            manifest.target(),
             signing_key_id,
             provenance
         );
@@ -949,14 +938,14 @@ impl AIdIssuer {
         target: Option<&str>,
         auth_mode: actr_protocol::RegisterAuthMode,
         development: bool,
-        identity: ActorRegistrationIdentity<'_>,
+        identity: ActrRegistrationIdentity<'_>,
     ) -> Result<ActrId, AidError> {
         let pool = platform::storage::db::get_database().get_pool();
         let issued_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as i64;
-        let actor_type = actr_type.to_program_identity();
+        let actr_type_repr = actr_type.to_program_identity();
 
         // A collision can only occur after a worker lease error, process
         // restart in the same millisecond, or clock rollback. Never overwrite
@@ -964,26 +953,26 @@ impl AIdIssuer {
         for _ in 0..1024 {
             let serial_number = SerialNumber::sn().value();
             let reserved = sqlx::query(
-                "INSERT OR IGNORE INTO issued_actor_identity
-                 (realm, serial_number, actor_type, target, issued_at, auth_mode,
-                  development, member_id, client_key_id, actor_public_key)
+                "INSERT OR IGNORE INTO issued_actr_identity
+                 (realm, serial_number, actr_type, target, issued_at, auth_mode,
+                  development, member_id, client_key_id, actr_public_key)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(realm)
             .bind(serial_number as i64)
-            .bind(&actor_type)
+            .bind(&actr_type_repr)
             .bind(target)
             .bind(issued_at)
             .bind(auth_mode as i32)
             .bind(development)
             .bind(&identity.signer.member_id)
             .bind(&identity.signer.key_id)
-            .bind(identity.actor_public_key.as_slice())
+            .bind(identity.actr_public_key.as_slice())
             .execute(pool)
             .await
             .map_err(|error| {
                 AidError::GenerationFailed(format!(
-                    "failed to reserve Actor instance identity: {error}"
+                    "failed to reserve Actr instance identity: {error}"
                 ))
             })?
             .rows_affected();
@@ -996,7 +985,7 @@ impl AIdIssuer {
         }
 
         Err(AidError::GenerationFailed(
-            "failed to reserve a unique Actor ID after 1024 Snowflake attempts".to_string(),
+            "failed to reserve a unique Actr ID after 1024 Snowflake attempts".to_string(),
         ))
     }
 
@@ -1055,7 +1044,7 @@ impl AIdIssuer {
 
     async fn issue_fresh_renewal_token(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
     ) -> Result<(Bytes, Timestamp), AidError> {
         if self.config.renewal_token_secret.is_empty() {
             return Err(AidError::GenerationFailed(
@@ -1066,14 +1055,14 @@ impl AIdIssuer {
         let token = self.generate_renewal_token();
         let expires_at = self.calculate_renewal_expiry_time();
         let token_hash = crate::renewal::hash_token(&token);
-        crate::renewal::insert_renewal_token(actor_id, &token_hash, expires_at)
+        crate::renewal::insert_renewal_token(actr_id, &token_hash, expires_at)
             .await
             .map_err(|e| {
                 AidError::GenerationFailed(format!("Failed to persist renewal token: {e}"))
             })?;
 
         let _ = crate::renewal::gc_expired_tokens().await;
-        crate::renewal::trim_oldest_tokens_for_actor(actor_id)
+        crate::renewal::trim_oldest_tokens_for_actr(actr_id)
             .await
             .map_err(|e| {
                 AidError::GenerationFailed(format!("Failed to trim renewal tokens: {e}"))
@@ -1088,15 +1077,15 @@ impl AIdIssuer {
         ))
     }
 
-    /// Recheck, before a stored credential is replayed, that `actor_id` may
+    /// Recheck, before a stored credential is replayed, that `actr_id` may
     /// still receive credentials: a replay never hands out what the Issuer
     /// would refuse now.
     pub(crate) async fn recheck_before_replay(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         signer: &Signer,
     ) -> Result<(), AidError> {
-        self.recheck_existing_actor(actor_id, signer)
+        self.recheck_existing_actr(actr_id, signer)
             .await
             .map(|_| ())
     }
@@ -1109,39 +1098,38 @@ impl AIdIssuer {
             .map_err(|e| AidError::GenerationFailed(format!("database connection failed: {e}")))
     }
 
-    /// Load what was recorded when `actor_id` was issued.
-    async fn issued_actor(
+    /// Load what was recorded when `actr_id` was issued.
+    async fn issued_actr(
         conn: &mut sqlx::SqliteConnection,
-        actor_id: &ActrId,
-    ) -> Result<IssuedActor, AidError> {
-        let row: Option<IssuedActorRow> = sqlx::query_as(
-            "SELECT actor_type, auth_mode, development, actor_public_key FROM issued_actor_identity
+        actr_id: &ActrId,
+    ) -> Result<IssuedActr, AidError> {
+        let row: Option<IssuedActrRow> = sqlx::query_as(
+            "SELECT actr_type, auth_mode, development, actr_public_key FROM issued_actr_identity
              WHERE realm = ? AND serial_number = ?",
         )
-        .bind(&actor_id.realm)
-        .bind(actor_id.serial_number as i64)
+        .bind(&actr_id.realm)
+        .bind(actr_id.serial_number as i64)
         .fetch_optional(conn)
         .await
-        .map_err(|e| AidError::GenerationFailed(format!("actor identity lookup failed: {e}")))?;
-        let Some((actor_type, auth_mode, development, actor_public_key)) = row else {
+        .map_err(|e| AidError::GenerationFailed(format!("actr identity lookup failed: {e}")))?;
+        let Some((actr_type, auth_mode, development, actr_public_key)) = row else {
             platform::recording::warn!(
-                "Credential issuance rejected: actor {} was not issued by this Realm",
-                actor_id.to_string_repr()
+                "Credential issuance rejected: actr {} was not issued by this Realm",
+                actr_id.to_string_repr()
             );
             return Err(AidError::InvalidFormat);
         };
-        let actor_type = ActrType::from_string_repr(&actor_type).map_err(|e| {
-            AidError::GenerationFailed(format!("stored actor type is invalid: {e}"))
-        })?;
-        Ok(IssuedActor {
-            actor_type,
+        let actr_type = ActrType::from_string_repr(&actr_type)
+            .map_err(|e| AidError::GenerationFailed(format!("stored actr type is invalid: {e}")))?;
+        Ok(IssuedActr {
+            actr_type,
             auth_mode,
             development,
-            actor_public_key,
+            actr_public_key,
         })
     }
 
-    /// Re-validate that an existing actor may still receive credentials.
+    /// Re-validate that an existing actr may still receive credentials.
     ///
     /// Runs on the renew and reissue paths only (never on fresh registration,
     /// which allocates a brand-new serial that cannot be revoked yet). The renew
@@ -1150,51 +1138,51 @@ impl AIdIssuer {
     /// authorization after issuance could keep renewing indefinitely. Three
     /// lightweight checks, in order:
     ///
-    /// - AIS-04: the actor must not be on the explicit revocation list.
+    /// - AIS-04: the actr must not be on the explicit revocation list.
     /// - AIS-03: the realm must still exist and be in a usable state.
     /// - AIS-03: a Publisher identity requires its publisher to stay active;
     ///   a development identity requires the name to stay absent from the
     ///   registry. Explicit Linked identities skip publisher checks.
-    async fn recheck_existing_actor(
+    async fn recheck_existing_actr(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         signer: &Signer,
-    ) -> Result<IssuedActor, AidError> {
-        Self::recheck_actor_on(&mut *Self::db_connection().await?, actor_id, signer).await
+    ) -> Result<IssuedActr, AidError> {
+        Self::recheck_actr_on(&mut *Self::db_connection().await?, actr_id, signer).await
     }
 
-    /// [`AIdIssuer::recheck_existing_actor`] on `conn`. The renew and reissue
-    /// commits run it inside their transaction, so an Actor revocation, Realm change, or
+    /// [`AIdIssuer::recheck_existing_actr`] on `conn`. The renew and reissue
+    /// commits run it inside their transaction, so an Actr revocation, Realm change, or
     /// Publisher change that lands after the first check still
     /// stops the credential.
-    pub(crate) async fn recheck_actor_on(
+    pub(crate) async fn recheck_actr_on(
         conn: &mut sqlx::SqliteConnection,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         signer: &Signer,
-    ) -> Result<IssuedActor, AidError> {
+    ) -> Result<IssuedActr, AidError> {
         // AIS-04: an explicitly revoked identity is terminal, regardless of any
         // still-valid renewal token it may hold.
-        if crate::renewal::is_actor_revoked(&mut *conn, actor_id)
+        if crate::renewal::is_actr_revoked(&mut *conn, actr_id)
             .await
             .map_err(|e| {
-                AidError::GenerationFailed(format!("actor revocation lookup failed: {e}"))
+                AidError::GenerationFailed(format!("actr revocation lookup failed: {e}"))
             })?
         {
             platform::recording::warn!(
-                "Credential issuance rejected: actor {} is on the revocation list",
-                actor_id.to_string_repr()
+                "Credential issuance rejected: actr {} is on the revocation list",
+                actr_id.to_string_repr()
             );
             return Err(AidError::RealmError(
                 platform::realm::RealmError::ValidationError(
-                    "actor identity has been revoked".to_string(),
+                    "actr identity has been revoked".to_string(),
                 ),
             ));
         }
 
         // The requesting Realm client key must be unrevoked and its member
         // active (`realm-membership.md` section 6). For a renewal it is the
-        // Actor's key; a reissue moves the Actor to it.
-        platform::realm::membership::check_key_on(&mut *conn, &actor_id.realm, &signer.key_id)
+        // Actr's key; a reissue moves the Actr to it.
+        platform::realm::membership::check_key_on(&mut *conn, &actr_id.realm, &signer.key_id)
             .await
             .map_err(|error| match error.code {
                 platform::realm::membership::Code::Unavailable => {
@@ -1205,7 +1193,7 @@ impl AIdIssuer {
 
         // AIS-03(a): the realm must still be usable (exists, enabled, not
         // expired, Active status).
-        platform::realm::Realm::validate_realm_on(&mut *conn, &actor_id.realm)
+        platform::realm::Realm::validate_realm_on(&mut *conn, &actr_id.realm)
             .await
             .map_err(|e| match e {
                 platform::realm::RealmValidationError::RealmUnavailable { reason, .. } => {
@@ -1219,15 +1207,15 @@ impl AIdIssuer {
             })?;
 
         // AIS-03(b): recheck Publisher status for package identities.
-        // The Actor type is the one recorded when the identity was issued.
-        let issued = Self::issued_actor(&mut *conn, actor_id).await?;
-        let (actor_type, auth_mode) = (&issued.actor_type, issued.auth_mode);
-        let type_str = actor_type.to_program_identity();
+        // The Actr type is the one recorded when the identity was issued.
+        let issued = Self::issued_actr(&mut *conn, actr_id).await?;
+        let (actr_type, auth_mode) = (&issued.actr_type, issued.auth_mode);
+        let type_str = actr_type.to_program_identity();
         if auth_mode == Some(actr_protocol::RegisterAuthMode::OpenService as i32) {
             if issued.development {
                 return Err(AidError::PublisherNotVerified);
             }
-            if !platform::realm::open_service::allows_type(&mut *conn, &actor_id.realm, actor_type)
+            if !platform::realm::open_service::allows_type(&mut *conn, &actr_id.realm, actr_type)
                 .await
                 .map_err(|error| {
                     AidError::GenerationFailed(format!(
@@ -1245,8 +1233,8 @@ impl AIdIssuer {
         }
 
         let publisher_name =
-            loran_publisher_registry::reserved::canonical_publisher_domain(&actor_type.publisher)
-                .unwrap_or_else(|_| actor_type.publisher.to_ascii_lowercase());
+            loran_publisher_registry::reserved::canonical_publisher_domain(&actr_type.publisher)
+                .unwrap_or_else(|_| actr_type.publisher.to_ascii_lowercase());
         let publisher: Option<String> =
             sqlx::query_scalar("SELECT status FROM publisher WHERE name = ?")
                 .bind(&publisher_name)
@@ -1263,8 +1251,8 @@ impl AIdIssuer {
                 Some(_) => {
                     platform::recording::warn!(
                         "Credential issuance rejected: development identity {} claims publisher {}, now held by the Publisher Registry",
-                        actor_id.to_string_repr(),
-                        actor_type.publisher
+                        actr_id.to_string_repr(),
+                        actr_type.publisher
                     );
                     Err(AidError::PublisherNotVerified)
                 }
@@ -1273,7 +1261,7 @@ impl AIdIssuer {
         // Pre-upgrade rows have no auth mode. A DNS-style identity is always a
         // package identity; a non-domain identity without a publisher
         // is the legacy linked case. Known package identities never take this fallback.
-        if auth_mode.is_none() && publisher.is_none() && !actor_type.publisher.contains('.') {
+        if auth_mode.is_none() && publisher.is_none() && !actr_type.publisher.contains('.') {
             return Ok(issued);
         }
         // A Publisher identity requires its publisher to stay active.
@@ -1287,7 +1275,7 @@ impl AIdIssuer {
             Some(status) => {
                 platform::recording::warn!(
                     "Credential issuance rejected: publisher {} for type {} is not active (status={})",
-                    actor_type.publisher,
+                    actr_type.publisher,
                     type_str,
                     status
                 );
@@ -1296,7 +1284,7 @@ impl AIdIssuer {
             None => {
                 platform::recording::warn!(
                     "Credential issuance rejected: publisher {} for package type {} no longer exists",
-                    actor_type.publisher,
+                    actr_type.publisher,
                     type_str
                 );
                 Err(AidError::PublisherNotVerified)
@@ -1308,49 +1296,49 @@ impl AIdIssuer {
     ///
     /// Takes an already-verified `ActrId`; it neither calls `generate_actr_id()`
     /// nor re-runs registration authentication.
-    pub async fn issue_credential_for_actor(
+    pub async fn issue_credential_for_actr(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         signer: &Signer,
     ) -> Result<register_response::RegisterOk, AidError> {
-        self.issue_credential_for_actor_with_key(actor_id, signer, None)
+        self.issue_credential_for_actr_with_key(actr_id, signer, None)
             .await
     }
 
-    /// Issue for an existing Actor, optionally pinning the claims to the Actor
+    /// Issue for an existing Actr, optionally pinning the claims to the Actr
     /// key whose reissue proof was just verified. Renewal passes `None` and
     /// therefore keeps the persisted key; reissue passes the verified key so a
     /// legacy NULL binding is included in its first newly signed credential.
-    async fn issue_credential_for_actor_with_key(
+    async fn issue_credential_for_actr_with_key(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         signer: &Signer,
-        verified_actor_public_key: Option<&[u8; 32]>,
+        verified_actr_public_key: Option<&[u8; 32]>,
     ) -> Result<register_response::RegisterOk, AidError> {
         // Re-validate Realm and Publisher state and the revocation list
         // before signing (AIS-03 / AIS-04). Covers both /renew and /reissue,
         // which are the only callers of this method.
-        let issued = self.recheck_existing_actor(actor_id, signer).await?;
+        let issued = self.recheck_existing_actr(actr_id, signer).await?;
 
         // Build IdentityClaims.
-        let (key_id, verifying_key) = self.realm_key(&actor_id.realm).await?;
+        let (key_id, verifying_key) = self.realm_key(&actr_id.realm).await?;
         let expr_time = now_secs().saturating_add(self.config.token_ttl_secs);
         let claims_proto = IdentityClaims {
-            realm: actor_id.realm.clone(),
-            actor_id: actor_id.to_string_repr(),
+            realm: actr_id.realm.clone(),
+            actr_id: actr_id.to_string_repr(),
             expires_at: expr_time,
             protocol_version: 1,
-            issuer: actor_id.realm.clone(),
+            issuer: actr_id.realm.clone(),
             provider: self.config.provider_id.clone(),
             audience: "actr.signaling".to_string(),
-            actor_type: issued.actor_type,
+            actr_type: issued.actr_type,
             member: signer.member_id.clone(),
             client_key: signer.key_id.clone(),
             role: actr_protocol::MemberRole::from(signer.role) as i32,
             development: issued.development.then_some(true),
-            actor_public_key: verified_actor_public_key
+            actr_public_key: verified_actr_public_key
                 .map(|key| Bytes::copy_from_slice(key))
-                .or_else(|| issued.actor_public_key.map(Bytes::from)),
+                .or_else(|| issued.actr_public_key.map(Bytes::from)),
         };
 
         let claims_bytes = claims_proto.encode_to_vec();
@@ -1374,10 +1362,10 @@ impl AIdIssuer {
         });
 
         // Generate a time-limited TURN credential.
-        let turn_credential = self.generate_turn_credential(actor_id, &signer.key_id, expr_time);
+        let turn_credential = self.generate_turn_credential(actr_id, &signer.key_id, expr_time);
 
         Ok(register_response::RegisterOk {
-            actr_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             credential,
             turn_credential,
             credential_expires_at,
@@ -1391,21 +1379,21 @@ impl AIdIssuer {
 
     /// Generate a time-limited TURN credential (coturn --use-auth-secret compatible format).
     ///
-    /// The username and HMAC bind the issuing Realm client key as well as the Actor.
+    /// The username and HMAC bind the issuing Realm client key as well as the Actr.
     /// `password = base64(HMAC-SHA1(realm_turn_secret, username))`, keyed by
     /// the Realm's secret derived from the master `turn_secret`.
     fn generate_turn_credential(
         &self,
-        actor_id: &ActrId,
+        actr_id: &ActrId,
         client_key: &str,
         expires_at: u64,
     ) -> actr_protocol::TurnCredential {
-        let realm = actor_id.realm.clone();
-        let actor_id = actor_id.to_string_repr();
+        let realm = actr_id.realm.clone();
+        let actr_id = actr_id.to_string_repr();
         let provider = &self.config.provider_id;
         let audience = "actr.turn";
         let username = format!(
-            "{expires_at}:realm={realm}:provider={provider}:audience={audience}:client_key={client_key}:actor={actor_id}"
+            "{expires_at}:realm={realm}:provider={provider}:audience={audience}:client_key={client_key}:actr={actr_id}"
         );
         let secret = platform::realm::realm_turn_secret(
             self.config.turn_secret.as_bytes(),
@@ -1560,37 +1548,37 @@ async fn retire_realm_keys(
 }
 
 impl AIdIssuer {
-    /// Revalidate a Realm-bound actor before certifying its relay key.
-    pub(crate) async fn relay_actor_identity(
+    /// Revalidate a Realm-bound actr before certifying its relay key.
+    pub(crate) async fn relay_actr_identity(
         &self,
-        actor: &ActrId,
+        actr: &ActrId,
         signer: &Signer,
-    ) -> Result<IssuedActor, AidError> {
-        self.recheck_existing_actor(actor, signer).await
+    ) -> Result<IssuedActr, AidError> {
+        self.recheck_existing_actr(actr, signer).await
     }
 
-    pub(crate) async fn relay_actor_type(
+    pub(crate) async fn relay_actr_type(
         &self,
-        actor: &ActrId,
+        actr: &ActrId,
         signer: &Signer,
     ) -> Result<ActrType, AidError> {
-        Ok(self.relay_actor_identity(actor, signer).await?.actor_type)
+        Ok(self.relay_actr_identity(actr, signer).await?.actr_type)
     }
 
     #[allow(clippy::too_many_arguments)] // Certificate claims are distinct issuer inputs.
-    pub(crate) async fn mint_actor_channel_certificate(
+    pub(crate) async fn mint_actr_channel_certificate(
         &self,
-        enrollment: &actr_relay_security::ActorChannelEnrollment,
-        actor_credential_digest: [u8; 32],
+        enrollment: &actr_relay_security::ActrChannelEnrollment,
+        actr_credential_digest: [u8; 32],
         credential_expires_at: u64,
-        actor: &ActrId,
-        actor_type: &ActrType,
+        actr: &ActrId,
+        actr_type: &ActrType,
         signer: &Signer,
-        actor_public_key: [u8; 32],
+        actr_public_key: [u8; 32],
         noise_public_key: [u8; 32],
         proof_expires_at: u64,
-    ) -> Result<actr_relay_security::ActorChannelCertificate, AidError> {
-        let (key_id, _verifying_key) = self.realm_key(&actor.realm).await?;
+    ) -> Result<actr_relay_security::ActrChannelCertificate, AidError> {
+        let (key_id, _verifying_key) = self.realm_key(&actr.realm).await?;
         let now = crate::renewal::now_secs() as u64;
         let expires_at = now
             .saturating_add(actr_relay_security::CERTIFICATE_TTL)
@@ -1599,25 +1587,25 @@ impl AIdIssuer {
         if expires_at <= now {
             return Err(AidError::InvalidFormat);
         }
-        let claims = actr_relay_security::ActorChannelClaims {
-            realm: actor.realm.clone(),
-            actor_id: actor.to_string_repr(),
-            actor_type: actor_type.to_string_repr(),
+        let claims = actr_relay_security::ActrChannelClaims {
+            realm: actr.realm.clone(),
+            actr_id: actr.to_string_repr(),
+            actr_type: actr_type.to_string_repr(),
             member: signer.member_id.clone(),
             client_key: signer.key_id.clone(),
             role: format!("{:?}", signer.role).to_lowercase(),
-            actor_public_key,
+            actr_public_key,
             noise_public_key,
-            actor_credential_digest,
+            actr_credential_digest,
             policy_digest: enrollment.policy_digest,
-            actor_state_digest: enrollment.actor_state_digest,
-            issuer: actor.realm.clone(),
+            actr_state_digest: enrollment.actr_state_digest,
+            issuer: actr.realm.clone(),
             provider: self.config.provider_id.clone(),
-            audience: actr_relay_security::ACTOR_CHANNEL_AUDIENCE.into(),
+            audience: actr_relay_security::ACTR_CHANNEL_AUDIENCE.into(),
             expires_at,
             runtime_instance_id: enrollment.runtime_instance_id.clone(),
         };
-        let signing_bytes = actr_relay_security::actor_channel_signing_bytes(&claims)
+        let signing_bytes = actr_relay_security::actr_channel_signing_bytes(&claims)
             .map_err(|_| AidError::InvalidFormat)?;
         let signature = self
             .signer_client
@@ -1625,10 +1613,10 @@ impl AIdIssuer {
             .await
             .map_err(|error| {
                 AidError::GenerationFailed(format!(
-                    "Actor channel certificate signing failed: {error}"
+                    "Actr channel certificate signing failed: {error}"
                 ))
             })?;
-        Ok(actr_relay_security::ActorChannelCertificate {
+        Ok(actr_relay_security::ActrChannelCertificate {
             key_id,
             claims: serde_json::to_vec(&claims).map_err(|_| AidError::InvalidFormat)?,
             signature,
@@ -1637,8 +1625,8 @@ impl AIdIssuer {
 
     pub(crate) async fn mint_relay_identity(
         &self,
-        actor: &ActrId,
-        actor_type: &ActrType,
+        actr: &ActrId,
+        actr_type: &ActrType,
         signer: &Signer,
         public_key: [u8; 32],
         admission_commitment: [u8; 32],
@@ -1648,7 +1636,7 @@ impl AIdIssuer {
             CERTIFICATE_DOMAIN, CERTIFICATE_TTL, Certificate, IdentityClaims, IssuedIdentity,
             IssuerKey, signing_bytes,
         };
-        let (key_id, verifying_key) = self.realm_key(&actor.realm).await?;
+        let (key_id, verifying_key) = self.realm_key(&actr.realm).await?;
         let now = crate::renewal::now_secs() as u64;
         let expires_at = now.saturating_add(CERTIFICATE_TTL).min(proof_expires_at);
         if expires_at <= now {
@@ -1656,8 +1644,8 @@ impl AIdIssuer {
         }
         let claims = serde_json::to_vec(&IdentityClaims {
             domain: CERTIFICATE_DOMAIN.into(),
-            endpoint: actor.to_string_repr(),
-            actor_type: actor_type.to_string_repr(),
+            endpoint: actr.to_string_repr(),
+            actr_type: actr_type.to_string_repr(),
             client_key: signer.key_id.clone(),
             public_key,
             admission_commitment,
@@ -1682,7 +1670,7 @@ impl AIdIssuer {
                 public_key: *verifying_key.as_bytes(),
                 expires_at: now.saturating_add(CERTIFICATE_TTL),
             },
-            actor_certificate: None,
+            actr_certificate: None,
         })
     }
 }

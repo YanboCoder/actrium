@@ -12,6 +12,7 @@ description = "ACTR package format: ZIP STORE-based .actr file reading, writing,
 workspace = true
 
 [features]
+legacy-test-fixtures = []
 profile-validation = [
     "dep:actr-framework",
     "dep:wasmparser",

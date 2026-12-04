@@ -145,8 +145,8 @@ def check_z3() -> dict[str, object]:
     transfers, retain, out_graph, a2, current, rdy = Ints(
         "transfers retain out_graph a2 current rdy"
     )
-    actor = join(join(transfers, retain), If(out_graph == 1, IntVal(X), IntVal(C)))
-    shown = If(And(current == 1, rdy == 1), actor, IntVal(-1))
+    actr = join(join(transfers, retain), If(out_graph == 1, IntVal(X), IntVal(C)))
+    shown = If(And(current == 1, rdy == 1), actr, IntVal(-1))
     leak = Or(transfers == X, retain == X, out_graph == 1, a2 != 1)
     proved.append(
         prove(

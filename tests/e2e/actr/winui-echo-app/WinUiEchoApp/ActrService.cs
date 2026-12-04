@@ -15,7 +15,7 @@ internal sealed class ActrService
 {
     private const string WorkloadName = "cabi.EchoApp";
     private const string BundleId = "actr.e2e.echo-app";
-    private const string ActorType = "actrium/EchoApp@0.1.0";
+    private const string ActrType = "actrium/EchoApp@0.1.0";
     private const string LocalRouteKey = "cabi.EchoApp.Echo";
     private const string LocalPrefix = "winui-local:";   // mirrors Swift's "swift-local:"
     private const long CallTimeoutMs = 30_000;
@@ -39,8 +39,8 @@ internal sealed class ActrService
             var node = new ActrCabiNode();
             RuntimeLog.Info("ACTR FromConfig");
             await node.FromConfig(configPath);
-            RuntimeLog.Info($"ACTR WithActorType {ActorType}");
-            node.WithActorType(ActorType);
+            RuntimeLog.Info($"ACTR WithActrType {ActrType}");
+            node.WithActrType(ActrType);
             RuntimeLog.Info($"ACTR LinkWorkload {WorkloadName}");
             await node.LinkWorkload(WorkloadName);
             RuntimeLog.Info("ACTR Register");
@@ -64,7 +64,7 @@ internal sealed class ActrService
 
     public async Task<string> SendEchoAsync(string input)
     {
-        if (_node is null) throw new InvalidOperationException("actor unavailable");
+        if (_node is null) throw new InvalidOperationException("actr unavailable");
 
         // Mirror Swift's local transform: the forwarded message is prefixed
         // so the remote EchoService reply carries the local provenance.

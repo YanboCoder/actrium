@@ -1,6 +1,6 @@
 # libactr - Rust FFI Layer for ACTR Bindings
 
-This is the Rust FFI layer for the actr project, providing bindings for the Actor-RTC (actr) framework using Mozilla UniFFI.
+The Rust FFI layer provides Actr bindings using Mozilla UniFFI.
 
 ## Overview
 
@@ -78,7 +78,7 @@ cargo test
 
 This crate depends on the actr workspace crates:
 - `actr-protocol`: Core protocol definitions
-- `actr-framework`: Actor framework
+- `actr-framework`: Actr framework
 - `actr-runtime`: Runtime implementation
 - `actr-config`: Configuration management
 

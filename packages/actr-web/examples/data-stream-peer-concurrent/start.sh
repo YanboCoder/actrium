@@ -1,5 +1,5 @@
 #!/bin/bash
-# LEGACY / UNSAFE Actor-RTC Web Data-Stream Peer Concurrent launcher.
+# LEGACY / UNSAFE Actr Web Data-Stream Peer Concurrent launcher.
 #
 # This example predates the canonical signed .actr workload path. Its custom
 # Service Workers fetch and execute loose wasm-bindgen JavaScript and WASM
@@ -250,9 +250,9 @@ start_server() {
 
 start_client() {
     # Start TWO client Vite dev servers on separate ports.
-    # Each port = separate origin = separate Service Worker = separate actor_id.
+    # Each port = separate origin = separate Service Worker = separate actr_id.
     # This avoids the signaling WS conflict where a second SW registration with
-    # the same actor_id silently kills the first connection.
+    # the same actr_id silently kills the first connection.
     log_step "Starting Data-Stream Clients (2 instances on different ports)..."
 
     cd "$CLIENT_DIR"
@@ -367,7 +367,7 @@ run_test() {
 main() {
     echo ""
     echo "╔═══════════════════════════════════════════════════════════╗"
-    echo "║   🚀 Actor-RTC Web - Data Stream Peer Concurrent        ║"
+    echo "║   🚀 Actr Web - Data Stream Peer Concurrent        ║"
     echo "╚═══════════════════════════════════════════════════════════╝"
     echo ""
 

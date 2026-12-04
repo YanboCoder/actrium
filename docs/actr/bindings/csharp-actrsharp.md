@@ -69,7 +69,7 @@ Console.WriteLine(info);
 
 var node = new ActrCabiNode();
 await node.FromConfig("actr.toml");
-node.WithActorType("example/MyWorkload@1.0.0");
+node.WithActrType("example/MyWorkload@1.0.0");
 await node.LinkWorkload("cabi.MyWorkload");
 await node.Register();
 await node.Start();
@@ -111,7 +111,7 @@ ActrCabiNode.RegisterStreamSink(chunk =>
 {
     // chunk.StreamId / chunk.Payload (copied byte[]) / chunk.Sequence
     // chunk.TimestampMs (long? — null when the producer set none)
-    // chunk.SenderId (sending actor's string repr)
+    // chunk.SenderId (sending actr's string repr)
     // chunk.Metadata (copied key/value entries)
     SendStreamEventToRn(chunk); // your RN bridge / UI dispatch
 });
@@ -279,8 +279,8 @@ fields (also surfaced in the exception `Message`). `ValidateNative` checks the
 workload registration and, when given an expected bundle ID, rejects an
 unexpected native package. Call `ValidateNative` once at startup to fail fast
 with an actionable error instead of an opaque callback failure later. Call
-`WithActorType` after `FromConfig` and before `LinkWorkload` when the linked
-workload must register under a concrete actor identity.
+`WithActrType` after `FromConfig` and before `LinkWorkload` when the linked
+workload must register under a concrete actr identity.
 
 ---
 

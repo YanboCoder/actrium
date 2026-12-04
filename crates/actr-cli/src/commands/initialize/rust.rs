@@ -61,7 +61,7 @@ impl ProjectInitializer for RustInitializer {
             println!("  actr build        # Compile and package the workload into a .actr archive");
         } else {
             println!("  actr deps install      # Download remote proto dependencies from registry");
-            println!("  actr gen -l rust  # Generate Actor framework code");
+            println!("  actr gen -l rust  # Generate Actr framework code");
             println!("  cargo run         # Run the echo app");
         }
     }

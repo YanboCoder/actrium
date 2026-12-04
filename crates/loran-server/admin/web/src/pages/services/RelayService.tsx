@@ -67,13 +67,13 @@ export function RelayService() {
                 Otherwise it uses <code>/relay/ws</code> on that origin when the local relay is enabled.
               </li>
               <li>
-                <strong className="text-gray-600">Authenticate the WebSocket.</strong> In Actor identity mode,
+                <strong className="text-gray-600">Authenticate the WebSocket.</strong> In Actr identity mode,
                 the opening <code>Hello</code> uses a relay-specific identity from Issuer. Standalone deployments
                 can use configured endpoint tokens in static mode.
               </li>
               <li>
                 <strong className="text-gray-600">Open a channel.</strong> One endpoint requests a connection and
-                the other accepts. The relay forwards frames within the same namespace. Actor identity mode
+                the other accepts. The relay forwards frames within the same namespace. Actr identity mode
                 also checks App access policy and active endpoint identities.
               </li>
             </ol>

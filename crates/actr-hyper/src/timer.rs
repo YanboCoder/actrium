@@ -158,6 +158,45 @@ timer_inventory! {
         success: "matching callback result", interrupt: "session failure or teardown",
         expiry: "fail the OCI IPC session", reset: "next delivery only", external: false
     },
+    OCI_HTTPS_STREAM_ACTIVATION => {
+        id: "oci.https.stream_activation", owner: "oci_https_stream", category: FailureDeadline,
+        duration: "minimum of ACTIVATION_TIMEOUT and the egress grant expiry",
+        arm: "reserve an OCI HTTPS stream handle", success: "first valid read of the handle",
+        interrupt: "handle closed, Actr exit or grant revocation",
+        expiry: "release the unused handle without sending the request", reset: "next stream only", external: false
+    },
+    OCI_HTTPS_STREAM_LIFETIME => {
+        id: "oci.https.stream_lifetime", owner: "oci_https_stream", category: FailureDeadline,
+        duration: "minimum of STREAM_LIFETIME and the egress grant expiry",
+        arm: "first valid read of an OCI HTTPS stream", success: "caller closes the handle",
+        interrupt: "caller cancellation, Actr exit or grant revocation",
+        expiry: "abort the response and discard buffered bytes", reset: "next stream only", external: false
+    },
+    OCI_HTTPS_STREAM_OUTCOME_RETENTION => {
+        id: "oci.https.stream_outcome_retention", owner: "oci_https_stream", category: RetentionExpiry,
+        duration: "OUTCOME_RETENTION", arm: "retain a terminal error after grant loss",
+        success: "caller closes the handle", interrupt: "Guest session closes",
+        expiry: "remove the retained result", reset: "next stream only", external: false
+    },
+    OCI_HTTPS_STREAM_HEADERS => {
+        id: "oci.https.stream_headers", owner: "oci_https_stream", category: FailureDeadline,
+        duration: "CONNECT_TIMEOUT", arm: "resolve and send the authorized HTTPS request",
+        success: "upstream response headers arrive", interrupt: "stream cancellation or expiry",
+        expiry: "discard the request and surface the timeout", reset: "next stream only", external: false
+    },
+    OCI_HTTPS_STREAM_UPSTREAM_IDLE => {
+        id: "oci.https.stream_upstream_idle", owner: "oci_https_stream", category: FailureDeadline,
+        duration: "IDLE_TIMEOUT", arm: "wait for the next response chunk",
+        success: "chunk or EOF arrives", interrupt: "stream cancellation or expiry",
+        expiry: "close the idle upstream response", reset: "next upstream read", external: false
+    },
+    OCI_HTTPS_STREAM_CONSUMER_IDLE => {
+        id: "oci.https.stream_consumer_idle", owner: "oci_https_stream", category: FailureDeadline,
+        duration: "IDLE_TIMEOUT", arm: "queue response bytes for the Guest",
+        success: "bounded queue accepts the chunk", interrupt: "stream cancellation or expiry",
+        expiry: "close the upstream response when the Guest stops consuming",
+        reset: "next queued chunk", external: false
+    },
     OCI_CALLER_SCOPE => {
         id: "oci.workload.caller_scope", owner: "oci_workload", category: FailureDeadline,
         duration: "invocation request scope deadline", arm: "send an OCI invocation",
@@ -184,7 +223,7 @@ timer_inventory! {
     },
     ACTR_REF_TASK_SHUTDOWN => {
         id: "actr_ref.task_shutdown", owner: "actr_ref", category: FailureDeadline,
-        duration: "recovery teardown deadline + fixed 5s margin", arm: "actor shutdown begins",
+        duration: "recovery teardown deadline + fixed 5s margin", arm: "actr shutdown begins",
         success: "task JoinHandle completes",
         interrupt: "task completion", expiry: "abort unfinished task", reset: "never", external: false
     },
@@ -233,7 +272,7 @@ timer_inventory! {
     HEARTBEAT_SCHEDULE => {
         id: "lifecycle.heartbeat.schedule", owner: "heartbeat", category: ProtocolSchedule,
         duration: "configured heartbeat_interval", arm: "heartbeat task starts",
-        success: "next protocol tick", interrupt: "shutdown or actor-id update",
+        success: "next protocol tick", interrupt: "shutdown or actr-id update",
         expiry: "send heartbeat", reset: "configured interval only", external: false
     },
     ACTRIUM_SESSION_HEARTBEAT => {
@@ -322,7 +361,7 @@ timer_inventory! {
     },
     NODE_RPC_RESPONSE => {
         id: "lifecycle.node.rpc_response", owner: "node", category: FailureDeadline,
-        duration: "request envelope deadline", arm: "node awaits actor response",
+        duration: "request envelope deadline", arm: "node awaits actr response",
         success: "response future completes", interrupt: "node shutdown or completion",
         expiry: "return unavailable timeout", reset: "new request only", external: false
     },

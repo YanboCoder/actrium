@@ -46,7 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let actr_ref = node.start().await?;
 
     info!("✅ ActrNode startsuccess!");
-    info!("📍 [...] Actor ID: {:?}", actr_ref.actor_id());
+    info!("📍 [...] Actr ID: {:?}", actr_ref.actr_id());
 
     // 3.1 Discover remote actr-b
     let target_type = ActrType {
@@ -63,7 +63,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server_id = candidates
         .pop()
         .ok_or_else(|| anyhow!("No Actr B instances available from signaling server"))?;
-    info!("🎯 [...] Actor: {:?}", server_id);
+    info!("🎯 [...] Actr: {:?}", server_id);
     workload.set_server_id(server_id).await;
 
     // 5. Generate and send frames

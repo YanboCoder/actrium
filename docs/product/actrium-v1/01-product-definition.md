@@ -2,7 +2,7 @@
 
 ## 1. Product vision
 
-Actrium turns Actor programs into a product that ordinary users can understand, install, create, open and restore.
+Actrium turns Actr programs into a product that ordinary users can understand, install, create, open and restore.
 
 Users see a familiar browser:
 
@@ -15,17 +15,17 @@ Users see a familiar browser:
 Developers see a constrained small-app platform:
 
 - the front end is written only as a Keel Guest;
-- there is no need to implement windows, routing, Actor registration, signaling, permission dialogs or a cross-platform Actr Host;
+- there is no need to implement windows, routing, Actr registration, signaling, permission dialogs or a cross-platform Actr Host;
 - the front end always reaches business logic through the instance's Service, via typed capabilities;
 - the background Service can use the Actor model to compose more complex services;
 - an exact-version package can be downloaded over HTTPS, verified, cached and reproduced.
 
 ## 2. Current issues
 
-Without first freezing the model, Actrium can easily end up carrying the semantics of a browser, a plugin system, a remote desktop, a native application container and an Actor debugger all at once, which eventually leads to the following problems:
+Without first freezing the model, Actrium can easily end up carrying the semantics of a browser, a plugin system, a remote desktop, a native application container and an Actr debugger all at once, which eventually leads to the following problems:
 
-- the lifecycles of Tab, page, plugin, Actor, Service and Workspace overlap with each other;
-- front-end code can go through the Keel Bridge, but might also bypass it and access native modules or the Actor network directly;
+- the lifecycles of Tab, page, plugin, Actr, Service and Workspace overlap with each other;
+- front-end code can go through the Keel Bridge, but might also bypass it and access native modules or the Actr network directly;
 - "opening a program" sometimes creates an instance, sometimes discovers a service, and sometimes connects to a fixed service, and the address bar cannot explain which;
 - a stateful Service gets treated as a stateless replica that can be load-balanced by type;
 - Marketplace, Publisher, Realm and signaling get merged into one centralized source of trust;
@@ -38,7 +38,7 @@ The purpose of this PRD is to remove these ambiguities with a small number of st
 
 ### 3.1 End users
 
-Users who need to run lightweight agents, small programs or Workspace tools, but don't want to understand Actor, Realm, signaling or runtime details.
+Users who need to run lightweight agents, small programs or Workspace tools, but don't want to understand Actr, Realm, signaling or runtime details.
 
 Core tasks:
 
@@ -50,7 +50,7 @@ Core tasks:
 
 ### 3.2 Program developers
 
-Develop a program with a native UI, an Actor backend and Workspace state.
+Develop a program with a native UI, an Actr backend and Workspace state.
 
 Core tasks:
 
@@ -69,7 +69,7 @@ Publishes programs through a domain name and maintains the Publisher signing key
 
 The owner of a Realm domain is the Realm signing key holder: it publishes the Realm signing key in the authority descriptor, authorizes Realm creation under that domain after authenticating requesters under its own policy, decides which Actr Facility Provider to use, and is responsible for rotating the Realm signing key; it may also delegate custody of the key to an Actr Facility Provider. No domain, no Realm (except the local Realm).
 
-The Realm owner is the creator of the application instance and manages that Realm's membership, Actor admission, connection ACL, Realm invitations, client revocation and audit.
+The Realm owner is the creator of the application instance and manages that Realm's membership, Actr admission, connection ACL, Realm invitations, client revocation and audit.
 
 ### 3.5 Marketplace operator
 
@@ -101,9 +101,9 @@ Provides program discovery, categorization, review, risk labeling and revocation
 
 > As a user, I don't need to manually fill in signaling and TURN addresses; Actrium selects endpoints and short-lived credentials based on a Realm Profile signed by a trusted Realm signing key, while showing me the current instance's Realm, its domain and connection status.
 
-### 4.7 Multi-Actor privacy state
+### 4.7 Multi-Actr privacy state
 
-> As a user, when a program is composed of multiple Actors, the green I see must mean that on the current ready cut, the egress of the whole graph is controlled; if any node is unknown it is yellow, if any node is confirmed uncontrolled it is red; when the cut is not ready, green must not be shown.
+> As a user, when a program is composed of multiple Actrs, the green I see must mean that on the current ready cut, the egress of the whole graph is controlled; if any node is unknown it is yellow, if any node is confirmed uncontrolled it is red; when the cut is not ready, green must not be shown.
 
 ## 5. Product goals
 
@@ -112,7 +112,7 @@ Provides program discovery, categorization, review, risk labeling and revocation
 Every ordinary application Tab follows the same main chain:
 
 ```text
-Tab → Front Actor → Service → Workspace
+Tab → Front Actr → Service → Workspace
 ```
 
 UI-only programs also use the minimal Service the platform provides, instead of inventing a second "pure page app" model.
@@ -121,7 +121,7 @@ UI-only programs also use the minimal Service the platform provides, instead of 
 
 - A Publisher may not replace the Front Native Host.
 - The Front may only carry a Keel Guest.
-- By default, the Guest has no arbitrary network, file, Actor discovery, or native-module capability.
+- By default, the Guest has no arbitrary network, file, Actr discovery, or native-module capability.
 - Every capability is the intersection of what is declared, what the user authorizes, and what the Actr Host implements.
 
 ### G-03: Make addresses readable, copyable and recoverable
@@ -136,7 +136,7 @@ Reuse DNS, IDNA, TLS, HTTPS, certificate transparency, caching, CDNs, standard p
 
 ### G-05: Preserve the Actor model's compositional power
 
-The Front only sees the instance's Service; that doesn't mean the background can only have one Actor. The Service can orchestrate other Actors within the same Realm — workers, media, indexing, sync and so on.
+The Front only sees the instance's Service; that doesn't mean the background can only have one Actr. The Service can orchestrate other Actrs within the same Realm — workers, media, indexing, sync and so on.
 
 ### G-06: Provide end-to-end application assurance
 
@@ -144,7 +144,7 @@ The Front only sees the instance's Service; that doesn't mean the background can
 - the Actr Host cross-verifies WASM's declarations, imports, effective capabilities and actual egress;
 - green is shown only when the state is `Ready` and every node is `CONTROLLED`;
 - yellow and red are clearly distinguished; a suspended assurance must never show green;
-- a new configuration applies only to new data; a state change propagates to the channel, the Actor Grant and the data plane.
+- a new configuration applies only to new data; a state change propagates to the channel, the Actr Grant and the data plane.
 
 ## 6. Non-goals
 
@@ -152,11 +152,11 @@ v1 does not do:
 
 - an arbitrary web-browser compatibility layer or a complete Web API;
 - Publisher-supplied custom Front native plugins, dynamic libraries, or Host Module implementations;
-- letting the Guest directly access an arbitrary ActorId or discover any Actor by type;
+- letting the Guest directly access an arbitrary ActrId or discover any Actr by type;
 - transparent load balancing across Service instances;
 - a multi-party real-time collaboration protocol;
 - in-place, unnoticed replacement of a running Service workload;
-- automatic cross-Realm (cross-instance) federation or global Actor search;
+- automatic cross-Realm (cross-instance) federation or global Actr search;
 - domain-level SSO or a member directory;
 - open anonymous TURN;
 - granting system permissions on Marketplace review labels alone;
@@ -174,11 +174,11 @@ An address is for locating and identifying; access is decided by Realm membershi
 
 ### 7.3 State belongs to the Service
 
-The Tab, the Front Actor and the Guest can all be rebuilt; the Workspace binding, business state and instance permissions belong to the Service.
+The Tab, the Front Actr and the Guest can all be rebuilt; the Workspace binding, business state and instance permissions belong to the Service.
 
 ### 7.4 An exact version is immutable
 
-Once Actrium accepts `publisher/program@version`, the archive digest for that exact Actor type is fixed.
+Once Actrium accepts `publisher/program@version`, the archive digest for that exact Actr type is fixed.
 
 ### 7.5 Minimal capability by default
 
@@ -205,7 +205,7 @@ A controlled node cannot offset another unknown or uncontrolled node; lacking ev
 - local Service create, stop, start, connect, trash and permanent deletion;
 - Workspace binding;
 - the Realm signing key, per-instance Realms and their Realm Profiles, identity, signaling and short-lived TURN credentials;
-- `ActorAssurance` / `ApplicationAssurance`, the unrooted dependency graph, weakest-link aggregation and `Ready` display;
+- `ActrAssurance` / `ApplicationAssurance`, the unrooted dependency graph, weakest-link aggregation and `Ready` display;
 - permissions, quotas, audit and error pages;
 - local development sources.
 

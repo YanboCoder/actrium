@@ -63,14 +63,14 @@ impl WasiDataDir {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 pub struct HyperConfig {
-    /// Root data directory (instance id, non-actor-storage state).
+    /// Root data directory (instance id, non-actr-storage state).
     pub data_dir: PathBuf,
 
-    /// Filesystem root under which per-actor storage lives.
+    /// Filesystem root under which per-actr storage lives.
     ///
-    /// Actor storage is placed at a **fixed** layout derived from the validated
-    /// actor identity hash — `{storage_root}/actors/v1/<sha256-hex>/store.sqlite3`.
-    /// The actor identity never contributes a path component, so no template or
+    /// Actr storage is placed at a **fixed** layout derived from the validated
+    /// actr identity hash — `{storage_root}/actrs/v1/<sha256-hex>/store.sqlite3`.
+    /// The actr identity never contributes a path component, so no template or
     /// manifest string can influence the location (CWE-22 / CWE-73).
     ///
     /// Defaults to `data_dir.join("storage")`. Only used by the direct-filesystem
@@ -103,7 +103,7 @@ pub struct HyperConfig {
 
     /// Conflict-key dispatch concurrency (B2). `None` resolves to
     /// [`DispatchConcurrency::default`], whose gate is now **on** (strategy A).
-    /// Default-on is free for a keyless actor: with no declared conflict key the
+    /// Default-on is free for a keyless actr: with no declared conflict key the
     /// node keeps it bit-for-bit serial and never spawns a scheduler, so the
     /// resident concurrency machinery only engages once a method declares a
     /// conflict key on a workload that can multiplex (native `Linked` /
@@ -138,10 +138,10 @@ pub struct HyperConfig {
 /// The gate defaults **on** (strategy A). Two orthogonal safety nets keep that
 /// free and safe:
 ///
-/// * **keyless zero-overhead** — an actor that declares no conflict key is kept
+/// * **keyless zero-overhead** — an actr that declares no conflict key is kept
 ///   fully serial by the node, which does not even spawn a dispatch scheduler
 ///   for it (it stays on the M4 per-dispatch `run_loop`). Default-on therefore
-///   costs a keyless actor nothing.
+///   costs a keyless actr nothing.
 /// * **undeclared = global barrier** — when a scheduler *is* running (some
 ///   method declared a key), every *undeclared* method still projects to the
 ///   global [`crate::dispatch::ConflictKey::Serial`] barrier, so an unkeyed
@@ -150,7 +150,7 @@ pub struct HyperConfig {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DispatchConcurrency {
-    /// Master switch. Default `true` (strategy A default-on). A keyless actor is
+    /// Master switch. Default `true` (strategy A default-on). A keyless actr is
     /// unaffected (kept serial with no scheduler); set `false` (or export
     /// `ACTR_DISPATCH_SERIAL=1`) to force the fully-serial B1 runner everywhere.
     pub enabled: bool,
@@ -166,10 +166,10 @@ pub struct DispatchConcurrency {
     /// resolves the triggering caller as `TimedOut`, fails co-resident calls
     /// retryably, and rebuilds before accepting more guest work. The native
     /// linked runner applies the same fail-closed rule but terminates because
-    /// it has no generic way to reconstruct an arbitrary actor instance.
+    /// it has no generic way to reconstruct an arbitrary actr instance.
     ///
-    /// Only in effect on an interleaved runner — a keyed actor with the gate
-    /// on. A keyless (serial) actor runs each dispatch to completion on the
+    /// Only in effect on an interleaved runner — a keyed actr with the gate
+    /// on. A keyless (serial) actr runs each dispatch to completion on the
     /// pre-B2 loop and does not consult this field.
     pub dispatch_timeout: Option<std::time::Duration>,
 }
@@ -178,10 +178,10 @@ pub struct DispatchConcurrency {
 impl Default for DispatchConcurrency {
     fn default() -> Self {
         DispatchConcurrency {
-            // Default-on (strategy A): the gate defaults *on*, but an actor that
+            // Default-on (strategy A): the gate defaults *on*, but an actr that
             // declares no conflict key stays bit-for-bit serial (the node never
             // spawns a scheduler for it — see `lifecycle::node`). So turning the
-            // gate on by default costs a keyless actor nothing; concurrency only
+            // gate on by default costs a keyless actr nothing; concurrency only
             // materializes once a method declares a conflict key.
             enabled: true,
             budget: 8,
@@ -193,7 +193,7 @@ impl Default for DispatchConcurrency {
 
 /// WASM runtime resource limits (issue #346: untrusted-workload DoS hardening).
 ///
-/// Bounds a single wasm actor's CPU, stack, memory, and aggregate footprint so
+/// Bounds a single wasm actr's CPU, stack, memory, and aggregate footprint so
 /// a malicious or buggy guest cannot monopolize the host: fuel + epoch
 /// interrupt runaway compute, a store-local resource limiter caps linear memory /
 /// tables / instances, and the aggregate knobs (compile/instantiate/store
@@ -358,9 +358,9 @@ pub(crate) fn dispatch_serial_env_override(raw: Option<&str>) -> bool {
 
 /// Default mailbox backpressure threshold (queued-message count).
 ///
-/// Chosen conservatively — most Actor-RTC workloads are below this in
+/// Chosen conservatively — most Actr workloads are below this in
 /// steady state, so a warning at this level means queue growth needs
-/// attention. Tune per-actor via
+/// attention. Tune per-actr via
 /// [`HyperConfig::mailbox_backpressure_threshold`].
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) const DEFAULT_MAILBOX_BACKPRESSURE_THRESHOLD: usize = 1024;
@@ -403,7 +403,7 @@ pub(crate) struct HyperSection {
     #[serde(default)]
     pub data_dir: Option<std::path::PathBuf>,
 
-    /// Filesystem root for per-actor storage. Relative paths resolve against the
+    /// Filesystem root for per-actr storage. Relative paths resolve against the
     /// directory containing the config file.
     #[serde(default)]
     pub storage_root: Option<std::path::PathBuf>,
@@ -538,7 +538,7 @@ pub(crate) async fn node_from_config_file_with_package(
     // Error explicitly rather than letting Serde silently drop the key.
     if hyper_section.removed_storage_path_template.is_some() {
         return Err(HyperError::Config(
-            "`storage_path_template` was removed; actor storage now uses a fixed \
+            "`storage_path_template` was removed; actr storage now uses a fixed \
              hashed layout. Configure `[hyper].storage_root` instead."
                 .to_string(),
         ));
@@ -788,7 +788,7 @@ impl HyperConfig {
         }
     }
 
-    /// Override the filesystem root for per-actor storage (default
+    /// Override the filesystem root for per-actr storage (default
     /// `data_dir.join("storage")`). Relative paths are resolved against
     /// `data_dir` at Hyper init, never against the process CWD.
     pub fn with_storage_root(mut self, storage_root: impl AsRef<Path>) -> Self {
@@ -801,7 +801,7 @@ impl HyperConfig {
         self
     }
 
-    /// The filesystem root under which per-actor storage is placed.
+    /// The filesystem root under which per-actr storage is placed.
     pub fn storage_root(&self) -> &Path {
         &self.storage_root
     }

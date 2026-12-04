@@ -1,4 +1,4 @@
-//! Issuer (Actor Identity Service) HTTP Handler
+//! Issuer (Actr Identity Service) HTTP Handler
 
 use crate::{
     idempotency::{
@@ -27,7 +27,7 @@ use axum::{
 use platform::aid::AidError;
 use platform::monitoring::ServiceCounters;
 use platform::realm::membership::{self, Limits, Signer};
-use platform::realm::{Realm as RealmEntity, RealmProfileRecord, acl::ActorAcl};
+use platform::realm::{Realm as RealmEntity, RealmProfileRecord, acl::ActrAcl};
 use prost::Message;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -159,13 +159,13 @@ async fn register_actr(State(state): State<IssuerState>, headers: HeaderMap, bod
     // Validate the identity fields before minting an ActrId or deriving ACL keys.
     // ActrType is a protobuf type with public fields, so a caller can construct
     // values (e.g. publisher "x:y") that collide when formatted into the same
-    // type string and silently overwrite another actor's ACL rules, or that never
+    // type string and silently overwrite another actr's ACL rules, or that never
     // re-parse downstream. Reject early.
     if let Err(err) = request.actr_type.validate() {
         let error_result = RegisterResponse {
             result: Some(register_response::Result::Error(ErrorResponse {
                 code: 400,
-                message: format!("Invalid actor identity: {err}"),
+                message: format!("Invalid actr identity: {err}"),
             })),
         };
         return encode_result(error_result);
@@ -236,7 +236,7 @@ async fn register_actr(State(state): State<IssuerState>, headers: HeaderMap, bod
                         })),
                     });
                 }
-                platform::realm::changes::announce_actor(&register_ok.actr_id);
+                platform::realm::changes::announce_actr(&register_ok.actr_id);
             }
             if let Some(ref ctr) = state.counters {
                 ctr.record_request(true, start.elapsed().as_secs_f64() * 1000.0)
@@ -488,10 +488,10 @@ fn check_front_manifest_pin(
     Ok(())
 }
 
-/// The actor must be bound to `signer`'s member (reissue) or to exactly its
+/// The actr must be bound to `signer`'s member (reissue) or to exactly its
 /// key (renew).
 async fn check_binding(
-    actor_id: &actr_protocol::ActrId,
+    actr_id: &actr_protocol::ActrId,
     signer: &Signer,
     same_key: bool,
 ) -> Result<(), ErrorResponse> {
@@ -500,7 +500,7 @@ async fn check_binding(
         .acquire()
         .await
         .map_err(|error| membership_error("unavailable", error))?;
-    let binding = membership::actor_binding_on(&mut conn, actor_id)
+    let binding = membership::actr_binding_on(&mut conn, actr_id)
         .await
         .map_err(|error| membership_error("unavailable", error))?;
     let bound = binding.is_some_and(|binding| {
@@ -510,15 +510,15 @@ async fn check_binding(
     if !bound {
         return Err(membership_error(
             "client_unknown",
-            "the Actor is not bound to this Realm client key",
+            "the Actr is not bound to this Realm client key",
         ));
     }
     Ok(())
 }
 
-/// Connection ACLs of version 1 act only within the Actor's own Realm: a
+/// Connection ACLs of version 1 act only within the Actr's own Realm: a
 /// rule's `source_realm` may be unset, `any_realm` (which matches only the
-/// own Realm) or the Actor's own Realm name. A rule naming another Realm, or
+/// own Realm) or the Actr's own Realm name. A rule naming another Realm, or
 /// a malformed Realm name, is rejected.
 fn check_acl_source_realms(request: &RegisterRequest) -> Result<(), String> {
     use actr_protocol::acl_rule::SourceRealm;
@@ -560,7 +560,7 @@ async fn persist_registration_state(
     })?;
 
     // A revocation that committed after the proof was checked stops the
-    // registration; one that commits later disables the Actor recorded here.
+    // registration; one that commits later disables the Actr recorded here.
     // Recheck the current membership role and Profile before persisting.
     let signer = match membership::check_key_on(&mut tx, &signer.realm, &signer.key_id).await {
         Ok(signer) => signer,
@@ -572,7 +572,7 @@ async fn persist_registration_state(
 
     if request.auth_mode == Some(RegisterAuthMode::OpenService as i32) {
         if let Some(acl) = &request.acl {
-            ActorAcl::save_instance_policy(&mut tx, &register_ok.actr_id, acl)
+            ActrAcl::save_instance_policy(&mut tx, &register_ok.actr_id, acl)
                 .await
                 .map_err(|error| {
                     platform::recording::error!("Failed to persist instance ACL: {error}");
@@ -595,7 +595,7 @@ async fn persist_registration_state(
                     Some(SourceRealm::Realm(name)) => Some(name.clone()),
                     None => Some(realm.clone()), // fallback: treat missing as self-realm
                 };
-                ActorAcl::new_with_source_realm(
+                ActrAcl::new_with_source_realm(
                     realm.clone(),
                     source_realm,
                     rule.from_type.to_string_repr(),
@@ -605,7 +605,7 @@ async fn persist_registration_state(
             })
             .collect::<Vec<_>>();
 
-        ActorAcl::replace_registration_policy(&mut tx, &my_type, &replacement, &signer)
+        ActrAcl::replace_registration_policy(&mut tx, &my_type, &replacement, &signer)
             .await
             .map_err(|error| {
                 platform::recording::error!(
@@ -711,7 +711,7 @@ async fn reissue_credential(
 
     // Validate the identity fields before any signing path (same guard as /register).
     if let Err(err) = request.registration.actr_type.validate() {
-        return register_error(400, format!("Invalid actor identity: {err}"));
+        return register_error(400, format!("Invalid actr identity: {err}"));
     }
 
     let registration = &request.registration;
@@ -832,11 +832,11 @@ async fn reissue_credential(
     }
     if succeeded {
         platform::recording::info!(
-            "Credential reissued for actor {}",
+            "Credential reissued for actr {}",
             request.actr_id.to_string_repr()
         );
-        // The Actor may have moved to this key from a revoked one.
-        platform::realm::changes::announce_actor(&request.actr_id);
+        // The Actr may have moved to this key from a revoked one.
+        platform::realm::changes::announce_actr(&request.actr_id);
     }
     response
 }
@@ -849,7 +849,7 @@ async fn reissue_credential(
 /// 3. Validate the renewal token (read-only) and prepare its rotation.
 /// 4. Check the Realm state; an unauthenticated caller never learns it.
 /// 5. Re-issue access and TURN credentials for the original ActrId.
-/// 6. Commit the rotation together with the response, rechecking the actor.
+/// 6. Commit the rotation together with the response, rechecking the actr.
 async fn renew_credential(
     State(state): State<IssuerState>,
     headers: HeaderMap,
@@ -865,24 +865,24 @@ async fn renew_credential(
             return renew_error(400, format!("Invalid protobuf: {err}"));
         }
     };
-    let actor_id = &request.actr_id;
+    let actr_id = &request.actr_id;
 
     // The client proof is checked before the renewal token.
     let signer =
-        match authenticate_client(&state, &headers, ProofOp::Renew, &actor_id.realm, &body).await {
+        match authenticate_client(&state, &headers, ProofOp::Renew, &actr_id.realm, &body).await {
             Ok(signer) => signer,
             Err(error) => return renew_error(error.code, error.message),
         };
 
     let lease = match state
         .idempotency
-        .claim(Operation::Renew, &request.attempt_id, actor_id, &body)
+        .claim(Operation::Renew, &request.attempt_id, actr_id, &body)
         .await
     {
         Ok(ClaimOutcome::Acquired(lease)) => lease,
         Ok(ClaimOutcome::Replay(cached)) => {
             // Only a stored credential is rechecked; a stored rejection is
-            // replayed as is, so it tells nothing new about the actor.
+            // replayed as is, so it tells nothing new about the actr.
             let issued = matches!(
                 RenewCredentialResponse::decode(cached.body.as_slice()),
                 Ok(RenewCredentialResponse {
@@ -890,10 +890,10 @@ async fn renew_credential(
                 })
             );
             if issued {
-                if let Err(error) = check_binding(actor_id, &signer, true).await {
+                if let Err(error) = check_binding(actr_id, &signer, true).await {
                     return renew_error(error.code, error.message);
                 }
-                if let Err(err) = state.issuer.recheck_before_replay(actor_id, &signer).await {
+                if let Err(err) = state.issuer.recheck_before_replay(actr_id, &signer).await {
                     let (code, message) = aid_error_to_response(err);
                     return renew_error(code, message);
                 }
@@ -923,14 +923,14 @@ async fn renew_credential(
     }
 
     platform::recording::debug!(
-        "Received renewal request for actor {}",
-        actor_id.to_string_repr()
+        "Received renewal request for actr {}",
+        actr_id.to_string_repr()
     );
 
     // 3. Validate the token and prepare its rotation; nothing is written yet.
     let issuer = &state.issuer;
     let prepared = match crate::renewal::prepare_renewal_token_rotation(
-        actor_id,
+        actr_id,
         &request.renewal_token,
         &issuer.config.renewal_token_secret,
         issuer.config.renewal_rotation_window_secs,
@@ -941,8 +941,8 @@ async fn renew_credential(
         Ok(prepared) => prepared,
         Err(crate::renewal::RenewalError::TokenRejected) => {
             platform::recording::warn!(
-                "Renewal token rejected for actor {}",
-                actor_id.to_string_repr()
+                "Renewal token rejected for actr {}",
+                actr_id.to_string_repr()
             );
             let body = renew_error_body(401, "Renewal token invalid or expired".into());
             return complete_attempt(
@@ -956,8 +956,8 @@ async fn renew_credential(
         }
         Err(crate::renewal::RenewalError::StoreError(msg)) => {
             platform::recording::error!(
-                "Renewal store error for actor {}: {}",
-                actor_id.to_string_repr(),
+                "Renewal store error for actr {}: {}",
+                actr_id.to_string_repr(),
                 msg
             );
             release_attempt(&state, &lease).await;
@@ -965,14 +965,14 @@ async fn renew_credential(
         }
     };
 
-    // Only the key the Actor is bound to renews it.
-    if let Err(error) = check_binding(actor_id, &signer, true).await {
+    // Only the key the Actr is bound to renews it.
+    if let Err(error) = check_binding(actr_id, &signer, true).await {
         release_attempt(&state, &lease).await;
         return renew_error(error.code, error.message);
     }
 
     // 4. Only an authenticated caller learns the Realm state.
-    if let Err(validation_err) = RealmEntity::validate_realm(&actor_id.realm).await {
+    if let Err(validation_err) = RealmEntity::validate_realm(&actr_id.realm).await {
         let (code, message) = RealmEntity::map_validation_error(validation_err);
         let body = renew_error_body(code, format!("Realm validation failed: {message}"));
         return complete_attempt(
@@ -987,12 +987,12 @@ async fn renew_credential(
 
     // 5. Re-issue access and TURN credentials for the original ActrId, after
     // rechecking its recorded identity, provenance and current authorization.
-    let mut register_ok = match issuer.issue_credential_for_actor(actor_id, &signer).await {
+    let mut register_ok = match issuer.issue_credential_for_actr(actr_id, &signer).await {
         Ok(ok) => ok,
         Err(err) => {
             platform::recording::error!(
-                "Failed to re-issue credential for actor {}: {}",
-                actor_id.to_string_repr(),
+                "Failed to re-issue credential for actr {}: {}",
+                actr_id.to_string_repr(),
                 err
             );
             release_attempt(&state, &lease).await;
@@ -1023,7 +1023,7 @@ async fn renew_credential(
         .idempotency
         .complete_renewal(
             &lease,
-            actor_id,
+            actr_id,
             &prepared,
             &body,
             response_expires_at,
@@ -1032,8 +1032,8 @@ async fn renew_credential(
         .await
     {
         platform::recording::warn!(
-            "Failed to commit credential renewal for actor {}: {}",
-            actor_id.to_string_repr(),
+            "Failed to commit credential renewal for actr {}: {}",
+            actr_id.to_string_repr(),
             error
         );
         release_attempt(&state, &lease).await;
@@ -1049,7 +1049,7 @@ async fn renew_credential(
             .await;
     }
 
-    platform::recording::info!("Credential renewed for actor {}", actor_id.to_string_repr());
+    platform::recording::info!("Credential renewed for actr {}", actr_id.to_string_repr());
 
     protobuf_response(StatusCode::OK.as_u16(), body)
 }
@@ -1222,7 +1222,7 @@ fn attempt_error_response(error: AttemptError, error_body: fn(u32, String) -> Ve
         ),
         AttemptError::PossessionNotProven => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            "actor identity possession not proven",
+            "actr identity possession not proven",
             None,
         ),
         AttemptError::Refused(_) => (StatusCode::FORBIDDEN, "credential refused", None),
@@ -1304,7 +1304,7 @@ fn aid_error_to_error_response(err: AidError) -> ErrorResponse {
 }
 
 /// The enrollment request proves both possession of the Realm client key and
-/// the actor's private renewal token. Neither proof is sent to the relay.
+/// the actr's private renewal token. Neither proof is sent to the relay.
 async fn relay_identity(
     State(state): State<IssuerState>,
     headers: HeaderMap,
@@ -1312,70 +1312,64 @@ async fn relay_identity(
 ) -> Result<Json<actr_relay_security::IssuedIdentity>, StatusCode> {
     let request: actr_relay_security::IdentityRequest =
         serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let actor = actr_protocol::ActrId::from_string_repr(&request.endpoint)
+    let actr = actr_protocol::ActrId::from_string_repr(&request.endpoint)
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     if request.endpoint.len() > 512
-        || actor.to_string_repr() != request.endpoint
+        || actr.to_string_repr() != request.endpoint
         || request.public_key == [0; 32]
         || request.admission_commitment == [0; 32]
         || request.renewal_token.len() != 32
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let signer = authenticate_client(
-        &state,
-        &headers,
-        ProofOp::RelayIdentity,
-        &actor.realm,
-        &body,
-    )
-    .await
-    .map_err(|_| StatusCode::UNAUTHORIZED)?;
-    check_binding(&actor, &signer, true)
+    let signer = authenticate_client(&state, &headers, ProofOp::RelayIdentity, &actr.realm, &body)
+        .await
+        .map_err(|_| StatusCode::UNAUTHORIZED)?;
+    check_binding(&actr, &signer, true)
         .await
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    let issued_actor = state
+    let issued_actr = state
         .issuer
-        .relay_actor_identity(&actor, &signer)
+        .relay_actr_identity(&actr, &signer)
         .await
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    let actor_type = issued_actor.actor_type.clone();
+    let actr_type = issued_actr.actr_type.clone();
     let hash = crate::renewal::hash_token(&request.renewal_token);
-    let expires = crate::renewal::find_binding_token_expiry(&actor, &hash)
+    let expires = crate::renewal::find_binding_token_expiry(&actr, &hash)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .filter(|expires| *expires > crate::renewal::now_secs())
         .ok_or(StatusCode::UNAUTHORIZED)?;
 
-    // Validate the actual Actor credential before performing any certificate
+    // Validate the actual Actr credential before performing any certificate
     // signing. In particular, the digest in the request is only a consistency
     // check; the digest bound into the certificate is computed by this service.
-    let mut actor_public_key = [0; 32];
-    let mut actor_credential_expires_at = None;
+    let mut actr_public_key = [0; 32];
+    let mut actr_credential_expires_at = None;
     let mut verified_credential_digest = None;
-    if let Some(enrollment) = &request.actor {
+    if let Some(enrollment) = &request.actr {
         if enrollment.runtime_instance_id.is_empty()
             || enrollment.policy_digest == [0; 32]
-            || enrollment.actor_state_digest == [0; 32]
-            || enrollment.actor_credential.is_empty()
-            || enrollment.actor_credential_digest == [0; 32]
+            || enrollment.actr_state_digest == [0; 32]
+            || enrollment.actr_credential.is_empty()
+            || enrollment.actr_credential_digest == [0; 32]
         {
             return Err(StatusCode::BAD_REQUEST);
         }
         let credential_digest =
-            actr_relay_security::actor_credential_digest(&enrollment.actor_credential);
-        if credential_digest != enrollment.actor_credential_digest {
+            actr_relay_security::actr_credential_digest(&enrollment.actr_credential);
+        if credential_digest != enrollment.actr_credential_digest {
             return Err(StatusCode::BAD_REQUEST);
         }
         let credential =
-            actr_protocol::AIdCredential::decode(enrollment.actor_credential.as_slice())
+            actr_protocol::AIdCredential::decode(enrollment.actr_credential.as_slice())
                 .map_err(|_| StatusCode::BAD_REQUEST)?;
         platform::aid::credential::AIdCredentialValidator::init(&state.issuer.config.sqlite_path)
             .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         let (claims, _) = platform::aid::credential::AIdCredentialValidator::check(
             &credential,
-            &actor.realm,
+            &actr.realm,
             &state.issuer.config.provider_id,
             "actr.signaling",
         )
@@ -1387,30 +1381,30 @@ async fn relay_identity(
             | AidError::InvalidFormat => StatusCode::UNAUTHORIZED,
             _ => StatusCode::SERVICE_UNAVAILABLE,
         })?;
-        actor_public_key = issued_actor
-            .actor_public_key
+        actr_public_key = issued_actr
+            .actr_public_key
             .as_deref()
             .ok_or(StatusCode::FORBIDDEN)?
             .try_into()
             .map_err(|_| StatusCode::FORBIDDEN)?;
-        if claims.actor_id != actor.to_string_repr()
-            || claims.actor_type != actor_type
+        if claims.actr_id != actr.to_string_repr()
+            || claims.actr_type != actr_type
             || claims.member != signer.member_id
             || claims.client_key != signer.key_id
             || claims.role != actr_protocol::MemberRole::from(signer.role) as i32
-            || claims.actor_public_key.as_deref() != issued_actor.actor_public_key.as_deref()
+            || claims.actr_public_key.as_deref() != issued_actr.actr_public_key.as_deref()
         {
             return Err(StatusCode::FORBIDDEN);
         }
-        actor_credential_expires_at = Some(claims.expires_at);
+        actr_credential_expires_at = Some(claims.expires_at);
         verified_credential_digest = Some(credential_digest);
     }
 
     let mut issued = state
         .issuer
         .mint_relay_identity(
-            &actor,
-            &actor_type,
+            &actr,
+            &actr_type,
             &signer,
             request.public_key,
             request.admission_commitment,
@@ -1418,18 +1412,18 @@ async fn relay_identity(
         )
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if let Some(enrollment) = &request.actor {
-        issued.actor_certificate = Some(
+    if let Some(enrollment) = &request.actr {
+        issued.actr_certificate = Some(
             state
                 .issuer
-                .mint_actor_channel_certificate(
+                .mint_actr_channel_certificate(
                     enrollment,
-                    verified_credential_digest.expect("validated Actor credential digest"),
-                    actor_credential_expires_at.expect("validated Actor credential expiry"),
-                    &actor,
-                    &actor_type,
+                    verified_credential_digest.expect("validated Actr credential digest"),
+                    actr_credential_expires_at.expect("validated Actr credential expiry"),
+                    &actr,
+                    &actr_type,
                     &signer,
-                    actor_public_key,
+                    actr_public_key,
                     request.public_key,
                     expires as u64,
                 )
@@ -1438,40 +1432,40 @@ async fn relay_identity(
         );
     }
     // Recheck after signer I/O so revocation and proof rotation fail closed.
-    check_binding(&actor, &signer, true)
+    check_binding(&actr, &signer, true)
         .await
         .map_err(|_| StatusCode::FORBIDDEN)?;
     let current_type = state
         .issuer
-        .relay_actor_type(&actor, &signer)
+        .relay_actr_type(&actr, &signer)
         .await
         .map_err(|_| StatusCode::FORBIDDEN)?;
-    if current_type != actor_type {
+    if current_type != actr_type {
         return Err(StatusCode::FORBIDDEN);
     }
-    if request.actor.is_some() {
+    if request.actr.is_some() {
         let current_key = state
             .issuer
-            .relay_actor_identity(&actor, &signer)
+            .relay_actr_identity(&actr, &signer)
             .await
             .map_err(|_| StatusCode::FORBIDDEN)?
-            .actor_public_key
+            .actr_public_key
             .as_deref()
             .map(<[u8; 32]>::try_from)
             .transpose()
             .map_err(|_| StatusCode::FORBIDDEN)?;
-        if current_key != Some(actor_public_key) {
+        if current_key != Some(actr_public_key) {
             return Err(StatusCode::FORBIDDEN);
         }
     }
-    if crate::renewal::find_binding_token_expiry(&actor, &hash)
+    if crate::renewal::find_binding_token_expiry(&actr, &hash)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .is_none_or(|expires| expires <= crate::renewal::now_secs())
     {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    if actor_credential_expires_at
+    if actr_credential_expires_at
         .is_some_and(|expires_at| expires_at <= crate::renewal::now_secs() as u64)
     {
         return Err(StatusCode::UNAUTHORIZED);
@@ -1530,8 +1524,8 @@ mod tests {
             target: None,
             auth_mode: Some(RegisterAuthMode::Package as i32),
             signing_public_key: None,
-            actor_public_key: None,
-            actor_key_proof: None,
+            actr_public_key: None,
+            actr_key_proof: None,
         };
 
         // Encode
@@ -1588,7 +1582,7 @@ mod tests {
         );
         let pool = platform::storage::db::get_database().get_pool();
         for statement in [
-            "SELECT COUNT(*) FROM actoracl WHERE realm = ?",
+            "SELECT COUNT(*) FROM actr_acl WHERE realm = ?",
             "SELECT COUNT(*) FROM pending_registration WHERE realm = ?",
         ] {
             let rows: i64 = sqlx::query_scalar(statement)
@@ -1652,7 +1646,7 @@ mod tests {
         let rows = || async {
             let mut counts = Vec::new();
             for statement in [
-                "SELECT COUNT(*) FROM actoracl WHERE realm = ?",
+                "SELECT COUNT(*) FROM actr_acl WHERE realm = ?",
                 "SELECT COUNT(*) FROM pending_registration WHERE realm = ?",
             ] {
                 let count: i64 = sqlx::query_scalar(statement)
@@ -1789,8 +1783,8 @@ mod tests {
             target: None,
             auth_mode: Some(RegisterAuthMode::Package as i32),
             signing_public_key: None,
-            actor_public_key: None,
-            actor_key_proof: None,
+            actr_public_key: None,
+            actr_key_proof: None,
         };
 
         // Encode-decode round-trip

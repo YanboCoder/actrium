@@ -155,8 +155,8 @@ fileprivate func callTrampoline(
 @_cdecl("actr_cabi_discover_trampoline")
 fileprivate func discoverTrampoline(
     _ status: Int32,
-    _ actorIdPtr: UnsafePointer<CChar>?,
-    _ actorIdLen: Int,
+    _ actrIdPtr: UnsafePointer<CChar>?,
+    _ actrIdLen: Int,
     _ errorPtr: UnsafePointer<CChar>?,
     _ errorLen: Int,
     _ userData: UnsafeMutableRawPointer?
@@ -172,8 +172,8 @@ fileprivate func discoverTrampoline(
             errorPtr: errorPtr,
             errorLen: errorLen
         ))
-    } else if actorIdLen > 0, let actorIdPtr {
-        continuation.resume(returning: decodeUtf8(UnsafeRawPointer(actorIdPtr), actorIdLen))
+    } else if actrIdLen > 0, let actrIdPtr {
+        continuation.resume(returning: decodeUtf8(UnsafeRawPointer(actrIdPtr), actrIdLen))
     } else {
         continuation.resume(throwing: ActrCabiError.nullPointer)
     }
@@ -300,8 +300,8 @@ public final class ActrCabiNode: @unchecked Sendable {
     /// Build a node from a config file.
     ///
     /// The node carries the placeholder identity `local/Client@0.0.0` until
-    /// `withActorType(_:)` overrides it. Linked apps that rely on
-    /// ACL-filtered discovery must call `withActorType(_:)` between this
+    /// `withActrType(_:)` overrides it. Linked apps that rely on
+    /// ACL-filtered discovery must call `withActrType(_:)` between this
     /// method and `linkWorkload(name:)`.
     public func fromConfig(path: String) async throws {
         try withLockedState { state in
@@ -331,12 +331,12 @@ public final class ActrCabiNode: @unchecked Sendable {
 
     /// Set the identity the linked workload registers with.
     ///
-    /// `actorType` must use the `publisher/program@version` representation.
+    /// `actrType` must use the `publisher/program@version` representation.
     /// Call after `fromConfig(path:)` and before `linkWorkload(name:)`;
     /// without this call the node registers with the placeholder identity
     /// `local/Client@0.0.0`, which loran ACL filtering rejects. On failure
     /// the node is reset and must be rebuilt with `fromConfig(path:)`.
-    public func withActorType(_ actorType: String) throws {
+    public func withActrType(_ actrType: String) throws {
         let initHandle = try withLockedState { state -> UnsafeMutableRawPointer in
             guard case let .initialized(handle) = state else {
                 throw ActrCabiError.invalidState(expected: "initialized")
@@ -345,14 +345,14 @@ public final class ActrCabiNode: @unchecked Sendable {
             return handle
         }
         defer { actr_release_handle(initHandle) }
-        let newHandle = actorType.withCString { typePtr in
-            actr_node_with_actor_type(initHandle, typePtr, actorType.utf8.count)
+        let newHandle = actrType.withCString { typePtr in
+            actr_node_with_actr_type(initHandle, typePtr, actrType.utf8.count)
         }
         guard let newHandle else {
             resetState()
             throw ActrCabiError.generic(
                 code: -50,
-                message: "invalid actor type or init handle: \(actorType)"
+                message: "invalid actr type or init handle: \(actrType)"
             )
         }
         setState(.initialized(newHandle))

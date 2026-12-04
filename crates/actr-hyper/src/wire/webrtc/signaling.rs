@@ -267,11 +267,11 @@ pub trait SignalingClient: Send + Sync {
 
     /// Send UnregisterRequest to signaling server (Actr → Signaling flow)
     ///
-    /// This is used when an Actor is shutting down gracefully and wants to
+    /// This is used when an Actr is shutting down gracefully and wants to
     /// proactively notify the signaling server that it is no longer available.
     async fn send_unregister_request(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse>;
@@ -280,17 +280,17 @@ pub trait SignalingClient: Send + Sync {
     /// Returns Pong response if received, error if timeout or no response
     async fn send_heartbeat(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         availability: ServiceAvailabilityState,
         power_reserve: f32,
         mailbox_backlog: f32,
     ) -> NetworkResult<Pong>;
 
-    /// Send RouteCandidatesRequest (requires authenticated Actor session)
+    /// Send RouteCandidatesRequest (requires authenticated Actr session)
     async fn send_route_candidates_request(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse>;
@@ -301,7 +301,7 @@ pub trait SignalingClient: Send + Sync {
     /// Typically called by IssuerKeyCache on cache miss; should not be used directly in hot paths.
     async fn get_signing_key(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)>;
@@ -331,15 +331,15 @@ pub trait SignalingClient: Send + Sync {
     /// Subscribe to signaling events (state transitions).
     fn subscribe_events(&self) -> broadcast::Receiver<SignalingEvent>;
 
-    /// Set actor ID and credential state for reconnect URL parameters.
-    async fn set_actor_id(&self, actor_id: ActrId);
+    /// Set actr ID and credential state for reconnect URL parameters.
+    async fn set_actr_id(&self, actr_id: ActrId);
     async fn set_credential_state(&self, credential_state: CredentialState);
 
-    /// Clear stored actor ID and credential state.
+    /// Clear stored actr ID and credential state.
     ///
     /// After calling this, `connect()` will produce a clean WebSocket URL
     /// without identity query parameters, so the signaling server treats
-    /// the connection as brand-new rather than a reconnect of the old actor.
+    /// the connection as brand-new rather than a reconnect of the old actr.
     /// This is required before re-registration when the credential has expired.
     async fn clear_identity(&self);
 
@@ -785,7 +785,7 @@ type InboundQueueRx = mpsc::Receiver<QueuedInbound>;
 /// WebSocket signaling clientImplementation
 pub struct WebSocketSignalingClient {
     config: SignalingConfig,
-    actor_id: tokio::sync::Mutex<Option<ActrId>>,
+    actr_id: tokio::sync::Mutex<Option<ActrId>>,
     credential_state: tokio::sync::Mutex<Option<CredentialState>>,
     /// WebSocket write end (using Mutex Implementation interior mutability)
     ws_sink: WsSink,
@@ -882,7 +882,7 @@ impl WebSocketSignalingClient {
         let (event_tx, _event_rx) = broadcast::channel(64);
         Self {
             config,
-            actor_id: tokio::sync::Mutex::new(None),
+            actr_id: tokio::sync::Mutex::new(None),
             credential_state: tokio::sync::Mutex::new(None),
             ws_sink: Arc::new(tokio::sync::Mutex::new(None)),
             ws_stream: tokio::sync::Mutex::new(None),
@@ -1264,7 +1264,7 @@ impl WebSocketSignalingClient {
 
     /// Test-only convenience constructor: create, connect, and return a client.
     ///
-    /// The returned client has no `actor_id` / `credential_state` bound, so the
+    /// The returned client has no `actr_id` / `credential_state` bound, so the
     /// signaling URL carries no identity query parameters — mock-loran will
     /// not bind the WebSocket to any registry entry. Use this only for tests
     /// that explicitly exercise the unbound path; integration tests that need
@@ -1287,14 +1287,14 @@ impl WebSocketSignalingClient {
     }
 
     /// Test-only constructor that pins identity *before* the WebSocket
-    /// handshake so mock-loran can bind the connection to the actor on
-    /// register (`?actor_id=…` query parameter). Required by integration
+    /// handshake so mock-loran can bind the connection to the actr on
+    /// register (`?actr_id=…` query parameter). Required by integration
     /// tests that rely on peer-to-peer signaling relay — without this binding
     /// mock-loran drops outbound relays for "unbound target".
     #[cfg(feature = "test-utils")]
     pub async fn connect_to_with_identity(
         url: &str,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential_state: CredentialState,
     ) -> NetworkResult<Arc<Self>> {
         let config = SignalingConfig {
@@ -1308,7 +1308,7 @@ impl WebSocketSignalingClient {
         };
 
         let client = Arc::new(Self::new(config));
-        client.set_actor_id(actor_id).await;
+        client.set_actr_id(actr_id).await;
         client.set_credential_state(credential_state).await;
         client.connect().await?;
         Ok(client)
@@ -1395,23 +1395,23 @@ impl WebSocketSignalingClient {
         }
     }
 
-    /// Build signaling URL with actor identity and Ed25519 credential params for authentication.
+    /// Build signaling URL with actr identity and Ed25519 credential params for authentication.
     ///
-    /// Passes `actor_id`, `key_id`, `claims` (base64), `signature` (base64) as URL query params
+    /// Passes `actr_id`, `key_id`, `claims` (base64), `signature` (base64) as URL query params
     /// so the signaling server can validate the credential before upgrading the WebSocket.
     async fn build_url_with_identity(&self) -> Url {
         let mut url = self.config.server_url.clone();
 
         // When the membership controller is wired, the credential owner is the
-        // single source of truth: read the latest published credential + actor
+        // single source of truth: read the latest published credential + actr
         // id straight from the `watch`. This is what makes the reconnect
         // self-heal — after the owner mints a fresh credential and wakes us, the
         // very next handshake URL carries it, never the stale one.
         if let Some(handle) = self.membership.get() {
             let credential_rx = handle.credential_rx();
             let published = credential_rx.borrow().clone();
-            let actor_str = actr_protocol::ActrId::to_string_repr(&published.actor_id);
-            url.query_pairs_mut().append_pair("actor_id", &actor_str);
+            let actr_str = actr_protocol::ActrId::to_string_repr(&published.actr_id);
+            url.query_pairs_mut().append_pair("actr_id", &actr_str);
 
             let cred = &published.credential;
             let claims_b64 = base64::engine::general_purpose::STANDARD.encode(&cred.claims);
@@ -1427,12 +1427,12 @@ impl WebSocketSignalingClient {
             return url;
         }
 
-        // Legacy path (membership controller disabled): stored actor id +
+        // Legacy path (membership controller disabled): stored actr id +
         // credential_state.
-        let actor_id_opt = self.actor_id.lock().await.clone();
-        if let Some(actor_id) = actor_id_opt {
-            let actor_str = actr_protocol::ActrId::to_string_repr(&actor_id);
-            url.query_pairs_mut().append_pair("actor_id", &actor_str);
+        let actr_id_opt = self.actr_id.lock().await.clone();
+        if let Some(actr_id) = actr_id_opt {
+            let actr_str = actr_protocol::ActrId::to_string_repr(&actr_id);
+            url.query_pairs_mut().append_pair("actr_id", &actr_str);
         }
 
         // Pass Ed25519 credential in URL for initial WS auth
@@ -2841,24 +2841,24 @@ impl SignalingClient for WebSocketSignalingClient {
         tracing::instrument(
             name = "signaling.unregister",
             skip_all,
-            fields(actor_id = %actor_id)
+            fields(actr_id = %actr_id)
         )
     )]
     async fn send_unregister_request(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
         // Build UnregisterRequest payload
         let request = UnregisterRequest {
-            actr_id: actor_id.clone(),
+            actr_id: actr_id.clone(),
             reason,
         };
 
         // Wrap into ActrToSignaling flow
         let flow = signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-            source: actor_id,
+            source: actr_id,
             credential,
             payload: Some(actr_to_signaling::Payload::UnregisterRequest(request)),
         });
@@ -2884,12 +2884,12 @@ impl SignalingClient for WebSocketSignalingClient {
             name = "signaling.heartbeat",
             level = "debug",
             skip_all,
-            fields(actor_id = %actor_id)
+            fields(actr_id = %actr_id)
         )
     )]
     async fn send_heartbeat(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         availability: ServiceAvailabilityState,
         power_reserve: f32,
@@ -2903,7 +2903,7 @@ impl SignalingClient for WebSocketSignalingClient {
         };
 
         let flow = signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-            source: actor_id,
+            source: actr_id,
             credential,
             payload: Some(actr_to_signaling::Payload::Ping(ping)),
         });
@@ -2976,7 +2976,7 @@ impl SignalingClient for WebSocketSignalingClient {
     )]
     async fn send_route_candidates_request(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -2985,7 +2985,7 @@ impl SignalingClient for WebSocketSignalingClient {
             "RouteCandidates",
             move || {
                 signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                    source: actor_id.clone(),
+                    source: actr_id.clone(),
                     credential: credential.clone(),
                     payload: Some(actr_to_signaling::Payload::RouteCandidatesRequest(
                         request.clone(),
@@ -3022,7 +3022,7 @@ impl SignalingClient for WebSocketSignalingClient {
     /// single automatic replay of dropped waiters.
     async fn get_signing_key(
         &self,
-        actor_id: ActrId,
+        actr_id: ActrId,
         credential: AIdCredential,
         key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -3030,7 +3030,7 @@ impl SignalingClient for WebSocketSignalingClient {
             "GetSigningKey",
             move || {
                 signaling_envelope::Flow::ActrToServer(ActrToSignaling {
-                    source: actor_id.clone(),
+                    source: actr_id.clone(),
                     credential: credential.clone(),
                     payload: Some(actr_to_signaling::Payload::GetSigningKeyRequest(
                         GetSigningKeyRequest { key_id },
@@ -3190,8 +3190,8 @@ impl SignalingClient for WebSocketSignalingClient {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, actor_id: ActrId) {
-        *self.actor_id.lock().await = Some(actor_id);
+    async fn set_actr_id(&self, actr_id: ActrId) {
+        *self.actr_id.lock().await = Some(actr_id);
     }
 
     async fn set_credential_state(&self, credential_state: CredentialState) {
@@ -3199,7 +3199,7 @@ impl SignalingClient for WebSocketSignalingClient {
     }
 
     async fn clear_identity(&self) {
-        *self.actor_id.lock().await = None;
+        *self.actr_id.lock().await = None;
         *self.credential_state.lock().await = None;
     }
 

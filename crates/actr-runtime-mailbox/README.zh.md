@@ -1,8 +1,8 @@
 # actr-runtime-mailbox
 
-🗄️ **Actor-RTC 持久化邮箱层**
+🗄️ **Actr 持久化邮箱层**
 
-`actr-runtime-mailbox` 提供 Actor-RTC 框架的消息持久化功能，基于 SQLite 实现，确保消息的可靠存储和检索。
+`actr-runtime-mailbox` 提供 Actr 框架的消息持久化功能，基于 SQLite 实现，确保消息的可靠存储和检索。
 
 ## 📦 功能特性
 

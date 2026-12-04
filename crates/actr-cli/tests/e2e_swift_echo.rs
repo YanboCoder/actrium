@@ -84,7 +84,7 @@ struct EchoServiceCLI {
     static func main() async throws {
         let cwd = FileManager.default.currentDirectoryPath
         let configPath = (cwd as NSString).appendingPathComponent("actr.e2e.toml")
-        let actorType = ActrType(
+        let actrType = ActrType(
             publisher: "acme",
             name: "EchoService",
             version: "1.0.0"
@@ -93,7 +93,7 @@ struct EchoServiceCLI {
 
         let system = try await ActrNode.linked(
             config: configPath,
-            type: actorType,
+            type: actrType,
             workload: workload
         )
         let _ = try await system.start()
@@ -146,13 +146,13 @@ struct EchoAppCLI {
     static func main() async throws {
         let cwd = FileManager.default.currentDirectoryPath
         let configPath = (cwd as NSString).appendingPathComponent("actr.e2e.toml")
-        let actorType = ActrType(
+        let actrType = ActrType(
             publisher: "acme",
             name: "EchoApp",
             version: "1.0.0"
         )
         let workload = dynamicWorkload(lifecycle: EchoAppLifecycleAdapter())
-        let system = try await ActrNode.linked(config: configPath, type: actorType, workload: workload)
+        let system = try await ActrNode.linked(config: configPath, type: actrType, workload: workload)
         let actr = try await system.start()
 
         var request = Echo_EchoRequest()

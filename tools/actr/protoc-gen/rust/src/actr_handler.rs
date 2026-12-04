@@ -2,7 +2,7 @@
 //!
 //! Emits `ActrHandler<...>` — one generic field per local proto Service,
 //! each constrained by the corresponding `{Service}Handler` trait from that
-//! service's `<file_stem>_actor` module. The adapter implements the sealed
+//! service's `<file_stem>_actr` module. The adapter implements the sealed
 //! `actr_dispatch::ActrDispatchHandler` trait and forwards every internal
 //! `<service>_<method>` route method to the protobuf-named method on the
 //! matching business handler.
@@ -40,7 +40,7 @@ struct AdapterRoute {
 struct AdapterService {
     /// Service name in snake_case — also the field name, e.g. `echo_service`.
     service_snake: String,
-    /// Module declaring the `{Service}Handler` trait, e.g. `echo_actor`.
+    /// Module declaring the `{Service}Handler` trait, e.g. `echo_actr`.
     handler_module: String,
     /// Handler trait name, e.g. `EchoServiceHandler`.
     handler_trait: String,
@@ -115,7 +115,7 @@ impl<'a> ActrHandlerGenerator<'a> {
                 .unwrap_or(service_name);
             services.push(AdapterService {
                 service_snake: service_name.to_snake_case(),
-                handler_module: format!("{}_actor", file_stem.to_snake_case()),
+                handler_module: format!("{}_actr", file_stem.to_snake_case()),
                 handler_trait: format!("{service_name}Handler"),
             });
         }
@@ -183,7 +183,7 @@ use async_trait::async_trait;
 #[allow(unused_imports)]
 use actr_framework::{{Context{framework_extra}}};
 #[allow(unused_imports)]
-use actr_protocol::{{ActorResult}};
+use actr_protocol::{{ActrResult}};
 
 use super::actr_dispatch::ActrDispatchHandler;
 "#
@@ -238,7 +238,7 @@ use super::actr_dispatch::ActrDispatchHandler;
                         req: #input_type,
                         ctx: &C,
                         reply: Reply<#output_type>,
-                    ) -> ActorResult<()> {
+                    ) -> ActrResult<()> {
                         self.#field.#business_method(req, ctx, reply).await
                     }
                 });
@@ -248,7 +248,7 @@ use super::actr_dispatch::ActrDispatchHandler;
                         &self,
                         req: #input_type,
                         ctx: &C,
-                    ) -> ActorResult<#output_type> {
+                    ) -> ActrResult<#output_type> {
                         self.#field.#business_method(req, ctx).await
                     }
                 });
@@ -266,7 +266,7 @@ use super::actr_dispatch::ActrDispatchHandler;
             /// method on the corresponding `{Service}Handler` implementation.
             ///
             /// Business code implements the per-service `{Service}Handler`
-            /// traits (see the `<service>_actor` modules) and wires them
+            /// traits (see the `<service>_actr` modules) and wires them
             /// together in the workload entry:
             ///
             /// ```rust,ignore
@@ -415,7 +415,7 @@ mod tests {
             "single service should yield one generic param:\n{code}"
         );
         assert!(
-            code.contains("EchoServiceHandler : super :: echo_actor :: EchoServiceHandler"),
+            code.contains("EchoServiceHandler : super :: echo_actr :: EchoServiceHandler"),
             "generic param must be constrained by the per-service handler trait:\n{code}"
         );
         assert!(
@@ -473,7 +473,7 @@ mod tests {
 
         // Two generic params, one per service.
         assert!(
-            code.contains("pub struct ActrHandler < AskServiceHandler : super :: ask_actor :: AskServiceHandler , ChatServiceHandler : super :: chat_actor :: ChatServiceHandler >"),
+            code.contains("pub struct ActrHandler < AskServiceHandler : super :: ask_actr :: AskServiceHandler , ChatServiceHandler : super :: chat_actr :: ChatServiceHandler >"),
             "two generic params, one per service:\n{code}"
         );
         assert!(
@@ -548,8 +548,8 @@ mod tests {
             "EXPLICIT forwarder passes the exact handle through:\n{code}"
         );
         assert!(
-            code.contains("ActorResult < () >"),
-            "EXPLICIT forwarder returns ActorResult<()>:\n{code}"
+            code.contains("ActrResult < () >"),
+            "EXPLICIT forwarder returns ActrResult<()>:\n{code}"
         );
         assert!(
             code.contains("Context, Reply"),

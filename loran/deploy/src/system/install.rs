@@ -47,6 +47,14 @@ pub fn install_from_source(
 
 /// Install a resolved artifact into `releases/<version>/` and switch `bin/loran`.
 pub fn install_release(artifact: &ResolvedArtifact, config: &InstallConfig) -> Result<()> {
+    install_release_checked(artifact, config, |_| Ok(()))
+}
+
+fn install_release_checked(
+    artifact: &ResolvedArtifact,
+    config: &InstallConfig,
+    before_switch: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
     validate_supported_install_dir(&config.install_dir, "installation")?;
     validate_binary_name(&config.binary_name)?;
     validate_version_label(&artifact.version)?;
@@ -76,6 +84,8 @@ pub fn install_release(artifact: &ResolvedArtifact, config: &InstallConfig) -> R
         set_file_permissions(&target, 0o755)?;
         println!("✅ Binary installed: {}", target.display());
     }
+
+    before_switch(&target)?;
 
     // Atomically switch the active symlink.
     super::releases::switch_active_symlink(config, &target)?;
@@ -112,8 +122,8 @@ pub fn install_release(artifact: &ResolvedArtifact, config: &InstallConfig) -> R
 /// Upgrade loran to a new version and restart the managed service.
 ///
 /// Resolves + verifies the artifact, installs it to `releases/<version>/`,
-/// switches `bin/loran`, restarts that service, and waits for it to become
-/// active. On restart/readiness failure the active symlink is rolled back to
+/// checks the existing database, switches `bin/loran`, restarts that service,
+/// and waits for it to become active. On restart/readiness failure the active symlink is rolled back to
 /// the previous version and the old service is restarted and verified. The
 /// systemd unit is never modified.
 pub fn update_service(
@@ -126,7 +136,7 @@ pub fn update_service(
     health_url: Option<String>,
 ) -> Result<()> {
     let config = InstallConfig {
-        install_dir: install_dir.clone(),
+        install_dir,
         binary_name: "loran".to_string(),
         add_to_path: false,
     };
@@ -168,7 +178,9 @@ pub fn update_service(
         }
     }
 
-    let install_result = install_release(&artifact, &config);
+    let install_result = install_release_checked(&artifact, &config, |candidate| {
+        super::service::check_update_database(&restart_service, &config.binary_path(), candidate)
+    });
     if install_result.is_err() {
         cleanup_resolved_artifact(&artifact);
     }
@@ -1280,7 +1292,7 @@ mod tests {
         assert!(validate_version_label("v0.4.3\n").is_err());
 
         assert!(validate_account_name("user", "loran").is_ok());
-        assert!(validate_account_name("user", "actor-rtc").is_ok());
+        assert!(validate_account_name("user", "actr").is_ok());
         assert!(validate_account_name("user", "loran$").is_ok());
         assert!(validate_account_name("user", "loran$$").is_err());
         assert!(validate_account_name("user", "1loran").is_err());

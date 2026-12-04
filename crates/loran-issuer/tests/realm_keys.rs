@@ -119,7 +119,7 @@ async fn setup_test_environment(signer_config: SignerServiceConfig) -> TestEnv {
         start_embedded_signer(&shared_key, signer_temp_dir.path(), signer_config, None).await;
 
     // Issue-time rechecks (AIS-03) hit the global platform database, so it must
-    // be initialized and hold the realm the test actors belong to. The OnceLock
+    // be initialized and hold the realm the test actrs belong to. The OnceLock
     // keeps the SQLite file alive for the whole process; the mutex serializes
     // the concurrent tests' first-time initialization.
     {
@@ -144,7 +144,7 @@ async fn setup_test_environment(signer_config: SignerServiceConfig) -> TestEnv {
         .execute(pool)
         .await
         .expect("seed realm");
-        // The owner and its Realm client key, which the Actor is bound to.
+        // The owner and its Realm client key, which the Actr is bound to.
         sqlx::query(
             "INSERT OR IGNORE INTO realm_member (realm, member_id, role, status, created_at)
              VALUES (?, ?, 'owner', 'active', ?)",
@@ -167,10 +167,10 @@ async fn setup_test_environment(signer_config: SignerServiceConfig) -> TestEnv {
         .execute(pool)
         .await
         .expect("seed client key");
-        // The identity ledger records the Actor type that renewals sign into claims.
+        // The identity ledger records the Actr type that renewals sign into claims.
         sqlx::query(
-            "INSERT OR IGNORE INTO issued_actor_identity
-             (realm, serial_number, actor_type, target, issued_at, auth_mode,
+            "INSERT OR IGNORE INTO issued_actr_identity
+             (realm, serial_number, actr_type, target, issued_at, auth_mode,
               member_id, client_key_id)
              VALUES (?, 42, 'linked-src/source-workload@1.0.0', NULL, ?, ?, ?, ?)",
         )
@@ -181,7 +181,7 @@ async fn setup_test_environment(signer_config: SignerServiceConfig) -> TestEnv {
         .bind(&owner().key_id)
         .execute(pool)
         .await
-        .expect("seed actor identity");
+        .expect("seed actr identity");
     }
 
     TestEnv {
@@ -234,13 +234,13 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
         .await
         .expect("issuer creation timed out");
 
-    let actor_id = ActrId {
+    let actr_id = ActrId {
         realm: TEST_REALM.to_string(),
         serial_number: 42,
     };
     let issued = tokio::time::timeout(
         TEST_STEP_TIMEOUT,
-        issuer.issue_credential_for_actor(&actor_id, &owner()),
+        issuer.issue_credential_for_actr(&actr_id, &owner()),
     )
     .await
     .expect("credential issuance timed out")
@@ -271,7 +271,7 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
         .expect("fresh credential verifies");
     assert_eq!(claims.realm, TEST_REALM);
     assert_eq!(
-        claims.actor_type.to_string_repr(),
+        claims.actr_type.to_string_repr(),
         "linked-src/source-workload@1.0.0"
     );
 
@@ -345,7 +345,7 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
         .await
         .expect("switch keys");
     let rotated = issuer
-        .issue_credential_for_actor(&actor_id, &owner())
+        .issue_credential_for_actr(&actr_id, &owner())
         .await
         .expect("issue credential after rotation");
     assert_eq!(rotated.credential.key_id, next_id);
@@ -520,7 +520,7 @@ async fn an_issuer_key_that_loses_a_race_is_retired() {
     env.shutdown_signer().await;
 }
 
-/// The owner of `TEST_REALM` the seeded Actor is bound to.
+/// The owner of `TEST_REALM` the seeded Actr is bound to.
 fn owner() -> platform::realm::membership::Signer {
     platform::realm::membership::Signer {
         realm: TEST_REALM.to_string(),

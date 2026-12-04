@@ -77,7 +77,7 @@ impl MessageDispatcher for EchoDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.route_key.as_str() {
             "echo" | "EchoService.Echo" => {
                 let payload = envelope
@@ -101,7 +101,7 @@ struct LifecycleFailingWorkload;
 impl FrameworkWorkload for LifecycleFailingWorkload {
     type Dispatcher = LifecycleFailingDispatcher;
 
-    async fn on_start<C: FrameworkContext>(&self, _ctx: &C) -> ActorResult<()> {
+    async fn on_start<C: FrameworkContext>(&self, _ctx: &C) -> ActrResult<()> {
         Err(ActrError::Internal("on_start failed".to_string()))
     }
 }
@@ -116,7 +116,7 @@ impl MessageDispatcher for LifecycleFailingDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         Ok(Bytes::new())
     }
 }
@@ -129,14 +129,14 @@ struct RecordingWorkload {
 impl FrameworkWorkload for RecordingWorkload {
     type Dispatcher = RecordingDispatcher;
 
-    async fn on_ready<C: FrameworkContext>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_ready<C: FrameworkContext>(&self, ctx: &C) -> ActrResult<()> {
         let _ = self
             .tx
             .send(format!("on_ready:self={}", ctx.self_id().serial_number));
         Ok(())
     }
 
-    async fn on_stop<C: FrameworkContext>(&self, ctx: &C) -> ActorResult<()> {
+    async fn on_stop<C: FrameworkContext>(&self, ctx: &C) -> ActrResult<()> {
         let _ = self
             .tx
             .send(format!("on_stop:self={}", ctx.self_id().serial_number));
@@ -167,7 +167,7 @@ impl MessageDispatcher for RecordingDispatcher {
         _workload: &Self::Workload,
         _envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         Ok(Bytes::new())
     }
 }

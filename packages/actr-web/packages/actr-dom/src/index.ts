@@ -1,5 +1,5 @@
 /**
- * @actrium/actr-dom - Actor-RTC DOM-side Fixed Forwarding Layer
+ * @actrium/actr-dom - Actr DOM-side Fixed Forwarding Layer
  *
  * Provides the JS Hardware Abstraction Layer (HAL) between the DOM and the WASM runtime.
  *
@@ -32,7 +32,7 @@ export { WebRtcCoordinator } from './webrtc-coordinator';
 export type { WebRtcConfig, PeerConnectionInfo } from './webrtc-coordinator';
 
 /**
- * Actor-RTC DOM
+ * Actr DOM
  */
 export interface ActrDomConfig {
   serviceWorkerUrl: string;
@@ -45,7 +45,7 @@ export interface ActrDomConfig {
 }
 
 /**
- * Actor-RTC DOM
+ * Actr DOM
  *
  *
  */
@@ -96,7 +96,7 @@ export class ActrDomRuntime {
 }
 
 /**
- *  Actor-RTC DOM
+ *  Actr DOM
  *
  * @example
  * ```typescript
@@ -104,13 +104,13 @@ export class ActrDomRuntime {
  * import { initActrDom } from '@actrium/actr-dom';
  *
  * const runtime = await initActrDom({
- *   serviceWorkerUrl: '/my-actor.sw.js',
+ *   serviceWorkerUrl: '/my-actr.sw.js',
  *   webrtcConfig: {
  *     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
  *   },
  * });
  *
- * console.log('Actor-RTC DOM runtime initialized');
+ * console.log('Actr DOM runtime initialized');
  * ```
  */
 export async function initActrDom(config: ActrDomConfig): Promise<ActrDomRuntime> {

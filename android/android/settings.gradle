@@ -1,4 +1,14 @@
-pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
+pluginManagement {
+  includeBuild("../node_modules/@react-native/gradle-plugin")
+  repositories {
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+  }
+  plugins {
+    id("org.jetbrains.kotlinx.kover") version "0.9.1"
+  }
+}
 plugins { id("com.facebook.react.settings") }
 
 // Read node path from local.properties
@@ -36,10 +46,10 @@ include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')
 
 include ':actr-kotlin'
-project(':actr-kotlin').projectDir = file('../../../../packages/actr-kotlin')
+project(':actr-kotlin').projectDir = file('../../packages/actr-kotlin/actr-kotlin')
 
 include ':actrium-native-kotlin'
-project(':actrium-native-kotlin').projectDir = file('../../../../packages/actrium-platform/android')
+project(':actrium-native-kotlin').projectDir = file('../../packages/actrium-platform/android')
 
 include ':react-native-safe-area-context'
 project(':react-native-safe-area-context').projectDir = file('../node_modules/react-native-safe-area-context/android')

@@ -1,0 +1,1 @@
+../../../../packages/web-sdk/src/actr.sw.js

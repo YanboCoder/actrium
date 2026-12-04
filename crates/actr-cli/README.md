@@ -1,6 +1,6 @@
 # actr CLI
 
-Command-line tool for Actor-RTC projects. Handles project scaffolding, codegen,
+Command-line tool for Actr projects. Handles project scaffolding, codegen,
 packaging (`.actr`), signing, installation of service dependencies, and runtime
 instance management.
 
@@ -40,6 +40,12 @@ keeping the descriptor's `authority` and service links. The command uses the
 protocol's JCS and detached Ed25519 implementation, derives every package key ID
 from its public key, and checks the result with the consumer's acceptance path.
 Both commands work offline outside a project.
+
+To publish an already signed package to an operator-managed Loran store, use
+`actr pkg publish --package service.actr --to https://packages.example`
+with a Loran Admin session token in `ACTR_ADMIN_TOKEN`.
+See the [package hosting guide](../loran-packages/README.md#publish-a-package)
+for server setup and the resulting download URL.
 
 The default sequence is `1`, valid for 30 days. For an update with the same
 Profile signing key, increase `--sequence` and renew before expiry; change the
@@ -101,10 +107,10 @@ Use a read-only RPC that succeeds when the Service is ready. Pass `--probe-reque
 
 Run `actr run --web -c actr.toml`, open its local page, choose the authorized
 Realm client key JSON file written by `actr realm join`, then select **Start
-Actor**. The file must name the configured Realm and Issuer. The page passes
+Actr**. The file must name the configured Realm and Issuer. The page passes
 the key directly to its Service Worker before initialization; the worker
 validates it and stores it in its scoped browser secret store. The page shows
-the Actor as ready only after the worker confirms registration.
+the Actr as ready only after the worker confirms registration.
 
 Select the key when opening the bundled page. Host-side
 `deployment.realm_client_key` paths are not served to the browser, and private
@@ -123,7 +129,7 @@ often the audience types them.
 
 | Audience | Typical commands | Path depth |
 |---|---|---|
-| **Developer** (writes actor code) | `init`, `gen`, `build`, `check`, `doc` | flat |
+| **Developer** (writes actr code) | `init`, `gen`, `build`, `check`, `doc` | flat |
 | **Operator** (runs workloads) | `run`, `ps`, `logs`, `start`, `stop`, `restart`, `rm` | flat |
 | **Integrator / publisher** (manages deps, packages, registry) | `deps ...`, `pkg ...`, `registry ...`, `dlq ...` | grouped |
 
@@ -285,7 +291,7 @@ The `[host]` declaration belongs in this package manifest:
 ```toml
 format = "actr-package/2"
 
-[actor]
+[actr]
 publisher = "example.com"
 name = "my-service"
 version = "1.0.0"
@@ -311,7 +317,7 @@ size = 0
 sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 ```
 
-Save it as `package-v2.toml`, set the actor identity to the existing publisher
+Save it as `package-v2.toml`, set the actr identity to the existing publisher
 and Service name with a new release version, and put the built Component at
 `payload/workload/service.wasm`. The publisher must match the signing key.
 Pack and verify the archive with the Publisher key:
@@ -352,3 +358,16 @@ Commands that touch `actr.toml` use `--config` / `-c`.
 - `src/cli.rs` — top-level `Cli` struct and dispatcher.
 - `src/core/container.rs` — `Command` trait and `ServiceContainer`.
 - `src/commands/` — one file per subcommand.
+
+### Build a signed workload package
+
+`actr build` and `actr pkg sign` produce the signed `actr-package/2` manifest
+and payload inventory. Use `wasm32-wasip2` for Components and
+`wasm32-unknown-unknown` for browser workloads. Native targets use
+`actr.native/1`. Both commands use the explicit `--target` override, then
+`[binary].target`, then `[build].target`, then the local Rust host target.
+When a Component exports multiple Proto files, set `[binary].rpc_contract`
+to the filename of the exported Proto that the Component publishes.
+
+Rebuild source projects that still produce an unversioned
+package before loading or distributing their archives.

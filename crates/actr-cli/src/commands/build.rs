@@ -84,7 +84,7 @@ async fn execute_build(args: &BuildCommand) -> Result<()> {
         )
     })?;
 
-    let effective_target = resolve_effective_target(args, &config)?;
+    let effective_target = resolve_effective_target(args.target.as_deref(), &config)?;
     let output_path = resolve_output_path(&manifest_path, &effective_target, args.output.as_ref())?;
 
     if !args.no_compile {
@@ -130,7 +130,7 @@ async fn execute_build(args: &BuildCommand) -> Result<()> {
     Ok(())
 }
 
-fn authenticated_wasm_bindgen_resources(
+pub(super) fn authenticated_wasm_bindgen_resources(
     binary_path: &Path,
     target: &str,
 ) -> Result<Vec<(String, PathBuf)>> {
@@ -199,9 +199,12 @@ fn resolve_manifest_path(path: &Path) -> Result<PathBuf> {
     Ok(candidate)
 }
 
-fn resolve_effective_target(args: &BuildCommand, config: &ManifestConfig) -> Result<String> {
-    if let Some(target) = &args.target {
-        return Ok(target.clone());
+pub(super) fn resolve_effective_target(
+    override_target: Option<&str>,
+    config: &ManifestConfig,
+) -> Result<String> {
+    if let Some(target) = override_target {
+        return Ok(target.to_owned());
     }
 
     if let Some(target) = config

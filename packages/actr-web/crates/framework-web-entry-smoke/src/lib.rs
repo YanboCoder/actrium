@@ -25,7 +25,7 @@
 //! (trait implementation).
 
 use actr_framework::{Context, MessageDispatcher, Workload, entry};
-use actr_protocol::{ActorResult, ActrError, RpcEnvelope};
+use actr_protocol::{ActrResult, ActrError, RpcEnvelope};
 use async_trait::async_trait;
 use bytes::Bytes;
 
@@ -49,7 +49,7 @@ impl MessageDispatcher for SmokeDispatcher {
         _workload: &Self::Workload,
         envelope: RpcEnvelope,
         _ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         match envelope.payload {
             Some(b) => Ok(b),
             None => Err(ActrError::DecodeFailure(

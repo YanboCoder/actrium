@@ -132,7 +132,7 @@ impl SwErrorHandler {
                 // framework intentionally does not bake in an automatic
                 // recovery policy — see `register_callback` for the
                 // application-level hook (e.g. echo's recovery harness in
-                // `actor-wbg.sw.js` listens here).
+                // `actr-wbg.sw.js` listens here).
                 log::error!("[ErrorHandler] CRITICAL error: {}", report.message);
             }
             ErrorSeverity::Fatal => {

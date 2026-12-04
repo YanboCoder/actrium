@@ -8,7 +8,7 @@ fn front_metadata(front_type: ActrType) -> FrontSessionMetadata {
             name: "service".into(),
             ..front_type.clone()
         },
-        front_actor_type: front_type,
+        front_actr_type: front_type,
         package_digest: vec![0; 32],
         guest_digest: vec![0; 32],
         protocol_fingerprint: vec![0; 32],

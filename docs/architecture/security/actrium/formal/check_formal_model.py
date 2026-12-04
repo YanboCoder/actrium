@@ -3,7 +3,7 @@
 
 Check the nature of a function already written in the instruction: trig, graphs, graphsMerkle Certification of membership,
 The relationship of judgement, the cross-section Principal Exit, suspension, up-to-date in the mailbox, fast-track clutter,
-Actor Grant field matching, and the authorization of the colour to accept/input risks is independent.
+Actr Grant field matching, and the authorization of the colour to accept/input risks is independent.
 
 This is not a password certificate, protocol model checker or conformity test.
 """
@@ -50,8 +50,8 @@ def retain_verdict(retain: int | None) -> Verdict:
     raise ValueError("retain It must be. 0, None or 1")
 
 
-def application_verdict(actor_verdicts: Iterable[Verdict]) -> Verdict:
-    return aggregate(actor_verdicts)
+def application_verdict(actr_verdicts: Iterable[Verdict]) -> Verdict:
+    return aggregate(actr_verdicts)
 
 
 def color(verdict: Verdict, graph_valid: bool = True, channel_valid: bool = True):
@@ -73,7 +73,7 @@ def run_allowed(
 
 
 def color_of(
-    actor_verdicts: Sequence[Verdict],
+    actr_verdicts: Sequence[Verdict],
     *,
     waiver: object = None,
     input_auth: object = None,
@@ -81,7 +81,7 @@ def color_of(
     channel_valid: bool = True,
 ):
     _ = waiver, input_auth
-    return color(application_verdict(actor_verdicts), graph_valid, channel_valid)
+    return color(application_verdict(actr_verdicts), graph_valid, channel_valid)
 
 
 # --- Merkle (RFC 6962 Style: Odd Layer Up, Do Not Copy Leaves) ---
@@ -151,8 +151,8 @@ def merkle_verify(leaf: str, proof: Sequence[tuple[str, str]], root: str) -> boo
     return acc == root
 
 
-def actor_state_digest(
-    actor_id: str,
+def actr_state_digest(
+    actr_id: str,
     principal_id: str,
     revision: str,
     package: str,
@@ -160,15 +160,15 @@ def actor_state_digest(
     capabilities: str,
     environment: str,
 ) -> str:
-    """revision Incremental increase by status authority: content rolls back and gets new ActorStateDigest."""
+    """revision Incremental increase by status authority: content rolls back and gets new ActrStateDigest."""
     return digest(
-        "actrium/actor-state/v1",
-        (actor_id, principal_id, revision, package, config, capabilities, environment),
+        "actrium/actr-state/v1",
+        (actr_id, principal_id, revision, package, config, capabilities, environment),
     )
 
 
-def app_leaf(actor_id: str, state_digest: str, assurance_digest: str) -> str:
-    return digest("actrium/application-leaf/v1", (actor_id, state_digest, assurance_digest))
+def app_leaf(actr_id: str, state_digest: str, assurance_digest: str) -> str:
+    return digest("actrium/application-leaf/v1", (actr_id, state_digest, assurance_digest))
 
 
 _ENC_ID_ALLOWED = frozenset(
@@ -269,8 +269,8 @@ def app_state_digest(
     principal_id: str,
     leaves: Sequence[tuple[str, str]],
 ) -> str:
-    """leaves Yes. (actor_id, leaf_digest) Yes; press ActorId Sort Trees (in %2)§5.2)."""
-    ordered = tuple(leaf for _actor, leaf in sorted(leaves))
+    """leaves Yes. (actr_id, leaf_digest) Yes; press ActrId Sort Trees (in %2)§5.2)."""
+    ordered = tuple(leaf for _actr, leaf in sorted(leaves))
     return digest(
         "actrium/application-state/v1",
         (structure_digest, principal_id, merkle_root(ordered)),
@@ -284,7 +284,7 @@ def app_state_digest(
 class Evidence:
     issuer: str
     authentic: bool
-    bound_actor: str
+    bound_actr: str
     bound_state: str
     not_after: int
     claim: str
@@ -300,13 +300,13 @@ class Policy:
 
 
 def evidence_accepted(
-    item: Evidence, policy: Policy, actor_id: str, state_digest: str
+    item: Evidence, policy: Policy, actr_id: str, state_digest: str
 ) -> bool:
     return (
         item.authentic
         and item.issuer in policy.trusted_issuers
-        and item.issuer != actor_id
-        and item.bound_actor == actor_id
+        and item.issuer != actr_id
+        and item.bound_actr == actr_id
         and item.bound_state == state_digest
         and item.not_after > policy.now
     )
@@ -314,7 +314,7 @@ def evidence_accepted(
 
 def judge_transfer(
     *,
-    actor_id: str,
+    actr_id: str,
     state_digest: str,
     target: str,
     target_kind: str,
@@ -325,7 +325,7 @@ def judge_transfer(
     evidence: Sequence[Evidence],
     policy: Policy,
 ) -> Verdict:
-    if target_kind == "actor" and not (in_graph and same_principal):
+    if target_kind == "actr" and not (in_graph and same_principal):
         return (
             Verdict.UNCONTROLLED if confirmed_present else Verdict.UNKNOWN
         )
@@ -333,7 +333,7 @@ def judge_transfer(
     accepted = [
         item
         for item in evidence
-        if evidence_accepted(item, policy, actor_id, state_digest)
+        if evidence_accepted(item, policy, actr_id, state_digest)
         and item.claim in {"restricts", "uncontrolled"}
         and item.target == target
     ]
@@ -343,7 +343,7 @@ def judge_transfer(
         host_enforced
         and any(item.claim == "restricts" for item in accepted)
         and (
-            (target_kind == "actor" and in_graph)
+            (target_kind == "actr" and in_graph)
             or target in policy.trusted_sinks
         )
     ):
@@ -353,7 +353,7 @@ def judge_transfer(
 
 def judge_retain(
     *,
-    actor_id: str,
+    actr_id: str,
     state_digest: str,
     evidence: Sequence[Evidence],
     policy: Policy,
@@ -361,7 +361,7 @@ def judge_retain(
     accepted = [
         item
         for item in evidence
-        if evidence_accepted(item, policy, actor_id, state_digest)
+        if evidence_accepted(item, policy, actr_id, state_digest)
         and item.claim in {"unrecoverable", "recoverable"}
     ]
     if any(item.claim == "recoverable" for item in accepted):
@@ -374,14 +374,14 @@ def judge_retain(
     return Verdict.UNKNOWN
 
 
-# --- Actor Grant / Implementation ---
+# --- Actr Grant / Implementation ---
 
 
 @dataclass(frozen=True)
-class ActorGrant:
+class ActrGrant:
     issuer: str
     issuer_key_holder: str
-    actor_id: str
+    actr_id: str
     state_digest: str
     scope: frozenset[str]
     not_before: int
@@ -389,10 +389,10 @@ class ActorGrant:
     revoked: bool = False
 
 
-def actor_grant_accepts(
-    cap: ActorGrant,
+def actr_grant_accepts(
+    cap: ActrGrant,
     *,
-    current_actor: str,
+    current_actr: str,
     current_state: str,
     operation: str,
     now: int,
@@ -401,7 +401,7 @@ def actor_grant_accepts(
     return (
         cap.issuer in trusted_issuers
         and cap.issuer_key_holder == cap.issuer
-        and cap.actor_id == current_actor
+        and cap.actr_id == current_actr
         and cap.state_digest == current_state
         and operation in cap.scope
         and cap.not_before <= now < cap.expires_at
@@ -410,8 +410,8 @@ def actor_grant_accepts(
 
 
 @dataclass
-class ActorRuntime:
-    actor_id: str
+class ActrRuntime:
+    actr_id: str
     principal_id: str
     state_digest: str
     gate: Gate = Gate.ACTIVE
@@ -424,8 +424,8 @@ ADMIN = frozenset({"attest", "exit"})
 
 
 def exec_allowed(
-    runtime: ActorRuntime,
-    cap: ActorGrant,
+    runtime: ActrRuntime,
+    cap: ActrGrant,
     operation: str,
     *,
     now: int,
@@ -441,10 +441,10 @@ def exec_allowed(
     elif operation not in ADMIN:
         return False
     if operation in ADMIN:
-        return runtime.actor_id == cap.actor_id
-    return actor_grant_accepts(
+        return runtime.actr_id == cap.actr_id
+    return actr_grant_accepts(
         cap,
-        current_actor=runtime.actor_id,
+        current_actr=runtime.actr_id,
         current_state=runtime.state_digest,
         operation=operation,
         now=now,
@@ -452,7 +452,7 @@ def exec_allowed(
     )
 
 
-def change_state(runtime: ActorRuntime, new_state: str) -> ActorRuntime:
+def change_state(runtime: ActrRuntime, new_state: str) -> ActrRuntime:
     runtime.state_digest = new_state
     runtime.gate = Gate.SUSPENDED
     runtime.keys_for = None
@@ -528,7 +528,7 @@ def outbound_only_components(
 
 @dataclass(frozen=True)
 class SnapshotLeaf:
-    actor_id: str
+    actr_id: str
     current_sid: str
     leaf_sid: str
     assurance_sid: str
@@ -536,15 +536,15 @@ class SnapshotLeaf:
 
 
 def publish_ok(leaves: Sequence[SnapshotLeaf], structure_digest: str, principal: str):
-    if len({leaf.actor_id for leaf in leaves}) != len(leaves):
-        return None  # Every one. ActorId Just a leaf.
+    if len({leaf.actr_id for leaf in leaves}) != len(leaves):
+        return None  # Every one. ActrId Just a leaf.
     if any(
         leaf.leaf_sid != leaf.current_sid or leaf.assurance_sid != leaf.leaf_sid
         for leaf in leaves
     ):
         return None
     encoded = [
-        (leaf.actor_id, app_leaf(leaf.actor_id, leaf.leaf_sid, leaf.assurance_digest))
+        (leaf.actr_id, app_leaf(leaf.actr_id, leaf.leaf_sid, leaf.assurance_digest))
         for leaf in leaves
     ]
     return app_state_digest(structure_digest, principal, encoded)
@@ -577,16 +577,16 @@ def verify_monotonicity() -> int:
     checked = 0
     values = tuple(Verdict)
     for length in range(5):
-        for actors in itertools.product(values, repeat=length):
-            current = application_verdict(actors)
+        for actrs in itertools.product(values, repeat=length):
+            current = application_verdict(actrs)
             for added in values:
-                assert application_verdict((*actors, added)) >= current
+                assert application_verdict((*actrs, added)) >= current
                 checked += 1
-            for index, original in enumerate(actors):
+            for index, original in enumerate(actrs):
                 for weakened in values:
                     if weakened < original:
                         continue
-                    changed = list(actors)
+                    changed = list(actrs)
                     changed[index] = weakened
                     assert application_verdict(changed) >= current
                     checked += 1
@@ -599,10 +599,10 @@ def verify_policy_separation() -> int:
     waivers = (None, "accept-yellow", "accept-red")
     inputs = (None, "camera-on", "camera-off")
     for length in range(1, 4):
-        for actors in itertools.product(values, repeat=length):
-            baseline = color_of(actors)
+        for actrs in itertools.product(values, repeat=length):
+            baseline = color_of(actrs)
             for waiver, input_auth in itertools.product(waivers, inputs):
-                assert color_of(actors, waiver=waiver, input_auth=input_auth) == baseline
+                assert color_of(actrs, waiver=waiver, input_auth=input_auth) == baseline
                 checked += 1
             for verdict in values:
                 assert run_allowed(verdict, False) is (verdict == Verdict.CONTROLLED)
@@ -668,10 +668,10 @@ def verify_cross_principal() -> int:
 
     policy = Policy(trusted_issuers=frozenset({"v"}), trusted_sinks=frozenset())
     out = judge_transfer(
-        actor_id="a0",
+        actr_id="a0",
         state_digest="s0",
         target="a2",
-        target_kind="actor",
+        target_kind="actr",
         in_graph=False,
         same_principal=False,
         confirmed_present=True,
@@ -680,10 +680,10 @@ def verify_cross_principal() -> int:
         policy=policy,
     )
     unknown = judge_transfer(
-        actor_id="a0",
+        actr_id="a0",
         state_digest="s0",
         target="a-missing",
-        target_kind="actor",
+        target_kind="actr",
         in_graph=False,
         same_principal=False,
         confirmed_present=False,
@@ -707,7 +707,7 @@ def verify_judgment() -> int:
     good = Evidence(
         issuer="verifier",
         authentic=True,
-        bound_actor="a",
+        bound_actr="a",
         bound_state="s1",
         not_after=20,
         claim="restricts",
@@ -715,7 +715,7 @@ def verify_judgment() -> int:
     )
     assert (
         judge_transfer(
-            actor_id="a",
+            actr_id="a",
             state_digest="s1",
             target="display://local",
             target_kind="sink",
@@ -738,7 +738,7 @@ def verify_judgment() -> int:
     for item in (stale, expired, untrusted, fake, self_signed):
         assert (
             judge_transfer(
-                actor_id="a",
+                actr_id="a",
                 state_digest="s1",
                 target="display://local",
                 target_kind="sink",
@@ -756,7 +756,7 @@ def verify_judgment() -> int:
     leak = Evidence(
         issuer="verifier",
         authentic=True,
-        bound_actor="a",
+        bound_actr="a",
         bound_state="s1",
         not_after=20,
         claim="uncontrolled",
@@ -764,7 +764,7 @@ def verify_judgment() -> int:
     )
     assert (
         judge_transfer(
-            actor_id="a",
+            actr_id="a",
             state_digest="s1",
             target="display://local",
             target_kind="sink",
@@ -782,7 +782,7 @@ def verify_judgment() -> int:
     recover = Evidence(
         issuer="verifier",
         authentic=True,
-        bound_actor="a",
+        bound_actr="a",
         bound_state="s1",
         not_after=20,
         claim="recoverable",
@@ -790,7 +790,7 @@ def verify_judgment() -> int:
     gone = Evidence(
         issuer="verifier",
         authentic=True,
-        bound_actor="a",
+        bound_actr="a",
         bound_state="s1",
         not_after=20,
         claim="unrecoverable",
@@ -799,20 +799,20 @@ def verify_judgment() -> int:
     incomplete = Evidence(
         issuer="verifier",
         authentic=True,
-        bound_actor="a",
+        bound_actr="a",
         bound_state="s1",
         not_after=20,
         claim="unrecoverable",
         covers_recover_paths=False,
     )
-    assert judge_retain(actor_id="a", state_digest="s1", evidence=(gone,), policy=policy) == (
+    assert judge_retain(actr_id="a", state_digest="s1", evidence=(gone,), policy=policy) == (
         Verdict.CONTROLLED
     )
     assert judge_retain(
-        actor_id="a", state_digest="s1", evidence=(incomplete,), policy=policy
+        actr_id="a", state_digest="s1", evidence=(incomplete,), policy=policy
     ) == Verdict.UNKNOWN
     assert judge_retain(
-        actor_id="a", state_digest="s1", evidence=(gone, recover), policy=policy
+        actr_id="a", state_digest="s1", evidence=(gone, recover), policy=policy
     ) == Verdict.UNCONTROLLED
     checked += 3
     return checked
@@ -832,53 +832,53 @@ def verify_merkle_and_binding() -> int:
                 checked += 1
             checked += 1
 
-    base = ("actor-a", "principal-1", "0", "pkg-1", "cfg-1", "cap-1", "env-1")
-    base_state = actor_state_digest(*base)
+    base = ("actr-a", "principal-1", "0", "pkg-1", "cfg-1", "cap-1", "env-1")
+    base_state = actr_state_digest(*base)
     for index in range(len(base)):
         changed = list(base)
         changed[index] += "-changed"
-        assert actor_state_digest(*changed) != base_state
+        assert actr_state_digest(*changed) != base_state
         checked += 1
 
     # Rolling back and forth sid: the same but not the same revision Different, get different state roots.
-    rolled_back = ("actor-a", "principal-1", "2", "pkg-1", "cfg-1", "cap-1", "env-1")
-    assert actor_state_digest(*rolled_back) != base_state
-    assert actor_state_digest(*base) == base_state
+    rolled_back = ("actr-a", "principal-1", "2", "pkg-1", "cfg-1", "cap-1", "env-1")
+    assert actr_state_digest(*rolled_back) != base_state
+    assert actr_state_digest(*base) == base_state
     checked += 2
 
-    leaf_a = ("actor-a", app_leaf("actor-a", base_state, "aa-1"))
-    leaf_b = ("actor-b", app_leaf("actor-b", "sid-b", "aa-b"))
+    leaf_a = ("actr-a", app_leaf("actr-a", base_state, "aa-1"))
+    leaf_b = ("actr-b", app_leaf("actr-b", "sid-b", "aa-b"))
     app = app_state_digest("structure-1", "principal-1", (leaf_a, leaf_b))
     assert app == app_state_digest("structure-1", "principal-1", (leaf_b, leaf_a))
     assert app != app_state_digest("structure-1", "principal-1", (leaf_a,))
     assert app != app_state_digest("structure-2", "principal-1", (leaf_a, leaf_b))
     assert app != app_state_digest("structure-1", "principal-2", (leaf_a, leaf_b))
-    spliced = ("actor-a", app_leaf("actor-a", base_state, "aa-old"))
+    spliced = ("actr-a", app_leaf("actr-a", base_state, "aa-old"))
     assert app_state_digest("structure-1", "principal-1", (spliced, leaf_b)) != app
     checked += 5
     return checked
 
 
-def verify_actor_grant_and_execution() -> int:
+def verify_actr_grant_and_execution() -> int:
     checked = 0
     trusted = frozenset({"issuer"})
-    cap = ActorGrant(
+    cap = ActrGrant(
         issuer="issuer",
         issuer_key_holder="issuer",
-        actor_id="a",
+        actr_id="a",
         state_digest="s1",
         scope=frozenset({"transfer"}),
         not_before=0,
         expires_at=10,
     )
-    runtime = ActorRuntime(actor_id="a", principal_id="p", state_digest="s1", keys_for="s1")
+    runtime = ActrRuntime(actr_id="a", principal_id="p", state_digest="s1", keys_for="s1")
     assert exec_allowed(runtime, cap, "transfer", now=1, trusted_issuers=trusted)
     checked += 1
 
-    forged = ActorGrant(**{**cap.__dict__, "issuer_key_holder": "attacker", "scope": frozenset({"transfer", "retain"})})
-    assert not actor_grant_accepts(
+    forged = ActrGrant(**{**cap.__dict__, "issuer_key_holder": "attacker", "scope": frozenset({"transfer", "retain"})})
+    assert not actr_grant_accepts(
         forged,
-        current_actor="a",
+        current_actr="a",
         current_state="s1",
         operation="retain",
         now=1,
@@ -887,16 +887,16 @@ def verify_actor_grant_and_execution() -> int:
     checked += 1
 
     for kwargs in (
-        {"actor_id": "b"},
+        {"actr_id": "b"},
         {"state_digest": "s0"},
         {"expires_at": 1},
         {"revoked": True},
         {"scope": frozenset({"retain"})},
     ):
-        broken = ActorGrant(**{**cap.__dict__, **kwargs})
-        assert not actor_grant_accepts(
+        broken = ActrGrant(**{**cap.__dict__, **kwargs})
+        assert not actr_grant_accepts(
             broken,
-            current_actor="a",
+            current_actr="a",
             current_state="s1",
             operation="transfer",
             now=1,
@@ -907,7 +907,7 @@ def verify_actor_grant_and_execution() -> int:
     change_state(runtime, "s2")
     assert runtime.gate is Gate.SUSPENDED
     assert not exec_allowed(runtime, cap, "transfer", now=1, trusted_issuers=trusted)
-    new_cap = ActorGrant(**{**cap.__dict__, "state_digest": "s2"})
+    new_cap = ActrGrant(**{**cap.__dict__, "state_digest": "s2"})
     assert not exec_allowed(runtime, new_cap, "transfer", now=1, trusted_issuers=trusted)
     assert exec_allowed(runtime, new_cap, "attest", now=1, trusted_issuers=trusted)
     runtime.gate = Gate.ACTIVE
@@ -1079,37 +1079,37 @@ def verify_depends_and_continue() -> int:
 
 
 def verify_rollback_revision() -> int:
-    """D-ROLL-01: The content will not revive an old Actor Grant."""
+    """D-ROLL-01: The content will not revive an old Actr Grant."""
     checked = 0
     trusted = frozenset({"issuer"})
     content = ("pkg-1", "cfg-1", "cap-1", "env-1")
-    sid_r0 = actor_state_digest("a", "p", "0", *content)
-    sid_r2 = actor_state_digest("a", "p", "2", *content)
+    sid_r0 = actr_state_digest("a", "p", "0", *content)
+    sid_r2 = actr_state_digest("a", "p", "2", *content)
     assert sid_r0 != sid_r2
     checked += 1
 
-    held = ActorGrant(
+    held = ActrGrant(
         issuer="issuer",
         issuer_key_holder="issuer",
-        actor_id="a",
+        actr_id="a",
         state_digest=sid_r0,
         scope=frozenset({"transfer"}),
         not_before=0,
         expires_at=10,
     )
     # When issued (revision 0) is available.
-    assert actor_grant_accepts(
+    assert actr_grant_accepts(
         held,
-        current_actor="a",
+        current_actr="a",
         current_state=sid_r0,
         operation="transfer",
         now=1,
         trusted_issuers=trusted,
     )
     # The content returns to its original value after two changes in status (revision 2): Old vouchers still do not match.
-    assert not actor_grant_accepts(
+    assert not actr_grant_accepts(
         held,
-        current_actor="a",
+        current_actr="a",
         current_state=sid_r2,
         operation="transfer",
         now=1,
@@ -1147,7 +1147,7 @@ def main() -> None:
         "cross_principal": verify_cross_principal(),
         "judgment": verify_judgment(),
         "merkle_and_binding": verify_merkle_and_binding(),
-        "actor_grant_and_execution": verify_actor_grant_and_execution(),
+        "actr_grant_and_execution": verify_actr_grant_and_execution(),
         "snapshot_publish": verify_snapshot_publish(),
         "enc_graph": verify_enc_graph(),
         "generation": verify_generation(),

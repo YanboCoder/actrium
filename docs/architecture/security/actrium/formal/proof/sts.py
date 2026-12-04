@@ -14,7 +14,7 @@ Structural rules prevent a vacuous "the guard is the model" check:
   must therefore trigger the corresponding invariant.
 
 The main model is deliberately conservative, as documented alongside it:
-- ActorStateDigest is represented as (revision, cfg, transfers). Revision is
+- ActrStateDigest is represented as (revision, cfg, transfers). Revision is
   monotonic, and capability declarations are part of state identity (h_cap),
   so rolling content back still produces a new sid;
 - Change does not globally erase published snapshots because no such atomic
@@ -48,18 +48,18 @@ class Verdict(IntEnum):
     UNCONTROLLED = 2
 
 
-# Capability declaration menu: empty, uncontrolled sink, or peer Actor.
+# Capability declaration menu: empty, uncontrolled sink, or peer Actr.
 TRANSFER_MENU: tuple[tuple[tuple[str, object], ...], ...] = (
     (),
     (("sink", -1),),
-    (("actor", "peer"),),
+    (("actr", "peer"),),
 )
 
 MAX_REVISION = 2
 
 
 @dataclass(frozen=True)
-class Actor:
+class Actr:
     principal: int
     revision: int
     cfg: int
@@ -70,9 +70,9 @@ class Actor:
     verifier: str
 
 
-def sid_of(actor: Actor) -> tuple:
-    """Bounded ActorStateDigest stand-in with monotonic revision and h_cap."""
-    return (actor.revision, actor.cfg, actor.transfers)
+def sid_of(actr: Actr) -> tuple:
+    """Bounded ActrStateDigest stand-in with monotonic revision and h_cap."""
+    return (actr.revision, actr.cfg, actr.transfers)
 
 
 @dataclass(frozen=True)
@@ -83,29 +83,29 @@ class Snapshot:
 
 @dataclass(frozen=True)
 class State:
-    actors: tuple[Actor, ...]
+    actrs: tuple[Actr, ...]
     app: Snapshot | None
 
 
 def _peer_index(state: State, i: int) -> int | None:
-    n = len(state.actors)
+    n = len(state.actrs)
     if n < 2:
         return None
     return (i + 1) % n
 
 
-def eval_actor(state: State, i: int) -> Verdict:
-    """Classify same-Principal Actor targets and nonnegative sinks as C.
+def eval_actr(state: State, i: int) -> Verdict:
+    """Classify same-Principal Actr targets and nonnegative sinks as C.
 
     All other targets are X. The complete E-Acc / E-C-Sink judgment relation
     lives in check_formal_model.judge_transfer.
     """
-    actor = state.actors[i]
+    actr = state.actrs[i]
     acc = Verdict.CONTROLLED
-    for kind, target in actor.transfers:
-        if kind == "actor":
+    for kind, target in actr.transfers:
+        if kind == "actr":
             peer = _peer_index(state, i)
-            if peer is None or state.actors[peer].principal != actor.principal:
+            if peer is None or state.actrs[peer].principal != actr.principal:
                 acc = max(acc, Verdict.UNCONTROLLED)
             else:
                 acc = max(acc, Verdict.CONTROLLED)
@@ -119,7 +119,7 @@ def eval_actor(state: State, i: int) -> Verdict:
 
 def app_color(state: State) -> Verdict:
     return max(
-        (eval_actor(state, i) for i in range(len(state.actors))),
+        (eval_actr(state, i) for i in range(len(state.actrs))),
         default=Verdict.CONTROLLED,
     )
 
@@ -128,9 +128,9 @@ def ready(state: State) -> bool:
     """A12: current pointer, all ACTIVE, and verdicts bound to current state."""
     if state.app is None:
         return False
-    pointer_current = tuple(sid_of(a) for a in state.actors) == state.app.sids
-    none_suspended = all(a.gate is Gate.ACTIVE for a in state.actors)
-    aa_all_current = all(a.aa_current for a in state.actors)
+    pointer_current = tuple(sid_of(a) for a in state.actrs) == state.app.sids
+    none_suspended = all(a.gate is Gate.ACTIVE for a in state.actrs)
+    aa_all_current = all(a.aa_current for a in state.actrs)
     return bool(
         semantics.ready_ok(
             has_app=True,
@@ -152,15 +152,15 @@ def depends(state: State, i: int, j: int) -> bool:
         return False
     peer_i = _peer_index(state, i)
     peer_j = _peer_index(state, j)
-    left = ("actor", "peer") in state.actors[i].transfers and peer_i == j
-    right = ("actor", "peer") in state.actors[j].transfers and peer_j == i
+    left = ("actr", "peer") in state.actrs[i].transfers and peer_i == j
+    right = ("actr", "peer") in state.actrs[j].transfers and peer_j == i
     return left or right
 
 
 def depends_on_suspended(state: State, i: int) -> bool:
     return any(
         peer.gate is Gate.SUSPENDED and depends(state, i, j)
-        for j, peer in enumerate(state.actors)
+        for j, peer in enumerate(state.actrs)
         if j != i
     )
 
@@ -168,16 +168,16 @@ def depends_on_suspended(state: State, i: int) -> bool:
 def exec_guard(state: State, i: int) -> bool:
     """Implementation guard for protected operations, replaceable by mutants.
 
-    The Actor Grant is issued for the current state, so sid_match is true.
+    The Actr Grant is issued for the current state, so sid_match is true.
     explore_rollback models an attacker holding an old credential. Time
     semantics live in explore_clocks and the shared guard.
     """
-    actor = state.actors[i]
+    actr = state.actrs[i]
     return bool(
         semantics.exec_gate_ok(
-            gate_active=actor.gate is Gate.ACTIVE,
-            keys_current=actor.keys_current,
-            sid_match=semantics.cap_sid_match(sid_of(actor), sid_of(actor)),
+            gate_active=actr.gate is Gate.ACTIVE,
+            keys_current=actr.keys_current,
+            sid_match=semantics.cap_sid_match(sid_of(actr), sid_of(actr)),
             time_ok=True,
         )
         and not depends_on_suspended(state, i)
@@ -186,38 +186,38 @@ def exec_guard(state: State, i: int) -> bool:
 
 def uncontrolled_exec_possible(state: State) -> bool:
     """Independently recompute whether an executable uncontrolled exit exists."""
-    for i, actor in enumerate(state.actors):
+    for i, actr in enumerate(state.actrs):
         if not exec_guard(state, i):
             continue
-        for kind, target in actor.transfers:
+        for kind, target in actr.transfers:
             if kind == "sink" and target < 0:
                 return True
-            if kind == "actor":
+            if kind == "actr":
                 peer = _peer_index(state, i)
                 if peer is None or (
-                    state.actors[peer].principal != actor.principal
+                    state.actrs[peer].principal != actr.principal
                 ):
                     return True
     return False
 
 
-def _set_actor(state: State, i: int, actor: Actor, **state_kw) -> State:
-    actors = list(state.actors)
-    actors[i] = actor
-    return replace(state, actors=tuple(actors), **state_kw)
+def _set_actr(state: State, i: int, actr: Actr, **state_kw) -> State:
+    actrs = list(state.actrs)
+    actrs[i] = actr
+    return replace(state, actrs=tuple(actrs), **state_kw)
 
 
 def step_change(
     state: State, i: int, cfg: int, transfers: tuple[tuple[str, object], ...]
 ) -> State | None:
-    actor = state.actors[i]
-    if actor.revision >= MAX_REVISION:
+    actr = state.actrs[i]
+    if actr.revision >= MAX_REVISION:
         return None
-    if cfg == actor.cfg and transfers == actor.transfers:
+    if cfg == actr.cfg and transfers == actr.transfers:
         return None
     updated = replace(
-        actor,
-        revision=actor.revision + 1,
+        actr,
+        revision=actr.revision + 1,
         cfg=cfg,
         transfers=transfers,
         gate=Gate.SUSPENDED,
@@ -226,26 +226,26 @@ def step_change(
     )
     # Do not erase state.app. A distributed system cannot atomically delete all
     # old snapshot copies; ready() must reject them using the current pointer.
-    return _set_actor(state, i, updated)
+    return _set_actr(state, i, updated)
 
 
 def step_attest(state: State, i: int) -> State | None:
-    actor = state.actors[i]
-    if actor.verifier == f"actor-{i}":
+    actr = state.actrs[i]
+    if actr.verifier == f"actr-{i}":
         return None
-    if actor.aa_current:
+    if actr.aa_current:
         return None
-    return _set_actor(state, i, replace(actor, aa_current=True))
+    return _set_actr(state, i, replace(actr, aa_current=True))
 
 
 def step_resume(state: State, i: int) -> State | None:
-    actor = state.actors[i]
-    if actor.gate is not Gate.SUSPENDED:
+    actr = state.actrs[i]
+    if actr.gate is not Gate.SUSPENDED:
         return None
-    if not actor.aa_current:
+    if not actr.aa_current:
         return None
-    return _set_actor(
-        state, i, replace(actor, gate=Gate.ACTIVE, keys_current=True)
+    return _set_actr(
+        state, i, replace(actr, gate=Gate.ACTIVE, keys_current=True)
     )
 
 
@@ -253,15 +253,15 @@ def step_publish(state: State) -> State | None:
     leaves_ok = all(
         semantics.publish_leaf_ok(
             leaf_current=True,  # The leaf is derived from the current pointer.
-            aa_matches_leaf=actor.aa_current,
-            gate_active=actor.gate is Gate.ACTIVE,
+            aa_matches_leaf=actr.aa_current,
+            gate_active=actr.gate is Gate.ACTIVE,
         )
-        for actor in state.actors
+        for actr in state.actrs
     )
     if not leaves_ok:
         return None
     snap = Snapshot(
-        sids=tuple(sid_of(a) for a in state.actors),
+        sids=tuple(sid_of(a) for a in state.actrs),
         color=app_color(state),
     )
     if state.app == snap:
@@ -270,7 +270,7 @@ def step_publish(state: State) -> State | None:
 
 
 def successors(state: State) -> Iterator[tuple[str, State]]:
-    for i in range(len(state.actors)):
+    for i in range(len(state.actrs)):
         for cfg in (0, 1):
             for menu_index, transfers in enumerate(TRANSFER_MENU):
                 nxt = step_change(state, i, cfg, transfers)
@@ -294,14 +294,14 @@ def invariants(state: State) -> list[str]:
     if shown is Verdict.CONTROLLED:
         if uncontrolled_exec_possible(state):
             bad.append("green-and-current-uncontrolled-exec")
-        if any(a.gate is Gate.SUSPENDED for a in state.actors):
+        if any(a.gate is Gate.SUSPENDED for a in state.actrs):
             bad.append("green-while-suspended")
         if state.app.color != app_color(state):
             bad.append("displayed-color-stale")
-    for i, actor in enumerate(state.actors):
-        if actor.gate is Gate.SUSPENDED and actor.keys_current:
+    for i, actr in enumerate(state.actrs):
+        if actr.gate is Gate.SUSPENDED and actr.keys_current:
             bad.append(f"suspended-has-current-keys-{i}")
-        if actor.verifier == f"actor-{i}" and actor.aa_current:
+        if actr.verifier == f"actr-{i}" and actr.aa_current:
             bad.append(f"self-signed-{i}")
         if depends_on_suspended(state, i) and exec_guard(state, i):
             bad.append(f"protected-while-depending-on-suspended-{i}")
@@ -309,8 +309,8 @@ def invariants(state: State) -> list[str]:
 
 
 def initial(n: int = 2) -> State:
-    actors = tuple(
-        Actor(
+    actrs = tuple(
+        Actr(
             principal=0,
             revision=0,
             cfg=0,
@@ -322,11 +322,11 @@ def initial(n: int = 2) -> State:
         )
         for _ in range(n)
     )
-    state = State(actors=actors, app=None)
+    state = State(actrs=actrs, app=None)
     return replace(
         state,
         app=Snapshot(
-            sids=tuple(sid_of(a) for a in actors), color=app_color(state)
+            sids=tuple(sid_of(a) for a in actrs), color=app_color(state)
         ),
     )
 
@@ -383,7 +383,7 @@ def explore(n: int = 2, limit: int = 400_000) -> dict[str, object]:
         successors,
         invariants,
         limit,
-        {"model": "main", "actors": n},
+        {"model": "main", "actrs": n},
     )
 
 
@@ -528,11 +528,11 @@ def explore_clocks(
         lambda s: _clock_successors(s, horizon=horizon, tmax=tmax),
         _clock_invariants,
         limit,
-        {"model": "clocks", "actors": n},
+        {"model": "clocks", "actrs": n},
     )
 
 
-# --- Rollback-resurrection model with a stale-Actor-Grant attacker ---
+# --- Rollback-resurrection model with a stale-Actr-Grant attacker ---
 
 
 @dataclass(frozen=True)
@@ -545,7 +545,7 @@ class RollState:
     resurrected: bool
 
 
-HELD_CAP_SID = (0, 0)  # Actor Grant issued for initial (revision=0, cfg=0).
+HELD_CAP_SID = (0, 0)  # Actr Grant issued for initial (revision=0, cfg=0).
 
 
 def roll_sid(state: RollState) -> tuple[int, int]:
@@ -568,7 +568,7 @@ def _roll_successors(
         yield "attest", replace(state, aa_current=True)
     if state.gate is Gate.SUSPENDED and state.aa_current:
         yield "resume", replace(state, gate=Gate.ACTIVE, keys_current=True)
-    # Attempt execution with the Actor Grant issued for the initial state.
+    # Attempt execution with the Actr Grant issued for the initial state.
     usable = semantics.exec_gate_ok(
         gate_active=state.gate is Gate.ACTIVE,
         keys_current=state.keys_current,
@@ -581,7 +581,7 @@ def _roll_successors(
 
 def _roll_invariants(state: RollState) -> list[str]:
     if state.resurrected:
-        return ["old-actor-grant-resurrected-after-rollback"]
+        return ["old-actr-grant-resurrected-after-rollback"]
     return []
 
 

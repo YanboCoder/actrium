@@ -29,7 +29,7 @@ const INSTANCE_UID_IDB_NAMESPACE: &str = "__actr_instance";
 /// Composite platform provider for browser environments.
 ///
 /// Composes [`WebCryptoProvider`] for cryptographic operations and
-/// [`IndexedDbKvStore`] for per-Actor key-value storage.
+/// [`IndexedDbKvStore`] for per-Actr key-value storage.
 ///
 /// `root_namespace` acts as the web equivalent of `data_dir` on native —
 /// it disambiguates multiple Actr hosts living in the same browser origin.
@@ -56,7 +56,7 @@ impl Default for WebPlatformProvider {
     }
 }
 
-/// The IndexedDB database name for an actor's secret store: the provider root
+/// The IndexedDB database name for an actr's secret store: the provider root
 /// plus the opaque namespace key.
 ///
 /// `root_namespace` disambiguates multiple Actr hosts living in the same browser

@@ -41,7 +41,7 @@ impl MessageDispatcher for RelayClientDispatcher {
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         let payload = envelope.payload.as_ref().ok_or_else(|| {
             actr_protocol::ActrError::DecodeFailure("Missing payload in RpcEnvelope".to_string())
         })?;

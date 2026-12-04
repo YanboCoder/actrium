@@ -1,6 +1,6 @@
 //! DestTransport - Transport layer manager for a single destination
 //!
-//! Manages all connections and message routing to a specific Dest (Actor or Shell).
+//! Manages all connections and message routing to a specific Dest (Actr or Shell).
 //! Implements event-driven pattern with zero polling.
 
 use super::Dest; // Re-exported from actr-framework
@@ -845,7 +845,7 @@ impl DestTransport {
         }
     }
 
-    /// The verified Actrium context of this destination's wire, if Actor
+    /// The verified Actrium context of this destination's wire, if Actr
     /// mutual authentication has completed on it.
     ///
     /// The reliable route is only pinned by the first committed send, so a

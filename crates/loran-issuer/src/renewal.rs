@@ -9,10 +9,10 @@
 //! `/renew` prepares a rotation without writing (see
 //! [`prepare_renewal_token_rotation`]); the attempt journal then commits the
 //! successor together with the response:
-//! 1. Look up the unexpired token by `actor_id + token_hash`.
+//! 1. Look up the unexpired token by `actr_id + token_hash`.
 //! 2. If remaining lifetime > rotation window, return the current token unchanged.
 //! 3. Otherwise derive the successor deterministically and `INSERT OR IGNORE`.
-//! 4. Delete expired tokens for this actor; keep at most the 2 most recent tokens.
+//! 4. Delete expired tokens for this actr; keep at most the 2 most recent tokens.
 //!
 //! # Security
 //!
@@ -28,7 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 type HmacSha256 = Hmac<Sha256>;
 
 /// How long an expired renewal-token record remains a valid possession proof
-/// for `/issuer/reissue` (issuer-recorded actor binding).
+/// for `/issuer/reissue` (issuer-recorded actr binding).
 ///
 /// Renewal (`/issuer/renew`) keeps requiring an unexpired token; this grace only
 /// lets a long-offline node prove it once owned the exact serial so it can
@@ -72,13 +72,13 @@ pub fn hash_token(token: &[u8]) -> Vec<u8> {
 pub fn derive_successor_token(
     secret: &[u8],
     old_token: &[u8],
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     old_expires_at: i64,
 ) -> Vec<u8> {
     let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC-SHA256 accepts any key length");
     mac.update(b"loran/issuer/renewal/v1");
     mac.update(old_token);
-    mac.update(actor_id.to_string_repr().as_bytes());
+    mac.update(actr_id.to_string_repr().as_bytes());
     mac.update(&old_expires_at.to_be_bytes());
     mac.finalize().into_bytes().to_vec()
 }
@@ -105,12 +105,12 @@ pub fn try_now_secs() -> Result<u64, std::time::SystemTimeError> {
 
 // -------- database operations ------------------------------------------------
 
-/// Persist a renewal token hash for the given actor.
+/// Persist a renewal token hash for the given actr.
 ///
 /// Uses the shared `loran.db` pool. Token hash uniqueness enforces that
 /// duplicate inserts are silently ignored (`INSERT OR IGNORE`).
 pub async fn insert_renewal_token(
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     token_hash: &[u8],
     expires_at: i64,
 ) -> Result<(), sqlx::Error> {
@@ -120,10 +120,10 @@ pub async fn insert_renewal_token(
     // Use a separate connection for this write — the caller handles
     // the enclosing transaction for rotation.
     sqlx::query(
-        "INSERT OR IGNORE INTO issuer_renewal_token (actor_id, token_hash, expires_at, created_at)
+        "INSERT OR IGNORE INTO issuer_renewal_token (actr_id, token_hash, expires_at, created_at)
          VALUES (?1, ?2, ?3, ?4)",
     )
-    .bind(actor_id.to_string_repr())
+    .bind(actr_id.to_string_repr())
     .bind(token_hash)
     .bind(expires_at)
     .bind(now)
@@ -144,7 +144,7 @@ pub async fn insert_renewal_token(
 /// proof it seeds the deterministic successor whose row marks the proof as
 /// consumed.
 pub async fn find_binding_token_expiry(
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     token_hash: &[u8],
 ) -> Result<Option<i64>, sqlx::Error> {
     let pool = platform::storage::db::get_database().get_pool();
@@ -152,10 +152,10 @@ pub async fn find_binding_token_expiry(
 
     let expires_at: Option<i64> = sqlx::query_scalar(
         "SELECT expires_at FROM issuer_renewal_token
-         WHERE actor_id = ?1 AND token_hash = ?2 AND expires_at + ?3 > ?4
+         WHERE actr_id = ?1 AND token_hash = ?2 AND expires_at + ?3 > ?4
          LIMIT 1",
     )
-    .bind(actor_id.to_string_repr())
+    .bind(actr_id.to_string_repr())
     .bind(token_hash)
     .bind(REISSUE_BINDING_GRACE_SECS)
     .bind(now)
@@ -165,40 +165,40 @@ pub async fn find_binding_token_expiry(
     Ok(expires_at)
 }
 
-/// Return whether an actor identity has been explicitly revoked.
+/// Return whether an actr identity has been explicitly revoked.
 ///
 /// A hit is terminal: the caller must refuse to renew or reissue credentials for
 /// this `(realm, serial_number)` regardless of any renewal token it still
 /// holds.
-pub async fn is_actor_revoked(
+pub async fn is_actr_revoked(
     conn: &mut sqlx::SqliteConnection,
-    actor_id: &ActrId,
+    actr_id: &ActrId,
 ) -> Result<bool, sqlx::Error> {
     let found: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM revoked_actor
+        "SELECT 1 FROM revoked_actr
          WHERE realm = ?1 AND serial_number = ?2
          LIMIT 1",
     )
-    .bind(&actor_id.realm)
-    .bind(actor_id.serial_number as i64)
+    .bind(&actr_id.realm)
+    .bind(actr_id.serial_number as i64)
     .fetch_optional(conn)
     .await?;
 
     Ok(found.is_some())
 }
 
-/// Record an actor identity revocation. Idempotent: a repeated call for the same
+/// Record an actr identity revocation. Idempotent: a repeated call for the same
 /// `(realm, serial_number)` keeps the original `revoked_at`/`reason`.
-pub async fn revoke_actor(actor_id: &ActrId, reason: &str) -> Result<(), sqlx::Error> {
+pub async fn revoke_actr(actr_id: &ActrId, reason: &str) -> Result<(), sqlx::Error> {
     let pool = platform::storage::db::get_database().get_pool();
     let now = now_secs();
 
     sqlx::query(
-        "INSERT OR IGNORE INTO revoked_actor (realm, serial_number, revoked_at, reason)
+        "INSERT OR IGNORE INTO revoked_actr (realm, serial_number, revoked_at, reason)
          VALUES (?1, ?2, ?3, ?4)",
     )
-    .bind(&actor_id.realm)
-    .bind(actor_id.serial_number as i64)
+    .bind(&actr_id.realm)
+    .bind(actr_id.serial_number as i64)
     .bind(now)
     .bind(reason)
     .execute(pool)
@@ -207,14 +207,14 @@ pub async fn revoke_actor(actor_id: &ActrId, reason: &str) -> Result<(), sqlx::E
     Ok(())
 }
 
-/// Delete all expired tokens for a given actor.
-pub async fn delete_expired_tokens_for_actor(actor_id: &ActrId) -> Result<u64, sqlx::Error> {
+/// Delete all expired tokens for a given actr.
+pub async fn delete_expired_tokens_for_actr(actr_id: &ActrId) -> Result<u64, sqlx::Error> {
     let pool = platform::storage::db::get_database().get_pool();
     let now = now_secs();
 
     let result =
-        sqlx::query("DELETE FROM issuer_renewal_token WHERE actor_id = ?1 AND expires_at <= ?2")
-            .bind(actor_id.to_string_repr())
+        sqlx::query("DELETE FROM issuer_renewal_token WHERE actr_id = ?1 AND expires_at <= ?2")
+            .bind(actr_id.to_string_repr())
             .bind(now)
             .execute(pool)
             .await?;
@@ -222,36 +222,36 @@ pub async fn delete_expired_tokens_for_actor(actor_id: &ActrId) -> Result<u64, s
     Ok(result.rows_affected())
 }
 
-/// Delete all but the 2 most recent tokens for a given actor.
-pub async fn trim_oldest_tokens_for_actor(actor_id: &ActrId) -> Result<u64, sqlx::Error> {
+/// Delete all but the 2 most recent tokens for a given actr.
+pub async fn trim_oldest_tokens_for_actr(actr_id: &ActrId) -> Result<u64, sqlx::Error> {
     let pool = platform::storage::db::get_database().get_pool();
 
     // SQLite doesn't support LIMIT in subqueries for DELETE directly,
     // so we use a rowid-based approach.
     let result = sqlx::query(
         "DELETE FROM issuer_renewal_token
-         WHERE actor_id = ?1
+         WHERE actr_id = ?1
            AND id NOT IN (
                SELECT id FROM issuer_renewal_token
-               WHERE actor_id = ?1
+               WHERE actr_id = ?1
                ORDER BY expires_at DESC, created_at DESC
                LIMIT 2
            )",
     )
-    .bind(actor_id.to_string_repr())
+    .bind(actr_id.to_string_repr())
     .execute(pool)
     .await?;
 
     Ok(result.rows_affected())
 }
 
-/// Global GC: delete tokens across all actors once they are expired beyond
+/// Global GC: delete tokens across all actrs once they are expired beyond
 /// [`REISSUE_BINDING_GRACE_SECS`].
 ///
 /// Called periodically (low-frequency) and at the start of each
 /// register/renew transaction. Rows inside the grace window are kept on
 /// purpose: they are the issuer-recorded binding that `/issuer/reissue` uses to
-/// verify actor possession after the token stopped being renewable.
+/// verify actr possession after the token stopped being renewable.
 pub async fn gc_expired_tokens() -> Result<u64, sqlx::Error> {
     let pool = platform::storage::db::get_database().get_pool();
     let now = now_secs();
@@ -265,11 +265,11 @@ pub async fn gc_expired_tokens() -> Result<u64, sqlx::Error> {
     Ok(result.rows_affected())
 }
 
-/// Extend an actor's pending registration metadata to the retention of its
+/// Extend an actr's pending registration metadata to the retention of its
 /// current renewal token, matching what `/issuer/register` stored.
 pub(crate) async fn refresh_pending_registration(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     renewal_expires_at: i64,
 ) -> Result<u64, sqlx::Error> {
     let result = sqlx::query(
@@ -277,8 +277,8 @@ pub(crate) async fn refresh_pending_registration(
          WHERE realm = ?2 AND serial_number = ?3",
     )
     .bind(renewal_expires_at.saturating_add(REISSUE_BINDING_GRACE_SECS))
-    .bind(&actor_id.realm)
-    .bind(actor_id.serial_number as i64)
+    .bind(&actr_id.realm)
+    .bind(actr_id.serial_number as i64)
     .execute(&mut **tx)
     .await?;
     Ok(result.rows_affected())
@@ -312,7 +312,7 @@ pub(crate) struct PreparedRotation {
 /// 3. If remaining lifetime > rotation_window_secs, the token stays.
 /// 4. Otherwise derive the successor and its expiry.
 pub(crate) async fn prepare_renewal_token_rotation(
-    actor_id: &ActrId,
+    actr_id: &ActrId,
     old_token: &[u8],
     secret: &[u8],
     rotation_window_secs: u64,
@@ -324,10 +324,10 @@ pub(crate) async fn prepare_renewal_token_rotation(
 
     let current_expires_at: Option<i64> = sqlx::query_scalar(
         "SELECT expires_at FROM issuer_renewal_token
-         WHERE actor_id = ?1 AND token_hash = ?2 AND expires_at > ?3
+         WHERE actr_id = ?1 AND token_hash = ?2 AND expires_at > ?3
          LIMIT 1",
     )
-    .bind(actor_id.to_string_repr())
+    .bind(actr_id.to_string_repr())
     .bind(&presented_hash)
     .bind(now)
     .fetch_optional(pool)
@@ -338,13 +338,13 @@ pub(crate) async fn prepare_renewal_token_rotation(
         return Err(RenewalError::TokenRejected);
     };
 
-    let successor = derive_successor_token(secret, old_token, actor_id, current_expires_at);
+    let successor = derive_successor_token(secret, old_token, actr_id, current_expires_at);
     let successor_hash = hash_token(&successor);
     let consumed: Option<(i64, i64)> = sqlx::query_as(
         "SELECT expires_at, created_at FROM issuer_renewal_token
-         WHERE actor_id = ?1 AND token_hash = ?2",
+         WHERE actr_id = ?1 AND token_hash = ?2",
     )
-    .bind(actor_id.to_string_repr())
+    .bind(actr_id.to_string_repr())
     .bind(&successor_hash)
     .fetch_optional(pool)
     .await
@@ -435,13 +435,13 @@ mod tests {
     fn test_derive_successor_deterministic() {
         let secret = b"test-secret-at-least-32-bytes!";
         let old = b"old-renewal-token-32-bytes-xx";
-        let actor_id = ActrId {
+        let actr_id = ActrId {
             realm: "test@example.com".to_string(),
             serial_number: 42,
         };
 
-        let s1 = derive_successor_token(secret, old, &actor_id, 1_000_000);
-        let s2 = derive_successor_token(secret, old, &actor_id, 1_000_000);
+        let s1 = derive_successor_token(secret, old, &actr_id, 1_000_000);
+        let s2 = derive_successor_token(secret, old, &actr_id, 1_000_000);
         assert_eq!(s1, s2);
         assert_eq!(s1.len(), 32);
     }
@@ -450,13 +450,13 @@ mod tests {
     fn test_derive_successor_different_old_expiry() {
         let secret = b"test-secret-at-least-32-bytes!";
         let old = b"old-renewal-token-32-bytes-xx";
-        let actor_id = ActrId {
+        let actr_id = ActrId {
             realm: "test@example.com".to_string(),
             serial_number: 42,
         };
 
-        let s1 = derive_successor_token(secret, old, &actor_id, 1_000_000);
-        let s2 = derive_successor_token(secret, old, &actor_id, 1_000_001);
+        let s1 = derive_successor_token(secret, old, &actr_id, 1_000_000);
+        let s2 = derive_successor_token(secret, old, &actr_id, 1_000_001);
         assert_ne!(s1, s2);
     }
 }

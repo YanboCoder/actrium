@@ -40,5 +40,5 @@ WebRTC ICE URL, transport, and local network policy. The endpoint must not issue
 credentials solely because the caller knows an `actr:` URI.
 
 Loran currently exposes its configured STUN/TURN locations at this endpoint;
-Issuer registration and renewal remain the authority for Actor-bound, time-limited
+Issuer registration and renewal remain the authority for Actr-bound, time-limited
 TURN credentials.

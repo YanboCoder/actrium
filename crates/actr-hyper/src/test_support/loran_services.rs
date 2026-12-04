@@ -19,7 +19,7 @@ use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::{OnceCell, broadcast};
 use tokio_util::sync::CancellationToken;
 
-use super::{TEST_REALM, make_actor_type};
+use super::{TEST_REALM, make_actr_type};
 use webrtc::peer_connection::{
     RTCConfiguration, RTCConfigurationBuilder, RTCIceServer, RTCIceTransportPolicy,
 };
@@ -58,21 +58,21 @@ async fn initialize_signaling_database() -> anyhow::Result<PathBuf> {
             ));
             std::fs::create_dir_all(&sqlite_path)?;
 
-            // `make_actor_id` uses `TEST_REALM`. The production signaling
+            // `make_actr_id` uses `TEST_REALM`. The production signaling
             // router validates every websocket identity against the Loran
             // realm store before registering it; an empty schema is therefore
             // not a usable signaling fixture.
             platform::Realm::upsert_managed(TEST_REALM.to_string(), true, None, None).await?;
 
-            let actor_type = make_actor_type().to_string_repr();
-            if platform::ActorAcl::get_by_types(TEST_REALM, TEST_REALM, &actor_type, &actor_type)
+            let actr_type = make_actr_type().to_string_repr();
+            if platform::ActrAcl::get_by_types(TEST_REALM, TEST_REALM, &actr_type, &actr_type)
                 .await?
                 .is_none()
             {
-                let mut acl = platform::ActorAcl::new(
+                let mut acl = platform::ActrAcl::new(
                     TEST_REALM.to_string(),
-                    actor_type.clone(),
-                    actor_type,
+                    actr_type.clone(),
+                    actr_type,
                     true,
                 );
                 acl.save().await?;
@@ -214,21 +214,21 @@ impl LoranTestServices {
 
     /// Generate the same time-limited HMAC credential format Loran Issuer
     /// issues to the production TURN authenticator.
-    pub fn turn_credential(&self, actor_id: &ActrId) -> TurnCredential {
+    pub fn turn_credential(&self, actr_id: &ActrId) -> TurnCredential {
         let expires_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .saturating_add(CREDENTIAL_LIFETIME)
             .as_secs();
         self.turn_bindings
-            .bind_actor(&actor_id.to_string_repr(), "aaaaaaaaaaaaaaaa");
+            .bind_actr(&actr_id.to_string_repr(), "aaaaaaaaaaaaaaaa");
         let username = format!(
-            "{expires_at}:realm={}:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor={actor_id}",
-            actor_id.realm
+            "{expires_at}:realm={}:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr={actr_id}",
+            actr_id.realm
         );
         let secret = platform::realm::realm_turn_secret(
             TURN_SHARED_TEST_KEY.as_bytes(),
-            &actor_id.realm,
+            &actr_id.realm,
             "provider.example",
         );
         let mut mac =
@@ -239,7 +239,7 @@ impl LoranTestServices {
             password: BASE64_STANDARD.encode(mac.finalize().into_bytes()),
             expires_at,
             protocol_version: 1,
-            realm: actor_id.realm.clone(),
+            realm: actr_id.realm.clone(),
             provider: "provider.example".to_string(),
             audience: "actr.turn".to_string(),
         }
@@ -249,28 +249,28 @@ impl LoranTestServices {
     /// are signed. The corresponding public key is installed in Loran's
     /// production validator during fixture startup.
     ///
-    /// No Issuer runs here, so the Actor is bound to no Realm client key and
+    /// No Issuer runs here, so the Actr is bound to no Realm client key and
     /// Signaling does not check `member` / `client_key` against one.
-    pub fn aid_credential(&self, actor_id: &ActrId) -> AIdCredential {
+    pub fn aid_credential(&self, actr_id: &ActrId) -> AIdCredential {
         let expires_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .saturating_add(CREDENTIAL_LIFETIME)
             .as_secs();
         let claims = IdentityClaims {
-            realm: actor_id.realm.clone(),
-            actor_id: actor_id.to_string_repr(),
+            realm: actr_id.realm.clone(),
+            actr_id: actr_id.to_string_repr(),
             expires_at,
             protocol_version: 1,
-            issuer: actor_id.realm.clone(),
+            issuer: actr_id.realm.clone(),
             provider: "provider.example".to_string(),
             audience: "actr.signaling".to_string(),
-            actor_type: make_actor_type(),
+            actr_type: make_actr_type(),
             member: "member-1".to_string(),
             client_key: "0000000000000000".to_string(),
             role: actr_protocol::MemberRole::Owner as i32,
             development: None,
-            actor_public_key: None,
+            actr_public_key: None,
         }
         .encode_to_vec();
         let signature = aid_signing_key().sign(&claims).to_bytes();
@@ -283,8 +283,8 @@ impl LoranTestServices {
 
     /// Complete ICE configuration backed only by services started by this
     /// Loran fixture. `relay_only` is used by T4 relay-path acceptance cases.
-    pub fn rtc_configuration(&self, actor_id: &ActrId, relay_only: bool) -> RTCConfiguration {
-        let credential = self.turn_credential(actor_id);
+    pub fn rtc_configuration(&self, actr_id: &ActrId, relay_only: bool) -> RTCConfiguration {
+        let credential = self.turn_credential(actr_id);
         let servers = vec![
             RTCIceServer {
                 urls: vec![format!("stun:{}", self.stun_addr)],

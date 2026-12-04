@@ -126,7 +126,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_unregister_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _reason: Option<String>,
     ) -> NetworkResult<UnregisterResponse> {
@@ -137,7 +137,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_heartbeat(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _availability: actr_protocol::ServiceAvailabilityState,
         _power_reserve: f32,
@@ -150,7 +150,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn send_route_candidates_request(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _request: RouteCandidatesRequest,
     ) -> NetworkResult<RouteCandidatesResponse> {
@@ -161,7 +161,7 @@ impl SignalingClient for FakeSignalingClient {
 
     async fn get_signing_key(
         &self,
-        _actor_id: ActrId,
+        _actr_id: ActrId,
         _credential: AIdCredential,
         _key_id: u32,
     ) -> NetworkResult<(u32, Vec<u8>)> {
@@ -194,7 +194,7 @@ impl SignalingClient for FakeSignalingClient {
         self.event_tx.subscribe()
     }
 
-    async fn set_actor_id(&self, _actor_id: ActrId) {}
+    async fn set_actr_id(&self, _actr_id: ActrId) {}
 
     async fn set_credential_state(&self, _credential_state: CredentialState) {}
 

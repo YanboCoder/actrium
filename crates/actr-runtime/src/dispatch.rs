@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use actr_framework::{Context, ErrorCategory, ErrorEvent, MessageDispatcher, Workload};
-use actr_protocol::{Acl, ActorResult, ActrError, ActrId, ActrType, RpcEnvelope};
+use actr_protocol::{Acl, ActrError, ActrId, ActrResult, ActrType, RpcEnvelope};
 use bytes::Bytes;
 use futures_util::FutureExt as _;
 
@@ -47,12 +47,12 @@ impl<W: Workload> ActrDispatch<W> {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     /// Forward on_start lifecycle hook
-    pub async fn on_start<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    pub async fn on_start<C: Context>(&self, ctx: &C) -> ActrResult<()> {
         self.workload.on_start(ctx).await
     }
 
     /// Forward on_stop lifecycle hook
-    pub async fn on_stop<C: Context>(&self, ctx: &C) -> ActorResult<()> {
+    pub async fn on_stop<C: Context>(&self, ctx: &C) -> ActrResult<()> {
         self.workload.on_stop(ctx).await
     }
 
@@ -63,9 +63,9 @@ impl<W: Workload> ActrDispatch<W> {
     /// Dispatch inbound message: ACL check -> routing -> handler execution
     ///
     /// # Arguments
-    /// - `self_id`: Current Actor's ID
+    /// - `self_id`: Current Actr's ID
     /// - `caller_id`: Caller ID (`None` for local calls)
-    /// - `caller_type`: Caller's verified Actor type (`None` when unknown)
+    /// - `caller_type`: Caller's verified Actr type (`None` when unknown)
     /// - `envelope`: RPC envelope (contains route_key and payload)
     /// - `ctx`: Execution context (generic, provided by upper layer)
     ///
@@ -78,7 +78,7 @@ impl<W: Workload> ActrDispatch<W> {
         caller_type: Option<&ActrType>,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {
+    ) -> ActrResult<Bytes> {
         // -- ACL check --
         let allowed = check_acl_permission(caller_id, caller_type, self_id, self.acl.as_ref())
             .map_err(|e| ActrError::Internal(format!("ACL check failed: {e}")))?;
@@ -105,7 +105,7 @@ impl<W: Workload> ActrDispatch<W> {
     }
 
     /// Internal dispatch: call `MessageDispatcher::dispatch`, capture handler panics
-    async fn do_dispatch<C: Context>(&self, envelope: RpcEnvelope, ctx: &C) -> ActorResult<Bytes> {
+    async fn do_dispatch<C: Context>(&self, envelope: RpcEnvelope, ctx: &C) -> ActrResult<Bytes> {
         let route_key = envelope.route_key.clone();
         let request_id = envelope.request_id.clone();
 

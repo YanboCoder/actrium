@@ -7,7 +7,7 @@
  *
  * Advantages of UnifiedWorkload:
  * - Local service requests: routed through actrDispatch to StreamClientHandler implementation
- * - Remote service requests: automatically forwarded through actrDispatch to discovered remote Actors
+ * - Remote service requests: automatically forwarded through actrDispatch to discovered remote Actrs
  * - Unified onStart automatically discovers all remote services
  */
 package com.example.actrdemo
@@ -111,7 +111,7 @@ class UnifiedIntegrationTest {
      *   │     └── prepare_client_stream() - server callback registers data stream receiver
      *   └── actrDispatch
      *         ├── local routes -> handler methods
-     *         └── remote routes -> ctx.callRaw() -> remote actors
+     *         └── remote routes -> ctx.callRaw() -> remote actrs
      * ```
      */
     @Test
@@ -126,7 +126,7 @@ class UnifiedIntegrationTest {
             try {
                 val clientSystem = createActrNode(clientConfigPath, packagePath)
                 clientRef = clientSystem.start()
-                Log.i(TAG, "Client started: ${clientRef.actorId().serialNumber}")
+                Log.i(TAG, "Client started: ${clientRef.actrId().serialNumber}")
 
                 // Wait for onStart to complete (auto-discover all remote services)
                 delay(2000)

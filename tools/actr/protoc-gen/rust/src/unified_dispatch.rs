@@ -21,7 +21,7 @@
 //! (`<service_snake>_<method_snake>`). It is *sealed*: only the generated
 //! `actr_handler::ActrHandler` adapter may implement it, so business code
 //! implements the per-service `{Service}Handler` traits from the
-//! `<service>_actor` modules instead.
+//! `<service>_actr` modules instead.
 //!
 //! When at least one local route is `ReplyMode::Explicit` the dispatcher
 //! also overrides `MessageDispatcher::reply_mode_for_route` so the runtime
@@ -246,7 +246,7 @@ use prost::Message as ProstMessage;
 #[allow(unused_imports)]
 use actr_framework::{{Context, MessageDispatcher, Workload{framework_extra}}};
 #[allow(unused_imports)]
-use actr_protocol::{{ActorResult, ActrError, PayloadType, RpcEnvelope{protocol_extra}}};
+use actr_protocol::{{ActrResult, ActrError, PayloadType, RpcEnvelope{protocol_extra}}};
 
 // Protobuf message types are referenced by declaring owner module.
 {module_paths}
@@ -302,7 +302,7 @@ pub trait ActrDispatchHandler: private::Sealed + actr_framework::MaybeSendSync +
                         req: #input_type,
                         ctx: &C,
                         reply: Reply<#output_type>,
-                    ) -> ActorResult<()>;
+                    ) -> ActrResult<()>;
                 });
             } else {
                 method_sigs.push(quote! {
@@ -311,7 +311,7 @@ pub trait ActrDispatchHandler: private::Sealed + actr_framework::MaybeSendSync +
                         &self,
                         req: #input_type,
                         ctx: &C,
-                    ) -> ActorResult<#output_type>;
+                    ) -> ActrResult<#output_type>;
                 });
             }
         }
@@ -496,7 +496,7 @@ pub async fn actr_dispatch<C: Context, H: ActrDispatchHandler>(
     payload: &[u8],
     {request_id_param}
     {timeout_param}
-) -> ActorResult<Bytes> {{
+) -> ActrResult<Bytes> {{
     match route_key {{
             {arms_separator}
             _ => Err(ActrError::UnknownRoute(route_key.to_string())),
@@ -561,7 +561,7 @@ impl<H: ActrDispatchHandler> MessageDispatcher for ActrDispatcher<H> {{
         workload: &Self::Workload,
         envelope: RpcEnvelope,
         ctx: &C,
-    ) -> ActorResult<Bytes> {{
+    ) -> ActrResult<Bytes> {{
         // Capture the request id before consuming the payload so EXPLICIT
         // routes can correlate their deferred Reply<T> with this envelope.
         let request_id = envelope.request_id.clone();
@@ -878,14 +878,14 @@ mod tests {
             .generate(&methods)
             .expect("EXPLICIT routes must generate, not reject");
 
-        // Sealed trait method takes Reply<Resp> and returns ActorResult<()>.
+        // Sealed trait method takes Reply<Resp> and returns ActrResult<()>.
         assert!(
             code.contains("reply : Reply"),
             "EXPLICIT handler method should take a Reply<T>:\n{code}"
         );
         assert!(
-            code.contains("ActorResult < () >"),
-            "EXPLICIT handler method should return ActorResult<()>:\n{code}"
+            code.contains("ActrResult < () >"),
+            "EXPLICIT handler method should return ActrResult<()>:\n{code}"
         );
         // Dispatch arm builds exactly one Reply from the envelope + context.
         assert!(

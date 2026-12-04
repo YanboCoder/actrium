@@ -6,7 +6,7 @@ fn oversized_reply_timeout_does_not_panic() {
     assert!(deadline > actr_framework::ReplyDeadline::now());
 }
 
-fn ok_bytes(s: &str) -> ActorResult<Bytes> {
+fn ok_bytes(s: &str) -> ActrResult<Bytes> {
     Ok(Bytes::from(s.as_bytes().to_vec()))
 }
 

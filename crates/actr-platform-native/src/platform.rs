@@ -24,7 +24,7 @@ pub struct NativePlatformProvider {
     data_dir: PathBuf,
     crypto: Arc<NativeCryptoProvider>,
     data_dir_ready: Mutex<bool>,
-    /// Lazily-initialized secured root for per-actor storage (`data_dir/storage`).
+    /// Lazily-initialized secured root for per-actr storage (`data_dir/storage`).
     secure_root: Mutex<Option<Arc<SecureStorageRoot>>>,
 }
 
@@ -59,7 +59,7 @@ impl NativePlatformProvider {
         Ok(())
     }
 
-    /// Lazily build the secured per-actor storage root owned by this provider.
+    /// Lazily build the secured per-actr storage root owned by this provider.
     async fn secure_root(&self) -> Result<Arc<SecureStorageRoot>, PlatformError> {
         let mut guard = self.secure_root.lock().await;
         if let Some(root) = guard.as_ref() {
@@ -113,9 +113,9 @@ impl PlatformProvider for NativePlatformProvider {
         // The opaque namespace is mapped onto this provider's own secured root;
         // it is never treated as a filesystem path.
         let root = self.secure_root().await?;
-        let store = actr_hyper::ActorStore::open_under(&root, namespace)
+        let store = actr_hyper::ActrStore::open_under(&root, namespace)
             .await
-            .map_err(|e| PlatformError::Storage(format!("failed to open ActorStore: {e}")))?;
+            .map_err(|e| PlatformError::Storage(format!("failed to open ActrStore: {e}")))?;
         debug!(namespace = %namespace.opaque_key(), "native secret store opened");
         Ok(Arc::new(store))
     }
@@ -167,7 +167,7 @@ mod tests {
         let expected = dir
             .path()
             .join("storage")
-            .join("actors")
+            .join("actrs")
             .join("v1")
             .join(hex::encode([0xAB; 32]))
             .join("store.sqlite3");

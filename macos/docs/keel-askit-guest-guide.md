@@ -1,15 +1,15 @@
 # Keel Guest development for Actrium
 
-A UI running in Actrium is still an Actor workload. It is built as one
+A UI running in Actrium is still an Actr workload. It is built as one
 `keel.guest/1` workload and distributed as the same signed `.actr` package used
-by every other Actor workload profile.
+by every other Actr workload profile.
 
 ## Responsibilities
 
 - Keel serializes Guest React operations and renders them through the Host's
   registered native components.
 - The Actrium app SDK exposes capability-scoped Host/Guest APIs.
-- The `.actr` manifest declares Actor identity, workload entry, Host API range,
+- The `.actr` manifest declares Actr identity, workload entry, Host API range,
   requested capabilities, every payload digest, and publisher signature.
 - Actrium verifies the package before creating the sandbox and does not execute
   undeclared files.
@@ -26,7 +26,7 @@ my-guest/
 ```
 
 The source entry exports the Guest application contract expected by Keel. The
-Counter example exports `usePanels`; the Echo example demonstrates Actor RPC.
+Counter example exports `usePanels`; the Echo example demonstrates Actr RPC.
 
 ```tsx
 import React, { useState } from 'react';
@@ -116,5 +116,5 @@ Runnable examples:
 - [CounterApp in ACTR Hub](https://github.com/Actrium/actr-hub/tree/main/counterapp)
 - [`examples/actrium/echo`](../../examples/actrium/echo)
 
-See the [Actor Package manifest](manifest-specification.md) and normative
-[Actor Package specification](../../actr/protocols/actor-package.zh.md).
+See the [Actr Package manifest](manifest-specification.md) and normative
+[Actr Package specification](../../actr/protocols/actr-package.zh.md).

@@ -1,6 +1,6 @@
-//! Actor-RTC DOM Runtime
+//! Actr DOM Runtime
 //!
-//! Actor runtime for the DOM side. It is responsible for:
+//! Actr runtime for the DOM side. It is responsible for:
 //! - Fast path support through the stream handler and media frame registries
 //! - WebRTC lanes for DataChannel and MediaTrack
 //! - The PostMessage lane used to communicate with the Service Worker
@@ -52,7 +52,7 @@ pub fn init_dom_runtime() {
         log::error!("Failed to initialize lifecycle manager: {:?}", e);
     }
 
-    console::log_1(&"Actor-RTC DOM Runtime initialized".into());
+    console::log_1(&"Actr DOM Runtime initialized".into());
 }
 
 #[cfg(test)]

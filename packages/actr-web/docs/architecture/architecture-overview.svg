@@ -27,7 +27,7 @@
   </defs>
 
   <!-- Title -->
-  <text x="600" y="30" text-anchor="middle" class="title-text" font-size="18">Actor-RTC Web Flow Schema</text>
+  <text x="600" y="30" text-anchor="middle" class="title-text" font-size="18">Actr Web Flow Schema</text>
 
   <!-- Remote Node -->
   <rect x="450" y="60" width="300" height="80" rx="5" class="remote-box"/>
@@ -57,7 +57,7 @@
   <text x="170" y="385" text-anchor="middle" class="label-text">Scheduler</text>
 
   <rect x="90" y="405" width="160" height="30" rx="3" fill="#ffccbc" stroke="#ff5722"/>
-  <text x="170" y="425" text-anchor="middle" class="label-text">Actor Logic</text>
+  <text x="170" y="425" text-anchor="middle" class="label-text">Actr Logic</text>
 
   <text x="170" y="455" text-anchor="middle" class="small-text">State Path</text>
   <text x="170" y="468" text-anchor="middle" class="small-text">Benchmark confirmation for delay</text>
@@ -89,7 +89,7 @@
 
   <!-- Middle connection -->
   <rect x="300" y="350" width="200" height="60" rx="3" fill="#fff3e0" stroke="#ff9800" stroke-dasharray="5,5"/>
-  <text x="400" y="370" text-anchor="middle" class="title-text">Actor Business logic</text>
+  <text x="400" y="370" text-anchor="middle" class="title-text">Actr Business logic</text>
   <text x="400" y="390" text-anchor="middle" class="small-text">ctx.call() / ctx.tell()</text>
 
   <!-- DOM Layer -->
@@ -155,7 +155,7 @@
   <text x="905" y="375" class="small-text" fill="#9c27b0">Stream Forward</text>
   <text x="520" y="450" class="small-text" fill="#ff9800">fast_path_data → SW handlers</text>
 
-  <!-- Arrows: Actor to Outbound -->
+  <!-- Arrows: Actr to Outbound -->
   <path d="M 500 380 L 530 380" class="websocket-arrow"/>
 
   <!-- Arrows: SW to Remote (WebSocket) -->

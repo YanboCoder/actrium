@@ -87,7 +87,7 @@ impl IceService for TurnService {
         self.socket = Some(socket.clone());
 
         // Realm-scoped credentials need revocation state; static and external
-        // REST credentials have no Actor binding to watch or revoke.
+        // REST credentials have no Actr binding to watch or revoke.
         let realm = self.config.turn.realm.clone();
         let inactive_realms = self
             .config
@@ -166,7 +166,7 @@ impl IceService for TurnService {
             }
         };
 
-        // A Realm that stops being served, or a disabled Actor, loses its
+        // A Realm that stops being served, or a disabled Actr, loses its
         // allocations too, not only their refreshes.
         let turn_server = Arc::new(turn_server);
         let closer = inactive_realms.map(|inactive_realms| {
@@ -177,11 +177,11 @@ impl IceService for TurnService {
                     match turn::close_unauthorized_allocations(&server, &inactive_realms).await {
                         Ok(0) => {}
                         Ok(closed) => platform::recording::info!(
-                            "Closed the TURN allocations of {} credentials of inactive Realms or Actors",
+                            "Closed the TURN allocations of {} credentials of inactive Realms or Actrs",
                             closed
                         ),
                         Err(e) => platform::recording::warn!(
-                            "Failed to close TURN allocations of inactive Realms or Actors: {}",
+                            "Failed to close TURN allocations of inactive Realms or Actrs: {}",
                             e
                         ),
                     }

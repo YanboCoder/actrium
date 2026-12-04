@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide covers the current Actor-RTC Web browser path: Option U / wasm-bindgen guests loaded by `actor.sw.js`.
+This guide covers the current Actr Web browser path: Option U / wasm-bindgen guests loaded by `actr.sw.js`.
 
 ## Prerequisites
 
@@ -26,10 +26,10 @@ The current browser runtime expects:
 
 - a signed `.actr` package whose binary is the wasm-bindgen `*_bg.wasm`
 - signed JavaScript glue inside that package at `resources/glue.js`
-- `actor.sw.js`
+- `actr.sw.js`
 - at least one usable static trust anchor whose 32-byte Ed25519 public key reaches the Service Worker as `pubkey_b64`
 
-`actor.sw.js` verifies the `.actr`, extracts its binary and `resources/glue.js`, instantiates that authenticated wasm-bindgen guest, and calls `register_guest_workload`. It does not fetch or execute a sibling `.wbg/` directory. jco-transpiled bundles are not part of the current browser runtime path.
+`actr.sw.js` verifies the `.actr`, extracts its binary and `resources/glue.js`, instantiates that authenticated wasm-bindgen guest, and calls `register_guest_workload`. It does not fetch or execute a sibling `.wbg/` directory. jco-transpiled bundles are not part of the current browser runtime path.
 
 Package verification fails closed. Empty trust configuration, registry-only trust, or a browser-visible `pubkey_file` that has not been resolved to `pubkey_b64` aborts initialization; none of these cases skips verification.
 
@@ -50,7 +50,7 @@ The script builds the browser guest, packages its wasm and glue into signed `.ac
 
 ## Rebuild CLI-Embedded Web Runtime Assets
 
-When `crates/sw-host` or `packages/web-sdk/src/actor.sw.js` changes, refresh the assets embedded by `actr-cli`:
+When `crates/sw-host` or `packages/web-sdk/src/actr.sw.js` changes, refresh the assets embedded by `actr-cli`:
 
 ```bash
 cd packages/actr-web
@@ -64,11 +64,11 @@ The sync script copies canonical web runtime assets into `crates/actr-cli/assets
 
 `@actrium/actr-web-react` currently re-exports the hooks defined in `packages/actr-web/packages/web-react/src/index.ts`:
 
-- `useActorClient`
+- `useActrClient`
 - `useServiceCall`
 - `useSubscription`
 
-Use those hooks directly or wrap them in application-specific context. Do not rely on a generic actor hook unless your application defines it locally.
+Use those hooks directly or wrap them in application-specific context. Do not rely on a generic actr hook unless your application defines it locally.
 
 ## Next Steps
 

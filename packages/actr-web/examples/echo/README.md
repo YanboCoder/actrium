@@ -2,7 +2,7 @@
 
 **No Mocks. No Fakes. Real gRPC-Web + Protobuf + WASM + IndexedDB**
 
-This is a complete, production-ready example demonstrating Actor-RTC Web communication between a Rust gRPC server and a web client.
+This is a complete, production-ready example demonstrating Actr Web communication between a Rust gRPC server and a web client.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ This is a complete, production-ready example demonstrating Actor-RTC Web communi
 
 ### ✅ Real WASM Runtime
 
-- **Source**: `crates/runtime-web` (Actor-RTC Web)
+- **Source**: `crates/runtime-web` (Actr Web)
 - **Build**: wasm-pack with full optimization
 - **Size**: ~35KB gzipped
 - **Features**:
@@ -391,7 +391,7 @@ Update gRPC endpoint in production build.
 - **gRPC-Web**: https://github.com/grpc/grpc-web
 - **Protobuf**: https://protobuf.dev/
 - **Rexie**: https://github.com/devashishdxt/rexie
-- **Actor-RTC**: https://crates.io/crates/actr
+- **Actr**: https://crates.io/crates/actr
 
 ## License
 

@@ -7,7 +7,7 @@
 //! ## Core Features Implemented
 //!
 //! ### Basic Signaling Flow
-//! - ✅ Actor unregistration (`UnregisterRequest`)
+//! - ✅ Actr unregistration (`UnregisterRequest`)
 //! - ✅ Heartbeat mechanism (`Ping` / `Pong`)
 //! - ✅ WebRTC signaling relay (`ActrRelay` - ICE / SDP)
 //!
@@ -18,12 +18,12 @@
 //!   - Exact match priority strategy
 //! - ✅ Presence subscription (`SubscribeActrUpRequest` / `ActrUpEvent`)
 //! - ❌ Credential refresh has been migrated to Issuer HTTP
-//! - ✅ Load metric storage (`handle_ping()` - stored in ActorRegistry for load balancing)
+//! - ✅ Load metric storage (`handle_ping()` - stored in ActrRegistry for load balancing)
 //!
 //! ## Pending Features (optional enhancements)
 //!
 //! 1. **Credential validation** (optional security enhancement)
-//!    - `handle_actr_to_server()` - validate credential in Actor messages
+//!    - `handle_actr_to_server()` - validate credential in Actr messages
 //!    - `handle_actr_relay()` - validate credential in relay messages
 //!
 //! 2. **ServiceSpec and ACL persistence** (optional access control)
@@ -54,7 +54,7 @@ use uuid::Uuid;
 // Axum WebSocket
 use axum::extract::ws::{Message as WsMessage, WebSocket};
 
-use crate::actor_registry::ActorRegistry;
+use crate::actr_registry::ActrRegistry;
 use crate::load_balancer::LoadBalancer;
 use crate::presence::PresenceManager;
 #[cfg(feature = "opentelemetry")]
@@ -63,8 +63,8 @@ use tracing::Instrument;
 #[cfg(feature = "opentelemetry")]
 use tracing::instrument;
 
-fn type_key(actor_type: &ActrType) -> String {
-    actor_type.to_string_repr()
+fn type_key(actr_type: &ActrType) -> String {
+    actr_type.to_string_repr()
 }
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -266,10 +266,10 @@ impl ClientEgress {
 pub struct SignalingServer {
     /// Connected clients
     pub clients: Arc<RwLock<HashMap<String, ClientConnection>>>,
-    /// Index for looking up client_id by ActorId
-    pub actor_id_index: Arc<RwLock<HashMap<ActrId, String>>>,
-    /// Actor registry
-    pub actor_registry: Arc<RwLock<ActorRegistry>>,
+    /// Index for looking up client_id by ActrId
+    pub actr_id_index: Arc<RwLock<HashMap<ActrId, String>>>,
+    /// Actr registry
+    pub actr_registry: Arc<RwLock<ActrRegistry>>,
     /// Presence subscription manager
     pub presence_manager: Arc<RwLock<PresenceManager>>,
     /// Connection rate limiter
@@ -282,7 +282,7 @@ pub struct SignalingServer {
     pub target_rate_limiter: Arc<crate::ratelimit::TargetRateLimiter>,
     /// Signaling queue observability counters (issue #351)
     pub queue_metrics: Arc<SignalingQueueMetrics>,
-    /// Actr Facility Provider ID that Actor credentials must carry
+    /// Actr Facility Provider ID that Actr credentials must carry
     pub provider_id: String,
 }
 
@@ -290,7 +290,7 @@ pub struct SignalingServer {
 #[derive(Debug)]
 pub struct ClientConnection {
     pub id: String,
-    pub actor_id: Option<ActrId>,
+    pub actr_id: Option<ActrId>,
     pub credential: Option<AIdCredential>,
     /// Bounded egress handle (data + control dual queues, issue #351)
     pub egress: ClientEgress,
@@ -317,8 +317,8 @@ struct StaleClient {
 #[derive(Debug, Clone)]
 pub struct SignalingServerHandle {
     pub clients: Arc<RwLock<HashMap<String, ClientConnection>>>,
-    pub actor_id_index: Arc<RwLock<HashMap<ActrId, String>>>,
-    pub actor_registry: Arc<RwLock<ActorRegistry>>,
+    pub actr_id_index: Arc<RwLock<HashMap<ActrId, String>>>,
+    pub actr_registry: Arc<RwLock<ActrRegistry>>,
     pub presence_manager: Arc<RwLock<PresenceManager>>,
     pub connection_rate_limiter: Option<Arc<crate::ratelimit::ConnectionRateLimiter>>,
     pub message_rate_limiter: Option<Arc<crate::ratelimit::MessageRateLimiter>>,
@@ -328,7 +328,7 @@ pub struct SignalingServerHandle {
     pub target_rate_limiter: Arc<crate::ratelimit::TargetRateLimiter>,
     /// Signaling queue observability counters (issue #351)
     pub queue_metrics: Arc<SignalingQueueMetrics>,
-    /// Actr Facility Provider ID that Actor credentials must carry
+    /// Actr Facility Provider ID that Actr credentials must carry
     pub provider_id: String,
 }
 impl SignalingServerHandle {
@@ -383,8 +383,8 @@ impl SignalingServer {
         ));
         Self {
             clients: Arc::new(RwLock::new(HashMap::new())),
-            actor_id_index: Arc::new(RwLock::new(HashMap::new())),
-            actor_registry: Arc::new(RwLock::new(ActorRegistry::new())),
+            actr_id_index: Arc::new(RwLock::new(HashMap::new())),
+            actr_registry: Arc::new(RwLock::new(ActrRegistry::new())),
             presence_manager: Arc::new(RwLock::new(PresenceManager::new())),
             connection_rate_limiter: None, // Initialized in axum_router based on config
             message_rate_limiter: None,    // Initialized in axum_router based on config
@@ -399,8 +399,8 @@ impl SignalingServer {
     pub fn handle(&self) -> SignalingServerHandle {
         SignalingServerHandle {
             clients: self.clients.clone(),
-            actor_id_index: self.actor_id_index.clone(),
-            actor_registry: self.actor_registry.clone(),
+            actr_id_index: self.actr_id_index.clone(),
+            actr_registry: self.actr_registry.clone(),
             presence_manager: self.presence_manager.clone(),
             connection_rate_limiter: self.connection_rate_limiter.clone(),
             message_rate_limiter: self.message_rate_limiter.clone(),
@@ -414,7 +414,7 @@ impl SignalingServer {
 
 /// Follow Realm state changes and drop the state of every Realm that
 /// retires: first for Realms retired before this process started, then as
-/// retirements are announced. Likewise drop every Actor disabled by a
+/// retirements are announced. Likewise drop every Actr disabled by a
 /// revoked or replaced Realm client key.
 ///
 /// `cancel` retires this server on configuration reload. Keep following
@@ -424,19 +424,19 @@ pub async fn follow_realm_retirements(
     cancel: tokio_util::sync::CancellationToken,
 ) {
     let mut changes = platform::realm::changes::subscribe();
-    let mut actor_changes = platform::realm::changes::subscribe_actors();
+    let mut actr_changes = platform::realm::changes::subscribe_actrs();
     retire_known_retired_realms(&server).await;
     loop {
         let change = tokio::select! {
             _ = no_connections_after(&server, &cancel) => break,
             change = changes.recv() => change,
-            actor = actor_changes.recv() => {
-                match actor {
-                    Ok(actor) => {
-                        disable_actor(&server, &actor).await;
+            actr = actr_changes.recv() => {
+                match actr {
+                    Ok(actr) => {
+                        disable_actr(&server, &actr).await;
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        revalidate_known_actor_connections(&server).await;
+                        revalidate_known_actr_connections(&server).await;
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
@@ -474,14 +474,14 @@ async fn is_retired(realm: &str) -> bool {
 
 /// Retire every Realm with registry rows or connections here that is retired.
 async fn retire_known_retired_realms(server: &SignalingServerHandle) {
-    let mut realms = server.actor_registry.read().await.realm_names();
+    let mut realms = server.actr_registry.read().await.realm_names();
     realms.extend(
         server
             .clients
             .read()
             .await
             .values()
-            .filter_map(|client| client.actor_id.as_ref().map(|id| id.realm.clone())),
+            .filter_map(|client| client.actr_id.as_ref().map(|id| id.realm.clone())),
     );
     realms.sort();
     realms.dedup();
@@ -492,7 +492,7 @@ async fn retire_known_retired_realms(server: &SignalingServerHandle) {
     }
 }
 
-/// Drop everything a retired Realm holds here: its Actor Registry rows (in
+/// Drop everything a retired Realm holds here: its Actr Registry rows (in
 /// memory and in the cache), presence subscriptions and live connections.
 ///
 /// The registry and presence refuse the Realm first, so a connection or
@@ -500,7 +500,7 @@ async fn retire_known_retired_realms(server: &SignalingServerHandle) {
 /// closes itself. Idempotent.
 pub async fn retire_realm(server: &SignalingServerHandle, realm: &str) {
     platform::recording::info!("Realm {} retired: dropping its Signaling state", realm);
-    let storage = server.actor_registry.write().await.retire_realm(realm);
+    let storage = server.actr_registry.write().await.retire_realm(realm);
     if let Some(storage) = storage
         && let Err(e) = storage.delete_realm(realm).await
     {
@@ -515,9 +515,9 @@ pub async fn retire_realm(server: &SignalingServerHandle, realm: &str) {
         .iter()
         .filter(|(_, client)| {
             client
-                .actor_id
+                .actr_id
                 .as_ref()
-                .is_some_and(|actor| actor.realm == realm)
+                .is_some_and(|actr| actr.realm == realm)
         })
         .map(|(id, client)| (id.clone(), client.egress.clone()))
         .collect();
@@ -536,46 +536,46 @@ pub async fn retire_realm(server: &SignalingServerHandle, realm: &str) {
     }
 }
 
-/// Recheck every live credential after losing actor-change notifications.
-async fn revalidate_known_actor_connections(server: &SignalingServerHandle) {
-    let mut actors: Vec<ActrId> = server
+/// Recheck every live credential after losing actr-change notifications.
+async fn revalidate_known_actr_connections(server: &SignalingServerHandle) {
+    let mut actrs: Vec<ActrId> = server
         .clients
         .read()
         .await
         .values()
-        .filter_map(|client| client.actor_id.clone())
+        .filter_map(|client| client.actr_id.clone())
         .collect();
-    actors.sort();
-    actors.dedup();
-    for actor in actors {
-        disable_actor(server, &actor).await;
+    actrs.sort();
+    actrs.dedup();
+    for actr in actrs {
+        disable_actr(server, &actr).await;
     }
 }
 
 /// Close connections whose client key was revoked or replaced. Revalidate
-/// each credential so an actor-change notification preserves valid replacements.
-pub async fn disable_actor(server: &SignalingServerHandle, actor: &ActrId) {
+/// each credential so an actr-change notification preserves valid replacements.
+pub async fn disable_actr(server: &SignalingServerHandle, actr: &ActrId) {
     let connections: Vec<(String, Option<AIdCredential>)> = server
         .clients
         .read()
         .await
         .iter()
-        .filter(|(_, client)| client.actor_id.as_ref() == Some(actor))
+        .filter(|(_, client)| client.actr_id.as_ref() == Some(actr))
         .map(|(id, client)| (id.clone(), client.credential.clone()))
         .collect();
     let mut refused = false;
     for (client_id, credential) in connections {
-        if client_credential_refused(actor, credential.as_ref()).await {
+        if client_credential_refused(actr, credential.as_ref()).await {
             refused = true;
             close_refused_connection(server, &client_id).await;
         }
     }
     if refused
-        || platform::realm::membership::actor_disabled(actor)
+        || platform::realm::membership::actr_disabled(actr)
             .await
             .unwrap_or(false)
     {
-        cleanup_refused_actor(server, actor).await;
+        cleanup_refused_actr(server, actr).await;
     }
 }
 
@@ -585,8 +585,8 @@ async fn close_refused_connection(server: &SignalingServerHandle, client_id: &st
         .read()
         .await
         .get(client_id)
-        .map(|client| (client.egress.clone(), client.actor_id.clone()));
-    if let Some((egress, actor)) = connection {
+        .map(|client| (client.egress.clone(), client.actr_id.clone()));
+    if let Some((egress, actr)) = connection {
         let close_frame = axum::extract::ws::CloseFrame {
             code: axum::extract::ws::close_code::POLICY,
             reason: "client revoked or replaced".into(),
@@ -598,49 +598,49 @@ async fn close_refused_connection(server: &SignalingServerHandle, client_id: &st
             );
         }
         cleanup_client(client_id, server, CleanupMode::ExplicitUnregister).await;
-        if let Some(actor) = actor {
-            cleanup_refused_actor(server, &actor).await;
+        if let Some(actr) = actr {
+            cleanup_refused_actr(server, &actr).await;
         }
     }
 }
 
-async fn cleanup_refused_actor(server: &SignalingServerHandle, actor: &ActrId) {
+async fn cleanup_refused_actr(server: &SignalingServerHandle, actr: &ActrId) {
     // Hold this guard through cleanup: a new connection cannot install its
     // routing/presence state between the replacement check and deletion.
     let clients = server.clients.read().await;
     if clients
         .values()
-        .any(|client| client.actor_id.as_ref() == Some(actor))
+        .any(|client| client.actr_id.as_ref() == Some(actr))
     {
         return;
     }
     if let Err(e) = server
-        .actor_registry
+        .actr_registry
         .write()
         .await
-        .unregister_actor_durable(actor)
+        .unregister_actr_durable(actr)
         .await
     {
         platform::recording::warn!(
-            "Failed to delete cached services of Actor {}: {}",
-            actor.to_string_repr(),
+            "Failed to delete cached services of Actr {}: {}",
+            actr.to_string_repr(),
             e
         );
     }
-    server.presence_manager.write().await.unsubscribe_all(actor);
+    server.presence_manager.write().await.unsubscribe_all(actr);
 }
 
 /// Fail closed if a credential's durable binding changed since URL authentication.
-async fn client_credential_refused(actor: &ActrId, credential: Option<&AIdCredential>) -> bool {
+async fn client_credential_refused(actr: &ActrId, credential: Option<&AIdCredential>) -> bool {
     let Some(claims) =
         credential.and_then(|credential| IdentityClaims::decode(credential.claims.as_ref()).ok())
     else {
         return true;
     };
-    match platform::realm::membership::credential_refused(actor, &claims.client_key).await {
+    match platform::realm::membership::credential_refused(actr, &claims.client_key).await {
         Ok(refused) => refused,
         Err(error) => {
-            platform::recording::warn!("WebSocket Actor state recheck failed: {error}");
+            platform::recording::warn!("WebSocket Actr state recheck failed: {error}");
             true
         }
     }
@@ -693,15 +693,15 @@ pub(crate) async fn handle_websocket_connection_inner(
     let closed = egress.closed.clone();
 
     // Register the client (including the bounded egress handle)
-    let (actor_id, actor_type, credential) = match url_identity {
-        Some((actor_id, actor_type, credential)) => {
-            (Some(actor_id), Some(actor_type), Some(credential))
+    let (actr_id, actr_type, credential) = match url_identity {
+        Some((actr_id, actr_type, credential)) => {
+            (Some(actr_id), Some(actr_type), Some(credential))
         }
         None => (None, None, None),
     };
-    let actor_id_for_registry = actor_id.clone().zip(actor_type);
+    let actr_id_for_registry = actr_id.clone().zip(actr_type);
     let connection_credential = credential.clone();
-    let connection_realm = actor_id.as_ref().map(|actor| actor.realm.clone());
+    let connection_realm = actr_id.as_ref().map(|actr| actr.realm.clone());
     let stale_clients = {
         let mut clients_guard = server.clients.write().await;
 
@@ -709,8 +709,8 @@ pub(crate) async fn handle_websocket_connection_inner(
         // must be rejected before it can remove, reroute, or close a healthy
         // incumbent that connected using the new binding while it was delayed.
         if require_client_auth
-            && let Some(actor) = actor_id.as_ref()
-            && client_credential_refused(actor, credential.as_ref()).await
+            && let Some(actr) = actr_id.as_ref()
+            && client_credential_refused(actr, credential.as_ref()).await
         {
             drop(clients_guard);
             let close_frame = axum::extract::ws::CloseFrame {
@@ -721,14 +721,14 @@ pub(crate) async fn handle_websocket_connection_inner(
             return Ok(());
         }
 
-        // Remove existing connections for the same actor (to avoid stale mappings), and send a WS Close frame to let the old connection exit cleanly.
-        let stale_clients = if let Some(ref aid) = actor_id {
-            let stale_clients = remove_stale_actor_clients(&mut clients_guard, aid);
+        // Remove existing connections for the same actr (to avoid stale mappings), and send a WS Close frame to let the old connection exit cleanly.
+        let stale_clients = if let Some(ref aid) = actr_id {
+            let stale_clients = remove_stale_actr_clients(&mut clients_guard, aid);
 
-            // Synchronously update actor_id_index: acquire actor_id_index write lock while holding clients write lock
-            // Maintain lock order: clients -> actor_id_index
-            let mut actor_index = server.actor_id_index.write().await;
-            actor_index.insert(aid.clone(), client_id.clone());
+            // Synchronously update actr_id_index: acquire actr_id_index write lock while holding clients write lock
+            // Maintain lock order: clients -> actr_id_index
+            let mut actr_index = server.actr_id_index.write().await;
+            actr_index.insert(aid.clone(), client_id.clone());
 
             stale_clients
         } else {
@@ -739,7 +739,7 @@ pub(crate) async fn handle_websocket_connection_inner(
             client_id.clone(),
             ClientConnection {
                 id: client_id.clone(),
-                actor_id,
+                actr_id,
                 credential,
                 egress: egress.clone(),
                 client_ip,
@@ -752,8 +752,8 @@ pub(crate) async fn handle_websocket_connection_inner(
 
     close_stale_clients(stale_clients, &server).await;
 
-    // Register actor in actor registry for discovery/routing (only when URL identity is provided)
-    if let Some((actor_id_for_registry, actor_type)) = actor_id_for_registry {
+    // Register actr in actr registry for discovery/routing (only when URL identity is provided)
+    if let Some((actr_id_for_registry, actr_type)) = actr_id_for_registry {
         {
             // Load pending service_spec and ws_address from DB (written by Issuer during registration)
             let (service_spec, ws_address) = {
@@ -764,8 +764,8 @@ pub(crate) async fn handle_websocket_connection_inner(
                      WHERE serial_number = ?1 AND realm = ?2 \
                        AND (expires_at IS NULL OR expires_at > unixepoch())",
                 )
-                .bind(actor_id_for_registry.serial_number as i64)
-                .bind(&actor_id_for_registry.realm)
+                .bind(actr_id_for_registry.serial_number as i64)
+                .bind(&actr_id_for_registry.realm)
                 .fetch_optional(pool)
                 .await
                 .ok()
@@ -779,13 +779,13 @@ pub(crate) async fn handle_websocket_connection_inner(
                 }
             };
 
-            let service_name = format!("{}:{}", actor_type.publisher, actor_type.name);
+            let service_name = format!("{}:{}", actr_type.publisher, actr_type.name);
             // A delayed registration must not overwrite a replacement. Use the
             // same lock order as installation and durable unregister: clients -> registry.
             let clients = server.clients.read().await;
             if clients
                 .get(&client_id)
-                .is_none_or(|client| client.actor_id.as_ref() != Some(&actor_id_for_registry))
+                .is_none_or(|client| client.actr_id.as_ref() != Some(&actr_id_for_registry))
             {
                 drop(clients);
                 // Cleanup can remove this client before its writer starts.
@@ -801,10 +801,10 @@ pub(crate) async fn handle_websocket_connection_inner(
                 .await;
                 return Ok(());
             }
-            let mut registry = server.actor_registry.write().await;
+            let mut registry = server.actr_registry.write().await;
             if let Err(e) = registry.register_service_full(
-                actor_id_for_registry.clone(),
-                actor_type.clone(),
+                actr_id_for_registry.clone(),
+                actr_type.clone(),
                 service_name,
                 vec![],
                 None,
@@ -812,7 +812,7 @@ pub(crate) async fn handle_websocket_connection_inner(
                 None,
                 ws_address,
             ) {
-                platform::recording::warn!("Failed to register actor in actor registry: {}", e);
+                platform::recording::warn!("Failed to register actr in actr registry: {}", e);
             }
         }
         // Authentication and the HTTP upgrade precede registration. A revoke
@@ -821,7 +821,7 @@ pub(crate) async fn handle_websocket_connection_inner(
         // recheck durable state before announcing it or accepting messages.
         if require_client_auth {
             let refused =
-                client_credential_refused(&actor_id_for_registry, connection_credential.as_ref())
+                client_credential_refused(&actr_id_for_registry, connection_credential.as_ref())
                     .await;
             if refused {
                 cleanup_client(&client_id, &server, CleanupMode::ExplicitUnregister).await;
@@ -831,19 +831,19 @@ pub(crate) async fn handle_websocket_connection_inner(
                 let clients = server.clients.read().await;
                 if !clients
                     .values()
-                    .any(|client| client.actor_id.as_ref() == Some(&actor_id_for_registry))
+                    .any(|client| client.actr_id.as_ref() == Some(&actr_id_for_registry))
                 {
                     server
-                        .actor_registry
+                        .actr_registry
                         .write()
                         .await
-                        .unregister_actor_durable(&actor_id_for_registry)
+                        .unregister_actr_durable(&actr_id_for_registry)
                         .await?;
                     server
                         .presence_manager
                         .write()
                         .await
-                        .unsubscribe_all(&actor_id_for_registry);
+                        .unsubscribe_all(&actr_id_for_registry);
                 }
                 drop(clients);
                 let close_frame = axum::extract::ws::CloseFrame {
@@ -854,24 +854,24 @@ pub(crate) async fn handle_websocket_connection_inner(
                 return Ok(());
             }
         }
-        // Notify presence subscribers about the new actor
+        // Notify presence subscribers about the new actr
         {
-            let actor_id_for_presence = actor_id_for_registry.clone();
+            let actr_id_for_presence = actr_id_for_registry.clone();
             let presence = server.presence_manager.read().await;
             let subscribers = presence
-                .get_subscribers_with_acl(&actor_id_for_presence, &actor_type)
+                .get_subscribers_with_acl(&actr_id_for_presence, &actr_type)
                 .await;
             drop(presence);
 
             for subscriber_id in &subscribers {
                 // Find the client_id for this subscriber
                 let sub_client_id = {
-                    let idx = server.actor_id_index.read().await;
+                    let idx = server.actr_id_index.read().await;
                     idx.get(subscriber_id).cloned()
                 };
                 if let Some(sub_cid) = sub_client_id {
                     let event = actr_protocol::ActrUpEvent {
-                        actor_id: actor_id_for_presence.clone(),
+                        actr_id: actr_id_for_presence.clone(),
                     };
                     let flow =
                         signaling_envelope::Flow::ServerToActr(actr_protocol::SignalingToActr {
@@ -897,7 +897,7 @@ pub(crate) async fn handle_websocket_connection_inner(
     // was dropped before this connection was listed, or the registry refused
     // the registration above. Either way the connection must not stay.
     if let Some(realm) = connection_realm
-        && server.actor_registry.read().await.is_retired(&realm)
+        && server.actr_registry.read().await.is_retired(&realm)
     {
         cleanup_client(&client_id, &server, CleanupMode::ExplicitUnregister).await;
         let close_frame = axum::extract::ws::CloseFrame {
@@ -1104,13 +1104,13 @@ async fn write_egress<S>(
     }
 }
 
-fn remove_stale_actor_clients(
+fn remove_stale_actr_clients(
     clients: &mut HashMap<String, ClientConnection>,
-    actor_id: &ActrId,
+    actr_id: &ActrId,
 ) -> Vec<StaleClient> {
     let stale_client_ids = clients
         .iter()
-        .filter_map(|(cid, conn)| (conn.actor_id.as_ref() == Some(actor_id)).then_some(cid.clone()))
+        .filter_map(|(cid, conn)| (conn.actr_id.as_ref() == Some(actr_id)).then_some(cid.clone()))
         .collect::<Vec<_>>();
 
     stale_client_ids
@@ -1139,7 +1139,7 @@ async fn close_stale_clients(stale_clients: Vec<StaleClient>, server: &Signaling
         }
 
         platform::recording::info!(
-            "🧹 Closing stale WebSocket client {} for actor reconnect",
+            "🧹 Closing stale WebSocket client {} for actr reconnect",
             stale_client.id
         );
 
@@ -1214,7 +1214,7 @@ async fn handle_client_envelope(
         let Some(client) = clients.get(client_id) else {
             return Ok(());
         };
-        client.actor_id.clone().zip(client.credential.clone())
+        client.actr_id.clone().zip(client.credential.clone())
     };
     // Check message rate limit
     if let Some(ref limiter) = server.message_rate_limiter
@@ -1238,8 +1238,8 @@ async fn handle_client_envelope(
 
     // Admission must precede database authorization work, including for malformed
     // binary frames. Admitted messages still recheck the live durable binding.
-    if let Some((actor, credential)) = identity
-        && client_credential_refused(&actor, Some(&credential)).await
+    if let Some((actr, credential)) = identity
+        && client_credential_refused(&actr, Some(&credential)).await
     {
         close_refused_connection(server, client_id).await;
         return Ok(());
@@ -1275,9 +1275,9 @@ async fn handle_client_envelope(
                     .await
             }
             Some(signaling_envelope::Flow::ActrToServer(actr_to_server)) => {
-                if !is_connection_actor(client_id, server, &actr_to_server.source).await {
+                if !is_connection_actr(client_id, server, &actr_to_server.source).await {
                     platform::recording::warn!(
-                        "Rejecting envelope whose source is not the connection's Actor: client_id={}, source={}",
+                        "Rejecting envelope whose source is not the connection's Actr: client_id={}, source={}",
                         client_id,
                         actr_to_server.source.to_string_repr()
                     );
@@ -1285,7 +1285,7 @@ async fn handle_client_envelope(
                         client_id,
                         &actr_to_server.source,
                         403,
-                        "Envelope source is not this connection's Actor",
+                        "Envelope source is not this connection's Actr",
                         server,
                         Some(&envelope.envelope_id),
                     )
@@ -1338,19 +1338,19 @@ async fn handle_client_envelope(
     .await
 }
 
-/// A signed message must still belong to the actor's current client key,
+/// A signed message must still belong to the actr's current client key,
 /// including when it arrives over an otherwise valid replacement connection.
 async fn check_message_binding(
     client_id: &str,
-    actor: &ActrId,
+    actr: &ActrId,
     client_key: &str,
     server: &SignalingServerHandle,
     request_envelope_id: &str,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    if platform::realm::membership::credential_refused(actor, client_key).await? {
+    if platform::realm::membership::credential_refused(actr, client_key).await? {
         send_error_response(
             client_id,
-            actor,
+            actr,
             401,
             "Credential client key was revoked or replaced",
             server,
@@ -1362,8 +1362,8 @@ async fn check_message_binding(
     Ok(true)
 }
 
-/// Whether `source` is the Actor the connection authenticated as.
-async fn is_connection_actor(
+/// Whether `source` is the Actr the connection authenticated as.
+async fn is_connection_actr(
     client_id: &str,
     server: &SignalingServerHandle,
     source: &ActrId,
@@ -1371,23 +1371,23 @@ async fn is_connection_actor(
     let clients = server.clients.read().await;
     clients
         .get(client_id)
-        .is_some_and(|c| c.actor_id.as_ref() == Some(source))
+        .is_some_and(|c| c.actr_id.as_ref() == Some(source))
 }
 
-/// Whether every Actor an envelope names belongs to the connection's Realm.
+/// Whether every Actr an envelope names belongs to the connection's Realm.
 ///
 /// A connection is bound to the Realm of the identity it authenticated with;
 /// one without an identity belongs to no Realm.
 async fn in_connection_realm(
     client_id: &str,
     server: &SignalingServerHandle,
-    actors: &[&ActrId],
+    actrs: &[&ActrId],
 ) -> bool {
     let clients = server.clients.read().await;
-    let Some(connection) = clients.get(client_id).and_then(|c| c.actor_id.as_ref()) else {
+    let Some(connection) = clients.get(client_id).and_then(|c| c.actr_id.as_ref()) else {
         return false;
     };
-    actors.iter().all(|actor| actor.realm == connection.realm)
+    actrs.iter().all(|actr| actr.realm == connection.realm)
 }
 
 async fn reject_outside_connection_realm(
@@ -1405,7 +1405,7 @@ async fn reject_outside_connection_realm(
         client_id,
         source,
         403,
-        "Envelope names an Actor outside this connection's Realm",
+        "Envelope names an Actr outside this connection's Realm",
         server,
         Some(request_envelope_id),
     )
@@ -1461,13 +1461,13 @@ async fn send_register_error(
     };
 
     // Create temporary ActrId (for response)
-    let temp_actor_id = ActrId {
+    let temp_actr_id = ActrId {
         realm: String::new(),
         serial_number: 0,
     };
 
     let flow = signaling_envelope::Flow::ServerToActr(SignalingToActr {
-        target: temp_actor_id,
+        target: temp_actr_id,
         payload: Some(signaling_to_actr::Payload::RegisterResponse(response)),
     });
 
@@ -1489,7 +1489,7 @@ async fn handle_actr_to_server(
     let source = actr_to_server.source.clone();
 
     platform::recording::info!(
-        "📬 Processing message from Actor {}",
+        "📬 Processing message from Actr {}",
         source.to_string_repr()
     );
 
@@ -1497,7 +1497,7 @@ async fn handle_actr_to_server(
     if let Err(e) = RealmEntity::validate_realm(&source.realm).await {
         let (code, msg) = RealmEntity::map_validation_error(e);
         platform::recording::warn!(
-            "⚠️  Actor {} realm validation failed: {}",
+            "⚠️  Actr {} realm validation failed: {}",
             source.to_string_repr(),
             msg
         );
@@ -1525,7 +1525,7 @@ async fn handle_actr_to_server(
         Ok(checked) => checked,
         Err(e) => {
             platform::recording::warn!(
-                "⚠️  Actor {} credential validation failed: {}",
+                "⚠️  Actr {} credential validation failed: {}",
                 source.to_string_repr(),
                 e
             );
@@ -1543,12 +1543,12 @@ async fn handle_actr_to_server(
         }
     };
 
-    // The credential must belong to the source; its claims carry the source's Actor type.
-    if claims.actor_id != source.to_string_repr() {
+    // The credential must belong to the source; its claims carry the source's Actr type.
+    if claims.actr_id != source.to_string_repr() {
         platform::recording::warn!(
-            "source does not match credential actor_id: source={}, credential={}",
+            "source does not match credential actr_id: source={}, credential={}",
             source.to_string_repr(),
-            claims.actor_id
+            claims.actr_id
         );
         send_error_response(
             client_id,
@@ -1561,7 +1561,7 @@ async fn handle_actr_to_server(
         .await?;
         return Ok(());
     }
-    let source_type = claims.actor_type;
+    let source_type = claims.actr_type;
 
     if !check_message_binding(
         client_id,
@@ -1636,7 +1636,7 @@ async fn handle_actr_to_server(
         }
         Some(actr_to_signaling::Payload::Error(error)) => {
             platform::recording::error!(
-                "Received client error report (Actor {}): code={}, message={}",
+                "Received client error report (Actr {}): code={}, message={}",
                 source.to_string_repr(),
                 error.code,
                 error.message
@@ -1660,7 +1660,7 @@ async fn handle_ping(
     in_tolerance_period: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "💓 Received Actor {} heartbeat: availability={}, power_reserve={:.2}, mailbox_backlog={:.2}, sticky_clients={}{}",
+        "💓 Received Actr {} heartbeat: availability={}, power_reserve={:.2}, mailbox_backlog={:.2}, sticky_clients={}{}",
         source.to_string_repr(),
         ping.availability,
         ping.power_reserve,
@@ -1673,8 +1673,8 @@ async fn handle_ping(
         }
     );
 
-    // Store load metrics in ActorRegistry
-    let mut registry = server.actor_registry.write().await;
+    // Store load metrics in ActrRegistry
+    let mut registry = server.actr_registry.write().await;
     if let Err(e) = registry.update_load_metrics(
         &source,
         ping.availability,
@@ -1682,7 +1682,7 @@ async fn handle_ping(
         ping.mailbox_backlog,
     ) {
         platform::recording::warn!(
-            "Failed to update load metrics for Actor {}: {}, attempting to restore service from database",
+            "Failed to update load metrics for Actr {}: {}, attempting to restore service from database",
             source.to_string_repr(),
             e
         );
@@ -1691,7 +1691,7 @@ async fn handle_ping(
         match registry.restore_service_from_storage(&source).await {
             Ok(true) => {
                 platform::recording::info!(
-                    "✅ Successfully restored service registration for Actor {} from database",
+                    "✅ Successfully restored service registration for Actr {} from database",
                     source.to_string_repr()
                 );
 
@@ -1703,27 +1703,27 @@ async fn handle_ping(
                     ping.mailbox_backlog,
                 ) {
                     platform::recording::error!(
-                        "❌ Still unable to update load metrics for Actor {} after database restoration: {}",
+                        "❌ Still unable to update load metrics for Actr {} after database restoration: {}",
                         source.to_string_repr(),
                         e2
                     );
                 } else {
                     platform::recording::info!(
-                        "✅ Load metrics updated successfully after service restoration for Actor {}",
+                        "✅ Load metrics updated successfully after service restoration for Actr {}",
                         source.to_string_repr()
                     );
                 }
             }
             Ok(false) => {
                 platform::recording::warn!(
-                    "⚠️  Service info for Actor {} not found in database (may have expired or was never registered)",
+                    "⚠️  Service info for Actr {} not found in database (may have expired or was never registered)",
                     source.to_string_repr()
                 );
                 // TODO: optional - add a warning in Pong response to prompt client to re-register
             }
             Err(e) => {
                 platform::recording::error!(
-                    "❌ Failed to restore service for Actor {} from database: {}",
+                    "❌ Failed to restore service for Actr {} from database: {}",
                     source.to_string_repr(),
                     e
                 );
@@ -1745,7 +1745,7 @@ async fn handle_ping(
     // If credential key is in tolerance period, add a warning
     if in_tolerance_period {
         platform::recording::warn!(
-            "⚠️  Actor {} credential key is in tolerance period",
+            "⚠️  Actr {} credential key is in tolerance period",
             source.to_string_repr()
         );
         pong.credential_warning = Some(actr_protocol::CredentialWarning {
@@ -1778,7 +1778,7 @@ async fn handle_unregister(
     request_envelope_id: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "👋 Actor {} unregistered: reason={:?}",
+        "👋 Actr {} unregistered: reason={:?}",
         source.to_string_repr(),
         req.reason.as_deref().unwrap_or("not provided")
     );
@@ -1788,17 +1788,17 @@ async fn handle_unregister(
     let clients = server.clients.read().await;
     if clients
         .get(client_id)
-        .is_none_or(|client| client.actor_id.as_ref() != Some(&source))
+        .is_none_or(|client| client.actr_id.as_ref() != Some(&source))
     {
         return Ok(());
     }
     // The storage DELETE must complete before Success is acknowledged: the
     // peer treats UnregisterOk as "the removal survives a server restart".
     let durable = server
-        .actor_registry
+        .actr_registry
         .write()
         .await
-        .unregister_actor_durable(&source)
+        .unregister_actr_durable(&source)
         .await;
     drop(clients);
 
@@ -1810,7 +1810,7 @@ async fn handle_unregister(
         },
         Err(error) => {
             platform::recording::error!(
-                "durable unregister failed for Actor {}: {error}",
+                "durable unregister failed for Actr {}: {error}",
                 source.to_string_repr()
             );
             actr_protocol::UnregisterResponse {
@@ -1838,34 +1838,34 @@ async fn handle_unregister(
     Ok(())
 }
 
-/// Resolve client_id via actor_id_index, keeping the index in sync with clients
+/// Resolve client_id via actr_id_index, keeping the index in sync with clients
 #[allow(dead_code)]
-async fn resolve_client_id_by_actor_id(
-    actor_id: &ActrId,
+async fn resolve_client_id_by_actr_id(
+    actr_id: &ActrId,
     server: &SignalingServerHandle,
 ) -> Result<String, String> {
     let clients_guard = server.clients.read().await;
-    let index_guard = server.actor_id_index.read().await;
-    let client_id = index_guard.get(actor_id).cloned();
+    let index_guard = server.actr_id_index.read().await;
+    let client_id = index_guard.get(actr_id).cloned();
 
     let client_id = match client_id {
         Some(id) => id,
         None => {
             platform::recording::warn!(
-                "⚠️  Actor {} missing client_id index, may not be registered yet or already cleaned up",
-                actor_id.to_string_repr()
+                "⚠️  Actr {} missing client_id index, may not be registered yet or already cleaned up",
+                actr_id.to_string_repr()
             );
-            return Err("client_id not found for actor_id".into());
+            return Err("client_id not found for actr_id".into());
         }
     };
 
     if !clients_guard.contains_key(&client_id) {
         platform::recording::warn!(
-            "⚠️  Actor {} index points to non-existent client {}, index may be stale",
-            actor_id.to_string_repr(),
+            "⚠️  Actr {} index points to non-existent client {}, index may be stale",
+            actr_id.to_string_repr(),
             client_id
         );
-        return Err("actor_id_index stale for actor_id".into());
+        return Err("actr_id_index stale for actr_id".into());
     }
 
     Ok(client_id)
@@ -1875,8 +1875,8 @@ async fn resolve_client_id_by_actor_id(
 enum RelaySourceConnectionStatus {
     Current,
     ClientMissing,
-    ClientActorMismatch,
-    ActorIndexMissing,
+    ClientActrMismatch,
+    ActrIndexMissing,
     Displaced { current_client_id: String },
 }
 
@@ -1890,19 +1890,19 @@ async fn relay_source_connection_status(
         return RelaySourceConnectionStatus::ClientMissing;
     };
 
-    if client.actor_id.as_ref() != Some(source) {
-        return RelaySourceConnectionStatus::ClientActorMismatch;
+    if client.actr_id.as_ref() != Some(source) {
+        return RelaySourceConnectionStatus::ClientActrMismatch;
     }
 
-    let actor_index = server.actor_id_index.read().await;
-    match actor_index.get(source) {
+    let actr_index = server.actr_id_index.read().await;
+    match actr_index.get(source) {
         Some(current_client_id) if current_client_id == client_id => {
             RelaySourceConnectionStatus::Current
         }
         Some(current_client_id) => RelaySourceConnectionStatus::Displaced {
             current_client_id: current_client_id.clone(),
         },
-        None => RelaySourceConnectionStatus::ActorIndexMissing,
+        None => RelaySourceConnectionStatus::ActrIndexMissing,
     }
 }
 
@@ -1943,11 +1943,11 @@ async fn handle_actr_relay(
     let source = relay.source.clone();
     let target = relay.target.clone();
     let delivery_context = relay.delivery_context;
-    // Validate source Actor realm (exists, not expired, and in normal state)
+    // Validate source Actr realm (exists, not expired, and in normal state)
     if let Err(e) = RealmEntity::validate_realm(&source.realm).await {
         let (code, msg) = RealmEntity::map_validation_error(e);
         platform::recording::warn!(
-            "⚠️  Actor {} realm validation failed: {}",
+            "⚠️  Actr {} realm validation failed: {}",
             source.to_string_repr(),
             msg
         );
@@ -1984,7 +1984,7 @@ async fn handle_actr_relay(
         Ok((claims, _)) => claims,
         Err(e) => {
             platform::recording::warn!(
-                "Actor {} credential validation failed: {}",
+                "Actr {} credential validation failed: {}",
                 source.to_string_repr(),
                 e
             );
@@ -2001,14 +2001,14 @@ async fn handle_actr_relay(
         }
     };
 
-    // Verify that the actor_id bound to the credential matches relay.source,
+    // Verify that the actr_id bound to the credential matches relay.source,
     // preventing clients from forging their source identity.
     let source_repr = source.to_string_repr();
-    if claims.actor_id != source_repr {
+    if claims.actr_id != source_repr {
         platform::recording::warn!(
-            "relay.source does not match credential actor_id: source={}, credential={}",
+            "relay.source does not match credential actr_id: source={}, credential={}",
             source_repr,
-            claims.actor_id
+            claims.actr_id
         );
         send_error_response(
             client_id,
@@ -2021,7 +2021,7 @@ async fn handle_actr_relay(
         .await?;
         return Ok(());
     }
-    let source_type = claims.actor_type;
+    let source_type = claims.actr_type;
     if !check_message_binding(
         client_id,
         &source,
@@ -2037,16 +2037,16 @@ async fn handle_actr_relay(
     // ACL check: can source relay to target? Same-realm / cross-realm both go
     // through the same rule query. The target type comes from the registry
     // record of the target, never from the sender (SIG-02).
-    use platform::realm::acl::ActorAcl;
+    use platform::realm::acl::ActrAcl;
     let target_type = server
-        .actor_registry
+        .actr_registry
         .read()
         .await
-        .get_actor_type(&target)
+        .get_actr_type(&target)
         .cloned();
     let Some(target_type) = target_type else {
         platform::recording::warn!(
-            "⚠️ Relay target Actor {} is not registered",
+            "⚠️ Relay target Actr {} is not registered",
             target.to_string_repr()
         );
         send_relay_delivery_result_if_requested(
@@ -2062,7 +2062,7 @@ async fn handle_actr_relay(
         return Ok(());
     };
 
-    let can_relay = ActorAcl::can_discover_actor(
+    let can_relay = ActrAcl::can_discover_actr(
         &source.realm,
         &type_key(&source_type),
         &target,
@@ -2081,7 +2081,7 @@ async fn handle_actr_relay(
             client_id,
             &source,
             403,
-            "ACL policy denies relay to target actor",
+            "ACL policy denies relay to target actr",
             server,
             Some(request_envelope_id),
         )
@@ -2125,9 +2125,9 @@ async fn handle_actr_relay(
             .await?;
             return Ok(());
         }
-        if resolve_client_id_by_actor_id(&to, server).await.is_err() {
+        if resolve_client_id_by_actr_id(&to, server).await.is_err() {
             platform::recording::warn!(
-                "⚠️ Role negotiation target Actor {} is unavailable",
+                "⚠️ Role negotiation target Actr {} is unavailable",
                 to.to_string_repr()
             );
             send_relay_delivery_result_if_requested(
@@ -2159,7 +2159,7 @@ async fn handle_actr_relay(
         let from_type = Some(source_type.clone());
 
         let new_relay = ActrRelay {
-            // source: peer actor, target: receiver of this assignment
+            // source: peer actr, target: receiver of this assignment
             source: from.clone(),
             credential: empty_credential.clone(),
             target: to.clone(),
@@ -2181,7 +2181,7 @@ async fn handle_actr_relay(
 
         // Send RoleAssignment to to
         let new_relay = ActrRelay {
-            // source: peer actor, target: receiver of this assignment
+            // source: peer actr, target: receiver of this assignment
             source: from.clone(),
             credential: empty_credential,
             target: to.clone(),
@@ -2220,9 +2220,9 @@ async fn handle_actr_relay(
     // delivery -- the delivery path may take a write lock to clean up a slow-consumer connection, so holding the read lock would deadlock).
     let target_client_id = {
         let clients_guard = server.clients.read().await;
-        clients_guard.iter().find_map(|(id, client)| {
-            (client.actor_id.as_ref() == Some(&target)).then(|| id.clone())
-        })
+        clients_guard
+            .iter()
+            .find_map(|(id, client)| (client.actr_id.as_ref() == Some(&target)).then(|| id.clone()))
     };
 
     if let Some(target_client_id) = target_client_id {
@@ -2261,7 +2261,7 @@ async fn handle_actr_relay(
 
         platform::recording::info!("✅ Signaling relay successful");
     } else {
-        platform::recording::warn!("⚠️ Target Actor {} not found", target.to_string_repr());
+        platform::recording::warn!("⚠️ Target Actr {} not found", target.to_string_repr());
         send_relay_delivery_result_if_requested(
             client_id,
             &source,
@@ -2277,20 +2277,20 @@ async fn handle_actr_relay(
     Ok(())
 }
 
-// Compute ActorId key for sorting, ensuring role assignment is deterministic
-fn actor_order_key(id: &ActrId) -> (&str, u64) {
+// Compute ActrId key for sorting, ensuring role assignment is deterministic
+fn actr_order_key(id: &ActrId) -> (&str, u64) {
     (&id.realm, id.serial_number)
 }
 
-/// Determine whether the initiator is the offerer based on both parties role preferences and ActorId
+/// Determine whether the initiator is the offerer based on both parties role preferences and ActrId
 ///
 /// # Role determination rules:
 /// 1. If one party explicitly requests to be "answer" and the other does not, satisfy that request
 /// 2. If both parties have the same preference (both want "answer" or neither specifies), fall back to ActrId static sorting logic
 ///
 /// # Arguments
-/// * `from` - initiator ActorId
-/// * `to` - receiver ActorId
+/// * `from` - initiator ActrId
+/// * `to` - receiver ActrId
 /// * `clients` - client connection map, used to look up role preferences
 ///
 /// # Returns
@@ -2304,12 +2304,12 @@ fn determine_webrtc_role(
     // Look up both parties role preferences from client connections
     let from_role = clients
         .values()
-        .find(|c| c.actor_id.as_ref() == Some(from))
+        .find(|c| c.actr_id.as_ref() == Some(from))
         .and_then(|c| c.webrtc_role.as_deref());
 
     let to_role = clients
         .values()
-        .find(|c| c.actor_id.as_ref() == Some(to))
+        .find(|c| c.actr_id.as_ref() == Some(to))
         .and_then(|c| c.webrtc_role.as_deref());
 
     let is_offerer = if from_role == Some("answer") && to_role != Some("answer") {
@@ -2317,8 +2317,8 @@ fn determine_webrtc_role(
     } else if to_role == Some("answer") && from_role != Some("answer") {
         true
     } else {
-        // Other cases (both prefer answer or both have no preference), use ActorId reverse ordering
-        actor_order_key(from) > actor_order_key(to)
+        // Other cases (both prefer answer or both have no preference), use ActrId reverse ordering
+        actr_order_key(from) > actr_order_key(to)
     };
 
     platform::recording::info!(
@@ -2335,7 +2335,7 @@ fn determine_webrtc_role(
 
 #[cfg_attr(feature = "opentelemetry", instrument(level = "debug", skip_all))]
 async fn send_role_assignment(
-    target_actor: &ActrId,
+    target_actr: &ActrId,
     server: &SignalingServerHandle,
     relay: ActrRelay,
     #[cfg(feature = "opentelemetry")] remote_context: opentelemetry::Context,
@@ -2354,7 +2354,7 @@ async fn send_role_assignment(
     let target_client_id = {
         let clients_guard = server.clients.read().await;
         clients_guard.iter().find_map(|(id, client)| {
-            (client.actor_id.as_ref() == Some(target_actor)).then(|| id.clone())
+            (client.actr_id.as_ref() == Some(target_actr)).then(|| id.clone())
         })
     };
 
@@ -2366,8 +2366,8 @@ async fn send_role_assignment(
         enqueue_binary_to_client(&target_client_id, buf, server).await
     } else {
         platform::recording::warn!(
-            "⚠️ send_role_assignment: target Actor {} not found",
-            target_actor.to_string_repr()
+            "⚠️ send_role_assignment: target Actr {} not found",
+            target_actr.to_string_repr()
         );
         Ok(RelayEgressDisposition::TargetUnavailable)
     }
@@ -2534,78 +2534,78 @@ async fn close_slow_client(client_id: &str, server: &SignalingServerHandle, egre
 
 /// Clean up client connection
 async fn cleanup_client(client_id: &str, server: &SignalingServerHandle, mode: CleanupMode) {
-    let (removed_client, actor_cleanup) = {
+    let (removed_client, actr_cleanup) = {
         let mut clients_guard = server.clients.write().await;
         let removed_client = clients_guard.remove(client_id);
 
-        let actor_cleanup = removed_client
+        let actr_cleanup = removed_client
             .as_ref()
-            .and_then(|client| client.actor_id.clone())
-            .map(|actor_id| {
+            .and_then(|client| client.actr_id.clone())
+            .map(|actr_id| {
                 let replacement_client_id = clients_guard
                     .iter()
                     .find(|(id, client)| {
-                        id.as_str() != client_id && client.actor_id.as_ref() == Some(&actor_id)
+                        id.as_str() != client_id && client.actr_id.as_ref() == Some(&actr_id)
                     })
                     .map(|(id, _)| id.clone());
 
-                (actor_id, replacement_client_id)
+                (actr_id, replacement_client_id)
             });
 
-        if let Some((actor_id, replacement_client_id)) = actor_cleanup.as_ref() {
-            let mut actor_index = server.actor_id_index.write().await;
-            match actor_index.get(actor_id).cloned() {
+        if let Some((actr_id, replacement_client_id)) = actr_cleanup.as_ref() {
+            let mut actr_index = server.actr_id_index.write().await;
+            match actr_index.get(actr_id).cloned() {
                 Some(mapped_client) if mapped_client == client_id => {
                     if let Some(replacement_client_id) = replacement_client_id {
-                        actor_index.insert(actor_id.clone(), replacement_client_id.clone());
+                        actr_index.insert(actr_id.clone(), replacement_client_id.clone());
                         platform::recording::info!(
-                            "🔁 Actor {} switched to new client {}, preserving index",
-                            actor_id.to_string_repr(),
+                            "🔁 Actr {} switched to new client {}, preserving index",
+                            actr_id.to_string_repr(),
                             replacement_client_id
                         );
                     } else {
-                        actor_index.remove(actor_id);
+                        actr_index.remove(actr_id);
                     }
                 }
                 Some(mapped_client) => {
                     platform::recording::warn!(
-                        "⚠️  Actor {} index points to another client {}, preserving index",
-                        actor_id.to_string_repr(),
+                        "⚠️  Actr {} index points to another client {}, preserving index",
+                        actr_id.to_string_repr(),
                         mapped_client
                     );
                 }
                 None => {
                     if let Some(replacement_client_id) = replacement_client_id {
-                        actor_index.insert(actor_id.clone(), replacement_client_id.clone());
+                        actr_index.insert(actr_id.clone(), replacement_client_id.clone());
                         platform::recording::warn!(
-                            "⚠️  Actor {} index missing during cleanup, fixed to new client {}",
-                            actor_id.to_string_repr(),
+                            "⚠️  Actr {} index missing during cleanup, fixed to new client {}",
+                            actr_id.to_string_repr(),
                             replacement_client_id
                         );
                     } else {
                         platform::recording::warn!(
-                            "⚠️  Actor {} no index entry found during cleanup",
-                            actor_id.to_string_repr()
+                            "⚠️  Actr {} no index entry found during cleanup",
+                            actr_id.to_string_repr()
                         );
                     }
                 }
             }
         }
 
-        (removed_client, actor_cleanup)
+        (removed_client, actr_cleanup)
     };
 
     if let Some(_client) = removed_client {
-        if let Some((actor_id, replacement_client_id)) = actor_cleanup {
+        if let Some((actr_id, replacement_client_id)) = actr_cleanup {
             platform::recording::info!(
-                "🧹 Cleaning up Actor {} connection",
-                actor_id.to_string_repr()
+                "🧹 Cleaning up Actr {} connection",
+                actr_id.to_string_repr()
             );
 
             if let Some(replacement_client_id) = replacement_client_id {
                 platform::recording::info!(
-                    "⏭️ Actor {} already has new connection {}, skipping service unregistration",
-                    actor_id.to_string_repr(),
+                    "⏭️ Actr {} already has new connection {}, skipping service unregistration",
+                    actr_id.to_string_repr(),
                     replacement_client_id
                 );
             } else {
@@ -2613,17 +2613,17 @@ async fn cleanup_client(client_id: &str, server: &SignalingServerHandle, mode: C
                 let clients = server.clients.read().await;
                 if !clients
                     .values()
-                    .any(|client| client.actor_id.as_ref() == Some(&actor_id))
+                    .any(|client| client.actr_id.as_ref() == Some(&actr_id))
                 {
-                    let mut registry = server.actor_registry.write().await;
+                    let mut registry = server.actr_registry.write().await;
                     match mode {
                         CleanupMode::ConnectionClosed => {
-                            registry.unregister_actor_memory_only(&actor_id);
+                            registry.unregister_actr_memory_only(&actr_id);
                         }
                         CleanupMode::ExplicitUnregister => {
-                            if let Err(error) = registry.unregister_actor_durable(&actor_id).await {
+                            if let Err(error) = registry.unregister_actr_durable(&actr_id).await {
                                 platform::recording::warn!(
-                                    "Failed to unregister Actor during connection cleanup: {error}"
+                                    "Failed to unregister Actr during connection cleanup: {error}"
                                 );
                             }
                         }
@@ -2653,19 +2653,19 @@ async fn handle_discovery_request(
     request_envelope_id: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "🔍 Processing Discovery request from Actor {}: publisher={:?}, limit={}",
+        "🔍 Processing Discovery request from Actr {}: publisher={:?}, limit={}",
         source.to_string_repr(),
         req.publisher.as_deref().unwrap_or("*"),
         req.limit.unwrap_or(64)
     );
 
-    // Query all services of the requester's Realm from ActorRegistry
-    let registry = server.actor_registry.read().await;
+    // Query all services of the requester's Realm from ActrRegistry
+    let registry = server.actr_registry.read().await;
     let services = registry.discover_all(&source.realm, req.publisher.as_deref());
     let total_count = services.len(); // Save count before moving
 
     // Apply ACL filtering (if ACL is enabled)
-    use platform::realm::acl::ActorAcl;
+    use platform::realm::acl::ActrAcl;
     let source_realm = &source.realm;
     let source_type = type_key(source_type);
 
@@ -2673,16 +2673,11 @@ async fn handle_discovery_request(
 
     // ACL always enabled: filter services based on ACL rules
     for service in services {
-        let target_realm = &service.actor_id.realm;
-        let target_type = type_key(&service.actor_type);
+        let target_realm = &service.actr_id.realm;
+        let target_type = type_key(&service.actr_type);
 
-        match ActorAcl::can_discover_actor(
-            source_realm,
-            &source_type,
-            &service.actor_id,
-            &target_type,
-        )
-        .await
+        match ActrAcl::can_discover_actr(source_realm, &source_type, &service.actr_id, &target_type)
+            .await
         {
             Ok(true) => acl_filtered_services.push(service),
             Ok(false) => {
@@ -2690,7 +2685,7 @@ async fn handle_discovery_request(
                     "ACL denied discovery: {} (realm {}) cannot discover {} (realm {})",
                     source.to_string_repr(),
                     source_realm,
-                    service.actor_id.to_string_repr(),
+                    service.actr_id.to_string_repr(),
                     target_realm
                 );
             }
@@ -2699,7 +2694,7 @@ async fn handle_discovery_request(
                     "ACL check failed for {} (realm {}) -> {} (realm {}): {}",
                     source.to_string_repr(),
                     source_realm,
-                    service.actor_id.to_string_repr(),
+                    service.actr_id.to_string_repr(),
                     target_realm,
                     e
                 );
@@ -2718,7 +2713,7 @@ async fn handle_discovery_request(
         HashMap::new();
 
     for service in acl_filtered_services {
-        let type_key = type_key(&service.actor_type);
+        let type_key = type_key(&service.actr_type);
 
         // If this type has not been added yet, create a new entry
         type_map.entry(type_key).or_insert_with(|| {
@@ -2736,7 +2731,7 @@ async fn handle_discovery_request(
                 .unwrap_or_else(|| ("unknown".to_string(), None, None, Vec::new()));
 
             actr_protocol::discovery_response::TypeEntry {
-                actr_type: service.actor_type.clone(),
+                actr_type: service.actr_type.clone(),
                 name: service.service_name.clone(),
                 description,
                 service_fingerprint: fingerprint,
@@ -2754,7 +2749,7 @@ async fn handle_discovery_request(
     drop(registry);
 
     platform::recording::info!(
-        "✅ Returned {} service types for Actor {}",
+        "✅ Returned {} service types for Actr {}",
         source.to_string_repr(),
         entries.len()
     );
@@ -2787,35 +2782,32 @@ async fn handle_route_candidates_request(
     request_envelope_id: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "🎯 Processing RouteCandidates request from Actor {}: target_type={}/{}",
+        "🎯 Processing RouteCandidates request from Actr {}: target_type={}/{}",
         source.to_string_repr(),
         req.target_type.publisher,
         req.target_type.name,
     );
 
-    // Query all instances of the requester's Realm matching target_type from ActorRegistry
-    let registry = server.actor_registry.read().await;
+    // Query all instances of the requester's Realm matching target_type from ActrRegistry
+    let registry = server.actr_registry.read().await;
     let candidates_raw = registry.find_by_actr_type(&source.realm, &req.target_type);
     drop(registry);
 
     // Filter out ghost candidates with no active WebSocket connection.
-    // ActorRegistry may briefly retain offline entries due to network disruptions,
+    // ActrRegistry may briefly retain offline entries due to network disruptions,
     // Cross-checking against the clients map eliminates them.
-    let connected_actor_ids: std::collections::HashSet<ActrId> = {
+    let connected_actr_ids: std::collections::HashSet<ActrId> = {
         let clients = server.clients.read().await;
-        clients
-            .values()
-            .filter_map(|c| c.actor_id.clone())
-            .collect()
+        clients.values().filter_map(|c| c.actr_id.clone()).collect()
     };
     let candidates: Vec<_> = candidates_raw
         .into_iter()
         .filter(|c| {
-            let connected = connected_actor_ids.contains(&c.actor_id);
+            let connected = connected_actr_ids.contains(&c.actr_id);
             if !connected {
                 platform::recording::warn!(
-                    "🚫 Filtered ghost candidate: Actor {} (no active connection)",
-                    c.actor_id.to_string_repr()
+                    "🚫 Filtered ghost candidate: Actr {} (no active connection)",
+                    c.actr_id.to_string_repr()
                 );
             }
             connected
@@ -2840,19 +2832,19 @@ async fn handle_route_candidates_request(
     }
 
     // Apply ACL filtering
-    use platform::realm::acl::ActorAcl;
+    use platform::realm::acl::ActrAcl;
     let source_realm = &source.realm;
     let source_type = type_key(source_type);
 
     let mut acl_filtered_candidates = Vec::new();
     for candidate in candidates {
-        let target_realm = &candidate.actor_id.realm;
-        let target_type = type_key(&candidate.actor_type);
+        let target_realm = &candidate.actr_id.realm;
+        let target_type = type_key(&candidate.actr_type);
 
-        match ActorAcl::can_discover_actor(
+        match ActrAcl::can_discover_actr(
             source_realm,
             &source_type,
-            &candidate.actor_id,
+            &candidate.actr_id,
             &target_type,
         )
         .await
@@ -2863,7 +2855,7 @@ async fn handle_route_candidates_request(
                     "ACL denied route candidate: {} (realm {}) cannot access {} (realm {})",
                     source.to_string_repr(),
                     source_realm,
-                    candidate.actor_id.to_string_repr(),
+                    candidate.actr_id.to_string_repr(),
                     target_realm
                 );
             }
@@ -2872,7 +2864,7 @@ async fn handle_route_candidates_request(
                     "ACL check failed for {} (realm {}) -> {} (realm {}): {}",
                     source.to_string_repr(),
                     source_realm,
-                    candidate.actor_id.to_string_repr(),
+                    candidate.actr_id.to_string_repr(),
                     target_realm,
                     e
                 );
@@ -2897,7 +2889,7 @@ async fn handle_route_candidates_request(
     // Extract ws_address (rank_candidates moves candidates, collect beforehand)
     let ws_address_map: std::collections::HashMap<ActrId, Option<String>> = acl_filtered_candidates
         .iter()
-        .map(|c| (c.actor_id.clone(), c.ws_address.clone()))
+        .map(|c| (c.actr_id.clone(), c.ws_address.clone()))
         .collect();
 
     // Ranking: ACL filtered, same ActrType means protocol compatible, apply ranking_factors in order
@@ -2910,7 +2902,7 @@ async fn handle_route_candidates_request(
         }
     });
     criteria.candidate_count = criteria.candidate_count.min(MAX_ROUTE_CANDIDATES);
-    let ranked_actor_ids = LoadBalancer::rank_candidates(
+    let ranked_actr_ids = LoadBalancer::rank_candidates(
         &acl_filtered_candidates,
         Some(&criteria),
         req.client_fingerprint.trim(),
@@ -2919,12 +2911,12 @@ async fn handle_route_candidates_request(
     );
 
     platform::recording::info!(
-        "✅ Returned {} candidates for Actor {}",
+        "✅ Returned {} candidates for Actr {}",
         source.to_string_repr(),
-        ranked_actor_ids.len(),
+        ranked_actr_ids.len(),
     );
 
-    let ws_address_map: Vec<actr_protocol::WsAddressEntry> = ranked_actor_ids
+    let ws_address_map: Vec<actr_protocol::WsAddressEntry> = ranked_actr_ids
         .iter()
         .filter_map(|id| {
             ws_address_map
@@ -2939,7 +2931,7 @@ async fn handle_route_candidates_request(
     let response = actr_protocol::RouteCandidatesResponse {
         result: Some(actr_protocol::route_candidates_response::Result::Success(
             actr_protocol::route_candidates_response::RouteCandidatesOk {
-                candidates: ranked_actor_ids,
+                candidates: ranked_actr_ids,
                 ws_address_map,
             },
         )),
@@ -2969,15 +2961,15 @@ async fn handle_get_service_spec_request(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let service_name = req.name.as_str();
     platform::recording::info!(
-        "Handle GetServiceSpec request for Actor {} name={}",
+        "Handle GetServiceSpec request for Actr {} name={}",
         source.to_string_repr(),
         service_name
     );
 
-    // Find matching ServiceSpec in ActorRegistry by spec name, only among
+    // Find matching ServiceSpec in ActrRegistry by spec name, only among
     // services of the requester's own Realm.
     let result = server
-        .actor_registry
+        .actr_registry
         .read()
         .await
         .discover_by_spec_name(&source.realm, service_name)
@@ -3017,7 +3009,7 @@ async fn handle_get_signing_key_request(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let key_id = req.key_id;
     platform::recording::debug!(
-        "Actor {} requested signing key: key_id={}",
+        "Actr {} requested signing key: key_id={}",
         source.to_string_repr(),
         key_id
     );
@@ -3073,7 +3065,7 @@ async fn handle_get_signing_key_request(
     Ok(())
 }
 
-/// Handle subscribe to Actor up events
+/// Handle subscribe to Actr up events
 #[cfg_attr(feature = "opentelemetry", instrument(level = "debug", skip_all, fields(client_id, envelope_id = request_envelope_id)))]
 async fn handle_subscribe_actr_up(
     source: ActrId,
@@ -3084,7 +3076,7 @@ async fn handle_subscribe_actr_up(
     request_envelope_id: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "📢 Actor {} subscribed to service up events: target_type={}/{}",
+        "📢 Actr {} subscribed to service up events: target_type={}/{}",
         source.to_string_repr(),
         req.target_type.publisher,
         req.target_type.name
@@ -3114,7 +3106,7 @@ async fn handle_subscribe_actr_up(
     Ok(())
 }
 
-/// Handle unsubscribe from Actor up events
+/// Handle unsubscribe from Actr up events
 #[cfg_attr(feature = "opentelemetry", tracing::instrument(level = "debug", skip_all, fields(client_id, envelope_id = request_envelope_id)))]
 async fn handle_unsubscribe_actr_up(
     source: ActrId,
@@ -3124,7 +3116,7 @@ async fn handle_unsubscribe_actr_up(
     request_envelope_id: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     platform::recording::info!(
-        "🔕 Actor {} unsubscribed from service up events: target_type={}/{}",
+        "🔕 Actr {} unsubscribed from service up events: target_type={}/{}",
         source.to_string_repr(),
         req.target_type.publisher,
         req.target_type.name
@@ -3137,7 +3129,7 @@ async fn handle_unsubscribe_actr_up(
 
     if !removed {
         platform::recording::warn!(
-            "Actor {} was not subscribed to {}/{}",
+            "Actr {} was not subscribed to {}/{}",
             source.to_string_repr(),
             req.target_type.publisher,
             req.target_type.name
@@ -3215,8 +3207,8 @@ mod tests {
     }
 
     /// Create test ClientConnection
-    fn create_test_client(actor_id: ActrId, webrtc_role: Option<String>) -> ClientConnection {
-        create_test_client_with_id(&uuid::Uuid::new_v4().to_string(), actor_id, webrtc_role)
+    fn create_test_client(actr_id: ActrId, webrtc_role: Option<String>) -> ClientConnection {
+        create_test_client_with_id(&uuid::Uuid::new_v4().to_string(), actr_id, webrtc_role)
     }
 
     /// Build a test egress handle that a background task continuously drains (simulating a healthy consumer).
@@ -3241,12 +3233,12 @@ mod tests {
 
     fn create_test_client_with_id(
         id: &str,
-        actor_id: ActrId,
+        actr_id: ActrId,
         webrtc_role: Option<String>,
     ) -> ClientConnection {
         ClientConnection {
             id: id.to_string(),
-            actor_id: Some(actor_id),
+            actr_id: Some(actr_id),
             credential: None,
             egress: create_test_egress(),
             client_ip: None,
@@ -3266,13 +3258,13 @@ mod tests {
         server.handle()
     }
 
-    async fn register_test_service(server: &SignalingServerHandle, actor_id: &ActrId) {
+    async fn register_test_service(server: &SignalingServerHandle, actr_id: &ActrId) {
         server
-            .actor_registry
+            .actr_registry
             .write()
             .await
             .register_service(
-                actor_id.clone(),
+                actr_id.clone(),
                 create_test_actr_type(),
                 "test_service".to_string(),
                 vec!["TestMessage".to_string()],
@@ -3283,17 +3275,17 @@ mod tests {
 
     #[tokio::test]
     async fn displaced_unregister_preserves_replacement_and_durable_discovery() {
-        use crate::actor_registry_storage::ActorRegistryStorage;
+        use crate::actr_registry_storage::ActrRegistryStorage;
         let server = create_test_server_handle();
-        let actor = create_test_actr_id(812);
+        let actr = create_test_actr_id(812);
         server.clients.write().await.insert(
             "old".into(),
-            create_test_client_with_id("old", actor.clone(), None),
+            create_test_client_with_id("old", actr.clone(), None),
         );
-        register_test_service(&server, &actor).await;
+        register_test_service(&server, &actr).await;
         let dir = tempfile::tempdir().unwrap();
         let storage = Arc::new(
-            ActorRegistryStorage::new(dir.path().join("actors.db"), None)
+            ActrRegistryStorage::new(dir.path().join("actrs.db"), None)
                 .await
                 .unwrap(),
         );
@@ -3302,7 +3294,7 @@ mod tests {
         // replacement before releasing it. No timing sleeps or scheduler races.
         let mut clients = server.clients.write().await;
         let mut old_request = Box::pin(handle_unregister(
-            actor.clone(),
+            actr.clone(),
             Default::default(),
             "old",
             &server,
@@ -3312,23 +3304,23 @@ mod tests {
         clients.remove("old");
         clients.insert(
             "new".into(),
-            create_test_client_with_id("new", actor.clone(), None),
+            create_test_client_with_id("new", actr.clone(), None),
         );
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
-            .insert(actor.clone(), "new".into());
-        register_test_service(&server, &actor).await;
+            .insert(actr.clone(), "new".into());
+        register_test_service(&server, &actr).await;
         let service = server
-            .actor_registry
+            .actr_registry
             .read()
             .await
-            .find_by_actr_type(&actor.realm, &create_test_actr_type())[0]
+            .find_by_actr_type(&actr.realm, &create_test_actr_type())[0]
             .clone();
         storage.save_service(&service).await.unwrap();
         server
-            .actor_registry
+            .actr_registry
             .write()
             .await
             .set_storage(storage.clone());
@@ -3337,28 +3329,24 @@ mod tests {
         assert!(server.clients.read().await.contains_key("new"));
         assert_eq!(
             server
-                .actor_id_index
+                .actr_id_index
                 .read()
                 .await
-                .get(&actor)
+                .get(&actr)
                 .map(String::as_str),
             Some("new")
         );
         assert_eq!(
-            server.actor_registry.read().await.get_actor_type(&actor),
+            server.actr_registry.read().await.get_actr_type(&actr),
             Some(&create_test_actr_type())
         );
         assert_eq!(
-            storage
-                .load_services_by_actor_id(&actor)
-                .await
-                .unwrap()
-                .len(),
+            storage.load_services_by_actr_id(&actr).await.unwrap().len(),
             1
         );
 
         handle_unregister(
-            actor.clone(),
+            actr.clone(),
             Default::default(),
             "new",
             &server,
@@ -3368,15 +3356,15 @@ mod tests {
         .unwrap();
         assert!(
             server
-                .actor_registry
+                .actr_registry
                 .read()
                 .await
-                .get_actor_type(&actor)
+                .get_actr_type(&actr)
                 .is_none()
         );
         assert!(
             storage
-                .load_services_by_actor_id(&actor)
+                .load_services_by_actr_id(&actr)
                 .await
                 .unwrap()
                 .is_empty()
@@ -3401,7 +3389,7 @@ mod tests {
             "limited".into(),
             ClientConnection {
                 id: "limited".into(),
-                actor_id: Some(create_test_actr_id(813)),
+                actr_id: Some(create_test_actr_id(813)),
                 credential: Some(AIdCredential {
                     claims: vec![0xff].into(),
                     ..Default::default()
@@ -3459,7 +3447,7 @@ mod tests {
     #[tokio::test]
     async fn test_reconnect_closes_removed_stale_client() {
         let server = create_test_server_handle();
-        let actor_id = create_test_actr_id(1);
+        let actr_id = create_test_actr_id(1);
         let (egress, _data_rx, mut control_rx) = ClientEgress::new(
             EgressQueueConfig::default(),
             Arc::new(SignalingQueueMetrics::default()),
@@ -3470,7 +3458,7 @@ mod tests {
             "old-client".to_string(),
             ClientConnection {
                 id: "old-client".to_string(),
-                actor_id: Some(actor_id.clone()),
+                actr_id: Some(actr_id.clone()),
                 credential: None,
                 egress,
                 client_ip: None,
@@ -3478,7 +3466,7 @@ mod tests {
             },
         );
 
-        let stale_clients = remove_stale_actor_clients(&mut clients, &actor_id);
+        let stale_clients = remove_stale_actr_clients(&mut clients, &actr_id);
         assert!(
             !clients.contains_key("old-client"),
             "stale client should be removed from routing map"
@@ -3495,25 +3483,25 @@ mod tests {
     #[tokio::test]
     async fn test_cleanup_stale_connection_keeps_replacement_service() {
         let server = create_test_server_handle();
-        let actor_id = create_test_actr_id(1);
-        register_test_service(&server, &actor_id).await;
+        let actr_id = create_test_actr_id(1);
+        register_test_service(&server, &actr_id).await;
 
         {
             let mut clients = server.clients.write().await;
             clients.insert(
                 "old-client".to_string(),
-                create_test_client_with_id("old-client", actor_id.clone(), None),
+                create_test_client_with_id("old-client", actr_id.clone(), None),
             );
             clients.insert(
                 "new-client".to_string(),
-                create_test_client_with_id("new-client", actor_id.clone(), None),
+                create_test_client_with_id("new-client", actr_id.clone(), None),
             );
         }
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
-            .insert(actor_id.clone(), "new-client".to_string());
+            .insert(actr_id.clone(), "new-client".to_string());
 
         cleanup_client("old-client", &server, CleanupMode::ConnectionClosed).await;
 
@@ -3522,15 +3510,15 @@ mod tests {
             "replacement client should remain connected"
         );
         assert_eq!(
-            server.actor_id_index.read().await.get(&actor_id).cloned(),
+            server.actr_id_index.read().await.get(&actr_id).cloned(),
             Some("new-client".to_string())
         );
         assert_eq!(
             server
-                .actor_registry
+                .actr_registry
                 .read()
                 .await
-                .discover_by_service_name(&actor_id.realm, "test_service")
+                .discover_by_service_name(&actr_id.realm, "test_service")
                 .len(),
             1,
             "stale connection cleanup must not unregister a live replacement"
@@ -3538,36 +3526,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn disabling_an_actor_drops_only_its_state() {
+    async fn disabling_an_actr_drops_only_its_state() {
         let server = create_test_server_handle();
         let disabled = create_test_actr_id(1);
         let other = create_test_actr_id(2);
-        for (client_id, actor) in [("disabled", &disabled), ("other", &other)] {
-            register_test_service(&server, actor).await;
+        for (client_id, actr) in [("disabled", &disabled), ("other", &other)] {
+            register_test_service(&server, actr).await;
             server.clients.write().await.insert(
                 client_id.to_string(),
-                create_test_client_with_id(client_id, actor.clone(), None),
+                create_test_client_with_id(client_id, actr.clone(), None),
             );
             server
-                .actor_id_index
+                .actr_id_index
                 .write()
                 .await
-                .insert(actor.clone(), client_id.to_string());
+                .insert(actr.clone(), client_id.to_string());
             server.presence_manager.write().await.subscribe(
-                actor.clone(),
+                actr.clone(),
                 create_test_actr_type(),
                 create_test_actr_type(),
             );
         }
 
-        disable_actor(&server, &disabled).await;
+        disable_actr(&server, &disabled).await;
 
         assert!(!server.clients.read().await.contains_key("disabled"));
         assert!(server.clients.read().await.contains_key("other"));
-        let registry = server.actor_registry.read().await;
+        let registry = server.actr_registry.read().await;
         let services = registry.discover_by_service_name(&disabled.realm, "test_service");
         assert_eq!(services.len(), 1);
-        assert_eq!(services[0].actor_id, other);
+        assert_eq!(services[0].actr_id, other);
         drop(registry);
         let presence = server.presence_manager.read().await;
         let subscribers = presence.get_subscribers(&disabled.realm, &create_test_actr_type());
@@ -3582,19 +3570,19 @@ mod tests {
             serial_number: 1,
             realm: "other@example.com".to_string(),
         };
-        for (client_id, actor) in [("retired", &retired), ("other", &other)] {
-            register_test_service(&server, actor).await;
+        for (client_id, actr) in [("retired", &retired), ("other", &other)] {
+            register_test_service(&server, actr).await;
             server.clients.write().await.insert(
                 client_id.to_string(),
-                create_test_client_with_id(client_id, actor.clone(), None),
+                create_test_client_with_id(client_id, actr.clone(), None),
             );
             server
-                .actor_id_index
+                .actr_id_index
                 .write()
                 .await
-                .insert(actor.clone(), client_id.to_string());
+                .insert(actr.clone(), client_id.to_string());
             server.presence_manager.write().await.subscribe(
-                actor.clone(),
+                actr.clone(),
                 create_test_actr_type(),
                 create_test_actr_type(),
             );
@@ -3606,7 +3594,7 @@ mod tests {
 
         assert!(!server.clients.read().await.contains_key("retired"));
         assert!(server.clients.read().await.contains_key("other"));
-        let registry = server.actor_registry.read().await;
+        let registry = server.actr_registry.read().await;
         assert!(
             registry
                 .discover_by_service_name(&retired.realm, "test_service")
@@ -3637,7 +3625,7 @@ mod tests {
         let late = create_test_actr_id(2);
         assert!(
             server
-                .actor_registry
+                .actr_registry
                 .write()
                 .await
                 .register_service(
@@ -3667,54 +3655,54 @@ mod tests {
     #[tokio::test]
     async fn test_connection_cleanup_removes_service_from_memory_only() {
         let server = create_test_server_handle();
-        let actor_id = create_test_actr_id(1);
-        register_test_service(&server, &actor_id).await;
+        let actr_id = create_test_actr_id(1);
+        register_test_service(&server, &actr_id).await;
 
         server.clients.write().await.insert(
             "client".to_string(),
-            create_test_client_with_id("client", actor_id.clone(), None),
+            create_test_client_with_id("client", actr_id.clone(), None),
         );
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
-            .insert(actor_id.clone(), "client".to_string());
+            .insert(actr_id.clone(), "client".to_string());
 
         cleanup_client("client", &server, CleanupMode::ConnectionClosed).await;
 
         assert_eq!(
             server
-                .actor_registry
+                .actr_registry
                 .read()
                 .await
-                .discover_by_service_name(&actor_id.realm, "test_service")
+                .discover_by_service_name(&actr_id.realm, "test_service")
                 .len(),
             0,
             "connection cleanup should remove offline services from memory"
         );
         assert!(
-            !server.actor_id_index.read().await.contains_key(&actor_id),
-            "connection cleanup should clear the old actor index"
+            !server.actr_id_index.read().await.contains_key(&actr_id),
+            "connection cleanup should clear the old actr index"
         );
     }
 
     #[tokio::test]
     async fn test_relay_source_connection_status_allows_current_client() {
         let server = create_test_server_handle();
-        let actor_id = create_test_actr_id(1);
+        let actr_id = create_test_actr_id(1);
 
         server.clients.write().await.insert(
             "client".to_string(),
-            create_test_client_with_id("client", actor_id.clone(), None),
+            create_test_client_with_id("client", actr_id.clone(), None),
         );
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
-            .insert(actor_id.clone(), "client".to_string());
+            .insert(actr_id.clone(), "client".to_string());
 
         assert_eq!(
-            relay_source_connection_status("client", &actor_id, &server).await,
+            relay_source_connection_status("client", &actr_id, &server).await,
             RelaySourceConnectionStatus::Current
         );
     }
@@ -3722,27 +3710,27 @@ mod tests {
     #[tokio::test]
     async fn test_relay_source_connection_status_rejects_displaced_client() {
         let server = create_test_server_handle();
-        let actor_id = create_test_actr_id(1);
+        let actr_id = create_test_actr_id(1);
 
         {
             let mut clients = server.clients.write().await;
             clients.insert(
                 "old-client".to_string(),
-                create_test_client_with_id("old-client", actor_id.clone(), None),
+                create_test_client_with_id("old-client", actr_id.clone(), None),
             );
             clients.insert(
                 "new-client".to_string(),
-                create_test_client_with_id("new-client", actor_id.clone(), None),
+                create_test_client_with_id("new-client", actr_id.clone(), None),
             );
         }
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
-            .insert(actor_id.clone(), "new-client".to_string());
+            .insert(actr_id.clone(), "new-client".to_string());
 
         assert_eq!(
-            relay_source_connection_status("old-client", &actor_id, &server).await,
+            relay_source_connection_status("old-client", &actr_id, &server).await,
             RelaySourceConnectionStatus::Displaced {
                 current_client_id: "new-client".to_string()
             }
@@ -3750,24 +3738,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_relay_source_connection_status_rejects_actor_mismatch() {
+    async fn test_relay_source_connection_status_rejects_actr_mismatch() {
         let server = create_test_server_handle();
-        let client_actor = create_test_actr_id(1);
+        let client_actr = create_test_actr_id(1);
         let relay_source = create_test_actr_id(2);
 
         server.clients.write().await.insert(
             "client".to_string(),
-            create_test_client_with_id("client", client_actor, None),
+            create_test_client_with_id("client", client_actr, None),
         );
         server
-            .actor_id_index
+            .actr_id_index
             .write()
             .await
             .insert(relay_source.clone(), "client".to_string());
 
         assert_eq!(
             relay_source_connection_status("client", &relay_source, &server).await,
-            RelaySourceConnectionStatus::ClientActorMismatch
+            RelaySourceConnectionStatus::ClientActrMismatch
         );
     }
 
@@ -3781,7 +3769,7 @@ mod tests {
                 None,
                 None,
                 true,
-                "Neither has preference, use ActorId reverse order",
+                "Neither has preference, use ActrId reverse order",
             ),
             (
                 2,
@@ -3805,7 +3793,7 @@ mod tests {
                 Some("answer"),
                 Some("answer"),
                 true,
-                "Both prefer answer, fall back to ActorId reverse order",
+                "Both prefer answer, fall back to ActrId reverse order",
             ),
             (
                 1,
@@ -3901,7 +3889,7 @@ mod tests {
             client_id.to_string(),
             ClientConnection {
                 id: client_id.to_string(),
-                actor_id: None,
+                actr_id: None,
                 credential: None,
                 egress,
                 client_ip: None,
@@ -4004,7 +3992,7 @@ mod tests {
             (egress, data_rx, control_rx)
         };
 
-        // Replaced by a new connection of the same actor.
+        // Replaced by a new connection of the same actr.
         let (replaced, data_rx, control_rx) = full_control_queue();
         close_stale_clients(
             vec![StaleClient {
@@ -4028,20 +4016,20 @@ mod tests {
         .expect("the write task ends although the replaced client never reads or speaks");
 
         // Its Realm retired.
-        let actor = create_test_actr_id(1);
+        let actr = create_test_actr_id(1);
         let (retired, _data_rx, _control_rx) = full_control_queue();
         server.clients.write().await.insert(
             "retired".to_string(),
             ClientConnection {
                 id: "retired".to_string(),
-                actor_id: Some(actor.clone()),
+                actr_id: Some(actr.clone()),
                 credential: None,
                 egress: retired.clone(),
                 client_ip: None,
                 webrtc_role: None,
             },
         );
-        retire_realm(&server, &actor.realm).await;
+        retire_realm(&server, &actr.realm).await;
         assert!(retired.closed.is_cancelled());
 
         // A Close frame that fits is sent instead, and ends the connection.
@@ -4189,12 +4177,12 @@ mod tests {
 
     mod relay {
         use super::*;
-        use actr_protocol::actor_key_proof::{
-            ActorKeyProofOperation, sign_actor_key_proof, verify_actor_key_proof,
+        use actr_protocol::actr_key_proof::{
+            ActrKeyProofOperation, sign_actr_key_proof, verify_actr_key_proof,
         };
         use actr_protocol::{IdentityClaims, RegisterRequest};
         use ed25519_dalek::{Signer, SigningKey};
-        use platform::realm::acl::ActorAcl;
+        use platform::realm::acl::ActrAcl;
         use serial_test::serial;
         use tokio::sync::OnceCell;
 
@@ -4247,13 +4235,13 @@ mod tests {
                 if RealmEntity::get(REALM).await.unwrap().is_none() {
                     RealmEntity::create(REALM.to_string()).await.unwrap();
                 }
-                let rule = ActorAcl::new(
+                let rule = ActrAcl::new(
                     REALM.to_string(),
                     edge().to_string_repr(),
                     worker().to_string_repr(),
                     true,
                 );
-                ActorAcl::replace_for_target(REALM, &worker().to_string_repr(), &[rule])
+                ActrAcl::replace_for_target(REALM, &worker().to_string_repr(), &[rule])
                     .await
                     .unwrap();
                 dir
@@ -4311,33 +4299,33 @@ mod tests {
             }
         }
 
-        fn credential(actor: &ActrId, actor_type: ActrType) -> AIdCredential {
-            let actor_key = SigningKey::from_bytes(&[(actor.serial_number as u8) ^ 0xa5; 32]);
+        fn credential(actr: &ActrId, actr_type: ActrType) -> AIdCredential {
+            let actr_key = SigningKey::from_bytes(&[(actr.serial_number as u8) ^ 0xa5; 32]);
             let mut registration = RegisterRequest {
                 realm: REALM.to_string(),
-                actr_type: actor_type.clone(),
+                actr_type: actr_type.clone(),
                 ..Default::default()
             };
-            sign_actor_key_proof(
+            sign_actr_key_proof(
                 &mut registration,
-                ActorKeyProofOperation::Register,
-                &actor_key,
+                ActrKeyProofOperation::Register,
+                &actr_key,
             );
-            verify_actor_key_proof(&registration, ActorKeyProofOperation::Register).unwrap();
+            verify_actr_key_proof(&registration, ActrKeyProofOperation::Register).unwrap();
             let claims = IdentityClaims {
                 realm: REALM.to_string(),
-                actor_id: actor.to_string_repr(),
+                actr_id: actr.to_string_repr(),
                 expires_at: now() + 3600,
                 protocol_version: 1,
                 issuer: REALM.to_string(),
                 provider: "provider.example".to_string(),
                 audience: "actr.signaling".to_string(),
-                actor_type,
+                actr_type,
                 member: "member-1".to_string(),
                 client_key: "0000000000000000".to_string(),
                 role: actr_protocol::MemberRole::Owner as i32,
                 development: None,
-                actor_public_key: registration.actor_public_key.clone(),
+                actr_public_key: registration.actr_public_key.clone(),
             };
             let bytes = claims.encode_to_vec();
             AIdCredential {
@@ -4361,7 +4349,7 @@ mod tests {
                 client_id.to_string(),
                 ClientConnection {
                     id: client_id.to_string(),
-                    actor_id: Some(id.clone()),
+                    actr_id: Some(id.clone()),
                     credential: None,
                     egress,
                     client_ip: None,
@@ -4369,7 +4357,7 @@ mod tests {
                 },
             );
             server
-                .actor_id_index
+                .actr_id_index
                 .write()
                 .await
                 .insert(id.clone(), client_id.to_string());
@@ -4380,12 +4368,12 @@ mod tests {
             }
         }
 
-        async fn register(server: &SignalingServerHandle, id: &ActrId, actor_type: ActrType) {
+        async fn register(server: &SignalingServerHandle, id: &ActrId, actr_type: ActrType) {
             server
-                .actor_registry
+                .actr_registry
                 .write()
                 .await
-                .register_service(id.clone(), actor_type, "svc".to_string(), vec![], None)
+                .register_service(id.clone(), actr_type, "svc".to_string(), vec![], None)
                 .unwrap();
         }
 
@@ -4494,7 +4482,7 @@ mod tests {
 
         #[tokio::test]
         #[serial]
-        async fn envelopes_naming_another_actor_or_realm_are_rejected() {
+        async fn envelopes_naming_another_actr_or_realm_are_rejected() {
             setup().await;
             let server = create_test_server_handle();
             let mut source = connect(&server, 1, "source").await;
@@ -4524,7 +4512,7 @@ mod tests {
                         actr_protocol::DiscoveryRequest::default(),
                     )),
                 }),
-                // Another Actor of the same Realm, with its own valid credential.
+                // Another Actr of the same Realm, with its own valid credential.
                 signaling_envelope::Flow::ActrToServer(ActrToSignaling {
                     source: target.id.clone(),
                     credential: credential(&target.id, worker()),
@@ -4550,13 +4538,13 @@ mod tests {
             let realm = "replaced@example.com";
             RealmEntity::create(realm.to_string()).await.unwrap();
             let server = create_test_server_handle();
-            let actor = ActrId {
+            let actr = ActrId {
                 serial_number: 1,
                 realm: realm.to_string(),
             };
             server.clients.write().await.insert(
                 "old".to_string(),
-                create_test_client_with_id("old", actor, None),
+                create_test_client_with_id("old", actr, None),
             );
 
             // A configuration reload cancels this server; its connection stays.

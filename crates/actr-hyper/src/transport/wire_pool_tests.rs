@@ -516,7 +516,7 @@ async fn add_connection_success_becomes_ready_and_broadcasts() {
     assert!(pool.has_live_candidate(&[ConnType::WebSocket]).await);
 }
 
-// ── SecureActorChannel Verified gate ─────────────────────────────────────
+// ── SecureActrChannel Verified gate ─────────────────────────────────────
 // A wire whose secure channel is not `Verified` must not surface as ready,
 // even after `connect()` succeeds. Proves the gate is real, not inert.
 

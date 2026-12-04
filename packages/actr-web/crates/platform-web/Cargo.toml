@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Web platform implementation for Actor-RTC (Service Worker / DOM)"
+description = "Web platform implementation for Actr (Service Worker / DOM)"
 
 [dependencies]
 # Platform traits (trait definitions we implement)

@@ -1,4 +1,4 @@
-//! {{PROJECT_NAME}} — package-backed Actor-RTC EchoService workload
+//! {{PROJECT_NAME}} — package-backed Actr EchoService workload
 //!
 //! Run `actr gen -l rust` to create `src/generated/` from `protos/local/echo.proto`.
 
@@ -23,9 +23,9 @@ pub mod generated_stub {
         }
     }
 
-    pub mod echo_actor {
+    pub mod echo_actr {
         use actr_framework::Context;
-        use actr_protocol::{ActorResult, PayloadType, RpcRequest};
+        use actr_protocol::{ActrResult, PayloadType, RpcRequest};
         use async_trait::async_trait;
 
         use super::echo::{EchoRequest, EchoResponse};
@@ -45,13 +45,13 @@ pub mod generated_stub {
         #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
         #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
         pub trait EchoServiceHandler: actr_framework::MaybeSendSync + 'static {
-            async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActorResult<EchoResponse>;
+            async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActrResult<EchoResponse>;
         }
     }
 
     pub mod actr_dispatch {
         use actr_framework::{Context, MessageDispatcher, Workload};
-        use actr_protocol::{ActorResult, ActrError, RpcEnvelope};
+        use actr_protocol::{ActrResult, ActrError, RpcEnvelope};
         use async_trait::async_trait;
         use bytes::Bytes;
         use prost::Message as ProstMessage;
@@ -72,7 +72,7 @@ pub mod generated_stub {
                 &self,
                 req: EchoRequest,
                 ctx: &C,
-            ) -> ActorResult<EchoResponse>;
+            ) -> ActrResult<EchoResponse>;
         }
 
         pub struct ActrWorkload<H: ActrDispatchHandler>(pub H);
@@ -94,7 +94,7 @@ pub mod generated_stub {
                 workload: &Self::Workload,
                 envelope: RpcEnvelope,
                 ctx: &C,
-            ) -> ActorResult<Bytes> {
+            ) -> ActrResult<Bytes> {
                 match envelope.route_key.as_str() {
                     "echo.EchoService.Echo" => {
                         let payload = envelope.payload.as_ref().ok_or_else(|| {
@@ -124,17 +124,17 @@ pub mod generated_stub {
 
     pub mod actr_handler {
         use actr_framework::Context;
-        use actr_protocol::ActorResult;
+        use actr_protocol::ActrResult;
         use async_trait::async_trait;
 
         use super::actr_dispatch::ActrDispatchHandler;
         use super::echo::{EchoRequest, EchoResponse};
 
-        pub struct ActrHandler<EchoServiceHandler: super::echo_actor::EchoServiceHandler> {
+        pub struct ActrHandler<EchoServiceHandler: super::echo_actr::EchoServiceHandler> {
             pub echo_service: EchoServiceHandler,
         }
 
-        impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler>
+        impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler>
             ActrHandler<EchoServiceHandler>
         {
             pub fn new(echo_service: EchoServiceHandler) -> Self {
@@ -142,21 +142,21 @@ pub mod generated_stub {
             }
         }
 
-        impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler>
+        impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler>
             super::actr_dispatch::private::Sealed for ActrHandler<EchoServiceHandler>
         {
         }
 
         #[cfg_attr(target_arch = "wasm32", async_trait(?Send))]
         #[cfg_attr(not(target_arch = "wasm32"), async_trait)]
-        impl<EchoServiceHandler: super::echo_actor::EchoServiceHandler> ActrDispatchHandler
+        impl<EchoServiceHandler: super::echo_actr::EchoServiceHandler> ActrDispatchHandler
             for ActrHandler<EchoServiceHandler>
         {
             async fn echo_service_echo<C: Context>(
                 &self,
                 req: EchoRequest,
                 ctx: &C,
-            ) -> ActorResult<EchoResponse> {
+            ) -> ActrResult<EchoResponse> {
                 self.echo_service.echo(req, ctx).await
             }
         }

@@ -63,7 +63,7 @@ use tokio::sync::{Mutex, RwLock, mpsc};
 /// Host Transport - manages intra-process transport (mpsc channels)
 ///
 /// # Design Philosophy
-/// - **Guest <-> Shell communication bridge** (not for arbitrary Actor-to-Actor communication)
+/// - **Guest <-> Shell communication bridge** (not for arbitrary Actr-to-Actr communication)
 /// - **Reliable is mandatory, others are created on-demand**
 /// - **Dynamic multi-channel management**: HashMap<String, Channel>
 /// - **Bi-directional sharing**: Shell and Guest share the same Manager
@@ -122,7 +122,7 @@ impl HostTransport {
     /// Create new instance (only creates Reliable channel, others are lazy-initialized)
     ///
     /// HostTransport manages intra-process communication channels between Guest and Shell.
-    /// It does not need ActorId as all communication is within a single process.
+    /// It does not need ActrId as all communication is within a single process.
     pub fn new() -> Self {
         let (reliable_tx, reliable_rx) = mpsc::channel(1024);
 
@@ -332,7 +332,7 @@ impl HostTransport {
         payload_type: PayloadType,
         identifier: Option<String>,
         envelope: RpcEnvelope,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         let deadline = RpcDeadline::from_timeout_ms(envelope.timeout_ms)?;
         self.send_request_until(payload_type, identifier, envelope, deadline)
             .await
@@ -347,7 +347,7 @@ impl HostTransport {
         identifier: Option<String>,
         envelope: RpcEnvelope,
         deadline: RpcDeadline,
-    ) -> actr_protocol::ActorResult<Bytes> {
+    ) -> actr_protocol::ActrResult<Bytes> {
         deadline.ensure_remaining()?;
         let request_id = envelope.request_id.clone();
         let mut submitted = false;

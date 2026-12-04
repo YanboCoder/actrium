@@ -1,9 +1,9 @@
 //! Echo service implementation
 
 use crate::generated::echo::{EchoRequest, EchoResponse};
-use crate::generated::echo_actor::EchoServiceHandler;
+use crate::generated::echo_actr::EchoServiceHandler;
 use actr_framework::Context;
-use actr_protocol::ActorResult;
+use actr_protocol::ActrResult;
 use async_trait::async_trait;
 use tracing::info;
 
@@ -18,7 +18,7 @@ impl EchoService {
 
 #[async_trait]
 impl EchoServiceHandler for EchoService {
-    async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActorResult<EchoResponse> {
+    async fn echo<C: Context>(&self, req: EchoRequest, ctx: &C) -> ActrResult<EchoResponse> {
         info!(
             "📨 Received Echo request: message='{}', request_id={}",
             req.message,

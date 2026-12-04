@@ -39,7 +39,7 @@ curl -o GeoLite2-City.tar.gz \
 tar -xzf GeoLite2-City.tar.gz --strip-components=1 -C data/geoip/ "*/GeoLite2-City.mmdb"
 ```
 
-#### 3. Use in Actor
+#### 3. Use in Actr
 
 ```rust
 use actr_framework::util::geoip::GeoIpService;
@@ -131,7 +131,7 @@ impl MyService {
 impl Workload for MyService {
     type Dispatcher = MyServiceDispatcher;
 
-    async fn on_start<C: Context>(&mut self, ctx: &C) -> ActorResult<()> {
+    async fn on_start<C: Context>(&mut self, ctx: &C) -> ActrResult<()> {
         // Get coordinates
         let location = self.get_my_location();
         let actr_type = ActrType::from_string_repr("acme.example/my-service@1.0.0")?;
@@ -212,8 +212,8 @@ When `geoip` feature is disabled:
 
 ### Best Practices
 
-1. **Initialization Timing** - Initialize GeoIpService at Actor startup (not on every lookup)
-2. **Error Handling** - Log database load failures but do not prevent Actor startup
+1. **Initialization Timing** - Initialize GeoIpService at Actr startup (not on every lookup)
+2. **Error Handling** - Log database load failures but do not prevent Actr startup
 3. **Fallback Strategy** - Use coordinates from configuration file on lookup failure
 4. **Database Updates** - Update GeoLite2 database monthly (MaxMind updates weekly)
 

@@ -154,7 +154,7 @@ impl CliConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PublisherConfig {
-    /// Default publisher name for generated actor types (e.g., "acme")
+    /// Default publisher name for generated actr types (e.g., "acme")
     pub name: Option<String>,
 
     /// Path to the signing keychain JSON file (supports `~` expansion)
@@ -221,11 +221,11 @@ pub struct NetworkConfig {
     /// Issuer endpoint for CLI discovery
     pub issuer_endpoint: Option<String>,
 
-    /// Realm name `<realm_id>@<domain>` for CLI temporary actor registration
+    /// Realm name `<realm_id>@<domain>` for CLI temporary actr registration
     pub realm: Option<String>,
 
     /// Realm client key file from `actr realm join`, which signs the CLI
-    /// actor's Issuer requests (supports `~` expansion)
+    /// actr's Issuer requests (supports `~` expansion)
     pub realm_client_key: Option<String>,
 }
 

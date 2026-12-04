@@ -38,7 +38,7 @@ Use the regular Loran executable and the existing configuration schema.
 `ice.example.toml` enables only UDP STUN/TURN (`enable = 6`), disables both
 control endpoints, and omits `[bind.http]`. In this configuration the process
 starts neither an HTTP listener nor a database and needs no Issuer, signaling
-service, actor identity, SQLite path, or internal service shared key.
+service, actr identity, SQLite path, or internal service shared key.
 
 Build the `loran-server` package and run its `loran` executable:
 
@@ -100,9 +100,9 @@ requests through TURN. Disabling both control endpoints and omitting
 without HTTP or a database.
 `turn.relay_port_range` is now enforced instead of ignored.
 
-The Issuer generates Realm-, provider-, Actor- and client-key-scoped TURN
+The Issuer generates Realm-, provider-, Actr- and client-key-scoped TURN
 credentials for composed deployments. The TURN adapter checks the active Realm
-and Actor binding and closes their allocations when authorization is revoked.
+and Actr binding and closes their allocations when authorization is revoked.
 Native and browser consumers update the credentials of existing peer connection
 configurations and use the newest credentials for future connections. An ICE
 restart creates a new allocation rather than changing the username of an
@@ -151,12 +151,12 @@ design](../../docs/actr/wss-relay-design.zh.md) for framing and readiness.
 For a composed Actrium deployment, set bit 32 and `[relay] auth = "aid"`
 (the default). The adapter verifies short-lived Realm Issuer-signed,
 relay-scoped identity certificates and a private admission secret bound to each
-certificate. It binds the canonical identity, Actor type and Realm client key
-to routing endpoints, enforces expiry and checks the Realm Actor ACL before
-pairing peers. It checks current Realm and Actor authorization and closes affected sessions on
+certificate. It binds the canonical identity, Actr type and Realm client key
+to routing endpoints, enforces expiry and checks the Realm Actr ACL before
+pairing peers. It checks current Realm and Actr authorization and closes affected sessions on
 revocation. Ordinary signaling AId bearers are rejected and are never sent to
 the relay. The adapter uses the same Realm-scoped trusted-key cache as
-signaling. The generic relay core contains no Actor identity, Issuer, discovery,
+signaling. The generic relay core contains no Actr identity, Issuer, discovery,
 or workload logic. Static-token deployments
 serve generic clients implementing the versioned subprotocol; this is not a
 standard TURN endpoint.

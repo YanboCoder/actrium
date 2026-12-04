@@ -33,7 +33,7 @@ pub struct SignalingState {
     pub server: Arc<SignalingServer>,
     /// Service-level counters for metrics collection.
     pub counters: Option<Arc<ServiceCounters>>,
-    /// When true, require actor_id/token query params and validate credentials
+    /// When true, require actr_id/token query params and validate credentials
     /// before upgrading the WebSocket connection. Production routers set this
     /// to true; the bare `create_signaling_router()` helper leaves it false.
     pub require_url_auth: bool,
@@ -100,8 +100,8 @@ pub async fn create_signaling_router_with_config_and_counters(
     let mut server = SignalingServer::with_egress_config(egress_config);
     server.provider_id = config.authority.provider_id().map_err(anyhow::Error::msg)?;
 
-    // Initialize ActorRegistry persistent cache (for restart recovery)
-    let cache_ttl_secs = crate::actor_registry_storage::DEFAULT_SERVICE_TTL_SECS;
+    // Initialize ActrRegistry persistent cache (for restart recovery)
+    let cache_ttl_secs = crate::actr_registry_storage::DEFAULT_SERVICE_TTL_SECS;
 
     if !config.sqlite_path.exists() {
         std::fs::create_dir_all(&config.sqlite_path).with_context(|| {
@@ -113,7 +113,7 @@ pub async fn create_signaling_router_with_config_and_counters(
     }
     let cache_db_file = config.sqlite_path.join("signaling_cache.db");
 
-    match crate::actor_registry_storage::ActorRegistryStorage::new(
+    match crate::actr_registry_storage::ActrRegistryStorage::new(
         &cache_db_file,
         Some(cache_ttl_secs),
     )
@@ -122,13 +122,13 @@ pub async fn create_signaling_router_with_config_and_counters(
         Ok(storage) => {
             let storage_arc = Arc::new(storage);
             platform::recording::info!(
-                "✅ ActorRegistry cache initialized at: {}",
+                "✅ ActrRegistry cache initialized at: {}",
                 cache_db_file.display()
             );
 
-            // Set storage on ActorRegistry
+            // Set storage on ActrRegistry
             {
-                let mut registry = server.actor_registry.write().await;
+                let mut registry = server.actr_registry.write().await;
                 registry.set_storage(storage_arc.clone());
 
                 // Restore service list from cache
@@ -179,20 +179,20 @@ pub async fn create_signaling_router_with_config_and_counters(
             });
         }
         Err(e) => {
-            platform::recording::warn!("⚠️  Failed to initialize ActorRegistry cache: {:?}", e);
+            platform::recording::warn!("⚠️  Failed to initialize ActrRegistry cache: {:?}", e);
             platform::recording::warn!(
                 "    Service discovery will work but won't survive restarts"
             );
         }
     }
 
-    // Start the periodic cleanup task for the ActorRegistry memory table (cleanup expired services, avoid stale connections)
+    // Start the periodic cleanup task for the ActrRegistry memory table (cleanup expired services, avoid stale connections)
     {
-        let registry_for_cleanup = server.actor_registry.clone();
+        let registry_for_cleanup = server.actr_registry.clone();
         let cancel_for_registry = cancel.clone();
         tokio::spawn(async move {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(
-                crate::actor_registry::CLEANUP_INTERVAL_SECS,
+                crate::actr_registry::CLEANUP_INTERVAL_SECS,
             ));
             loop {
                 tokio::select! {
@@ -287,7 +287,7 @@ async fn websocket_handler(
 
     // URL-based credential validation (production path)
     let url_identity = if state.require_url_auth {
-        let (actor_id, credential) = match parse_url_identity(&params) {
+        let (actr_id, credential) = match parse_url_identity(&params) {
             Ok(identity) => identity,
             Err(e) => {
                 platform::recording::warn!(
@@ -299,26 +299,26 @@ async fn websocket_handler(
             }
         };
 
-        let (actor_type, client_key) = match AIdCredentialValidator::check(
+        let (actr_type, client_key) = match AIdCredentialValidator::check(
             &credential,
-            &actor_id.realm,
+            &actr_id.realm,
             &state.server.provider_id,
             "actr.signaling",
         )
         .await
         {
             Ok((claims, _in_tolerance)) => {
-                let expected_actor_id = actor_id.to_string_repr();
-                if claims.actor_id != expected_actor_id {
+                let expected_actr_id = actr_id.to_string_repr();
+                if claims.actr_id != expected_actr_id {
                     platform::recording::warn!(
-                        "🚫 WebSocket credential does not match actor_id: ip={} claim_actor_id={} query_actor_id={}",
+                        "🚫 WebSocket credential does not match actr_id: ip={} claim_actr_id={} query_actr_id={}",
                         client_ip,
-                        claims.actor_id,
-                        expected_actor_id
+                        claims.actr_id,
+                        expected_actr_id
                     );
                     return axum::http::StatusCode::UNAUTHORIZED.into_response();
                 }
-                (claims.actor_type, claims.client_key)
+                (claims.actr_type, claims.client_key)
             }
             Err(e) => {
                 platform::recording::warn!(
@@ -331,7 +331,7 @@ async fn websocket_handler(
         };
 
         // Only a Realm that is served accepts connections.
-        if let Err(e) = RealmEntity::validate_realm(&actor_id.realm).await {
+        if let Err(e) = RealmEntity::validate_realm(&actr_id.realm).await {
             let (code, message) = RealmEntity::map_validation_error(e);
             platform::recording::warn!(
                 "🚫 WebSocket Realm refused: ip={} reason={}",
@@ -343,37 +343,37 @@ async fn websocket_handler(
                 .into_response();
         }
 
-        // A disabled Actor (revoked, or its Realm client key revoked) does
+        // A disabled Actr (revoked, or its Realm client key revoked) does
         // not connect again, nor does a credential of a key a reissue moved
-        // the Actor from.
-        match platform::realm::membership::credential_refused(&actor_id, &client_key).await {
+        // the Actr from.
+        match platform::realm::membership::credential_refused(&actr_id, &client_key).await {
             Ok(false) => {}
             Ok(true) => {
                 platform::recording::warn!(
-                    "🚫 WebSocket Actor refused: ip={} actor={} is disabled or its credential key was replaced",
+                    "🚫 WebSocket Actr refused: ip={} actr={} is disabled or its credential key was replaced",
                     client_ip,
-                    actor_id.to_string_repr()
+                    actr_id.to_string_repr()
                 );
                 return axum::http::StatusCode::FORBIDDEN.into_response();
             }
             Err(e) => {
-                platform::recording::warn!("WebSocket Actor state lookup failed: {}", e);
+                platform::recording::warn!("WebSocket Actr state lookup failed: {}", e);
                 return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
         }
 
-        Some((actor_id, actor_type, credential))
+        Some((actr_id, actr_type, credential))
     } else {
         // The bare router is an in-process integration fixture: it skips
         // credential validation, but still binds a syntactically valid URL
-        // identity (with the Actor type read from the unverified claims) so
+        // identity (with the Actr type read from the unverified claims) so
         // the production relay path can address the connection.
         // Production always uses `require_url_auth=true` above.
         parse_url_identity(&params)
             .ok()
-            .and_then(|(actor_id, credential)| {
+            .and_then(|(actr_id, credential)| {
                 let claims = IdentityClaims::decode(credential.claims.as_ref()).ok()?;
-                Some((actor_id, claims.actor_type, credential))
+                Some((actr_id, claims.actr_type, credential))
             })
     };
 
@@ -451,11 +451,11 @@ async fn handle_websocket(
 fn parse_url_identity(
     params: &HashMap<String, String>,
 ) -> std::result::Result<(ActrId, AIdCredential), String> {
-    let actor_str = params
-        .get("actor_id")
-        .ok_or_else(|| "missing actor_id".to_string())?;
-    let actor_id =
-        ActrId::from_string_repr(actor_str).map_err(|e| format!("invalid actor_id: {e}"))?;
+    let actr_str = params
+        .get("actr_id")
+        .ok_or_else(|| "missing actr_id".to_string())?;
+    let actr_id =
+        ActrId::from_string_repr(actr_str).map_err(|e| format!("invalid actr_id: {e}"))?;
 
     let key_id = params
         .get("key_id")
@@ -477,7 +477,7 @@ fn parse_url_identity(
         .map_err(|e| format!("invalid signature base64: {e}"))?;
 
     Ok((
-        actor_id,
+        actr_id,
         AIdCredential {
             key_id,
             claims: claims.into(),

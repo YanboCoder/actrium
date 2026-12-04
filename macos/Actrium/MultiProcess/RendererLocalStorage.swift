@@ -123,7 +123,7 @@ final class RendererLocalStorage {
                 return GuestLocalStorageReply(id: call.id, error: "The local storage document changed.", errorCode: call.operation == .getItem ? nil : .outcomeUnknown)
             }
             return GuestLocalStorageReply(id: call.id, value: value)
-        } catch GuestStorageDatabaseError.expiredBeforeStart {
+        } catch GuestStorageDatabaseError.expiredBeforeStart, GuestLocalStorageError.ExpiredBeforeStart {
             return .expiredBeforeStart(id: call.id)
         } catch GuestStorageDatabaseError.busy {
             return GuestLocalStorageReply(id: call.id, error: "Too many pending local storage operations.")
@@ -144,36 +144,76 @@ final class RendererLocalStorage {
 
     private func execute(_ call: GuestLocalStorageCall, origin: String, principal: String, publisherIdentity: String?, deadline: UInt64) async throws -> String? {
         try await databaseAccess.run(deadline: deadline) { store in
-            let current = try store.resolveSignedOrigin(origin: principal, publisherIdentity: publisherIdentity, migrationApproval: nil)
+            let mutation = try Self.mutation(for: call)
+            if let publisherIdentity {
+                let expiry = StorageDeadline(uptimeNanoseconds: deadline)
+                if let mutation {
+                    try store.writeAuthorized(
+                        origin: origin, principal: principal, publisherIdentity: publisherIdentity,
+                        mutation: mutation, deadline: expiry
+                    )
+                    return nil
+                }
+                return try store.readAuthorized(
+                    origin: origin, principal: principal, publisherIdentity: publisherIdentity,
+                    key: call.key, deadline: expiry
+                )
+            }
+            let current = try store.authorizedSignedOrigin(origin: principal, publisherIdentity: publisherIdentity)
             guard current == origin else {
                 throw GuestLocalStorageError.InvalidPublisher(message: "The storage identity changed.")
             }
             guard DispatchTime.now().uptimeNanoseconds < deadline else { throw GuestStorageDatabaseError.expiredBeforeStart }
-            return try Self.executeSynchronously(call, origin: origin, store: store)
+            return try Self.executeSynchronously(mutation, key: call.key, origin: origin, store: store)
         }
     }
 
-    private nonisolated static func executeSynchronously(
-        _ call: GuestLocalStorageCall, origin: String, store: GuestLocalStorage
-    ) throws -> String? {
+    private nonisolated final class StorageDeadline: GuestLocalStorageDeadline {
+        let uptimeNanoseconds: UInt64
+
+        init(uptimeNanoseconds: UInt64) {
+            self.uptimeNanoseconds = uptimeNanoseconds
+        }
+
+        func expired() -> Bool {
+            DispatchTime.now().uptimeNanoseconds >= uptimeNanoseconds
+        }
+    }
+
+    private nonisolated static func mutation(for call: GuestLocalStorageCall) throws -> GuestLocalStorageMutation? {
         switch call.operation {
         case .getItem:
-            return try store.getItem(origin: origin, key: call.key)
+            return nil
         case .setItem:
             guard let value = call.value else {
                 throw GuestLocalStorageError.InvalidValue(message: "Invalid local storage arguments.")
             }
-            try store.setItem(origin: origin, key: call.key, value: value)
+            return .set(key: call.key, value: value)
         case .removeItem:
-            try store.removeItem(origin: origin, key: call.key)
+            return .remove(key: call.key)
         case .replaceItems:
             guard let replacement = call.replacement else {
                 throw GuestLocalStorageError.InvalidValue(message: "Invalid local storage replacement.")
             }
-            try store.replaceItems(
-                origin: origin, key: call.key, expected: replacement.expected,
-                remove: replacement.remove, set: replacement.set.map { GuestLocalStorageItem(key: $0.key, value: $0.value) }
+            return .replace(
+                key: call.key, expected: replacement.expected, remove: replacement.remove,
+                set: replacement.set.map { GuestLocalStorageItem(key: $0.key, value: $0.value) }
             )
+        }
+    }
+
+    private nonisolated static func executeSynchronously(
+        _ mutation: GuestLocalStorageMutation?, key: String, origin: String, store: GuestLocalStorage
+    ) throws -> String? {
+        switch mutation {
+        case nil:
+            return try store.getItem(origin: origin, key: key)
+        case let .set(key, value):
+            try store.setItem(origin: origin, key: key, value: value)
+        case let .remove(key):
+            try store.removeItem(origin: origin, key: key)
+        case let .replace(key, expected, remove, set):
+            try store.replaceItems(origin: origin, key: key, expected: expected, remove: remove, set: set)
         }
         return nil
     }

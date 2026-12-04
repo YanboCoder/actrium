@@ -31,8 +31,8 @@ ACTR_TARGET_DIR="$E2E_TARGET_ROOT/actr-cli"
 TEMP_SERVICE_TARGET_DIR="$E2E_TARGET_ROOT/temp-service"
 
 REALM_NAME_PREFIX="kotlin-echo-app"
-SERVICE_ACTOR="EchoService"
-APP_ACTOR="KotlinEchoApp"
+SERVICE_ACTR="EchoService"
+APP_ACTR="KotlinEchoApp"
 APP_VERSION="0.1.0"
 APPLICATION_ID="io.actrium.kotlinechoapp"
 SHORT_BACKGROUND_SECONDS="${SHORT_BACKGROUND_SECONDS:-5}"
@@ -108,22 +108,22 @@ scaffold_echo_service() {
 
 # Write the client manifest.toml — per actr-kt-migration §2.1 this file carries
 # ONLY [package] (app ActrType) + [dependencies]. Connection config + ACL live in
-# actr.toml (render_linked_client_config). [package].name is the app actor name so
-# resolveManifestPackageActrType yields ${PUBLISHER}/${APP_ACTOR}@${APP_VERSION}.
+# actr.toml (render_linked_client_config). [package].name is the app actr name so
+# resolveManifestPackageActrType yields ${PUBLISHER}/${APP_ACTR}@${APP_VERSION}.
 write_client_manifest() {
     section "📝 Writing Kotlin client manifest.toml"
-    local acl_type="${PUBLISHER}/${SERVICE_ACTOR}@${SERVICE_VERSION}"
+    local acl_type="${PUBLISHER}/${SERVICE_ACTR}@${SERVICE_VERSION}"
     cat >"$TMP_APP_DIR/manifest.toml" <<EOF
 edition = 1
 
 [package]
-name = "${APP_ACTOR}"
+name = "${APP_ACTR}"
 publisher = "${PUBLISHER}"
 version = "${APP_VERSION}"
 description = "Actrium Kotlin EchoApp e2e client"
 
 [dependencies]
-${SERVICE_ACTOR} = { actr_type = "${acl_type}" }
+${SERVICE_ACTR} = { actr_type = "${acl_type}" }
 EOF
     success "Client manifest.toml written (dep ${acl_type})"
 }
@@ -133,10 +133,10 @@ EOF
 # reads the same alias from manifest.toml; no runtime lock is needed.
 seed_client_protos() {
     section "📄 Seeding client protos"
-    mkdir -p "$TMP_APP_DIR/protos/remote/${SERVICE_ACTOR}"
+    mkdir -p "$TMP_APP_DIR/protos/remote/${SERVICE_ACTR}"
     cp "$REPO_ROOT/tests/e2e/actr/package-runtime-echo/proto/echo.proto" \
-       "$TMP_APP_DIR/protos/remote/${SERVICE_ACTOR}/echo.proto"
-    success "Remote echo.proto written for dependency alias ${SERVICE_ACTOR}"
+       "$TMP_APP_DIR/protos/remote/${SERVICE_ACTR}/echo.proto"
+    success "Remote echo.proto written for dependency alias ${SERVICE_ACTR}"
 }
 
 # Drop the correct linked-mode instrumentation test into the scaffolded app,
@@ -169,8 +169,8 @@ HOST_TARGET="$(rustc -vV | awk '/host:/ {print $2}')"
 
 section "🧪 Kotlin EchoApp E2E"
 echo "Run directory:  $RUN_DIR"
-echo "Service actor:  ${PUBLISHER}:${SERVICE_ACTOR}"
-echo "App actor:      ${PUBLISHER}/${APP_ACTOR}@${APP_VERSION}"
+echo "Service actr:  ${PUBLISHER}:${SERVICE_ACTR}"
+echo "App actr:      ${PUBLISHER}/${APP_ACTR}@${APP_VERSION}"
 echo "Loran binary:  $LORAN_BIN"
 echo "Host target:    $HOST_TARGET"
 
@@ -209,16 +209,16 @@ provision_publisher_keychain
 
 # Phase 2: scaffold, build, and verify the Rust EchoService.
 scaffold_echo_service
-build_service_package "$TMP_SERVICE_DIR" "$SERVICE_ACTOR" "$SERVICE_VERSION"
+build_service_package "$TMP_SERVICE_DIR" "$SERVICE_ACTR" "$SERVICE_VERSION"
 
 # Phase 3: start the EchoService host and wait for registration.
-run_server_host "$SERVICE_PACKAGE" "${PUBLISHER}/${APP_ACTOR}@${APP_VERSION}" "kotlin-echo-server"
-check_service_ready "$SERVICE_ACTOR"
+run_server_host "$SERVICE_PACKAGE" "${PUBLISHER}/${APP_ACTR}@${APP_VERSION}" "kotlin-echo-server"
+check_service_ready "$SERVICE_ACTR"
 
 # Phase 4: scaffold the Kotlin client, wire local AAR, seed protos, gen.
 # No `actr deps install` is needed: codegen and the linked runtime both source
 # the alias mapping from manifest.toml.
-scaffold_kotlin_app echo "$APP_ACTOR" "$TMP_APP_DIR" \
+scaffold_kotlin_app echo "$APP_ACTR" "$TMP_APP_DIR" \
     "ws://10.0.2.2:${HTTP_PORT}/signaling/ws" "$PUBLISHER"
 write_client_manifest
 seed_client_protos
@@ -227,7 +227,7 @@ run_kotlin_gen "$TMP_APP_DIR" "$APPLICATION_ID"
 
 # Phase 5: linked-mode client config + instrumentation test.
 render_linked_client_config "$TMP_APP_DIR" "$APPLICATION_ID" \
-    "${PUBLISHER}/${SERVICE_ACTOR}@${SERVICE_VERSION}"
+    "${PUBLISHER}/${SERVICE_ACTR}@${SERVICE_VERSION}"
 write_instrumentation_test
 
 # Phase 6: run the instrumentation test on the emulator.

@@ -51,7 +51,7 @@ $ grep -rn "set_dom_channel\|set_dom_lane\|set_sw_channel" \
 
 现状（548ad7d9 后的实际链路）：
 
-- `actor.sw.js` 和 web-sdk / actr-dom 包直接在 JS 层用 MessagePort 路由 control / data 消息
+- `actr.sw.js` 和 web-sdk / actr-dom 包直接在 JS 层用 MessagePort 路由 control / data 消息
 - SW 侧 control 消息直接进入 `wasm_bindgen.handle_dom_control`（`sw-host/src/runtime.rs:3011` 附近）
 - 不经过 Rust 侧的 `DataLane` 抽象
 
@@ -67,12 +67,12 @@ $ grep -rn "set_dom_channel\|set_dom_lane\|set_sw_channel" \
 
 - **A. 删**：五个 setter 及其 `Arc<Mutex<Option<DataLane>>>` 字段、对应 receive loop 全删。最干净，但如果未来 MediaFrame 重新需要 Rust 侧 Lane，还得重新造
 - **B. 标记保留**：`#[allow(dead_code)]` + 注释说明"Reserved for future Rust-side DataLane path"，或者降级为 `pub(crate)`，不让它出现在公开面
-- **C. 连上**：真的在 `actor.sw.js` 初始化时调用 setter，把 MessagePort 真的包成 `DataLane` 注入。**然后评估是否把部分 JS 路由逻辑下沉到 Rust**。工作量最大
+- **C. 连上**：真的在 `actr.sw.js` 初始化时调用 setter，把 MessagePort 真的包成 `DataLane` 注入。**然后评估是否把部分 JS 路由逻辑下沉到 Rust**。工作量最大
 
 ### 相关文件（可能一并处理）
 
-- `packages/actr-web/packages/web-sdk/src/actor.sw.js` — 真实的 SW 入口
-- `crates/actr-cli/assets/web-runtime/actor.sw.js` — 548ad7d9 同步的副本（一改两处）
+- `packages/actr-web/packages/web-sdk/src/actr.sw.js` — 真实的 SW 入口
+- `crates/actr-cli/assets/web-runtime/actr.sw.js` — 548ad7d9 同步的副本（一改两处）
 - `packages/actr-web/docs/architecture/message-flow-complete.zh.md` — 官方文档描述的消息流
 
 ### 不修复就应该知道的事
@@ -86,7 +86,7 @@ $ grep -rn "set_dom_channel\|set_dom_lane\|set_sw_channel" \
 
 **状态**：已修复（2026-04-25）
 **修复方式**：方案 B —— 新增 `packages/actr-web/scripts/sync-cli-assets.sh`，并在 `packages/actr-web/crates/sw-host/build.sh` 末尾自动调用。脚本支持 `--build`（顺带跑 wasm-pack）与 `--check`（CI drift gate）。
-**覆盖文件**：`actr_sw_host_bg.wasm` / `actr_sw_host.js` / `actor.sw.js`（Phase 8 后单一 SW 入口；`actr-host.html` 在 crates/actr-cli/assets 是唯一源，不参与 sync）。
+**覆盖文件**：`actr_sw_host_bg.wasm` / `actr_sw_host.js` / `actr.sw.js`（Phase 8 后单一 SW 入口；`actr-host.html` 在 crates/actr-cli/assets 是唯一源，不参与 sync）。
 **遗留动作**：完成 sync 后仍需手动 `cargo build -p actr-cli --bin actr` 让 `include_bytes!` 重新嵌入；脚本结尾会打印这条提示。
 
 **发现时间**：2026-04-24
@@ -119,7 +119,7 @@ packages/actr-web/crates/sw-host/build.sh:24:  --out-dir ../../dist/sw \
 仅当 crates/actr-cli/assets 里的 wasm 是旧内容时，`include_bytes!` 也是旧的，无论 actr 怎么重编都一样。
 
 commit 548ad7d9 的 commit message 第一条明确提到过这点：
-> "CLI-embedded assets were stale. `crates/actr-cli/assets/web-runtime/actor.sw.js` still used the legacy `loadWithGuestBridge` dynclib path while `web-sdk/src` already switched to `loadWithComponentBridge`... Re-sync the SDK source and the freshly-built `sw-host` wasm-bindgen output into crates/actr-cli/assets."
+> "CLI-embedded assets were stale. `crates/actr-cli/assets/web-runtime/actr.sw.js` still used the legacy `loadWithGuestBridge` dynclib path while `web-sdk/src` already switched to `loadWithComponentBridge`... Re-sync the SDK source and the freshly-built `sw-host` wasm-bindgen output into crates/actr-cli/assets."
 
 也就是说：548ad7d9 把 "再同步一次" 作为一次性修复做了，但没把这个同步动作固化到任何构建脚本里，所以下次又会踩。
 
@@ -139,7 +139,7 @@ commit 548ad7d9 的 commit message 第一条明确提到过这点：
 ### 修复后的工作流
 
 - 改 sw-host Rust 代码：`bash packages/actr-web/crates/sw-host/build.sh`（结尾自动 sync）→ `cargo build -p actr-cli --bin actr`
-- 改 `packages/actr-web/packages/web-sdk/src/actor*.sw.js`：`bash packages/actr-web/scripts/sync-cli-assets.sh` → `cargo build -p actr-cli --bin actr`
+- 改 `packages/actr-web/packages/web-sdk/src/actr*.sw.js`：`bash packages/actr-web/scripts/sync-cli-assets.sh` → `cargo build -p actr-cli --bin actr`
 - CI drift gate：`bash packages/actr-web/scripts/sync-cli-assets.sh --check`（在 PR 检查中阻断未同步的提交）
 
 ### 历史教训
@@ -151,7 +151,7 @@ commit 548ad7d9 的 commit message 第一条明确提到过这点：
 
 ## TD-003（**已解决**）：guest dispatch context 单例，并发场景互相覆盖
 
-**状态**：已解决（2026-04-25）。最终采用 γ 路线：host imports 线程改为携带 `request_id`，sw-host 使用 `DISPATCH_CTXS: HashMap<RequestId, Ctx>` 查找每次 dispatch 的上下文；当前 `actor.sw.js` 调用 `register_guest_workload`，不再使用旧 `actor-wbg.sw.js` 作为当前入口。
+**状态**：已解决（2026-04-25）。最终采用 γ 路线：host imports 线程改为携带 `request_id`，sw-host 使用 `DISPATCH_CTXS: HashMap<RequestId, Ctx>` 查找每次 dispatch 的上下文；当前 `actr.sw.js` 调用 `register_guest_workload`，不再使用旧 `actr-wbg.sw.js` 作为当前入口。
 
 ### 历史描述（保留作为上下文）
 
@@ -212,9 +212,9 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 | # | 方案 | 改动规模 | 并发性 |
 |---|------|---------|-------|
 | α | 加 async mutex 把所有 dispatch 在 sw-host 层串行化 | 一处 | 无（排队） |
-| β | 在旧 `actor-wbg.sw.js` 的 JS 桥层 serialize（一个 dispatch 结束再派下一个） | 一处 | 无（排队） |
+| β | 在旧 `actr-wbg.sw.js` 的 JS 桥层 serialize（一个 dispatch 结束再派下一个） | 一处 | 无（排队） |
 | γ | host imports 签名加 request_id 参数；sw-host 用 HashMap\<RequestId, Ctx\> 查找 | WIT + codegen + sw-host | 真并发 |
-| δ | 每次 dispatch 在 JS 层构造独立的 host imports 闭包捕获 ctx，替换全局 `self.actrHost*` | 旧 `actor-wbg.sw.js` 重写；但 wasm 侧 `__host_*` import 查表是 binding-time，不是每次调用 | 不可行或很 hack |
+| δ | 每次 dispatch 在 JS 层构造独立的 host imports 闭包捕获 ctx，替换全局 `self.actrHost*` | 旧 `actr-wbg.sw.js` 重写；但 wasm 侧 `__host_*` import 查表是 binding-time，不是每次调用 | 不可行或很 hack |
 | ε | 每 client 一个独立 SW（无 `navigator.serviceWorker` 单例共享） | 架构大改 | 真并发 |
 
 推荐路径：**α 快速止血 → γ 长期真并发**。α 改一处 `Mutex<()>` 就能让 MultiTab 6-2/6-3/6-4 通，6-5/6-6 另议。
@@ -222,7 +222,7 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 ### MultiTab 6-5 "Multiple Server Instances"
 
 **独立问题**：`actr-web-abi::host::set_workload` 是 one-shot（`Box::leak` 到 `'static`）。6-5 要求同一 SW 里能注册多个 workload。方案：
-- **set_workload 改 HashMap<ActrType, Box<dyn Workload>>**，lookup 时按 dispatch 里的 target actor type
+- **set_workload 改 HashMap<ActrType, Box<dyn Workload>>**，lookup 时按 dispatch 里的 target actr type
 - 或承认"一 SW 一 workload"，把 6-5 重新分类为 "不适用的测试"（写 note 在 test-auto.js）
 
 ### MultiTab 6-6 "Shared SW Isolation"
@@ -276,14 +276,14 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 ### 与 TD-003 / γ 的关系
 
 - **不是 γ 的问题**：γ 已架构修正 thread_local GUEST_CTX 单例（现 HashMap<RequestId, Ctx>）；BasicFunction 6/6 证明 request_id threading 全通
-- **更前置的问题**：SW 看到 2 个 client actor 登记时，某条路径失效；不影响 server 端 inbound dispatch
+- **更前置的问题**：SW 看到 2 个 client actr 登记时，某条路径失效；不影响 server 端 inbound dispatch
 - γ 的真并发效果只能**等 TD-004 修好后间接验证**
 
 ### 初步假说（诊断后结论见下节）
 
 1. ~~Issuer 注册冲突~~：两 client 用同 pubkey/psk 撞车
 2. ~~sw-host 单 client 假设~~：隐含"SW 里只一个 client"
-3. ~~旧 `actor-wbg.sw.js` port 管理~~：MessagePort 表错配
+3. ~~旧 `actr-wbg.sw.js` port 管理~~：MessagePort 表错配
 4. ~~signaling/WebSocket 冲突~~：同 SW 只留一条 ws
 
 ### 诊断结果（2026-04-24 完成）
@@ -294,8 +294,8 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 |------|------|
 | 1 Issuer 注册冲突 | **半证实的变体**：不是"两次 register 撞车"，而是"第 2 个 client **根本没重新 register**，从 IndexedDB 恢复了第 1 个 client 的 credential" |
 | 2 sw-host 单 client | **证伪**：`CLIENTS: HashMap<client_id, Rc<ClientContext>>` 已是 per-client，`SwRuntime` 每 tab 独立 |
-| 3 旧 `actor-wbg.sw.js` port 管理 | **证伪**：`clientPorts: Map<clientId, port>` 每 tab 独立 |
-| 4 ws 会话冲突 | **证实为下游症状**：因假说 1 导致两 ws 同 actor_id，mock-loran 的 rebind 语义覆盖前者 |
+| 3 旧 `actr-wbg.sw.js` port 管理 | **证伪**：`clientPorts: Map<clientId, port>` 每 tab 独立 |
+| 4 ws 会话冲突 | **证实为下游症状**：因假说 1 导致两 ws 同 actr_id，mock-loran 的 rebind 语义覆盖前者 |
 
 ### 真正的根因
 
@@ -303,8 +303,8 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 
 - `packages/actr-web/crates/sw-host/src/runtime.rs:1001-1006` 的 `cred_kv_namespace` 只按 `client_actr_type` 命名
 - `runtime.rs:646-657` 的 `obtain_credential_from_issuer` 里 `try_restore_credential_static` 命中即 return，跳过重新 Issuer 注册
-- 第 2 个 client 页加载时，从 IndexedDB 恢复到第 1 个 client 的 `actor_id/credential`
-- 两个 ws 会话在 mock-loran 注册成**同一 actor_id**
+- 第 2 个 client 页加载时，从 IndexedDB 恢复到第 1 个 client 的 `actr_id/credential`
+- 两个 ws 会话在 mock-loran 注册成**同一 actr_id**
 - `crates/actr-mock-loran/src/signaling.rs:78-107` 的 `handle_connection` 用 `entry.client_id = new` 无条件覆盖
 - 后连的 ws 抢走 registry binding，第 1 个 client 失去所有回程 relay
 
@@ -313,8 +313,8 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 ```
 09:40:36  build_register_ok acme:EchoService     serial=1  (server, HTTP register)
 09:40:36  build_register_ok acme:echo-client-app serial=2  (client1, HTTP register)
-09:40:36  WS bind OK actor_id=2@...echo-client-app  ws=12a83734  (client1 ws)
-09:41:03  WARN  WS actor rebound  actor_id=2  new_ws=0c68d540  stolen_from_ws=12a83734  (client2 抢走)
+09:40:36  WS bind OK actr_id=2@...echo-client-app  ws=12a83734  (client1 ws)
+09:41:03  WARN  WS actr rebound  actr_id=2  new_ws=0c68d540  stolen_from_ws=12a83734  (client2 抢走)
 09:41:30  handle_actr_relay target=2  matched_ws=[0c68d540]  (client1 relay 走 client2 的 ws)
 ```
 
@@ -324,7 +324,7 @@ echo client 的 dispatch 实现恰好是 `discover(...).await → call_raw(...).
 
 - **α'（推荐）**：`cred_kv_namespace` 改为 `actr_credentials_{client_actr_type}_{client_id}`。简单、彻底，副作用是每 tab 一条 cred 持久条目（可接受）。echo/multi-tab 场景立即通
 - **β' Issuer 协议层支持"同 type 多实例"**：真 Issuer gate + mock-loran 改协议。跨层工作量大
-- **γ' 接受"1 SW 1 client"**：MultiTab 6-2/6-3/6-4/6-6 正式 skip。与多 tab 观察同 actor 的 UX 冲突，不推荐
+- **γ' 接受"1 SW 1 client"**：MultiTab 6-2/6-3/6-4/6-6 正式 skip。与多 tab 观察同 actr 的 UX 冲突，不推荐
 - **额外防御补丁**：mock-loran `handle_connection` 的 rebind 至少 WARN（agent 已验证本次 rebind WARN 能 fire），甚至拒绝 rebind 返 conflict
 
 **推荐路径：α' 为主 + mock-loran WARN 作为长期防御**。α' 是一处 `runtime.rs` 改动，与 TD-003 的 γ request-id threading 正交。
@@ -349,7 +349,7 @@ client1 warmup 在 **client2 还没出现前就已经失败**（30s 无 `📥`�
 ### 历史修复选项（占位）
 
 - **α'**：sw-host 改为"N client per SW"原生支持；每 client 独立 state
-- **β'**：若是 Issuer 会话冲突，旧 `actor-wbg.sw.js` 给每 client 独立 session
+- **β'**：若是 Issuer 会话冲突，旧 `actr-wbg.sw.js` 给每 client 独立 session
 - **γ'**：接受"1 SW 1 client"，MultiTab 6-2/6-3/6-4 正式 skip（与 `set_workload` 单例的 6-5 同类处理）
 
 ### TD-004 α' 实施后的实际状态
@@ -361,7 +361,7 @@ client1 warmup 在 **client2 还没出现前就已经失败**（30s 无 `📥`�
 **实测效果**：
 - BasicFunction 6/6 ✓（单 client 无回归）
 - MultiTab 6-1 Two Client Tabs ✓
-- mock-loran log 确认两 client 现在拿**独立** serial（4 和 5）；`WS actor rebound` WARN 未 fire（表明原 bug 路径不复现）
+- mock-loran log 确认两 client 现在拿**独立** serial（4 和 5）；`WS actr rebound` WARN 未 fire（表明原 bug 路径不复现）
 
 **历史后续**：TD-004 α' 后 MultiTab 6-2/6-3 仍 FAIL，当时说明 TD-004 不是唯一 blocker。该残留问题后来进入 TD-006，并已由组合修复关闭。
 
@@ -370,7 +370,7 @@ client1 warmup 在 **client2 还没出现前就已经失败**（30s 无 `📥`�
 ## TD-005（**已解决 / 误报**）：WebWorkloadAdapter + protoc-gen 看似有 `Reflect.get called on non-object`
 
 **状态**：误报 / 已解决（2026-04-24）
-**实际原因**：主 worktree 的 `target/debug/actr` binary 是 14:12 的旧版本；Phase 6b 和 TD-004 α' cherry-pick 之后**忘记重新 `cargo build -p actr-cli`**。那个 stale binary 用的是几代之前的 `crates/actr-cli/assets/web-runtime/actor-wbg.sw.js`（Phase 8 前旧名），与最新的 `actr-web-abi` / WebWorkloadAdapter 不匹配，于是 dispatchFn 报 `Reflect.get called on non-object`。
+**实际原因**：主 worktree 的 `target/debug/actr` binary 是 14:12 的旧版本；Phase 6b 和 TD-004 α' cherry-pick 之后**忘记重新 `cargo build -p actr-cli`**。那个 stale binary 用的是几代之前的 `crates/actr-cli/assets/web-runtime/actr-wbg.sw.js`（Phase 8 前旧名），与最新的 `actr-web-abi` / WebWorkloadAdapter 不匹配，于是 dispatchFn 报 `Reflect.get called on non-object`。
 
 **验证**：重新 `cargo build -p actr-cli` 后，Phase 6c 的 3 commits 直接 cherry-pick 到 main，BasicFunction 6/6 PASS。Phase 6c 代码本身无 bug，`WebWorkloadAdapter` / `EchoServiceDispatcher` 交互正常。
 
@@ -407,7 +407,7 @@ Phase 6 主体完成后 MultiTab 最终结果 **8/12 PASS**：
 
 ### 定位
 
-- TD-004 α' 确认有效：mock-loran log 显示每个 client 独立 serial，`WS actor rebound` WARN 不再 fire
+- TD-004 α' 确认有效：mock-loran log 显示每个 client 独立 serial，`WS actr rebound` WARN 不再 fire
 - γ 并发隔离架构（HashMap<RequestId, Ctx>）已落地
 - **但 2 clients 并发 / 生命周期场景下首个 RPC 仍挂 60s**
 

@@ -1,6 +1,6 @@
 //! Mutual-authentication channel types and handshake messages.
 //!
-//! See `rfcs/actr/0563-secure-actor-channels.md`.
+//! See `rfcs/actr/0563-secure-actr-channels.md`.
 //!
 //! # Architecture
 //!
@@ -8,7 +8,7 @@
 //! Actr Host (actr-hyper)          Actrium Core (this crate)
 //! ┌─────────────────────────┐    ┌────────────────────────────┐
 //! │ WireHandle / DataLane   │    │ VerifiedChannel            │
-//! │ Noise XX (relay-security)│───→│ ActorChannelCertificate     │
+//! │ Noise XX (relay-security)│───→│ ActrChannelCertificate     │
 //! │ SDP / DTLS / ICE        │    │ ChannelState               │
 //! └─────────────────────────┘    │ HandshakeStep1..4          │
 //!                                └────────────────────────────┘
@@ -25,14 +25,14 @@ use serde::{Deserialize, Serialize};
 // VerifiedChannel — the result of successful mutual authentication
 // ---------------------------------------------------------------------------
 
-/// An authenticated channel between two Actors.
+/// An authenticated channel between two Actrs.
 ///
 /// Produced by the Actr Host after all handshake steps pass. Consumed by the
 /// Attach handler to read authoritative peer identity without re-verifying
 /// credentials.
 ///
 /// This struct is NOT a credential or bearer token. It is a runtime context
-/// that proves the channel was established between two specific Actors with
+/// that proves the channel was established between two specific Actrs with
 /// specific keys and fresh nonces.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerifiedChannel {
@@ -44,12 +44,12 @@ pub struct VerifiedChannel {
     pub channel_transcript_digest: Vec<u8>,
 
     /// Peer identity (verified during handshake).
-    pub peer_actor_id: String,
-    pub peer_actor_type: String,
+    pub peer_actr_id: String,
+    pub peer_actr_type: String,
     pub peer_member: String,
     pub peer_client_key: String,
     pub peer_role: MemberRole,
-    pub peer_actor_public_key: Vec<u8>,
+    pub peer_actr_public_key: Vec<u8>,
 
     /// Channel expiry derived from peer credential.
     pub peer_credential_expires_at_epoch_secs: u64,
@@ -88,7 +88,7 @@ pub enum ChannelState {
     Verified,
     /// Symmetric rekey in progress (same identity, same state).
     Rekeying,
-    /// Re-authenticating after credential or ActorStateDigest change.
+    /// Re-authenticating after credential or ActrStateDigest change.
     Reauthenticating,
     /// Terminal: transport closed or handshake failed.
     Closed,
@@ -135,14 +135,14 @@ impl ChannelState {
 }
 
 // ---------------------------------------------------------------------------
-// ActorChannelCertificate — issuer-signed binding
+// ActrChannelCertificate — issuer-signed binding
 // ---------------------------------------------------------------------------
 
-/// Issuer-signed certificate binding an Actor identity to a Noise static key.
+/// Issuer-signed certificate binding an Actr identity to a Noise static key.
 ///
 /// **Scaffolding for the session handshake.** The wire path verifies the
-/// authoritative `actr_relay_security::ActorChannelCertificate`, whose claims
-/// also carry the policy digest, Actor state digest and runtime instance id.
+/// authoritative `actr_relay_security::ActrChannelCertificate`, whose claims
+/// also carry the policy digest, Actr state digest and runtime instance id.
 /// This copy exists so the `HandshakeStep*` messages have a shared shape; it
 /// is not a verified credential on its own, and [`Self::is_consistent`] only
 /// checks structural consistency. Any code that starts driving a real
@@ -152,35 +152,35 @@ impl ChannelState {
 /// carried during the handshake. It binds:
 ///
 /// ```text
-/// ActorId ↔ Actor signing public key ↔ Noise static public key
+/// ActrId ↔ Actr signing public key ↔ Noise static public key
 /// ```
 ///
 /// The peer verifies this certificate using the Issuer key from the accepted
 /// Realm Profile, never from a signaling-supplied key.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ActorChannelCertificate {
+pub struct ActrChannelCertificate {
     /// Realm this certificate is valid for.
     pub realm: String,
-    /// Actor identity.
-    pub actor_id: String,
-    pub actor_type: String,
+    /// Actr identity.
+    pub actr_id: String,
+    pub actr_type: String,
     /// Member/client/role claims from the Issuer.
     pub member: String,
     pub client_key: String,
     pub role: MemberRole,
 
-    /// Actor's long-term Ed25519 signing public key.
-    pub actor_public_key: Vec<u8>,
+    /// Actr's long-term Ed25519 signing public key.
+    pub actr_public_key: Vec<u8>,
     /// Noise static public key (X25519).
     pub noise_public_key: Vec<u8>,
 
-    /// SHA-256 of the Actor credential this certificate was issued against.
-    pub actor_credential_digest: Vec<u8>,
+    /// SHA-256 of the Actr credential this certificate was issued against.
+    pub actr_credential_digest: Vec<u8>,
 
     /// Issuer information.
     pub issuer: String,
     pub provider: String,
-    /// Expected audience: "actr.actor.channel".
+    /// Expected audience: "actr.channel".
     pub audience: String,
 
     /// Expiry (Unix epoch seconds).
@@ -190,18 +190,18 @@ pub struct ActorChannelCertificate {
     pub signature: Vec<u8>,
 }
 
-/// Expected audience of an Actor channel certificate.
+/// Expected audience of an Actr channel certificate.
 ///
-/// Mirrors `actr_relay_security::ACTOR_CHANNEL_AUDIENCE`. This crate defines
+/// Mirrors `actr_relay_security::ACTR_CHANNEL_AUDIENCE`. This crate defines
 /// the shared session types only and cannot depend on the transport's crypto
 /// implementation, so the constant is duplicated deliberately.
-pub const ACTOR_CHANNEL_AUDIENCE: &str = "actr.actor.channel";
+pub const ACTR_CHANNEL_AUDIENCE: &str = "actr.channel";
 
-impl ActorChannelCertificate {
+impl ActrChannelCertificate {
     /// Check structural consistency against the accepted Realm Profile.
     ///
     /// This mirrors the admission rules the wire path enforces in
-    /// `actr_relay_security::verify_actor_channel_certificate`: the pinned
+    /// `actr_relay_security::verify_actr_channel_certificate`: the pinned
     /// audience, issuer/provider binding, non-zero Ed25519/X25519 keys and
     /// credential digest, non-empty identity claims, and expiry. A certificate
     /// issued for `actr.signaling` or `actr.turn` therefore cannot be
@@ -213,7 +213,7 @@ impl ActorChannelCertificate {
     pub fn is_consistent(
         &self,
         expected_realm: &str,
-        expected_actor_id: &str,
+        expected_actr_id: &str,
         expected_issuer: &str,
         expected_provider: &str,
         now_epoch_secs: u64,
@@ -225,16 +225,16 @@ impl ActorChannelCertificate {
         }
 
         self.realm == expected_realm
-            && self.actor_id == expected_actor_id
+            && self.actr_id == expected_actr_id
             && self.issuer == expected_issuer
             && self.provider == expected_provider
-            && self.audience == ACTOR_CHANNEL_AUDIENCE
+            && self.audience == ACTR_CHANNEL_AUDIENCE
             && self.expires_at_epoch_secs > now_epoch_secs
-            && is_present_digest(&self.actor_public_key)
+            && is_present_digest(&self.actr_public_key)
             && is_present_digest(&self.noise_public_key)
-            && is_present_digest(&self.actor_credential_digest)
+            && is_present_digest(&self.actr_credential_digest)
             && self.signature.len() == 64
-            && [&self.actor_type, &self.member, &self.client_key]
+            && [&self.actr_type, &self.member, &self.client_key]
                 .iter()
                 .all(|value| !value.is_empty())
     }
@@ -244,17 +244,17 @@ impl ActorChannelCertificate {
 // PeerBinding — transport-specific signed binding
 // ---------------------------------------------------------------------------
 
-/// Signed binding between Actor identity and transport-level key material.
+/// Signed binding between Actr identity and transport-level key material.
 ///
-/// For WebRTC, this binds the Actor's DTLS fingerprint to its ActorId.
+/// For WebRTC, this binds the Actr's DTLS fingerprint to its ActrId.
 /// For WebSocket, it binds the ephemeral DH public key.
 ///
-/// The `signature` is produced by the Actor's long-term signing key and
-/// verified using the public key from the `ActorChannelCertificate`.
+/// The `signature` is produced by the Actr's long-term signing key and
+/// verified using the public key from the `ActrChannelCertificate`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PeerBinding {
-    pub source_actor_id: String,
-    pub target_actor_id: String,
+    pub source_actr_id: String,
+    pub target_actr_id: String,
     pub exchange_id: u64,
     pub nonce: Vec<u8>,
     /// Transport-specific key material (DTLS fingerprint, ephemeral DH key, etc.).
@@ -284,8 +284,8 @@ pub enum TransportKind {
 pub struct HandshakeStep1 {
     /// Negotiation parameters (transport, version, SDP/DTLS fingerprint, etc.).
     pub negotiation: NegotiationParams,
-    /// A's Actor credential.
-    pub credential: ActorChannelCertificate,
+    /// A's Actr credential.
+    pub credential: ActrChannelCertificate,
     /// A's ephemeral public key for this handshake.
     pub ephemeral_public_key: Vec<u8>,
     /// A's fresh nonce.
@@ -296,16 +296,16 @@ pub struct HandshakeStep1 {
 
 /// Step 2: B → A. Service responds to Front.
 ///
-/// B validates A's negotiation and actorKeyProof, then responds with its own
+/// B validates A's negotiation and actrKeyProof, then responds with its own
 /// credential, nonce, and a challenge response over A's nonce.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HandshakeStep2 {
     pub negotiation: NegotiationParams,
-    pub credential: ActorChannelCertificate,
+    pub credential: ActrChannelCertificate,
     pub ephemeral_public_key: Vec<u8>,
     pub nonce: Vec<u8>,
     /// Signature over (A's nonce + B's nonce + exchange_id) proving B holds
-    /// its Actor private key and has seen A's challenge.
+    /// its Actr private key and has seen A's challenge.
     pub challenge_response: Vec<u8>,
     pub exchange_id: u64,
 }
@@ -316,7 +316,7 @@ pub struct HandshakeStep2 {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HandshakeStep3 {
     /// Signature over (A's nonce + B's nonce + exchange_id) proving A holds
-    /// its Actor private key and has seen B's challenge.
+    /// its Actr private key and has seen B's challenge.
     pub challenge_response: Vec<u8>,
     /// MAC(frontKey, "actr-channel-confirm:v1:A" || channelTranscriptDigest)
     pub key_confirmation: Vec<u8>,
@@ -355,8 +355,8 @@ pub struct NegotiationParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HandshakeTranscript {
     pub protocol_version: u32,
-    pub source_actor_id: String,
-    pub target_actor_id: String,
+    pub source_actr_id: String,
+    pub target_actr_id: String,
     pub exchange_id: u64,
     pub source_nonce: Vec<u8>,
     pub target_nonce: Vec<u8>,
@@ -366,7 +366,7 @@ pub struct HandshakeTranscript {
     pub target_credential_digest: Vec<u8>,
     pub source_negotiation_digest: Vec<u8>,
     pub target_negotiation_digest: Vec<u8>,
-    pub target_service_actor_id: String,
+    pub target_service_actr_id: String,
     pub transport_kind: TransportKind,
 }
 
@@ -416,12 +416,12 @@ mod tests {
         let channel = VerifiedChannel {
             channel_id: "ch1".into(),
             channel_transcript_digest: vec![0; 32],
-            peer_actor_id: "actor1".into(),
-            peer_actor_type: "front".into(),
+            peer_actr_id: "actr1".into(),
+            peer_actr_type: "front".into(),
             peer_member: "member1".into(),
             peer_client_key: "key1".into(),
             peer_role: MemberRole::Owner,
-            peer_actor_public_key: vec![1; 32],
+            peer_actr_public_key: vec![1; 32],
             peer_credential_expires_at_epoch_secs: 1000,
             local_runtime_instance_id: "local1".into(),
             peer_runtime_instance_id: "peer1".into(),
@@ -432,92 +432,92 @@ mod tests {
         assert!(!channel.is_valid_at(1001));
     }
 
-    fn valid_certificate() -> ActorChannelCertificate {
-        ActorChannelCertificate {
+    fn valid_certificate() -> ActrChannelCertificate {
+        ActrChannelCertificate {
             realm: "realm1".into(),
-            actor_id: "actor1".into(),
-            actor_type: "front".into(),
+            actr_id: "actr1".into(),
+            actr_type: "front".into(),
             member: "m1".into(),
             client_key: "ck1".into(),
             role: MemberRole::Editor,
-            actor_public_key: vec![1; 32],
+            actr_public_key: vec![1; 32],
             noise_public_key: vec![2; 32],
-            actor_credential_digest: vec![3; 32],
+            actr_credential_digest: vec![3; 32],
             issuer: "issuer1".into(),
             provider: "provider1".into(),
-            audience: ACTOR_CHANNEL_AUDIENCE.into(),
+            audience: ACTR_CHANNEL_AUDIENCE.into(),
             expires_at_epoch_secs: 2000,
             signature: vec![0; 64],
         }
     }
 
     #[test]
-    fn actor_channel_certificate_consistency() {
+    fn actr_channel_certificate_consistency() {
         let cert = valid_certificate();
-        assert!(cert.is_consistent("realm1", "actor1", "issuer1", "provider1", 1000));
-        assert!(!cert.is_consistent("realm1", "actor1", "issuer1", "provider1", 2000));
-        assert!(!cert.is_consistent("realm2", "actor1", "issuer1", "provider1", 1000));
-        assert!(!cert.is_consistent("realm1", "actor2", "issuer1", "provider1", 1000));
-        assert!(!cert.is_consistent("realm1", "actor1", "issuer2", "provider1", 1000));
-        assert!(!cert.is_consistent("realm1", "actor1", "issuer1", "provider2", 1000));
+        assert!(cert.is_consistent("realm1", "actr1", "issuer1", "provider1", 1000));
+        assert!(!cert.is_consistent("realm1", "actr1", "issuer1", "provider1", 2000));
+        assert!(!cert.is_consistent("realm2", "actr1", "issuer1", "provider1", 1000));
+        assert!(!cert.is_consistent("realm1", "actr2", "issuer1", "provider1", 1000));
+        assert!(!cert.is_consistent("realm1", "actr1", "issuer2", "provider1", 1000));
+        assert!(!cert.is_consistent("realm1", "actr1", "issuer1", "provider2", 1000));
     }
 
     #[test]
-    fn actor_channel_certificate_rejects_other_audiences_and_placeholder_keys() {
+    fn actr_channel_certificate_rejects_other_audiences_and_placeholder_keys() {
         // A certificate minted for another Actr audience is not a channel
         // credential, even when every identity claim matches.
-        let wrong_audience = ActorChannelCertificate {
+        let wrong_audience = ActrChannelCertificate {
             audience: "actr.signaling".into(),
             ..valid_certificate()
         };
-        assert!(!wrong_audience.is_consistent("realm1", "actor1", "issuer1", "provider1", 1000));
+        assert!(!wrong_audience.is_consistent("realm1", "actr1", "issuer1", "provider1", 1000));
 
         for (label, cert) in [
             (
-                "zero Actor key",
-                ActorChannelCertificate {
-                    actor_public_key: vec![0; 32],
+                "zero Actr key",
+                ActrChannelCertificate {
+                    actr_public_key: vec![0; 32],
                     ..valid_certificate()
                 },
             ),
             (
                 "zero Noise key",
-                ActorChannelCertificate {
+                ActrChannelCertificate {
                     noise_public_key: vec![0; 32],
                     ..valid_certificate()
                 },
             ),
             (
                 "zero credential digest",
-                ActorChannelCertificate {
-                    actor_credential_digest: vec![0; 32],
+                ActrChannelCertificate {
+                    actr_credential_digest: vec![0; 32],
                     ..valid_certificate()
                 },
             ),
             (
                 "empty Noise key",
-                ActorChannelCertificate {
+                ActrChannelCertificate {
                     noise_public_key: Vec::new(),
                     ..valid_certificate()
                 },
             ),
             (
                 "empty member claim",
-                ActorChannelCertificate {
+                ActrChannelCertificate {
                     member: String::new(),
                     ..valid_certificate()
                 },
             ),
             (
                 "missing signature",
-                ActorChannelCertificate {
+                ActrChannelCertificate {
                     signature: Vec::new(),
                     ..valid_certificate()
                 },
             ),
         ] {
             assert!(
-                !cert.is_consistent("realm1", "actor1", "issuer1", "provider1", 1000),
+                !cert.is_consistent("realm1", "actr1", "issuer1", "provider1", 1000),
                 "{label} must be rejected"
             );
         }

@@ -17,7 +17,7 @@ This example demonstrates:
 
 ```
 ┌─────────────────┐
-│   echo-actr     │  WASM package (guest actor)
+│   echo-actr     │  WASM package (guest actr)
 │   (WASM)        │
 └────────┬────────┘
          │ packaged into
@@ -449,7 +449,7 @@ package-echo/
 
 ## Related Examples
 
-- `echo-actr/` - The WASM guest actor package
+- `echo-actr/` - The WASM guest actr package
 - `shell-actr-echo/` - Shell-based echo example
 - `ws-actr-echo/` - WebSocket-based echo example
 

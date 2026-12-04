@@ -7,7 +7,7 @@ import "google/protobuf/timestamp.proto";
 // ===========================================================================
 // Basic Components
 //   ActrType (publisher + name + version)
-//   ActrId (Realm name + Actor serial)
+//   ActrId (Realm name + Actr serial)
 //   ServiceSpec (fingerprint + proto bundle + tags)
 //   ActrNode (ActrId + ServiceSpec)
 // ===========================================================================
@@ -19,12 +19,12 @@ message ActrType {
   required string version = 3;
 }
 
-// ActorId. Text form: <serial_hex>.<realm_id>@<domain>.
-// The Actor type is not part of the identity; it is carried by the
-// Actor credential (IdentityClaims.actor_type).
+// ActrId. Text form: <serial_hex>.<realm_id>@<domain>.
+// The Actr type is not part of the identity; it is carried by the
+// Actr credential (IdentityClaims.actr_type).
 message ActrId {
   required string realm = 1;          // Realm name <realm_id>@<domain>
-  required uint64 serial_number = 2;  // Actor serial, at most 54 bits
+  required uint64 serial_number = 2;  // Actr serial, at most 54 bits
   reserved 3;
   reserved "type";
 }
@@ -60,25 +60,25 @@ message ServiceLocation {
 // AId Credential
 // ============================================================================
 
-// Actor identity claims, encoded as plaintext protobuf and signed by Issuer with Ed25519.
+// Actr identity claims, encoded as plaintext protobuf and signed by Issuer with Ed25519.
 message IdentityClaims {
   required string   realm      = 1; // Realm name
-  required string   actor_id   = 2; // <serial_hex>.<realm_id>@<domain>
+  required string   actr_id   = 2; // <serial_hex>.<realm_id>@<domain>
   required uint64   expires_at = 3;
   required uint32   protocol_version = 4;
   required string   issuer     = 5; // Realm name; equal to realm
   required string   provider   = 6;
   required string   audience   = 7;
-  required ActrType actor_type = 8; // Actor type declared and verified at registration
+  required ActrType actr_type = 8; // Actr type declared and verified at registration
   required string   member     = 9;  // Realm member id
   required string   client_key = 10; // Realm client key id the credential was requested with
   required MemberRole role     = 11; // Member role when the credential was signed
   // Set when the package was signed by a key that is not a trusted Publisher
   // key: a local development identity, not the Publisher's.
   optional bool     development = 12;
-  // Long-term Actor Ed25519 verifying key (32 bytes), independent of the
+  // Long-term Actr Ed25519 verifying key (32 bytes), independent of the
   // Publisher signing key and the Realm client key used to authorize requests.
-  optional bytes    actor_public_key = 13;
+  optional bytes    actr_public_key = 13;
 }
 
 // Realm member role (`actr/protocols/realm-membership.md`).
@@ -91,7 +91,7 @@ enum MemberRole {
 
 // Time-limited HMAC TURN credential in the format compatible with `coturn --use-auth-secret`.
 message TurnCredential {
-  required string username   = 1; // "<expires_at>:<actor_id>"
+  required string username   = 1; // "<expires_at>:<actr_id>"
   required string password   = 2; // base64(HMAC-SHA1(turn_secret, username))
   required uint64 expires_at = 3;
   required uint32 protocol_version = 4;
@@ -120,7 +120,7 @@ message AclRule {
   required Permission permission = 1;
   required ActrType   from_type  = 2;
 
-  // Source Realm selector. "self" in config is resolved to the Actor's own
+  // Source Realm selector. "self" in config is resolved to the Actr's own
   // Realm name before registration; "*" in config maps to any_realm = true.
   oneof source_realm {
     bool   any_realm = 3; // wildcard: matches any Realm
@@ -205,7 +205,7 @@ message RegisterRequest {
   optional string ws_address = 6;
 
   // Original manifest.toml bytes from the .actr package, without reserialization.
-  // Supports actr-package/2 ([actor], [workload], [host], [signature]) and
+  // Supports actr-package/2 ([actr], [workload], [host], [signature]) and
   // the existing unversioned binary manifest. Explicit versions never fall back.
   optional bytes manifest_raw = 10;
   // Ed25519 signature over the manifest contents produced by the Publisher, 64 bytes.
@@ -235,14 +235,14 @@ message RegisterRequest {
   // development identity.
   optional bytes signing_public_key = 18;
 
-  // Long-term Actor Ed25519 verifying key (32 bytes). This is distinct from
+  // Long-term Actr Ed25519 verifying key (32 bytes). This is distinct from
   // signing_public_key, which authenticates the package Publisher manifest.
-  optional bytes actor_public_key = 19;
-  // Ed25519 signature (64 bytes) over actor_key_proof_message(request,
+  optional bytes actr_public_key = 19;
+  // Ed25519 signature (64 bytes) over actr_key_proof_message(request,
   // REGISTER for /register, REISSUE for /reissue). The signed message binds the
-  // operation, Realm, Actor type, Actor public key, and SHA-256 of the canonical
-  // protobuf encoding of this request with actor_key_proof cleared.
-  optional bytes actor_key_proof = 20;
+  // operation, Realm, Actr type, Actr public key, and SHA-256 of the canonical
+  // protobuf encoding of this request with actr_key_proof cleared.
+  optional bytes actr_key_proof = 20;
 }
 
 message RegisterResponse {
@@ -271,7 +271,7 @@ message RegisterResponse {
   }
 }
 
-// Renew credentials for an existing actor identity.
+// Renew credentials for an existing actr identity.
 message RenewCredentialRequest {
   required ActrId actr_id = 1;
   required bytes renewal_token = 2;
@@ -288,7 +288,7 @@ message RenewCredentialResponse {
   }
 }
 
-// Re-issue credentials for an existing actor when its renewal token can no
+// Re-issue credentials for an existing actr when its renewal token can no
 // longer be used. The nested registration request re-verifies the workload
 // (package provenance for packages; the Realm client proof authorizes both),
 // while actr_id identifies the stable runtime identity that must be preserved.
@@ -296,10 +296,10 @@ message ReissueCredentialRequest {
   required ActrId actr_id = 1;
   required RegisterRequest registration = 2;
   // Proof that the caller owns exactly this actr_id: the raw renewal token
-  // most recently issued to that actor (possibly expired). Issuer matches its
+  // most recently issued to that actr (possibly expired). Issuer matches its
   // hash against the issuer-recorded token bindings for actr_id and rejects
   // the reissue when no binding matches, so a workload cannot mint
-  // credentials for another same-realm/type actor or an arbitrary serial.
+  // credentials for another same-realm/type actr or an arbitrary serial.
   optional bytes renewal_proof = 3;
   // Client-generated UUID (16 raw bytes) identifying this logical write.
   // Retries MUST reuse both this value and the exact request body.
@@ -339,7 +339,7 @@ message Ping {
 
   // Sticky session support: list of client IDs that must route to this instance.
   // Used by LoadBalancer's CLIENT_AFFINITY factor for session persistence.
-  // Actor instances report their currently connected sticky clients.
+  // Actr instances report their currently connected sticky clients.
   repeated string sticky_client_ids = 4;
 }
 
@@ -352,7 +352,7 @@ message Pong {
 // =========================================================================
 // Load-balancing: find best route candidates
 // =========================================================================
-// Request route candidates for a target actor type with optional selection policy.
+// Request route candidates for a target actr type with optional selection policy.
 message RouteCandidatesRequest {
   message NodeSelectionCriteria {
     // Ranking factors for candidate ordering, applied in specified order.
@@ -441,10 +441,10 @@ message GetServiceSpecResponse {
 }
 
 // =========================================================================
-// Actr-up subscription (push-based presence by actor instance)
+// Actr-up subscription (push-based presence by actr instance)
 // =========================================================================
 
-// Subscribe to "actor of target_type comes online" events.
+// Subscribe to "actr of target_type comes online" events.
 message SubscribeActrUpRequest {
   required ActrType target_type = 1;
 }
@@ -470,9 +470,9 @@ message UnsubscribeActrUpResponse {
   }
 }
 
-// Event: a matching actor instance changed presence.
+// Event: a matching actr instance changed presence.
 message ActrUpEvent {
-  required ActrId actor_id = 1;
+  required ActrId actr_id = 1;
 }
 
 // =========================================================================

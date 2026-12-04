@@ -95,13 +95,13 @@ async round-trip through host-imported async `call_raw` works.
 ### Test 2 - concurrent dispatches on DIFFERENT instances
 
 Two separate stores dispatched via `tokio::join!` — wall time 51.2 ms
-(not 100 ms). Multi-actor parallelism is real.
+(not 100 ms). Multi-actr parallelism is real.
 
 ### Test 3 - concurrent dispatches on the SAME instance
 
 Cannot compile. `call_dispatch(&mut Store<T>, ...)` requires exclusive
 `&mut store`; Rust's borrow checker rejects `tokio::join!` of two such
-futures. `Store<T>` is not `Sync`. **Actor-instance single-threadedness
+futures. `Store<T>` is not `Sync`. **Actr-instance single-threadedness
 is enforced by the type system, not by runtime convention.** Fell back
 to sequential: 102.4 ms (2 × 50 ms).
 

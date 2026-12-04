@@ -1,7 +1,7 @@
 //! Derive Actrium v1 session compatibility declarations from a verified Front
 //! package.
 //!
-//! A Service Host must know the exact Front it accepts: the Front Actor type,
+//! A Service Host must know the exact Front it accepts: the Front Actr type,
 //! its Guest digest, the Service protocol fingerprint, the business routes and
 //! the runtime tuple. All of them are declared by the Front package, so the
 //! same derivation is shared by the FFI host bridge, the packaged runtime
@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use actr_pack::ActorPackageManifest;
+use actr_pack::ActrPackageManifest;
 use actr_protocol::ActrType;
 use actrium_runtime::Runtime;
 
@@ -24,10 +24,10 @@ pub(crate) const SERVICE_STREAM_SEND_CAPABILITY: &str = "host:service-stream.sen
 /// Exact compatibility declarations extracted from one verified Front package.
 #[derive(Debug, Clone)]
 pub struct FrontSessionMetadata {
-    /// The Service Actor type the Front declares as `[dependencies.service]`.
+    /// The Service Actr type the Front declares as `[dependencies.service]`.
     pub service_type: ActrType,
-    /// The Front Actor type itself.
-    pub front_actor_type: ActrType,
+    /// The Front Actr type itself.
+    pub front_actr_type: ActrType,
     /// SHA-256 of the whole Service archive.
     pub package_digest: Vec<u8>,
     /// SHA-256 of the Front workload payload.
@@ -89,7 +89,7 @@ fn invalid(message: impl Into<String>) -> HyperError {
 /// Host is about to run.
 pub fn front_session_metadata(
     front_archive: &[u8],
-    front_manifest: &ActorPackageManifest,
+    front_manifest: &ActrPackageManifest,
     service_type: &ActrType,
     service_package_digest: &[u8],
 ) -> Result<FrontSessionMetadata, HyperError> {
@@ -105,10 +105,10 @@ pub fn front_session_metadata(
         .dependencies
         .get("service")
         .ok_or_else(|| invalid("[dependencies.service] is required"))?;
-    let expected_actor = format!("{}/{}", service_type.publisher, service_type.name);
-    if !dependency.required || dependency.actor != expected_actor {
+    let expected_actr = format!("{}/{}", service_type.publisher, service_type.name);
+    if !dependency.required || dependency.actr != expected_actr {
         return Err(invalid(format!(
-            "the selected Service {expected_actor} does not match the Front dependency"
+            "the selected Service {expected_actr} does not match the Front dependency"
         )));
     }
     let dependency_requirement = semver::VersionReq::parse(&dependency.version)
@@ -207,10 +207,10 @@ pub fn front_session_metadata(
 
     Ok(FrontSessionMetadata {
         service_type: service_type.clone(),
-        front_actor_type: ActrType {
-            publisher: front_manifest.actor.publisher.clone(),
-            name: front_manifest.actor.name.clone(),
-            version: front_manifest.actor.version.clone(),
+        front_actr_type: ActrType {
+            publisher: front_manifest.actr.publisher.clone(),
+            name: front_manifest.actr.name.clone(),
+            version: front_manifest.actr.version.clone(),
         },
         package_digest: service_package_digest.to_vec(),
         guest_digest,
@@ -227,7 +227,7 @@ pub fn front_session_metadata(
 
 fn read_declared(
     archive: &[u8],
-    manifest: &ActorPackageManifest,
+    manifest: &ActrPackageManifest,
     path: &str,
 ) -> Result<Vec<u8>, HyperError> {
     manifest

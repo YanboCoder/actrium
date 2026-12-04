@@ -6,12 +6,12 @@
 //!
 //! ```text
 //!        ┌─────────────────────────────────────────────┐
-//!        │ (FFI Path - Implemented)  (Actor Path - TODO)
+//!        │ (FFI Path - Implemented)  (Actr Path - TODO)
 //!        ▼                                             ▼
 //! ┌──────────────────────────┐      ┌──────────────────────────┐
 //! │ NetworkEventHandle       │      │ Direct Proto Message     │
-//! │ • Platform FFI calls     │      │ • Actor call/tell        │
-//! │ • Send via channel       │      │ • Send to actor mailbox  │
+//! │ • Platform FFI calls     │      │ • Actr call/tell        │
+//! │ • Send via channel       │      │ • Send to actr mailbox  │
 //! │ • Await result           │      │ • No handle needed       │
 //! └────────┬─────────────────┘      └──────┬───────────────────┘
 //!          │                               │
@@ -21,7 +21,7 @@
 //! ┌─────────────────────────────────────────────────────────┐
 //! │  ActrNode::network_event_loop()                         │
 //! │  • Receive event from channel (FFI path)                │
-//! │  • Or handle message directly (Actor path - TODO)       │
+//! │  • Or handle message directly (Actr path - TODO)       │
 //! │  • Delegate to NetworkEventProcessor                    │
 //! │  • Send result back via channel                         │
 //! └──────────────────────┬──────────────────────────────────┘
@@ -56,15 +56,15 @@
 //! }
 //! ```
 //!
-//! ## 2. Actor Proto Message (Optional, TODO)
+//! ## 2. Actr Proto Message (Optional, TODO)
 //! ```ignore
-//! // TODO: actors send proto message directly (not yet implemented)
-//! actor_ref.call(NetworkPathChangedMessage { snapshot }, 30_000).await?;
+//! // TODO: actrs send proto message directly (not yet implemented)
+//! actr_ref.call(NetworkPathChangedMessage { snapshot }, 30_000).await?;
 //! ```
 //!
 //! **Key Differences:**
 //! - FFI path: Uses NetworkEventHandle + channel (implemented)
-//! - Actor path: Direct proto message to mailbox (TODO, future enhancement)
+//! - Actr path: Direct proto message to mailbox (TODO, future enhancement)
 
 use actr_protocol::Classify as _;
 use std::collections::HashMap;

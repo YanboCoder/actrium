@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Platform abstraction traits for Actor-RTC: KvStore, CryptoProvider, PlatformProvider"
+description = "Platform abstraction traits for Actr: KvStore, CryptoProvider, PlatformProvider"
 keywords = ["actor", "platform", "abstraction", "traits"]
 categories = ["asynchronous", "cryptography"]
 

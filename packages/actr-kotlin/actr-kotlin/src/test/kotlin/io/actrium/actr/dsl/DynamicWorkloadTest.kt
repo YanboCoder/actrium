@@ -78,10 +78,10 @@ class DynamicWorkloadTest {
     }
 
     @Test
-    fun `actrType factory produces correct type for UnifiedActor`() {
-        val clientType = ActrType("acme", "UnifiedActor", "1.0.0")
+    fun `actrType factory produces correct type for UnifiedActr`() {
+        val clientType = ActrType("acme", "UnifiedActr", "1.0.0")
         assertEquals("acme", clientType.publisher)
-        assertEquals("UnifiedActor", clientType.name)
+        assertEquals("UnifiedActr", clientType.name)
         assertEquals("1.0.0", clientType.version)
     }
 

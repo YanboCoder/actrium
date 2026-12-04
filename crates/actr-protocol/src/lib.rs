@@ -1,7 +1,7 @@
 #![allow(deprecated)]
-//! # Actor-RTC Protocol, Types, and URI Parsing
+//! # Actr Protocol, Types, and URI Parsing
 //!
-//! This crate contains the unified protocol definitions for the Actor-RTC framework.
+//! This crate contains the unified protocol definitions for the Actr framework.
 //! Its primary role is to provide the raw, generated Protobuf types and essential,
 //! stateless utilities for handling those types (e.g., ID and URI formatting).
 //!
@@ -29,8 +29,8 @@ pub use generated::signaling::*;
 pub use generated::webrtc::*;
 
 // Stateless, self-contained extensions and utilities
-pub mod actor_key_proof;
 pub mod actr_ext;
+pub mod actr_key_proof;
 pub mod authority;
 pub mod error;
 pub mod message;

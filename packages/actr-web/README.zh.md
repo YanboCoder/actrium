@@ -1,10 +1,10 @@
-# Actor-RTC Web
+# Actr Web
 
-Actor-RTC Web 是 Actrium 的浏览器运行时与 SDK 入口。当前浏览器主路径是 Option U / wasm-bindgen guest 路径：
+Actr Web 是 Actrium 的浏览器运行时与 SDK 入口。当前浏览器主路径是 Option U / wasm-bindgen guest 路径：
 
 - 浏览器 workload 通过签名后的 `.actr` 包加载，同时需要同名旁车目录 `<package-stem>.wbg/`
 - `.wbg/` 目录内包含 `guest.js` 和 `guest_bg.wasm`
-- Service Worker 入口是 `actor.sw.js`
+- Service Worker 入口是 `actr.sw.js`
 - Service Worker 加载 wasm-bindgen guest bundle，并调用 `register_guest_workload`
 
 Component Model / jco 只作为旧浏览器桥接路径的历史背景保留；当前浏览器运行时不消费 jco 转译产物。
@@ -52,7 +52,7 @@ Browser tab
       |
       | MessagePort / postMessage
       v
-Shared Service Worker: actor.sw.js
+Shared Service Worker: actr.sw.js
   sw-host wasm-bindgen runtime
   register_guest_workload(dispatchFn)
       |
@@ -67,8 +67,8 @@ Shared Service Worker: actor.sw.js
 ## 包结构
 
 - `packages/actr-dom`：`@actrium/actr-dom`，DOM 侧桥接层，负责 Service Worker、WebRTC 和浏览器 API 协调。
-- `packages/web-sdk`：`@actrium/actr-web`，浏览器 SDK 和 `actor.sw.js` 源文件。
-- `packages/web-react`：`@actrium/actr-web-react`，React hooks。当前公开导出是 `useActorClient`、`useServiceCall`、`useSubscription`。
+- `packages/web-sdk`：`@actrium/actr-web`，浏览器 SDK 和 `actr.sw.js` 源文件。
+- `packages/web-react`：`@actrium/actr-web-react`，React hooks。当前公开导出是 `useActrClient`、`useServiceCall`、`useSubscription`。
 - `crates/sw-host`：通过 wasm-bindgen 构建的 Service Worker runtime。
 - `crates/dom-bridge`：Rust 侧 DOM bridge 支持。
 - `crates/mailbox-web`：IndexedDB mailbox 支持。

@@ -33,7 +33,7 @@ export type ServiceCallResult = {
   message?: string;
 };
 
-export type ActorCall = (request: {
+export type ActrCall = (request: {
   requestId: string;
   route: string;
   payloadBase64: string;
@@ -70,7 +70,7 @@ function notImplemented(moduleId: string, exportName: string): Error {
   return new Error(`${moduleId}.${exportName} is not implemented`);
 }
 
-// `callActor` is expected to resolve with a failure result instead of
+// `callActr` is expected to resolve with a failure result instead of
 // rejecting after the race settles. HostHttpHandler catches transport errors,
 // so a late rejection cannot surface as an unhandled rejection here.
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
@@ -96,7 +96,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 export function createHostModules(options: {
   hasServiceCapability: boolean;
   hasServiceOnCapability: boolean;
-  callActor: ActorCall;
+  callActr: ActrCall;
   serviceEventSource?: ServiceEventSource;
   serviceStreams?: NativeServiceStreams;
   sendServiceUpload?: (input: ServiceUploadFile) => Promise<void>;
@@ -216,7 +216,7 @@ export function createHostModules(options: {
         if (input.upload) await options.authorizeCapability('host:service-stream.send');
         requestSequence += 1;
         const timeoutMs = input.timeoutMs ?? 30_000;
-        const call = options.callActor({
+        const call = options.callActr({
           requestId: `service-${Date.now()}-${requestSequence}`,
           route: input.route,
           payloadBase64: input.payloadBase64,

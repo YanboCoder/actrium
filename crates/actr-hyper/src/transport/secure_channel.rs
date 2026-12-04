@@ -1,6 +1,6 @@
 //! Secure-channel state, cell, and data-lane gate.
 //!
-//! See RFC-0563 (`rfcs/0563-secure-actor-channels.md`). Phase 2 introduces the
+//! See RFC-0563 (`rfcs/0563-secure-actr-channels.md`). Phase 2 introduces the
 //! honest state machine, the physical-session-owned [`SecureCell`], and the
 //! [`SecureDataLane`] decorator that gates actual `send`/`recv`. No real
 //! handshake is performed yet (phase 3+, blocked on RFC #573's `AIdCredential`
@@ -39,14 +39,14 @@ use std::sync::{Arc, RwLock};
 /// the preceding generation's identity or policy/state binding.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VerifiedPeerContext {
-    pub local_actor_id: ActrId,
-    pub peer_actor_id: ActrId,
-    pub peer_actor_type: ActrType,
+    pub local_actr_id: ActrId,
+    pub peer_actr_id: ActrId,
+    pub peer_actr_type: ActrType,
     pub peer_member: String,
     pub peer_client_key: String,
     /// Opaque role claim from the verified credential. Hyper has no role enum.
     pub peer_role: String,
-    pub peer_actor_public_key: Vec<u8>,
+    pub peer_actr_public_key: Vec<u8>,
     pub channel_id: String,
     pub channel_generation: u64,
     pub transcript_digest: Vec<u8>,
@@ -500,15 +500,15 @@ mod tests {
 
     fn verified_context(channel_generation: u64) -> VerifiedPeerContext {
         VerifiedPeerContext {
-            local_actor_id: ActrId {
+            local_actr_id: ActrId {
                 realm: "local@example.com".into(),
                 serial_number: 1,
             },
-            peer_actor_id: ActrId {
+            peer_actr_id: ActrId {
                 realm: "peer@example.com".into(),
                 serial_number: 2,
             },
-            peer_actor_type: ActrType {
+            peer_actr_type: ActrType {
                 publisher: "acme".into(),
                 name: "front".into(),
                 version: "1.0.0".into(),
@@ -516,7 +516,7 @@ mod tests {
             peer_member: "member-1".into(),
             peer_client_key: "client-1".into(),
             peer_role: "opaque-verified-role".into(),
-            peer_actor_public_key: vec![7; 32],
+            peer_actr_public_key: vec![7; 32],
             channel_id: "channel-1".into(),
             channel_generation,
             transcript_digest: vec![8; 32],

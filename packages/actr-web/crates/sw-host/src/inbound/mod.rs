@@ -5,7 +5,7 @@
 //! # Architecture
 //!
 //! ```text
-//! InboundPacketDispatcher → Mailbox → MailboxProcessor → Scheduler → Actor
+//! InboundPacketDispatcher → Mailbox → MailboxProcessor → Scheduler → Actr
 //! ```
 
 mod dispatcher;
@@ -14,4 +14,4 @@ mod scheduler;
 
 pub use dispatcher::InboundPacketDispatcher;
 pub use mailbox_processor::{MailboxMessageHandler, MailboxNotifier, MailboxProcessor};
-pub use scheduler::{ActorHandler, Scheduler};
+pub use scheduler::{ActrHandler, Scheduler};

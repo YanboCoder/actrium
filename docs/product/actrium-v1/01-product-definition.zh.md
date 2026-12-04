@@ -2,7 +2,7 @@
 
 ## 1. 产品愿景
 
-Actrium 要把 Actor 程序变成普通用户可以理解、安装、创建、打开和恢复的产品形态。
+Actrium 要把 Actr 程序变成普通用户可以理解、安装、创建、打开和恢复的产品形态。
 
 用户看到的是熟悉的浏览器：
 
@@ -15,17 +15,17 @@ Actrium 要把 Actor 程序变成普通用户可以理解、安装、创建、�
 开发者看到的是受约束的小程序平台：
 
 - 前台只写 Keel Guest；
-- 不需要自己实现窗口、路由、Actor 注册、信令、权限弹窗和跨平台 Actr Host；
+- 不需要自己实现窗口、路由、Actr 注册、信令、权限弹窗和跨平台 Actr Host；
 - 前台永远通过该实例 Service 的类型化 capability 访问业务；
 - 后台 Service 可以使用 Actor 模型组合更复杂的服务；
 - 一个精确版本的包可以经 HTTPS 下载、验证、缓存和复现。
 
 ## 2. 当前问题
 
-如果不先冻结模型，Actrium 很容易同时承担浏览器、插件系统、远程桌面、原生应用容器和 Actor 调试器等多套语义，最终出现以下问题：
+如果不先冻结模型，Actrium 很容易同时承担浏览器、插件系统、远程桌面、原生应用容器和 Actr 调试器等多套语义，最终出现以下问题：
 
-- Tab、页面、插件、Actor、Service 和 Workspace 的生命周期互相覆盖；
-- 前台代码既可以走 Keel Bridge，又可能绕过它直接访问原生模块或 Actor 网络；
+- Tab、页面、插件、Actr、Service 和 Workspace 的生命周期互相覆盖；
+- 前台代码既可以走 Keel Bridge，又可能绕过它直接访问原生模块或 Actr 网络；
 - 「打开程序」有时创建实例，有时发现服务，有时连接固定服务，地址栏无法解释；
 - 状态型 Service 被当成可按类型负载均衡的无状态副本；
 - Marketplace、Publisher、Realm 和信令被混成一个中心化信任源；
@@ -38,7 +38,7 @@ Actrium 要把 Actor 程序变成普通用户可以理解、安装、创建、�
 
 ### 3.1 最终用户
 
-需要运行轻量 agent、小程序或 Workspace 工具，但不希望理解 Actor、Realm、信令和运行时细节的用户。
+需要运行轻量 agent、小程序或 Workspace 工具，但不希望理解 Actr、Realm、信令和运行时细节的用户。
 
 核心任务：
 
@@ -50,7 +50,7 @@ Actrium 要把 Actor 程序变成普通用户可以理解、安装、创建、�
 
 ### 3.2 程序开发者
 
-开发一个有原生 UI、Actor 后端和 Workspace 状态的程序。
+开发一个有原生 UI、Actr 后端和 Workspace 状态的程序。
 
 核心任务：
 
@@ -69,7 +69,7 @@ Actrium 要把 Actor 程序变成普通用户可以理解、安装、创建、�
 
 Realm 域名的所有者即 Realm 签名 key 持有方：在 authority descriptor 中发布 Realm 签名 key，按自己的策略认证请求方后授权在该域名下创建 Realm，决定使用哪个 Actr Facility Provider，并负责 Realm 签名 key 轮换；也可以委托 Actr Facility Provider 代持 key。没有域名就不分配 Realm（本机 Realm 除外）。
 
-Realm 所有者即应用实例的创建者，管理该实例 Realm 的成员身份、Actor 准入、连接 ACL、Realm 邀请、客户端撤销与审计。
+Realm 所有者即应用实例的创建者，管理该实例 Realm 的成员身份、Actr 准入、连接 ACL、Realm 邀请、客户端撤销与审计。
 
 ### 3.5 Marketplace 运营者
 
@@ -101,9 +101,9 @@ Realm 所有者即应用实例的创建者，管理该实例 Realm 的成员身�
 
 > 作为用户，我不需要手填信令和 TURN 地址；Actrium 根据已信任的 Realm 签名 key 签名的 Realm Profile 选择端点和短期凭据，同时让我看见当前实例的 Realm、其域名和连接状态。
 
-### 4.7 多 Actor 隐私状态
+### 4.7 多 Actr 隐私状态
 
-> 作为用户，当程序由多个 Actor 组合时，我看到的绿色必须代表当前就绪切面上整图出口都受控；任一节点未知则为黄，已确认未受控则为红；切面未就绪时不能显示绿色。
+> 作为用户，当程序由多个 Actr 组合时，我看到的绿色必须代表当前就绪切面上整图出口都受控；任一节点未知则为黄，已确认未受控则为红；切面未就绪时不能显示绿色。
 
 ## 5. 产品目标
 
@@ -112,7 +112,7 @@ Realm 所有者即应用实例的创建者，管理该实例 Realm 的成员身�
 所有普通应用 Tab 都遵守同一条主链：
 
 ```text
-Tab → Front Actor → Service → Workspace
+Tab → Front Actr → Service → Workspace
 ```
 
 UI-only 程序也使用平台提供的最小 Service，而不是再创造第二套「纯页面应用」模型。
@@ -121,7 +121,7 @@ UI-only 程序也使用平台提供的最小 Service，而不是再创造第二�
 
 - Publisher 不得替换 Front Native Host。
 - Front 只能携带 Keel Guest。
-- Guest 默认没有任意网络、文件、Actor discovery 或原生模块能力。
+- Guest 默认没有任意网络、文件、Actr discovery 或原生模块能力。
 - 所有能力由声明、用户授权和 Actr Host 实现三者取交集。
 
 ### G-03：让地址可读、可复制、可恢复
@@ -136,7 +136,7 @@ UI-only 程序也使用平台提供的最小 Service，而不是再创造第二�
 
 ### G-05：保持 Actor 模型的组合能力
 
-Front 只看到该实例的 Service，不代表后台只能有一个 Actor。Service 可以在同一 Realm 内管理 worker、媒体、索引、同步等其他 Actor。
+Front 只看到该实例的 Service，不代表后台只能有一个 Actr。Service 可以在同一 Realm 内管理 worker、媒体、索引、同步等其他 Actr。
 
 ### G-06：提供端到端应用保障
 
@@ -144,7 +144,7 @@ Front 只看到该实例的 Service，不代表后台只能有一个 Actor。Ser
 - WASM 的声明、imports、有效能力和实际出口由 Actr Host 交叉验证；
 - 只有 `Ready` 且全部节点 `CONTROLLED` 才显示绿；
 - 黄与红明确区分；挂起不得展示绿；
-- 新配置只作用于新数据；状态变化联动通道、Actor Grant 和数据面。
+- 新配置只作用于新数据；状态变化联动通道、Actr Grant 和数据面。
 
 ## 6. 非目标
 
@@ -152,11 +152,11 @@ v1 不做：
 
 - 任意网页浏览器兼容层或完整 Web API；
 - Publisher 自定义 Front 原生插件、动态库或 Host Module 实现；
-- Guest 直接访问任意 ActorId 或按类型发现任意 Actor；
+- Guest 直接访问任意 ActrId 或按类型发现任意 Actr；
 - Service 实例的透明负载均衡；
 - 多人实时协作协议；
 - 原地无感替换正在运行的 Service workload；
-- 跨 Realm（跨实例）自动联邦和全局 Actor 搜索；
+- 跨 Realm（跨实例）自动联邦和全局 Actr 搜索；
 - 域名级 SSO 或成员目录；
 - 开放匿名 TURN；
 - 仅凭 Marketplace 审核标记就授予系统权限；
@@ -174,11 +174,11 @@ v1 不做：
 
 ### 7.3 状态归 Service
 
-Tab、Front Actor、Guest 都可以重建；Workspace 绑定、业务状态与实例权限归 Service。
+Tab、Front Actr、Guest 都可以重建；Workspace 绑定、业务状态与实例权限归 Service。
 
 ### 7.4 精确版本不可变
 
-Actrium 接受 `publisher/program@version` 后，该精确 Actor 类型的整包摘要固定。
+Actrium 接受 `publisher/program@version` 后，该精确 Actr 类型的整包摘要固定。
 
 ### 7.5 默认最小能力
 
@@ -205,7 +205,7 @@ Actrium 接受 `publisher/program@version` 后，该精确 Actor 类型的整包
 - 本地 Service 创建、停止、启动、连接、回收站和彻底清除；
 - Workspace 绑定；
 - Realm 签名 key、按实例创建的 Realm 及其 Realm Profile、身份、信令与 TURN 短期凭据；
-- `ActorAssurance` / `ApplicationAssurance`、无根依赖图、最弱项汇聚与 `Ready` 展示；
+- `ActrAssurance` / `ApplicationAssurance`、无根依赖图、最弱项汇聚与 `Ready` 展示；
 - 权限、配额、审计和错误页面；
 - 本地开发来源。
 

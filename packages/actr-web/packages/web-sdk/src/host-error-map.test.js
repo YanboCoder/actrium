@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-// `actor.sw.js` is a standalone classic service-worker script with no module
+// `actr.sw.js` is a standalone classic service-worker script with no module
 // system, so this test extracts the real mapping function from the shipped
 // bytes between the `@host-error-map` markers and evaluates it directly —
 // the tested code is the code the SW runs, not a copy.
@@ -12,10 +12,10 @@ function loadHostErrorMap(sourceUrl) {
   // Search for the end marker only at or after the begin marker so a missing
   // marker cannot produce a nonsensical negative range.
   const end = source.indexOf('// @host-error-map end', begin + 1);
-  expect(begin, 'actor.sw.js must keep the @host-error-map begin marker').toBeGreaterThan(-1);
+  expect(begin, 'actr.sw.js must keep the @host-error-map begin marker').toBeGreaterThan(-1);
   expect(
     end,
-    'actor.sw.js must keep the @host-error-map end marker after the begin marker'
+    'actr.sw.js must keep the @host-error-map end marker after the begin marker'
   ).toBeGreaterThan(begin);
   const body = source.slice(begin, end);
   return new Function(`${body}\nreturn mapHostErrorToActr;`)();
@@ -41,20 +41,20 @@ function hostErrorMapFunctionRegion(sourceUrl) {
   return source.slice(start, end);
 }
 
-const swSource = new URL('./actor.sw.js', import.meta.url);
+const swSource = new URL('./actr.sw.js', import.meta.url);
 // The CLI embeds a copy of the runtime; both must carry the same mapping.
 const cliCopySource = new URL(
-  '../../../../../crates/actr-cli/assets/web-runtime/actor.sw.js',
+  '../../../../../crates/actr-cli/assets/web-runtime/actr.sw.js',
   import.meta.url
 );
 // The package publishes the built worker; every test run must build before
 // testing, so the published dist bytes must exist and match the sources. A
 // stale or diverging build cannot ship an old error mapping behind a green
 // source-level test.
-const swDistSource = new URL('../dist/actor.sw.js', import.meta.url);
+const swDistSource = new URL('../dist/actr.sw.js', import.meta.url);
 const swDistExists = existsSync(swDistSource);
 
-describe('mapHostErrorToActr (actor.sw.js)', () => {
+describe('mapHostErrorToActr (actr.sw.js)', () => {
   const mapHostErrorToActr = loadHostErrorMap(swSource);
 
   it('reconstructs delivery-uncertain with the exact operation id and cause', () => {
@@ -94,8 +94,8 @@ describe('mapHostErrorToActr (actor.sw.js)', () => {
 
   it('maps other tagged host errors unchanged', () => {
     expect(mapHostErrorToActr({ actrErrorTag: 'timed-out' })).toBe('timed-out');
-    expect(mapHostErrorToActr({ actrErrorTag: 'not-found', actrMessage: 'no actor' })).toEqual({
-      'not-found': 'no actor',
+    expect(mapHostErrorToActr({ actrErrorTag: 'not-found', actrMessage: 'no actr' })).toEqual({
+      'not-found': 'no actr',
     });
   });
 
@@ -111,7 +111,7 @@ describe('mapHostErrorToActr (actor.sw.js)', () => {
   it('publishes the same mapping through the built dist service worker', () => {
     if (!swDistExists) {
       throw new Error(
-        'web-sdk dist/actor.sw.js is missing; run pnpm --filter @actrium/actr-web run build first'
+        'web-sdk dist/actr.sw.js is missing; run pnpm --filter @actrium/actr-web run build first'
       );
     }
     const distFn = hostErrorMapFunctionRegion(swDistSource);

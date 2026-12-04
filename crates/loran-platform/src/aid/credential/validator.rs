@@ -41,8 +41,8 @@ impl AIdCredentialValidator {
 
     /// Verify AIdCredential: Ed25519 signature verification + Realm name check
     ///
-    /// `realm` is the Realm name of the requesting ActorId. The claims' `realm`,
-    /// `issuer` and the Realm of `actor_id` must all equal it; `provider` is
+    /// `realm` is the Realm name of the requesting ActrId. The claims' `realm`,
+    /// `issuer` and the Realm of `actr_id` must all equal it; `provider` is
     /// this Actr Facility Provider's ID.
     ///
     /// # Returns
@@ -72,9 +72,9 @@ impl AIdCredentialValidator {
         if claims.realm != realm || claims.issuer != realm {
             return Err(AidError::InvalidFormat);
         }
-        let actor =
-            ActrId::from_string_repr(&claims.actor_id).map_err(|_| AidError::InvalidFormat)?;
-        if actor.realm != realm {
+        let actr =
+            ActrId::from_string_repr(&claims.actr_id).map_err(|_| AidError::InvalidFormat)?;
+        if actr.realm != realm {
             return Err(AidError::InvalidFormat);
         }
         if claims.protocol_version != 1
@@ -230,13 +230,13 @@ mod tests {
     fn claims() -> IdentityClaims {
         IdentityClaims {
             realm: REALM.to_string(),
-            actor_id: format!("2af01.{REALM}"),
+            actr_id: format!("2af01.{REALM}"),
             expires_at: now() + 3600,
             protocol_version: 1,
             issuer: REALM.to_string(),
             provider: PROVIDER.to_string(),
             audience: "actr.signaling".to_string(),
-            actor_type: ActrType {
+            actr_type: ActrType {
                 publisher: "acme.example".to_string(),
                 name: "echo".to_string(),
                 version: "1.0.0".to_string(),
@@ -245,7 +245,7 @@ mod tests {
             client_key: "0000000000000000".to_string(),
             role: actr_protocol::MemberRole::Owner as i32,
             development: None,
-            actor_public_key: Some(vec![7; 32].into()),
+            actr_public_key: Some(vec![7; 32].into()),
         }
     }
 
@@ -276,7 +276,7 @@ mod tests {
         )
         .await
         .expect("matching claims are accepted");
-        assert_eq!(checked.actor_type, claims().actor_type);
+        assert_eq!(checked.actr_type, claims().actr_type);
 
         let other = "other@example.com";
         let mismatches = [
@@ -289,11 +289,11 @@ mod tests {
                 ..claims()
             },
             IdentityClaims {
-                actor_id: format!("2af01.{other}"),
+                actr_id: format!("2af01.{other}"),
                 ..claims()
             },
             IdentityClaims {
-                actor_id: "2af01@1001/acme.example/echo@1.0.0".to_string(),
+                actr_id: "2af01@1001/acme.example/echo@1.0.0".to_string(),
                 ..claims()
             },
             IdentityClaims {
@@ -351,7 +351,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_realm_key_does_not_verify_another_realms_credential() {
-        // Same key id, same serial, same Actor type: only the Realm differs.
+        // Same key id, same serial, same Actr type: only the Realm differs.
         AIdCredentialValidator::init(CACHE_DIR.path())
             .await
             .unwrap();

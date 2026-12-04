@@ -1,7 +1,7 @@
 # T18: 浏览器 e2e 中 jco async-lift dispatch 永挂
 
-**状态**：已绕开 + CM 代码已删除（2026-04-25）。浏览器主路径切到 Option U（WIT → wasm-bindgen 直产物），不再依赖 jco / JSPI；CM 桥接（`loadWithComponentBridge` / `transpile-component.sh` / 旧版 `actor.sw.js`）在 Option U Phase 8 一并删除。本节正文保留为修复前的诊断历史。
-**当前生产路径**：`actr_framework::entry!` 宏 + `packages/actr-web/crates/actr-web-abi/`（由 `tools/actr/wit-compile-web` 从 WIT 直接生成）+ `actor.sw.js`（Phase 8 后即原 wbg 版本，重命名后），整链已在 BasicFunction + MultiTab 12/12 e2e 中验证。
+**状态**：已绕开 + CM 代码已删除（2026-04-25）。浏览器主路径切到 Option U（WIT → wasm-bindgen 直产物），不再依赖 jco / JSPI；CM 桥接（`loadWithComponentBridge` / `transpile-component.sh` / 旧版 `actr.sw.js`）在 Option U Phase 8 一并删除。本节正文保留为修复前的诊断历史。
+**当前生产路径**：`actr_framework::entry!` 宏 + `packages/actr-web/crates/actr-web-abi/`（由 `tools/actr/wit-compile-web` 从 WIT 直接生成）+ `actr.sw.js`（Phase 8 后即原 wbg 版本，重命名后），整链已在 BasicFunction + MultiTab 12/12 e2e 中验证。
 **影响**（修复前历史描述）：浏览器 Component Model 路径下的 e2e 跑不通。原生（native wasmtime）路径不受影响。
 **关联 commits**：`548ad7d9`（Component Model bridge 完成）、`c6deaeb0`（crates/actr-hyper pub 面收缩）、`b6b90f33`（TD-001）、`10e830da` / `936cd555` / `829aec4c`（诊断设施落盘）；Option U 主线 `87b3401d` / `301c58d6`
 **关联文档**：[tech-debt.zh.md](./tech-debt.zh.md) TD-001 / TD-002、[option-u-wit-compile-web.zh.md](./option-u-wit-compile-web.zh.md)、[option-u-phase6-gamma-unified.zh.md](./option-u-phase6-gamma-unified.zh.md)
@@ -40,7 +40,7 @@ guest 侧 `wit-bindgen` 用 `async: true`，生成的 core wasm 里出现 `conte
 │                                                                 │
 │   ┌───────────────┐        ┌─────────────────────────────┐    │
 │   │ app script    │  uses  │ @actrium/actr-web                   │    │
-│   │ (user code)   │───────▶│   actor.callRaw(…)          │    │
+│   │ (user code)   │───────▶│   actr.callRaw(…)          │    │
 │   └───────────────┘        └─────────────┬───────────────┘    │
 │                                          │ postMessage         │
 │                                          ▼ {type:'control'}    │
@@ -53,7 +53,7 @@ guest 侧 `wit-bindgen` 用 `async: true`，生成的 core wasm 里出现 `conte
 │ Service Worker (same origin)           ▼                        │
 │                                                                 │
 │   ┌───────────────────────┐  port.onmessage                    │
-│   │ actor.sw.js           │───────────────┐                    │
+│   │ actr.sw.js           │───────────────┐                    │
 │   │ (JS router, 548ad7d9) │               │                    │
 │   └───────────────────────┘               ▼                    │
 │                           wasm_bindgen.handle_dom_control(…)    │
@@ -103,7 +103,7 @@ guest 侧 `wit-bindgen` 用 `async: true`，生成的 core wasm 里出现 `conte
 DOM 发起一次 RPC，**按设计**会经过这些节点：
 
 ```
-DOM: actor.callRaw(target, payload)
+DOM: actr.callRaw(target, payload)
  │
  ▼  [1] swPort.postMessage({type:'control', action:'rpc_call', …})
  │
@@ -251,7 +251,7 @@ crates/js-component-bindgen/src/intrinsics/p3/async_task.rs
 
 - **代价**：guest 的 WIT import 从 async 变 sync，意味着 host import 必须**立即返回值**；涉及远端 I/O 的（例如 `host_call_raw_async`）必须换模型——可以返回一个 request_id，让 guest 用回调/轮询拿结果，或者拆成"立即返回 handle + 单独查询结果"
 - **收益**：彻底绕开 JSPI 和 async-lift；浏览器 V8 不需要 stack switching
-- **判断点**：actr 的 guest API 是否能接受 "sync host import + 自管异步"？目前 `Workload::dispatch` 返回 `ActorResult<Bytes>` 是同步签名，但内部可能 await 远端；如果可以在外层 sync、内层仍按当前模型调度，P 就可行
+- **判断点**：actr 的 guest API 是否能接受 "sync host import + 自管异步"？目前 `Workload::dispatch` 返回 `ActrResult<Bytes>` 是同步签名，但内部可能 await 远端；如果可以在外层 sync、内层仍按当前模型调度，P 就可行
 - **规模**：需要改 WIT + guest-side wit-bindgen 宏参数 + 整个 guest bridge 的 Promise 逻辑。中等规模
 
 ### Q. jco async_task.rs 上游化
@@ -333,7 +333,7 @@ crates/js-component-bindgen/src/intrinsics/p3/async_task.rs
 
 1. 历史上需要读本文档第 4 章（H_Y 判定）和第 7 章（选项）
 2. 历史上需要在 P / Q / R 之间选路线；当前已选择并完成 Option U
-3. 当前若要跑 e2e，请走 `actor.sw.js` + 自包含签名 `.actr` 路径：包内 binary 是 wasm-bindgen `*_bg.wasm`，`resources/glue.js` 是签名 JS glue；配合 `sync-cli-assets.sh` / `cargo build -p actr-cli --bin actr` 流程
+3. 当前若要跑 e2e，请走 `actr.sw.js` + 自包含签名 `.actr` 路径：包内 binary 是 wasm-bindgen `*_bg.wasm`，`resources/glue.js` 是签名 JS glue；配合 `sync-cli-assets.sh` / `cargo build -p actr-cli --bin actr` 流程
 4. 如果要复盘旧诊断，`CAPTURE_SW_CONSOLE=1` 仍是理解 SW 日志的关键
 
 ---

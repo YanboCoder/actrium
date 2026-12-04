@@ -12,7 +12,7 @@ the current tree contains three reviewed blobs over 1,000,000 bytes, totalling
 | Category | Baseline bytes | Current delivery |
 | --- | ---: | --- |
 | Android Vosk model blobs over 1 MiB | 138,752,455 (139,191,238 for both complete model trees) | Generated into app assets from two official, pinned archives |
-| `libactr.so` for two Android ABIs | 60,162,760 (61,212,896 for all four JNI libraries including `libopus.so`) | Generated into `actr-kotlin` JNI inputs from the pinned `v0.4.4` release asset |
+| `libactr.so` for two Android ABIs | 60,162,760 (61,212,896 for all four JNI libraries including `libopus.so`) | Built from the app's checkout alongside the in-tree Kotlin bindings |
 | Vendored QuickJS source | 1,780,706 | Keep vendored; enforce license, version, and checksum provenance |
 | `browser_data.rs` | 1,827,956 | Split for maintainability, not repository-size savings |
 | iOS icon SVG | 1,000,242 | Keep as a reviewed source asset |

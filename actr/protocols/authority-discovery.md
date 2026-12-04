@@ -13,7 +13,7 @@ IANA `actr` Well-Known URI registration.
 Each domain publishes one public authority descriptor at
 `https://<domain>/.well-known/actr`. It states which Actr services the domain
 offers and may carry Realm signing keys, a Publisher Profile, and Realm link
-prefixes. It does not define runtime Actor discovery, signaling,
+prefixes. It does not define runtime Actr discovery, signaling,
 authentication, or ICE configuration protocols; `actr:` URIs are defined by the
 [Actr URI specification](uri.md).
 
@@ -136,11 +136,11 @@ Version 1 defines these core relations:
 
 | Relation | Purpose |
 | --- | --- |
-| `signaling` | Establish Actor connectivity and exchange session negotiation messages. |
+| `signaling` | Establish Actr connectivity and exchange session negotiation messages. |
 | `identity` | Resolve identities, keys, and authentication metadata. |
-| `discovery` | After an Actor starts, discover available Actor instances by dependency, contract, and capability. |
+| `discovery` | After an Actr starts, discover available Actr instances by dependency, contract, and capability. |
 | `ice-config` | Obtain ICE server configuration and, after authorization, short-lived TURN credentials as defined by [Actr ICE Configuration](ice-configuration.md). |
-| `contracts` | Obtain public Actor contract and interface descriptions. |
+| `contracts` | Obtain public Actr contract and interface descriptions. |
 | `realms` | Retrieve signed Realm Profiles for Realms named under this domain from where they are stored, as defined by [Actr Realm Profile](realm-profile.md). The protocol value is `actr-realm-profile/1`. |
 | `realm-management` | Accept Realm management requests (`POST`) for Realms this authority serves as an Actr Facility Provider, as defined by [Actr Realm Profile](realm-profile.md), Section 8. The protocol value is `actr-realm-management/1`. |
 
@@ -275,7 +275,7 @@ for this purpose.
 
 The Publisher Profile uses snake_case member names and
 `"schema": "actr.publisher/v1"`. Its full format, key roles, and rotation
-rules are left to the Actor Package specification (Section 10). At the
+rules are left to the Actr Package specification (Section 10). At the
 descriptor level:
 
 - `domain` **MUST** equal the host of `authority`;
@@ -287,7 +287,7 @@ descriptor level:
   and optional `rotations` follow Section 4.4: the same format, limits,
   acceptance rules, and rotation steps, with the Publisher Profile `sequence`
   as the member `sequence`, independently of the descriptor's HTTP caching;
-  package signing keys follow [Actor Package](actor-package.zh.md) (Chinese
+  package signing keys follow [Actr Package](actr-package.zh.md) (Chinese
   only), Section 6.8.
 
 An Actr Facility Provider that registers publishers does so through a
@@ -402,7 +402,7 @@ This initial draft deliberately leaves the following work open:
 - stabilize the Actr URI specification and its authority mapping;
 - define the individual service protocols and their allowed URI schemes;
 - decide whether service ordering, priority, or failover metadata is needed;
-- specify the `actr.publisher/v1` Publisher Profile format in the Actor
+- specify the `actr.publisher/v1` Publisher Profile format in the Actr
   Package specification;
 - define delegated Realm-creation keys, which version 1 does not provide;
 - add interoperability fixtures and negative test cases;

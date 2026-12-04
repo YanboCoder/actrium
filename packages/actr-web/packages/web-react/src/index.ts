@@ -1,7 +1,7 @@
 /**
- * React Hooks for Actor-RTC Web
+ * React Hooks for Actr Web
  */
 
-export * from './useActorClient';
+export * from './useActrClient';
 export * from './useServiceCall';
 export * from './useSubscription';

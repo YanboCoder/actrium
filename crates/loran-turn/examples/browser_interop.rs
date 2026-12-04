@@ -18,7 +18,7 @@ use turn::{Authenticator, create_turn_server, shutdown_turn_server};
 use uuid::Uuid;
 
 const REALM: &str = "browser-interop.loran.test";
-const ACTOR_ID: &str = "1.k7m2q9xh@example.com";
+const ACTR_ID: &str = "1.k7m2q9xh@example.com";
 
 fn scoped_credential(secret: &str) -> (String, String) {
     let expires_at = SystemTime::now()
@@ -27,7 +27,7 @@ fn scoped_credential(secret: &str) -> (String, String) {
         .as_secs()
         + 600;
     let username = format!(
-        "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actor={ACTOR_ID}"
+        "{expires_at}:realm=k7m2q9xh@example.com:provider=provider.example:audience=actr.turn:client_key=aaaaaaaaaaaaaaaa:actr={ACTR_ID}"
     );
     let secret = platform::realm::realm_turn_secret(
         secret.as_bytes(),
@@ -165,7 +165,7 @@ async fn main() -> anyhow::Result<()> {
     let secret = format!("browser-interop-{}-{}", Uuid::new_v4(), Uuid::new_v4());
     let (username, password) = scoped_credential(&secret);
     let bindings = turn::InactiveRealms::default();
-    bindings.bind_actor(ACTOR_ID, "aaaaaaaaaaaaaaaa");
+    bindings.bind_actr(ACTR_ID, "aaaaaaaaaaaaaaaa");
     let authenticator = Arc::new(
         Authenticator::new(secret, "provider.example".to_string())?.with_inactive_realms(bindings),
     );

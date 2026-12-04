@@ -54,14 +54,14 @@ use uuid::Uuid;
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-fn test_actor_id() -> ActrId {
+fn test_actr_id() -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number: 42,
     }
 }
 
-fn local_actor_id() -> ActrId {
+fn local_actr_id() -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number: 1,
@@ -190,12 +190,12 @@ async fn rpc_signal_retries_once_then_fails_with_correct_backoff() {
     let builder = ControlledWireBuilder::new(u32::MAX); // always fail
     let call_times_ref = Arc::clone(&builder.call_times);
 
-    let transport = Arc::new(PeerTransport::new(local_actor_id(), Arc::new(builder)));
+    let transport = Arc::new(PeerTransport::new(local_actr_id(), Arc::new(builder)));
     let gate = PeerGate::for_test(transport);
 
     let start = Instant::now();
     let result = gate
-        .send_message_with_type(&test_actor_id(), PayloadType::RpcSignal, signal_envelope())
+        .send_message_with_type(&test_actr_id(), PayloadType::RpcSignal, signal_envelope())
         .await;
     let elapsed = start.elapsed();
 
@@ -243,12 +243,12 @@ async fn rpc_signal_backoff_fires_no_earlier_than_its_deadline() {
     let calls_ref = Arc::clone(&builder.calls);
     let call_times_ref = Arc::clone(&builder.call_times);
 
-    let transport = Arc::new(PeerTransport::new(local_actor_id(), Arc::new(builder)));
+    let transport = Arc::new(PeerTransport::new(local_actr_id(), Arc::new(builder)));
     let gate = Arc::new(PeerGate::for_test(transport));
 
     let send_task = {
         let gate = Arc::clone(&gate);
-        let target = test_actor_id();
+        let target = test_actr_id();
         tokio::spawn(async move {
             gate.send_message_with_type(&target, PayloadType::RpcSignal, signal_envelope())
                 .await
@@ -334,18 +334,14 @@ async fn client_error_is_not_retried() {
     }
 
     let transport = Arc::new(PeerTransport::new(
-        local_actor_id(),
+        local_actr_id(),
         Arc::new(ClientErrorBuilder),
     ));
     let gate = PeerGate::for_test(transport);
 
     let start = Instant::now();
     let result = gate
-        .send_message_with_type(
-            &test_actor_id(),
-            PayloadType::RpcReliable,
-            signal_envelope(),
-        )
+        .send_message_with_type(&test_actr_id(), PayloadType::RpcReliable, signal_envelope())
         .await;
     let elapsed = start.elapsed();
 
@@ -379,7 +375,7 @@ async fn rpc_reliable_two_transient_failures_then_success() {
     let calls_ref = Arc::clone(&builder.calls);
     let call_times_ref = Arc::clone(&builder.call_times);
 
-    let transport = Arc::new(PeerTransport::new(local_actor_id(), Arc::new(builder)));
+    let transport = Arc::new(PeerTransport::new(local_actr_id(), Arc::new(builder)));
     let gate = Arc::new(PeerGate::for_test(transport));
 
     let start = Instant::now();
@@ -387,7 +383,7 @@ async fn rpc_reliable_two_transient_failures_then_success() {
     // Drive the send in a spawned task so the test executor can interleave
     // the background WirePool connection task with our main task.
     let gate2 = Arc::clone(&gate);
-    let target = test_actor_id();
+    let target = test_actr_id();
     let result = gate2
         .send_message_with_type(&target, PayloadType::RpcReliable, signal_envelope())
         .await;

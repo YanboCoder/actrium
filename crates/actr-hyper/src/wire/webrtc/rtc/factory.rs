@@ -33,7 +33,7 @@ use super::runtime::RtcRuntimeConfig;
 /// `PeerConnection` configuration is materialized.
 ///
 /// The URL/policy configuration is process-stable, while the HMAC TURN
-/// credential rotates with the actor credential. Keeping the provider behind
+/// credential rotates with the actr credential. Keeping the provider behind
 /// this small interface prevents the Factory from freezing the bootstrap
 /// credential into every later PeerConnection generation.
 #[async_trait::async_trait]
@@ -368,7 +368,7 @@ mod tests {
     use crate::wire::webrtc::rtc::event_handler::WebRtcEventHandler;
     use crate::wire::webrtc::rtc::events::peer_event_mailbox;
 
-    fn test_actor_id(serial_number: u64) -> actr_protocol::ActrId {
+    fn test_actr_id(serial_number: u64) -> actr_protocol::ActrId {
         actr_protocol::ActrId {
             realm: "test@example.com".to_string(),
             serial_number,
@@ -481,7 +481,7 @@ mod tests {
             RTCConfigurationBuilder::default().build(),
         );
         let (mailbox, events) = peer_event_mailbox();
-        let handler = Arc::new(WebRtcEventHandler::new(test_actor_id(3), 1, mailbox));
+        let handler = Arc::new(WebRtcEventHandler::new(test_actr_id(3), 1, mailbox));
         let pc = factory.build(handler).await.expect("build wildcard PC");
         pc.create_data_channel("wildcard", Some(RTCDataChannelInit::default()))
             .await

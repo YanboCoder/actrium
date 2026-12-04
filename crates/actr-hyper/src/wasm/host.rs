@@ -2,7 +2,7 @@
 //!
 //! Drives wasm workloads packaged as Component Model components. A single
 //! [`WasmHost`] compiles a component once; Hyper can then derive multiple
-//! internal runtime instances from that compilation, one per logical actor.
+//! internal runtime instances from that compilation, one per logical actr.
 //!
 //! # Contract
 //!
@@ -652,7 +652,7 @@ impl HostState {
                 operation,
                 HostOperation::Call(_)
                     | HostOperation::CallRaw(_)
-                    | HostOperation::ScopedActorCall { .. }
+                    | HostOperation::ScopedActrCall { .. }
                     | HostOperation::Tell(_)
                     | HostOperation::Discover(_)
             ) {
@@ -992,7 +992,7 @@ impl WasiView for HostState {
 /// Compiled wasm Component engine.
 ///
 /// One `WasmHost` corresponds to one compiled component. Hyper uses it
-/// internally to instantiate one runtime workload per actor instance.
+/// internally to instantiate one runtime workload per actr instance.
 pub struct WasmHost {
     engine: Engine,
     component: Component,
@@ -1186,7 +1186,7 @@ fn probe_world(component: &Component, engine: &Engine) -> WasmResult<()> {
     }
     if saw_v07 {
         return Err(WasmError::LoadFailed(
-            "component exports the retired actr:workload@0.7.0 world with the old Actor identity record; rebuild the package with the current SDK, which emits actr:workload@0.8.0".to_string(),
+            "component exports the retired actr:workload@0.7.0 world with the old Actr identity record; rebuild the package with the current SDK, which emits actr:workload@0.8.0".to_string(),
         ));
     }
     if saw_v5 {

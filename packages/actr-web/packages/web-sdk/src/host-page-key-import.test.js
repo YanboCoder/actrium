@@ -126,7 +126,7 @@ describe('bundled actr run --web Realm key provisioning', () => {
     await host.choose(JSON.stringify(key));
     const started = host.start();
     await vi.waitFor(() => expect(host.workerUrls).toEqual([
-      'https://browser.example/actor.sw.js?runtime=runtime-revision',
+      'https://browser.example/actr.sw.js?runtime=runtime-revision',
     ]));
     expect(host.imports).toHaveLength(0);
     expect(host.oldMessages).toHaveLength(0);
@@ -177,7 +177,7 @@ describe('bundled actr run --web Realm key provisioning', () => {
     expect(host.elements.get('startBtn').disabled).toBe(false);
   });
 
-  it('keeps the Actor unavailable when the worker rejects the key', async () => {
+  it('keeps the Actr unavailable when the worker rejects the key', async () => {
     const host = await page();
     await host.choose(JSON.stringify(key));
     const started = host.start();

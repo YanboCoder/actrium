@@ -91,7 +91,7 @@ pub struct RealmPackage {
     /// Lowercase hex SHA-256 of the whole package, omitted only for a rebuildable local Front.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
-    /// Actor type of the package manifest, `publisher/program@version`.
+    /// Actr type of the package manifest, `publisher/program@version`.
     pub r#type: String,
     /// Dependency alias in this package's signed manifest -> selected package reference.
     /// Omitted bindings continue to use the package's normal dependency resolution.
@@ -158,8 +158,8 @@ impl RealmPackage {
         {
             return Err("package.sha256 is not lowercase hex SHA-256".into());
         }
-        let actor = self.actr_type()?;
-        semver::Version::parse(&actor.version)
+        let actr = self.actr_type()?;
+        semver::Version::parse(&actr.version)
             .map_err(|e| format!("package.type needs an exact version: {e}"))?;
         Ok(())
     }

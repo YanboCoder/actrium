@@ -33,7 +33,7 @@ use crate::wire::webrtc::rtc::status::{PeerTransportRetirement, RtcPeerSnapshot}
 
 const WAIT: Duration = Duration::from_secs(5);
 
-fn test_actor_id(serial_number: u64) -> ActrId {
+fn test_actr_id(serial_number: u64) -> ActrId {
     ActrId {
         realm: "test@example.com".to_string(),
         serial_number,
@@ -98,7 +98,7 @@ impl ControllerTestHarness {
     /// Spawn with an explicit signaling queue capacity, keeping a test-owned
     /// sender clone for pre-filling the queue (see `fill_signaling`).
     fn spawn_with_signaling_capacity(serial: u64, signaling_capacity: usize) -> Self {
-        let peer_id = test_actor_id(serial);
+        let peer_id = test_actr_id(serial);
         let effects = TestEffectSink::new(peer_id.clone());
         let effect_port: Arc<dyn super::effect_port::RtcPeerEffectPort> = effects.clone();
         let clock = Arc::new(ManualPolicyClock::default());
@@ -168,7 +168,7 @@ impl ControllerTestHarness {
     async fn fill_signaling(&self, serial: u64) {
         self.signaling_fill
             .send(SignalingDispatch::untracked(
-                test_actor_id(serial),
+                test_actr_id(serial),
                 SignalingMessage::Candidate(webrtc::peer_connection::RTCIceCandidateInit {
                     candidate: "filler".to_string(),
                     ..Default::default()
@@ -558,7 +558,7 @@ async fn authenticates_peer_generation_and_operation_without_peer_connection() {
 
     let build = h.next_effect().await;
     let build_identity = build.identity.clone();
-    assert_eq!(build_identity.peer_id, test_actor_id(700));
+    assert_eq!(build_identity.peer_id, test_actr_id(700));
     assert_eq!(build_identity.pc_generation, 1);
     assert_eq!(build_identity.ice_generation, None);
     assert!(matches!(
@@ -803,7 +803,7 @@ async fn fact_injector_drives_semantic_state_without_raw_webrtc_objects() {
     tokio::task::yield_now().await;
     assert_eq!(
         h.handle.snapshot(),
-        RtcPeerSnapshot::idle(test_actor_id(702))
+        RtcPeerSnapshot::idle(test_actr_id(702))
     );
     h.shutdown().await;
 }
@@ -960,7 +960,7 @@ async fn manual_policy_clock_enforces_one_non_extendable_total_recovery_budget()
         .await
         .expect("terminal transport-retirement timeout")
         .expect("terminal transport-retirement channel closed");
-    assert_eq!(retirement.lifecycle.peer_id, test_actor_id(706));
+    assert_eq!(retirement.lifecycle.peer_id, test_actr_id(706));
     assert_eq!(retirement.lifecycle.controller_lifecycle_id, 1);
     assert_eq!(retirement.lifecycle.transport_epoch, 1);
     assert_eq!(

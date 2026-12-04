@@ -10,6 +10,7 @@ service Echo {
   rpc Ping(Payload) returns (Payload);
   rpc Proxy(Payload) returns (Payload);
   rpc Fetch(Payload) returns (Payload);
+  rpc OpenEventStream(Payload) returns (Payload);
   rpc Block(Payload) returns (Payload);
   rpc Burst(Payload) returns (Payload);
   rpc Large(Payload) returns (Payload);
