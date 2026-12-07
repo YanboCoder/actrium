@@ -85,6 +85,9 @@ struct Tab: Identifiable {
     /// Reload counter passed to React Native as a remount key.
     var reloadNonce: Int
 
+    /// Capability snapshot revision applied to this tab. Not persisted.
+    var capabilityRevision: Int
+
     /// Whether the left panel is visible by default.
     var leftPanelDefaultVisible: Bool
 
@@ -129,6 +132,7 @@ struct Tab: Identifiable {
         contractVersion: Int? = nil,
         permissions: [String] = [],
         reloadNonce: Int = 0,
+        capabilityRevision: Int = 0,
         leftPanelDefaultVisible: Bool = false,
         rightPanelDefaultVisible: Bool = false,
         backgroundColor: String? = nil,
@@ -156,6 +160,7 @@ struct Tab: Identifiable {
         self.contractVersion = contractVersion
         self.permissions = permissions
         self.reloadNonce = reloadNonce
+        self.capabilityRevision = capabilityRevision
         self.leftPanelDefaultVisible = leftPanelDefaultVisible
         self.rightPanelDefaultVisible = rightPanelDefaultVisible
         self.backgroundColor = backgroundColor ?? Self.generateRandomColor()

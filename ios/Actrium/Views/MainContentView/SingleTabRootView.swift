@@ -76,16 +76,18 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         let currentIsLeftPanelVisible = viewModel.isLeftPanelVisible(for: tab.id)
         let sizeChanged = coordinator.lastUpdatedSize != containerSize
         let reloadKeyChanged = coordinator.lastReloadKey != tab.reloadNonce
+        let capabilityRevisionChanged = coordinator.lastCapabilityRevision != tab.capabilityRevision
         let leftPanelChanged = coordinator.lastLeftPanelVisible != currentIsLeftPanelVisible
 
         // 🛑 Guard: Skip if there is no change in key attributes — Prevention SwiftUI ↔ RN Feedback cycle
-        if !leftPanelChanged && !reloadKeyChanged && !sizeChanged && coordinator.lastPropsSize == containerSize {
+        if !leftPanelChanged && !reloadKeyChanged && !capabilityRevisionChanged && !sizeChanged && coordinator.lastPropsSize == containerSize {
             return
         }
 
-        if leftPanelChanged || reloadKeyChanged {
+        if leftPanelChanged || reloadKeyChanged || capabilityRevisionChanged {
             coordinator.lastLeftPanelVisible = currentIsLeftPanelVisible
             coordinator.lastReloadKey = tab.reloadNonce
+            coordinator.lastCapabilityRevision = tab.capabilityRevision
             rootView.appProperties = self.makeProperties()
             logger.debug("[SingleTabRootView] Key attribute change, update immediately props (tab: \(tab.title))")
         }
@@ -230,16 +232,18 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
             if !tab.permissions.isEmpty {
                 tabDict["permissions"] = tab.permissions
             }
-            // Realm fronts: the signed capability manifest plus a synthesized
-            // grant snapshot (no permission store on iOS; see
-            // RealmCapabilitySnapshot). The guest runtime requires both when
-            // the front declares host modules.
+            // Realm fronts: the signed capability manifest plus a snapshot of
+            // this tab's session-only grants. The guest runtime requires both
+            // when the front declares host modules.
             if let capabilityManifestJSON = tab.capabilityManifestJSON {
                 tabDict["capabilityManifestJSON"] = capabilityManifestJSON
+                let capabilitySnapshot = viewModel.capabilitySessionGrants.snapshot(for: tab.id)
                 if let snapshot = RealmCapabilitySnapshot.makeJSON(
                     appId: tab.appId,
                     version: nil,
-                    declaredCapabilities: tab.permissions
+                    declaredCapabilities: tab.permissions,
+                    grants: capabilitySnapshot.grants,
+                    revision: capabilitySnapshot.revision
                 ) {
                     tabDict["capabilitySnapshotJSON"] = snapshot
                 }
@@ -314,6 +318,7 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         var lastUpdatedSize: CGSize = .zero
         var lastLeftPanelVisible: Bool? = nil  // Tracks the visible changes on the left panel
         var lastReloadKey: Int = 0             // Track Load State
+        var lastCapabilityRevision: Int         // Track session grant snapshot updates
         var lastPropsSize: CGSize = .zero      // Track Last Sync props Size
         var pendingSize: CGSize?
         var throttleWorkItem: DispatchWorkItem?
@@ -327,6 +332,7 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         init(tab: Tab, viewModel: BrowserViewModel) {
             self.tab = tab
             self.viewModel = viewModel
+            self.lastCapabilityRevision = tab.capabilityRevision
         }
 
         deinit {

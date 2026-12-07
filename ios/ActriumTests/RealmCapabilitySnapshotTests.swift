@@ -2,10 +2,8 @@ import Foundation
 import XCTest
 @testable import Actrium
 
-/// The synthesized capability snapshot stands in for the macOS permission
-/// store: the wire shape must match schemaVersion 1 exactly, with an empty
-/// grant table and an active session, so the JS capability model can
-/// short-circuit `requiresGrant: 'none'` capabilities.
+/// The iOS capability snapshot matches schemaVersion 1 and carries the current
+/// session-only decisions for the tab's declared capabilities.
 final class RealmCapabilitySnapshotTests: XCTestCase {
     private func decode(_ json: String) throws -> [String: Any] {
         let object = try JSONSerialization.jsonObject(with: Data(json.utf8))
@@ -14,12 +12,16 @@ final class RealmCapabilitySnapshotTests: XCTestCase {
 
     func testSnapshotCarriesTheSchemaVersion1Shape() throws {
         let json = try XCTUnwrap(RealmCapabilitySnapshot.makeJSON(
-            appId: "acme/console", version: "2.3.1", declaredCapabilities: ["service.call", "service.on"]
+            appId: "acme/console",
+            version: "2.3.1",
+            declaredCapabilities: ["service.call", "service.on"],
+            grants: [:],
+            revision: 7
         ))
         let snapshot = try decode(json)
 
         XCTAssertEqual(snapshot["schemaVersion"] as? Int, 1)
-        XCTAssertEqual(snapshot["revision"] as? Int, 1)
+        XCTAssertEqual(snapshot["revision"] as? Int, 7)
         XCTAssertEqual(snapshot["audience"] as? String, "third_party")
         XCTAssertEqual(snapshot["declaredCapabilities"] as? [String], ["service.call", "service.on"])
         XCTAssertEqual((snapshot["grants"] as? [String: String])?.count, 0)
@@ -39,12 +41,54 @@ final class RealmCapabilitySnapshotTests: XCTestCase {
 
     func testMissingAppIdFallsBackToTheRealmSubject() throws {
         let json = try XCTUnwrap(RealmCapabilitySnapshot.makeJSON(
-            appId: nil, version: nil, declaredCapabilities: []
+            appId: nil,
+            version: nil,
+            declaredCapabilities: [],
+            grants: [:],
+            revision: 1
         ))
         let subject = try XCTUnwrap(decode(json)["subject"] as? [String: Any])
         XCTAssertEqual(subject["publisher"] as? String, "local")
         XCTAssertEqual(subject["program"] as? String, "realm")
         XCTAssertEqual(subject["majorVersion"] as? Int, 1)
+    }
+
+    func testSnapshotCarriesGrantedAndDeniedDecisions() throws {
+        let json = try XCTUnwrap(RealmCapabilitySnapshot.makeJSON(
+            appId: "acme/files",
+            version: "1.0.0",
+            declaredCapabilities: ["host:file-import", "host:clipboard.write"],
+            grants: [
+                "host:file-import.pick": "granted",
+                "host:clipboard.write": "denied"
+            ],
+            revision: 12
+        ))
+        let snapshot = try decode(json)
+
+        XCTAssertEqual(snapshot["revision"] as? Int, 12)
+        XCTAssertEqual(snapshot["grants"] as? [String: String], [
+            "host:file-import.pick": "granted",
+            "host:clipboard.write": "denied"
+        ])
+    }
+
+    func testSnapshotFiltersUndeclaredAndLookalikeGrants() throws {
+        let json = try XCTUnwrap(RealmCapabilitySnapshot.makeJSON(
+            appId: "acme/files",
+            version: "1.0.0",
+            declaredCapabilities: ["host:file-import"],
+            grants: [
+                "host:file-import.pick": "granted",
+                "host:file-importer.pick": "granted",
+                "host:camera.capturePhoto": "denied"
+            ],
+            revision: 2
+        ))
+
+        XCTAssertEqual(try decode(json)["grants"] as? [String: String], [
+            "host:file-import.pick": "granted"
+        ])
     }
 }
 

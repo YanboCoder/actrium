@@ -47,6 +47,9 @@ class BrowserViewModel: ObservableObject {
     private let browserDataRepository = BrowserDataRepository.shared
     private var cancellables = Set<AnyCancellable>()
 
+    /// Session-only capability decisions shared with native permission prompts.
+    let capabilitySessionGrants = CapabilitySessionGrantStore.shared
+
     /// Persistence of shaking: when a high frequency of a change in attributes (title, red dot, collection, etc.) is triggered, combined with delayed saving
     private var saveTabsWorkItem: DispatchWorkItem?
 
@@ -560,11 +563,25 @@ class BrowserViewModel: ObservableObject {
         persistBrowserPageData()
     }
 
+    /// Applies a user decision only if the requesting tab is still open.
+    @discardableResult
+    func resolveCapabilityPermission(tabId: UUID, capability: String, granted: Bool) -> Bool {
+        guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return false }
+        let snapshot = capabilitySessionGrants.recordDecision(
+            tabId: tabId,
+            capability: capability,
+            granted: granted
+        )
+        tabs[index].capabilityRevision = snapshot.revision
+        return true
+    }
+
     func closeTab(id: UUID) {
         // Cancel any in-flight actr:// navigation for this tab and tear down
         // its Realm Service binding (stops the ActrNode).
         realmNavigations.removeValue(forKey: id)?.task.cancel()
         RealmServiceBindings.shared.remove(id)
+        capabilitySessionGrants.clear(tabId: id)
 
         // Cleans up caches View
         ActriumReactNativeHost.shared.removeViewForTab(tabId: id)
@@ -800,6 +817,7 @@ class BrowserViewModel: ObservableObject {
         let oldGroupId = tab.groupId
 
         tabs.remove(at: index)
+        capabilitySessionGrants.clear(tabId: tabId)
         tabSlotPositions.removeValue(forKey: tabId)
 
         // Update current tab if needed
