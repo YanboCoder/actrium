@@ -14,13 +14,15 @@ public struct RealmServiceCall: Codable, Sendable {
         public let id: UUID?
         public let streamId: String?
         public let chunkSize: Int?
+        public let fileId: UUID?
 
-        public init(action: Action, reloadKey: Int, id: UUID?, streamId: String?, chunkSize: Int?) {
+        public init(action: Action, reloadKey: Int, id: UUID?, streamId: String?, chunkSize: Int?, fileId: UUID? = nil) {
             self.action = action
             self.reloadKey = reloadKey
             self.id = id
             self.streamId = streamId
             self.chunkSize = chunkSize
+            self.fileId = fileId
         }
     }
 

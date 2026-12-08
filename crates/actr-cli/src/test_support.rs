@@ -11,8 +11,8 @@ use anyhow::{Context, Result, bail};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-#[path = "upstream_patch_support.rs"]
-mod upstream_patch_support;
+#[path = "local_workspace_support.rs"]
+mod local_workspace_support;
 
 pub const LOCAL_E2E_REALM: &str = "e2e-local@e2e.test";
 const SIGNER_GRPC_PORT: u16 = 50052;
@@ -150,7 +150,7 @@ pub fn pin_echo_service_dependency_version(project_dir: &Path, publisher: &str) 
 pub fn align_rust_project_with_workspace(project_dir: &Path) -> Result<()> {
     let workspace = workspace_root();
     let cargo_toml_path = project_dir.join("Cargo.toml");
-    upstream_patch_support::align_with_workspace(&workspace, &cargo_toml_path)
+    local_workspace_support::align_with_workspace(&workspace, &cargo_toml_path)
 }
 
 #[derive(Clone, Debug)]

@@ -22,6 +22,14 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(CoreBindingsFile)' != ''">
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);ACTRIUM_CORE_BINDINGS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeBindingsFile)' != ''">
+    <DefineConstants>$(DefineConstants);ACTRIUM_RUNTIME_BINDINGS</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.*" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
@@ -34,6 +42,9 @@
     <!-- The test project lives below this project root. Keep its sources and
          generated obj files out of the application project's default glob. -->
     <Compile Remove="tests\**\*.cs" />
+    <Compile Include="$(CoreBindingsFile)" Condition="'$(CoreBindingsFile)' != ''" />
+    <Compile Include="$(RuntimeBindingsFile)" Condition="'$(RuntimeBindingsFile)' != ''" />
+    <EmbeddedResource Include="..\packages\actrium\src\runtime-host\actr-error-copy.json" LogicalName="ActrErrorCopy.json" />
   </ItemGroup>
 
   <ItemGroup>

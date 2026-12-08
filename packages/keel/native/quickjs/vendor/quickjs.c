@@ -39761,6 +39761,29 @@ static JSValue js_array_reverse(JSContext *ctx, JSValueConst this_val,
     return JS_EXCEPTION;
 }
 
+static JSValue js_array_at(JSContext *ctx, JSValueConst this_val,
+                           int argc, JSValueConst *argv)
+{
+    JSValue obj, ret = JS_EXCEPTION;
+    int64_t len;
+    double index;
+
+    obj = JS_ToObject(ctx, this_val);
+    if (JS_IsException(obj))
+        return obj;
+    if (js_get_length64(ctx, &len, obj) || JS_ToFloat64(ctx, &index, argv[0]))
+        goto done;
+
+    index = isnan(index) ? 0 : trunc(index);
+    if (index < 0)
+        index += len;
+    ret = (index < 0 || index >= len) ? JS_UNDEFINED
+                                     : JS_GetPropertyInt64(ctx, obj, (int64_t)index);
+ done:
+    JS_FreeValue(ctx, obj);
+    return ret;
+}
+
 static JSValue js_array_slice(JSContext *ctx, JSValueConst this_val,
                               int argc, JSValueConst *argv, int splice)
 {
@@ -40323,6 +40346,7 @@ static const JSCFunctionListEntry js_iterator_proto_funcs[] = {
 };
 
 static const JSCFunctionListEntry js_array_proto_funcs[] = {
+    JS_CFUNC_DEF("at", 1, js_array_at ),
     JS_CFUNC_DEF("concat", 1, js_array_concat ),
     JS_CFUNC_MAGIC_DEF("every", 1, js_array_every, special_every ),
     JS_CFUNC_MAGIC_DEF("some", 1, js_array_every, special_some ),
@@ -51635,7 +51659,7 @@ void JS_AddIntrinsicBaseObjects(JSContext *ctx)
     /* XXX: create auto_initializer */
     {
         /* initialize Array.prototype[Symbol.unscopables] */
-        char const unscopables[] = "copyWithin" "\0" "entries" "\0" "fill" "\0" "find" "\0"
+        char const unscopables[] = "at" "\0" "copyWithin" "\0" "entries" "\0" "fill" "\0" "find" "\0"
             "findIndex" "\0" "flat" "\0" "flatMap" "\0" "includes" "\0" "keys" "\0" "values" "\0";
         const char *p = unscopables;
         obj1 = JS_NewObjectProto(ctx, JS_NULL);

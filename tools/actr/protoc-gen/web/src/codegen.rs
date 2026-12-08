@@ -1306,10 +1306,11 @@ self.addEventListener('message', (event) => {
         break;
       case 'register_datachannel_port':
         try {
-          const dcPort = message.payload.port;
-          const dcPeerId = message.payload.peerId;
-          if (dcPort && dcPeerId) {
-            await wasm_bindgen.register_datachannel_port(clientId, dcPeerId, dcPort);
+          const { peerId, connectionId, port, localSdp, remoteSdp } = message.payload;
+          if (peerId && connectionId && port && localSdp && remoteSdp) {
+            await wasm_bindgen.register_datachannel_port(
+              clientId, peerId, connectionId, port, localSdp, remoteSdp,
+            );
           }
         } catch (e) {
           console.error('[SW] register_datachannel_port failed:', e);
@@ -1649,7 +1650,7 @@ mod tests {
 
         assert!(cargo_toml.contains("git = \"https://github.com/Actrium/actrium\""));
         assert!(cargo_toml.contains(&expected_tag));
-        assert!(!cargo_toml.contains("github.com/actor-rtc/actr"));
+        assert!(!cargo_toml.contains("github.com/actr-rtc/actr"));
         assert!(!cargo_toml.contains("branch = \"web\""));
     }
 

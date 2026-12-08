@@ -165,6 +165,47 @@ final class HostIPCWriterTests: XCTestCase {
         XCTAssertEqual(viewports, [300])
     }
 
+    func testSaturatedHostCanDropABusyReplyAndStillDeliverAnotherTabsRPC() async throws {
+        try await checkSaturatedFileAccessReply(.init(id: UUID(), error: "File operations are busy."))
+    }
+
+    func testSaturatedHostCanDropAReleaseAcknowledgmentAndStillDeliverAnotherTabsRPC() async throws {
+        try await checkSaturatedFileAccessReply(.init(id: UUID()))
+    }
+
+    private func checkSaturatedFileAccessReply(_ response: GuestFileAccessReply) async throws {
+        let (host, renderer) = try connectedPair()
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal(); renderer.disconnect(); host.stop() }
+        try await blockWriter(host, gate: gate)
+
+        for _ in 2..<IPCFrameLimits.maxQueuedRendererFrames {
+            try host.sendHostEvent(name: "required", userInfoJSON: "{}", tabId: "one")
+        }
+        try host.sendHostEvent(name: RealmServiceCall.responseEvent, userInfoJSON: "{}", tabId: "two")
+        XCTAssertFalse(try host.sendImmediateFileAccessReply(response, tabId: "one"))
+
+        let rpc = expectation(description: "Another tab receives its already queued RPC reply")
+        let admitted = expectation(description: "A later file access reply arrives after capacity returns")
+        renderer.onHostEvent = { name, json, tab in
+            if name == RealmServiceCall.responseEvent, tab == "two" { rpc.fulfill() }
+            guard name == GuestFileAccessCall.responseEvent, tab == "one" else { return }
+            defer { admitted.fulfill() }
+            do {
+                let reply = try JSONDecoder().decode(GuestFileAccessReply.self, from: Data(json.utf8))
+                XCTAssertEqual(reply.id, response.id)
+                XCTAssertEqual(reply.error, response.error)
+                XCTAssertEqual(reply.data, response.data)
+            } catch {
+                XCTFail("Could not decode the file access reply: \(error)")
+            }
+        }
+        gate.signal()
+        await fulfillment(of: [rpc], timeout: 5)
+        XCTAssertTrue(try host.sendImmediateFileAccessReply(response, tabId: "one"))
+        await fulfillment(of: [admitted], timeout: 5)
+    }
+
     func testCancelledQueuedStreamDoesNotWriteAfterTheReaderRecovers() async throws {
         try await checkQueuedStreamStops(cancel: true)
     }

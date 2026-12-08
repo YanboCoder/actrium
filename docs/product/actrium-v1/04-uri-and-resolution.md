@@ -9,10 +9,10 @@ are defined in [Actr URI](../../../actr/protocols/uri.md) and are not repeated h
 - What appears in the address bar, history, favorites, and shares is always the instance address;
   opening it returns to the same instance;
 - The address carries no secret; knowing it does not grant the right to enter;
-- Where the program is downloaded from is decided by the Realm Profile, not written into the
+- Where the program is downloaded from is decided by the App Profile, not written into the
   address.
 
-An invalid package selection stops opening with `REALM_PROFILE_INVALID`. See [Realm Profile §4.2](../../../actr/protocols/realm-profile.md#42-package-selection-validation).
+An invalid package selection stops opening with `APP_PROFILE_INVALID`. See [App Profile §4.2](../../../actr/protocols/app-profile.md#42-package-selection-validation).
 
 ## 2. Link forms
 
@@ -37,7 +37,7 @@ actr://acme.com/k7m2q9xh/today?view=week#item-3
 
 ## 3. Opening
 
-Actrium verifies the signed Realm Profile, resolves `primary_package` and `front_package` in `packages`,
+Actrium verifies the signed App Profile, resolves `primary_package` and `front_package` in `packages`,
 and fetches and verifies only the Front archive. It checks the Front's required dependency against
 the selected Service type and confirms the RPC contract with the authenticated Service during Attach.
 
@@ -102,10 +102,10 @@ See [12 §10](12-reference-spec.md) for the full list. Those related to links:
 | `URI_LABEL_INVALID` | RealmId is invalid |
 | `URI_LEGACY_FORM` | Legacy form; needs the migration tool to import |
 | `URI_LOCAL_REALM_FOREIGN` | Local Realm address does not belong to this installation |
-| `REALM_KEYS_INVALID` | The domain's `realm_signing_keys` is missing, its signature or rotation chain is invalid, or `sequence` rolls back |
-| `REALM_PROFILE_UNAVAILABLE` | Could not fetch a valid Realm Profile |
-| `REALM_PROFILE_INVALID` | Realm Profile signature is invalid or the Realm name does not match |
-| `REALM_PROFILE_ROLLBACK` | The Realm Profile's `sequence` rolls back |
+| `REALM_KEYS_INVALID` | The domain's `app_signing_keys` is missing, its signature or rotation chain is invalid, or `sequence` rolls back |
+| `APP_PROFILE_UNAVAILABLE` | Could not fetch a valid App Profile |
+| `APP_PROFILE_INVALID` | App Profile signature is invalid or the Realm name does not match |
+| `APP_PROFILE_ROLLBACK` | The App Profile's `sequence` rolls back |
 | `ACTR_FACILITY_PROVIDER_MISMATCH` | `provider.id` differs from the one already accepted |
 | `REALM_RETIRED` | The Realm is retired |
 | `PACKAGE_DIGEST_MISMATCH` | A downloaded archive differs from the digest pinned for its package role |

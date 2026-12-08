@@ -25,6 +25,7 @@ function createTestHostModules(options?: {
   pickFiles?: (input: FileImportPickInput) => Promise<FileImportPickOutput>;
   saveFile?: HostModules['host:file-export']['save'];
   recognizeSpeech?: Parameters<typeof createHostModules>[0]['recognizeSpeech'];
+  onVoiceUnavailable?: (message: string) => void;
 }): HostModules {
   return createHostModules({
     hasServiceCapability: options?.hasServiceCapability ?? true,
@@ -40,6 +41,7 @@ function createTestHostModules(options?: {
     pickFiles: options?.pickFiles,
     saveFile: options?.saveFile,
     recognizeSpeech: options?.recognizeSpeech,
+    onVoiceUnavailable: options?.onVoiceUnavailable,
   });
 }
 
@@ -696,6 +698,21 @@ describe('host:file-import implementation', () => {
     await expect(modules['host:file-import'].pick({})).rejects.toThrow('permission_denied');
     expect(opened).toBe(false);
   });
+});
+
+test('reports unavailable voice features only when called', async () => {
+  const notices: string[] = [];
+  const modules = createTestHostModules({
+    onVoiceUnavailable: message => notices.push(message),
+  });
+  const stopListening = modules['host:speech'].onStateChange(() => {});
+  expect(notices).toEqual([]);
+
+  await expect(modules['host:speech'].recognize({})).rejects.toThrow('Speech recognition is unavailable.');
+  await expect(modules['host:tts'].speak({ text: 'Hello' })).rejects.toThrow('Text-to-speech is unavailable.');
+  expect(notices).toEqual(['Speech recognition is unavailable.', 'Text-to-speech is unavailable.']);
+
+  stopListening?.();
 });
 
 describe('host:speech implementation', () => {

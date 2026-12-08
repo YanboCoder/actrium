@@ -2608,10 +2608,10 @@ async fn loran_admin_ui_and_control_grpc_can_run_together_with_ui_realm_writes_d
         .expect("login response should include token");
 
     let create_resp = http_client
-        .post(format!("http://127.0.0.1:{port}/admin/api/realms"))
+        .post(format!("http://127.0.0.1:{port}/admin/api/apps"))
         .bearer_auth(token)
         .json(&serde_json::json!({
-            "realm": "ui-created-while-managed@example.com",
+            "app_id": "ui-created-while-managed@example.com",
             "enabled": true
         }))
         .send()
@@ -2645,7 +2645,7 @@ async fn loran_admin_ui_and_control_grpc_can_run_together_with_ui_realm_writes_d
     assert_eq!(confirm.status(), reqwest::StatusCode::FORBIDDEN);
 
     // Owner invites are a Realm write; the member list is admin-only.
-    let realm_url = format!("http://127.0.0.1:{port}/admin/api/realms/test%40example.com");
+    let realm_url = format!("http://127.0.0.1:{port}/admin/api/apps/test%40example.com");
     let invite = http_client
         .post(format!("{realm_url}/owner-invite"))
         .bearer_auth(token)

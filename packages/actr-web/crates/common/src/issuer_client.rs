@@ -56,7 +56,7 @@ pub struct WebIssuerClient {
 }
 
 /// A browser device key provisioned through Realm membership (for example by
-/// importing the output of `actr realm join`). Never generate an unregistered
+/// importing the output of `actr app join`). Never generate an unregistered
 /// replacement when this key is absent or revoked.
 pub struct WebRealmClientKey {
     realm: String,

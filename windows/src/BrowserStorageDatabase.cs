@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Linq;
 using Microsoft.Data.Sqlite;
 
 namespace Actrium.Windows;
 
-internal sealed class BrowserStorageDatabase
+internal sealed partial class BrowserStorageDatabase
 {
     public const string DefaultSessionId = "default";
 
@@ -151,6 +152,83 @@ internal sealed class BrowserStorageDatabase
         transaction.Commit();
     }
 
+    public IReadOnlyList<BrowserHistoryVisit> LoadHistoryVisits(int limit)
+    {
+        using var connection = OpenInitializedConnection();
+        using var command = CreateCommand(connection, null,
+            """
+            SELECT visit.id, page.address, COALESCE(visit.title, page.title), COALESCE(visit.visited_at, page.last_visited_at)
+            FROM browser_history_pages AS page
+            LEFT JOIN browser_history_visits AS visit
+                ON visit.address = page.address AND visit.deleted_at IS NULL
+            WHERE page.deleted_at IS NULL
+            ORDER BY COALESCE(visit.visited_at, page.last_visited_at) DESC, page.address, visit.id
+            LIMIT ?
+            """, limit);
+        using var reader = command.ExecuteReader();
+        var visits = new List<BrowserHistoryVisit>();
+        while (reader.Read())
+        {
+            visits.Add(new BrowserHistoryVisit(
+                reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1),
+                reader.GetString(2), reader.GetInt64(3)));
+        }
+        return visits;
+    }
+
+    public void RemoveInternalHistoryRecords()
+    {
+        const string migration = "windows_browser_internal_history_removed_v1";
+        using var connection = OpenInitializedConnection();
+        using var migrated = CreateCommand(connection, null,
+            "SELECT 1 FROM browser_schema_meta WHERE key = ?", migration);
+        if (migrated.ExecuteScalar() is not null)
+            return;
+
+        using var transaction = connection.BeginTransaction();
+        var invalidAddresses = new List<string>();
+        using (var addresses = CreateCommand(connection, transaction,
+            """
+            SELECT address FROM browser_history_pages
+            UNION
+            SELECT address FROM browser_history_visits
+            """))
+        using (var reader = addresses.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var address = reader.GetString(0);
+                if (NavigationPolicy.IsInternalHistoryAddress(address))
+                    invalidAddresses.Add(address);
+            }
+        }
+        foreach (var address in invalidAddresses)
+        {
+            using var delete = CreateCommand(connection, transaction,
+                "DELETE FROM browser_history_visits WHERE address = ?; DELETE FROM browser_history_pages WHERE address = ?",
+                address, address);
+            delete.ExecuteNonQuery();
+        }
+        using var complete = CreateCommand(connection, transaction,
+            "INSERT OR REPLACE INTO browser_schema_meta (key, value) VALUES (?, '1')", migration);
+        complete.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
+    public void RecordHistoryVisit(BrowserHistoryItemSnapshot item, int maxItems)
+    {
+        using var connection = OpenInitializedConnection();
+        using var transaction = connection.BeginTransaction();
+        using var count = CreateCommand(connection, transaction,
+            "SELECT visit_count FROM browser_history_pages WHERE address = ? AND deleted_at IS NULL", item.Address);
+        var previousCount = count.ExecuteScalar() is long value ? value : 0L;
+        var visitCount = (int)Math.Clamp(previousCount, 0, int.MaxValue - 1L) + 1;
+        UpsertHistoryItem(connection, transaction, item with { VisitCount = visitCount });
+        InsertHistoryVisit(connection, transaction, item, "typed");
+        PruneHistoryItems(connection, transaction, maxItems);
+        transaction.Commit();
+    }
+
     public void UpsertHistoryItem(BrowserHistoryItemSnapshot item)
     {
         using var connection = OpenInitializedConnection();
@@ -160,9 +238,15 @@ internal sealed class BrowserStorageDatabase
     public void InsertHistoryVisit(BrowserHistoryItemSnapshot item, string transition = "typed")
     {
         using var connection = OpenInitializedConnection();
+        InsertHistoryVisit(connection, null, item, transition);
+    }
+
+    private static void InsertHistoryVisit(SqliteConnection connection, SqliteTransaction? transaction,
+        BrowserHistoryItemSnapshot item, string transition)
+    {
         using var command = CreateCommand(
             connection,
-            null,
+            transaction,
             Contract.Sql.InsertHistoryVisit,
             Guid.NewGuid().ToString("N"),
             item.Address,
@@ -175,27 +259,77 @@ internal sealed class BrowserStorageDatabase
     public bool DeleteHistoryByAddress(string address)
     {
         using var connection = OpenInitializedConnection();
-        using var command = CreateCommand(
-            connection,
-            null,
-            Contract.Sql.DeleteHistoryByAddress,
-            address);
-        return command.ExecuteNonQuery() > 0;
+        using var transaction = connection.BeginTransaction();
+        using var command = CreateCommand(connection, transaction, Contract.Sql.DeleteHistoryByAddress, address);
+        var removed = command.ExecuteNonQuery() > 0;
+        using var visits = CreateCommand(connection, transaction,
+            TombstoneHistoryVisits + " AND address = ? COLLATE NOCASE", address);
+        visits.ExecuteNonQuery();
+        transaction.Commit();
+        return removed;
     }
 
     public void DeleteAllHistory()
     {
         using var connection = OpenInitializedConnection();
-        using var command = CreateCommand(connection, null, Contract.Sql.DeleteAllHistory);
+        using var transaction = connection.BeginTransaction();
+        using var command = CreateCommand(connection, transaction, Contract.Sql.DeleteAllHistory);
         command.ExecuteNonQuery();
+        using var visits = CreateCommand(connection, transaction, TombstoneHistoryVisits);
+        visits.ExecuteNonQuery();
+#if ACTRIUM_CORE_BINDINGS
+        using var appVisits = CreateCommand(connection, transaction, AppHistorySql.Value.deleteAll);
+        appVisits.ExecuteNonQuery();
+#endif
+        transaction.Commit();
     }
 
-    public void PruneHistoryItems(int maxItems)
+    public bool DeleteHistoryVisit(string address, string visitId)
     {
         using var connection = OpenInitializedConnection();
+        using var transaction = connection.BeginTransaction();
+        using var lookup = CreateCommand(connection, transaction,
+            "SELECT address FROM browser_history_visits WHERE id = ? AND deleted_at IS NULL", visitId);
+        if (lookup.ExecuteScalar() is not string storedAddress
+            || !BrowserHistoryStore.TryNormalizeHistoryAddress(storedAddress, out var normalizedAddress)
+            || normalizedAddress != address)
+            return false;
+
+        using var visit = CreateCommand(connection, transaction,
+            TombstoneHistoryVisits + " AND id = ?", visitId);
+        visit.ExecuteNonQuery();
+
+        using var page = CreateCommand(connection, transaction,
+            """
+            WITH latest AS (
+                SELECT title, visited_at FROM browser_history_visits
+                WHERE address = ? AND deleted_at IS NULL
+                ORDER BY visited_at DESC, id LIMIT 1
+            )
+            UPDATE browser_history_pages
+            SET title = COALESCE((SELECT title FROM latest), title),
+                last_visited_at = COALESCE((SELECT visited_at FROM latest), last_visited_at),
+                visit_count = MAX(1, visit_count - 1),
+                deleted_at = CASE WHEN NOT EXISTS (SELECT 1 FROM latest) THEN unixepoch() END,
+                updated_at = unixepoch(), sync_state = 'local', sync_revision = sync_revision + 1
+            WHERE address = ? AND deleted_at IS NULL
+            """, storedAddress, storedAddress);
+        page.ExecuteNonQuery();
+        transaction.Commit();
+        return true;
+    }
+
+    private const string TombstoneHistoryVisits = """
+        UPDATE browser_history_visits
+        SET deleted_at = unixepoch(), sync_state = 'local', sync_revision = sync_revision + 1
+        WHERE deleted_at IS NULL
+        """;
+
+    private static void PruneHistoryItems(SqliteConnection connection, SqliteTransaction transaction, int maxItems)
+    {
         using var command = CreateCommand(
             connection,
-            null,
+            transaction,
             """
             DELETE FROM browser_history_pages
             WHERE address IN (
@@ -395,6 +529,13 @@ internal sealed class BrowserStorageDatabase
                 return "null";
             }
 
+            var operations = plan.Operations.Where(operation => !IsLocalAppRecordDownload(operation)).ToArray();
+            if (operations.Length != plan.Operations.Count)
+            {
+                plan = plan with { Operations = operations };
+                planJson = JsonSerializer.Serialize(plan, JsonOptions);
+            }
+
             var resultBatch = new BrowserStorageSyncExecutionResultBatch(
                 plan.Version,
                 plan.StorageSchemaVersion,
@@ -409,6 +550,22 @@ internal sealed class BrowserStorageDatabase
         {
             return "null";
         }
+    }
+
+    private static bool IsLocalAppRecordDownload(BrowserStorageSyncOperation operation)
+    {
+        var addressIndex = operation.StatementKey switch
+        {
+            "applyRemoteHistoryPage" => 0,
+            "applyRemoteHistoryVisit" => 1,
+            "applyRemoteBookmark" => 3,
+            _ => -1,
+        };
+
+        return addressIndex >= 0
+            && operation.Params.Count > addressIndex
+            && operation.Params[addressIndex].ValueKind == JsonValueKind.String
+            && ActrAddressInput.TryGetLocalRecordAddress(operation.Params[addressIndex].GetString()!, out _);
     }
 
     public bool ApplySyncAckBatch(string ackJson)
@@ -671,7 +828,10 @@ internal sealed class BrowserStorageDatabase
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
-                rows.Add(ReadJsonRow(reader));
+                var row = ReadJsonRow(reader);
+                if (row.GetValueOrDefault("address") is not string address
+                    || !ActrAddressInput.TryGetLocalRecordAddress(address, out _))
+                    rows.Add(row);
             }
         }
 
@@ -946,17 +1106,26 @@ internal sealed class BrowserStorageDatabase
             Mode = SqliteOpenMode.ReadWriteCreate,
         }.ToString();
         var connection = new SqliteConnection(connectionString);
-        connection.Open();
-
-        foreach (var statement in Contract.SchemaStatements)
+        try
         {
-            using var command = connection.CreateCommand();
-            command.CommandText = statement;
-            command.ExecuteNonQuery();
+            connection.Open();
+            foreach (var statement in Contract.SchemaStatements)
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = statement;
+                command.ExecuteNonQuery();
+            }
+            MigrateBrowserStorageSchemaIfNeeded(connection);
+#if ACTRIUM_CORE_BINDINGS
+            InitializeAppLibrary(connection);
+#endif
+            return connection;
         }
-
-        MigrateBrowserStorageSchemaIfNeeded(connection);
-        return connection;
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     // Replays the Rust-owned incremental schema migration plan
@@ -1236,6 +1405,10 @@ internal sealed class BrowserStorageDatabase
     {
         public string StatementKey { get; init; } = string.Empty;
         public IReadOnlyList<JsonElement> Params { get; init; } = [];
+
+        // The Core uses operation and conflict metadata when it builds the apply result.
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Metadata { get; init; }
     }
 
     private sealed record BrowserStorageSyncExecutionResultBatch(

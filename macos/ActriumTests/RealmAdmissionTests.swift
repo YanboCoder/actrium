@@ -61,14 +61,14 @@ final class RealmAdmissionTests: XCTestCase {
         let first = try accept(original, preferences: preferences)
         let sameSequence = try profile(membership: "invite-only", signer: signer)
         XCTAssertThrowsError(try accept(sameSequence, preferences: preferences))
-        XCTAssertTrue(RealmProfileStore.isCurrent(first, preferences: preferences))
+        XCTAssertTrue(AppProfileStore.isCurrent(first, preferences: preferences))
 
         let update = try profile(membership: "invite-only", sequence: 2, signer: signer)
         let next = try accept(update, preferences: preferences)
         // A failed package load after acceptance leaves this newer baseline in place.
         XCTAssertEqual(next.info.sequence, 2)
         XCTAssertThrowsError(try accept(original, preferences: preferences))
-        XCTAssertTrue(RealmProfileStore.isCurrent(next, preferences: preferences))
+        XCTAssertTrue(AppProfileStore.isCurrent(next, preferences: preferences))
     }
 
     @MainActor
@@ -78,7 +78,7 @@ final class RealmAdmissionTests: XCTestCase {
         let original = try profile(membership: "open", signer: signer)
         preferences.set([
             "documents": [String(decoding: original.0, as: UTF8.self)], "signingKeys": original.1
-        ], forKey: "actr.acceptedRealmProfile.\(realmName)")
+        ], forKey: "actr.acceptedAppProfile.v1.\(realmName)")
 
         let localKeyId = try XCTUnwrap(packageKey(signer.publicKey.rawRepresentation, status: "active")["id"])
         let alternate = try profile(
@@ -88,12 +88,12 @@ final class RealmAdmissionTests: XCTestCase {
         let current = try accept(alternate, preferences: preferences)
         let changedOriginal = try profile(membership: "open", sequence: 3, signer: signer, frontDigest: "c")
         XCTAssertThrowsError(try accept(changedOriginal, preferences: preferences)) { error in
-            guard case CoreError.RealmProfileInvalid(let message) = error else {
+            guard case CoreError.AppProfileInvalid(let message) = error else {
                 return XCTFail("Expected a fixed package digest conflict")
             }
             XCTAssertTrue(message.contains("fixed digest"))
         }
-        XCTAssertTrue(RealmProfileStore.isCurrent(current, preferences: preferences))
+        XCTAssertTrue(AppProfileStore.isCurrent(current, preferences: preferences))
 
         let reselected = try profile(membership: "open", sequence: 3, signer: signer)
         XCTAssertEqual(try accept(reselected, preferences: preferences).info.sequence, 3)
@@ -117,7 +117,7 @@ final class RealmAdmissionTests: XCTestCase {
         )
 
         func acceptAuthority(_ body: String, preferences: UserDefaults) throws -> AuthorityDiscoveryInfo {
-            try RealmProfileStore.acceptAuthority(
+            try AppProfileStore.acceptAuthority(
                 body: body, domain: "realm.example", realmName: realmName, preferences: preferences
             )
         }
@@ -140,7 +140,7 @@ final class RealmAdmissionTests: XCTestCase {
         let current = try acceptAuthority(updated, preferences: preferences)
         XCTAssertEqual(current.signingKeys.map(\.id), ["remaining"])
         XCTAssertEqual(
-            try RealmProfileStore.fallbackRealm(realmName, preferences: preferences)?.accepted.info.sequence,
+            try AppProfileStore.fallbackRealm(realmName, preferences: preferences)?.accepted.info.sequence,
             4
         )
         XCTAssertThrowsError(try acceptAuthority(initial, preferences: preferences))
@@ -163,7 +163,7 @@ final class RealmAdmissionTests: XCTestCase {
         let legacy = try makePreferences()
         legacy.set([
             "body": String(decoding: retired.0, as: UTF8.self), "signingKeys": firstKeys.signingKeysJson
-        ], forKey: "actr.acceptedRealmProfile.\(realmName)")
+        ], forKey: "actr.acceptedAppProfile.v1.\(realmName)")
         let migrated = try acceptAuthority(updated, preferences: legacy)
         XCTAssertEqual(
             try accept((rollback.0, migrated.signingKeysJson), preferences: legacy).info.sequence,
@@ -183,7 +183,7 @@ final class RealmAdmissionTests: XCTestCase {
         let updated = try authorityDescriptor(
             sequence: 2, signer: remaining, signerId: "remaining", keys: ["remaining": remaining]
         )
-        let authority = try RealmProfileStore.acceptAuthority(
+        let authority = try AppProfileStore.acceptAuthority(
             body: initial, domain: "realm.example", realmName: realmName, preferences: preferences
         )
         let running = try profile(membership: "open", sequence: 2, signer: removed, keyId: "removed")
@@ -195,14 +195,14 @@ final class RealmAdmissionTests: XCTestCase {
         let trustedWindow = BrowserViewModel(realmPreferences: preferences, realmTrustDirectory: realmTrustDirectory, saveBrowserSession: { _, _ in })
         let invite = try inviteCode()
         var failedProfileFetches = 0
-        var redeemedProfile: RealmProfileInfo?
+        var redeemedProfile: AppProfileInfo?
         let refreshingWindow = BrowserViewModel(
             realmPreferences: preferences,
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
                 if url.host == "publisher.example" { throw CancellationError() }
                 if url.path == "/.well-known/actr" { return Data(updated.utf8) }
-                XCTAssertEqual(url.path, "/realm/echo")
+                XCTAssertEqual(url.path, "/apps/echo")
                 XCTAssertNil(otherWindow.currentTab?.guestScript, "The other window must stop before the Profile fetch")
                 XCTAssertEqual(trustedWindow.currentTab?.guestScript, "installed Front")
                 failedProfileFetches += 1
@@ -264,7 +264,7 @@ final class RealmAdmissionTests: XCTestCase {
         }
         XCTAssertEqual(trustedWindow.currentTab?.realmProfileSigner?.keyId, "remaining")
         XCTAssertEqual(
-            try RealmProfileStore.fallbackRealm(realmName, preferences: preferences)?.accepted.info.sequence,
+            try AppProfileStore.fallbackRealm(realmName, preferences: preferences)?.accepted.info.sequence,
             3
         )
 
@@ -422,8 +422,8 @@ final class RealmAdmissionTests: XCTestCase {
         )
         let secondProfile = try profile(membership: "invite-only", signer: signer, realm: "echo-second@realm.example")
         let profiles = [
-            "/realm/echo": try profile(membership: "invite-only", signer: signer).0,
-            "/realm/echo-second": secondProfile.0
+            "/apps/echo": try profile(membership: "invite-only", signer: signer).0,
+            "/apps/echo-second": secondProfile.0
         ]
         var profileRequests: [String] = []
         let destination = BrowserViewModel(
@@ -456,18 +456,18 @@ final class RealmAdmissionTests: XCTestCase {
         destination.currentTabId = first.id
         try await waitForInvite()
         XCTAssertEqual(destination.pendingInviteRedeem?.tabId, first.id)
-        XCTAssertEqual(profileRequests, ["/realm/echo"])
+        XCTAssertEqual(profileRequests, ["/apps/echo"])
 
         destination.switchToTab(id: second.id)
         try await waitForInvite()
         XCTAssertEqual(destination.pendingInviteRedeem?.tabId, second.id)
-        XCTAssertEqual(profileRequests, ["/realm/echo", "/realm/echo-second"])
+        XCTAssertEqual(profileRequests, ["/apps/echo", "/apps/echo-second"])
         destination.cancelInviteRedeem(try XCTUnwrap(destination.pendingInviteRedeem))
 
         destination.switchToTab(id: first.id)
         try await waitForInvite()
         XCTAssertEqual(destination.pendingInviteRedeem?.tabId, first.id)
-        XCTAssertEqual(profileRequests, ["/realm/echo", "/realm/echo-second", "/realm/echo"])
+        XCTAssertEqual(profileRequests, ["/apps/echo", "/apps/echo-second", "/apps/echo"])
         destination.cancelInviteRedeem(try XCTUnwrap(destination.pendingInviteRedeem))
     }
 
@@ -486,7 +486,7 @@ final class RealmAdmissionTests: XCTestCase {
         let (body, _) = try profile(membership: "invite-only", signer: signer, localFrontKeyId: keyId)
         let documents = [
             "realm.example/.well-known/actr": Data(descriptor.utf8),
-            "realm.example/realm/echo": body,
+            "realm.example/apps/echo": body,
             "publisher.example/.well-known/actr": Data(publisher.utf8)
         ]
 
@@ -530,7 +530,7 @@ final class RealmAdmissionTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertEqual(requests, [
-            "realm.example/.well-known/actr", "realm.example/realm/echo", "publisher.example/.well-known/actr"
+            "realm.example/.well-known/actr", "realm.example/apps/echo", "publisher.example/.well-known/actr"
         ])
         XCTAssertEqual(prompts, 1)
         XCTAssertNil(viewModel.pendingInviteRedeem)
@@ -600,7 +600,7 @@ final class RealmAdmissionTests: XCTestCase {
         let rebuildable = LocalRealmFront(signingKeyId: pinned.signingKeyId, allowRebuild: true)
 
         func acceptPublisher(_ body: String) throws -> PublisherProfileInfo {
-            try RealmProfileStore.acceptPublisher(body: body, domain: "publisher.example", preferences: preferences)
+            try AppProfileStore.acceptPublisher(body: body, domain: "publisher.example", preferences: preferences)
         }
 
         XCTAssertEqual(try acceptPublisher(first).verificationKey(for: rebuildable), firstKey)
@@ -628,7 +628,7 @@ final class RealmAdmissionTests: XCTestCase {
         let replacement = packageKey(Curve25519.Signing.PrivateKey().publicKey.rawRepresentation, status: "active")
         let initial = try publisherDescriptor(sequence: 1, root: root, keys: [packageKey(publicKey, status: "active")])
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
-        let snapshot = try await RealmProfileStore.acceptPublisher(body: initial, domain: domain, preferences: preferences, database: database)
+        let snapshot = try await AppProfileStore.acceptPublisher(body: initial, domain: domain, preferences: preferences, database: database)
         let keyId = try XCTUnwrap(snapshot.packageSigningKeys.first?.id)
         let rebuildable = LocalRealmFront(signingKeyId: keyId, allowRebuild: true)
         let pinned = LocalRealmFront(signingKeyId: keyId, allowRebuild: false)
@@ -640,7 +640,7 @@ final class RealmAdmissionTests: XCTestCase {
             signalStarted.yield(())
             signalStarted.finish()
             for await _ in resume { break }
-            try await RealmProfileStore.requirePublisherKey(
+            try await AppProfileStore.requirePublisherKey(
                 verifiedKey, domain: domain, localFront: rebuildable, database: database
             )
         }
@@ -648,20 +648,20 @@ final class RealmAdmissionTests: XCTestCase {
         let retired = try publisherDescriptor(
             sequence: 2, root: root, keys: [packageKey(publicKey, status: "retired"), replacement]
         )
-        _ = try await RealmProfileStore.acceptPublisher(body: retired, domain: domain, preferences: preferences, database: database)
+        _ = try await AppProfileStore.acceptPublisher(body: retired, domain: domain, preferences: preferences, database: database)
         release.yield(())
         release.finish()
         guard case .failure = await install.result else {
             return XCTFail("A pending rebuild used a retired key")
         }
-        try await RealmProfileStore.requirePublisherKey(
+        try await AppProfileStore.requirePublisherKey(
             verifiedKey, domain: domain, localFront: pinned, database: database
         )
 
         let removed = try publisherDescriptor(sequence: 3, root: root, keys: [replacement])
-        _ = try await RealmProfileStore.acceptPublisher(body: removed, domain: domain, preferences: preferences, database: database)
+        _ = try await AppProfileStore.acceptPublisher(body: removed, domain: domain, preferences: preferences, database: database)
         do {
-            try await RealmProfileStore.requirePublisherKey(
+            try await AppProfileStore.requirePublisherKey(
                 verifiedKey, domain: domain, localFront: pinned, database: database
             )
             XCTFail("A removed Publisher key was accepted")
@@ -669,8 +669,8 @@ final class RealmAdmissionTests: XCTestCase {
     }
 
     @MainActor
-    private func accept(_ document: (Data, String), preferences: UserDefaults) throws -> RealmProfileStore.AcceptedRealm {
-        try RealmProfileStore.acceptRealm(
+    private func accept(_ document: (Data, String), preferences: UserDefaults) throws -> AppProfileStore.AcceptedRealm {
+        try AppProfileStore.acceptRealm(
             body: String(decoding: document.0, as: UTF8.self), realmName: realmName,
             signingKeysJSON: document.1, preferences: preferences
         )
@@ -694,9 +694,9 @@ final class RealmAdmissionTests: XCTestCase {
         let descriptor = try JSONSerialization.data(withJSONObject: [
             "version": 1, "authority": "actr://realm.example",
             "services": [[
-                "rel": "realms", "href": "https://realm.example/realm", "protocol": "actr-realm-profile/1"
+                "rel": "apps", "href": "https://realm.example/apps", "protocol": "actr-app-profile/1"
             ]],
-            "realm_signing_keys": try JSONSerialization.jsonObject(with: signedKeys)
+            "app_signing_keys": try JSONSerialization.jsonObject(with: signedKeys)
         ])
         return String(decoding: descriptor, as: UTF8.self)
     }
@@ -774,9 +774,14 @@ final class RealmAdmissionTests: XCTestCase {
             front["local_path"] = ["signing_key_id": localFrontKeyId, "allow_rebuild": true] as [String: Any]
         }
         let body = try sign([
-            "schema": "actr.realm/v1",
+            "schema": "actr.app/v1",
             "sequence": sequence,
-            "realm": ["name": realm ?? realmName, "display_name": "Echo", "status": status],
+            "app": [
+                "name": realm ?? realmName,
+                "display_name": "Echo",
+                "status": status,
+                "application_template_id": "echo"
+            ],
             "primary_package": "service",
             "front_package": "front",
             "packages": [

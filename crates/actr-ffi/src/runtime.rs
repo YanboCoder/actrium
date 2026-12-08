@@ -16,7 +16,7 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 
-/// Verify the Front before rendering and return the Service type from the accepted Realm Profile.
+/// Verify the Front before rendering and return the Service type from the accepted App Profile.
 #[uniffi::export]
 pub fn verify_realm_front(
     front_archive: Vec<u8>,

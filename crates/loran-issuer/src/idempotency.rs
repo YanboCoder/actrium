@@ -507,7 +507,7 @@ impl ControlAttemptStore {
             .map_err(|error| AttemptError::Store(format!("begin immediate failed: {error}")))?;
         self.ensure_lease(&mut tx, lease).await?;
 
-        // Use the current Realm Profile in the credential commit transaction.
+        // Use the current App Profile in the credential commit transaction.
         crate::handlers::check_realm_front_pin(&mut *tx, registration)
             .await
             .map_err(|error| match error.code {

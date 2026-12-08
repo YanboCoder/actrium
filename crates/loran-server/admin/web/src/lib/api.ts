@@ -44,12 +44,23 @@ export interface PublicNodeNameResponse {
   name: string;
 }
 
+export interface AppConnectionSettings {
+  issuer_url: string;
+  signaling_urls: string[];
+  stun_urls: string[];
+  turn_urls: string[];
+}
+
+export type AppConnectionOverrides = Partial<AppConnectionSettings>;
+
 export interface AdminCapabilities {
   max_members_per_realm: number;
   realm_writes_enabled: boolean;
   package_verifier_available: boolean;
   superv_managed: boolean;
   provider_id: string | null;
+  connection_defaults?: AppConnectionSettings | null;
+  wss_relay_url?: string | null;
 }
 
 export interface MetricDetail {
@@ -84,19 +95,19 @@ export interface NodeInfo {
 
 export type RealmStatus = "pending" | "active" | "retired";
 
-export interface RealmPolicy {
+export interface AppJoinPolicy {
   membership: "invite-only" | "open";
   open_joins_per_minute?: number | null;
   max_members?: number | null;
 }
 
-export interface RealmInfo {
+export interface AppInfo {
   display_name?: string | null;
-  policy: RealmPolicy;
+  policy: AppJoinPolicy;
   active_members: number;
   effective_max_members: number;
   admission_writable: boolean;
-  realm: string;
+  app_id: string;
   /** false = suspended by the operator */
   enabled: boolean;
   created_at: number;
@@ -105,17 +116,17 @@ export interface RealmInfo {
   status: RealmStatus;
 }
 
-export interface RealmsResponse {
+export interface AppsResponse {
   success: boolean;
-  realms: RealmInfo[];
+  apps: AppInfo[];
   total_count: number;
 }
 
-export interface RealmMutationResponse {
+export interface AppMutationResponse {
   success: boolean;
   error_message: string | null;
-  realm?: RealmInfo | null;
-  /** The owner invite of a created Realm, returned once. */
+  app?: AppInfo | null;
+  /** The owner invite of a created app, returned once. */
   owner_invite?: string | null;
   /** RFC 3339. */
   owner_invite_expires_at?: string | null;
@@ -123,7 +134,7 @@ export interface RealmMutationResponse {
 
 export interface OwnerInviteResponse {
   success: boolean;
-  realm: string;
+  app_id: string;
   owner_invite: string;
   /** RFC 3339. */
   expires_at: string;
@@ -139,7 +150,7 @@ export interface RealmClientInfo {
   revoked_at: string | null;
 }
 
-export interface RealmMemberInfo {
+export interface AppMemberInfo {
   member_id: string;
   role: "owner" | "editor" | "viewer";
   status: "active" | "removed";
@@ -149,9 +160,9 @@ export interface RealmMemberInfo {
   clients: RealmClientInfo[];
 }
 
-export interface RealmMembersResponse {
+export interface AppMembersResponse {
   success: boolean;
-  members: RealmMemberInfo[];
+  members: AppMemberInfo[];
   /** Open invites, without their secrets. */
   invites: { invite_id: string; role?: string; member_id?: string; created_by: string; expires_at: string }[];
 }
@@ -175,10 +186,11 @@ export interface ApplicationTemplate {
   name: string;
   selection: PackageSelection;
 }
+export type ApplicationTemplateInput = Omit<ApplicationTemplate, "id">;
 
 export interface PublisherRelease {
   id: number;
-  actor_type: string;
+  actr_type: string;
   publisher: string;
   runtime: string;
   manifest_sha256: string;
@@ -188,19 +200,19 @@ export interface PublisherRelease {
   package_href: string | null;
 }
 export interface PublishedPackage {
-  actor_type: string;
+  actr_type: string;
   runtime: string;
   sha256: string;
   href: string;
 }
-export interface RealmPackageState {
+export interface AppPackageState {
   sequence: number;
   selection: PackageSelection;
   previous_selection: PackageSelection | null;
 }
 export interface AppProfile {
   sequence: number;
-  realm: { name: string; display_name: string; status: string };
+  app: { name: string; display_name: string; status: string; application_template_id: string };
   provider: { id: string; signaling?: {url: string}[]; ice?: {urls: string[]}[] };
   issuer?: { url: string; keys?: {id:string;status:string}[] };
   primary_package?: string;
@@ -329,10 +341,10 @@ export const api = {
   getServices: () =>
     request<{ services: ServiceStatus[] }>("/node/services"),
 
-  listRealms: () => request<RealmsResponse>("/realms"),
+  listApps: () => request<AppsResponse>("/apps"),
 
   listApplicationTemplates: () => request<ApplicationTemplate[]>("/application-templates"),
-  saveApplicationTemplate: (template: ApplicationTemplate, existingId?: string) =>
+  saveApplicationTemplate: (template: ApplicationTemplateInput, existingId?: string) =>
     request<ApplicationTemplate>(
       existingId ? `/application-templates/${encodeURIComponent(existingId)}` : "/application-templates",
       { method: existingId ? "PUT" : "POST", body: JSON.stringify(template) },
@@ -355,72 +367,73 @@ export const api = {
     return { filename, blob: await response.blob() };
   },
 
-  /** A Realm under the Provider domain needs the Service and Front selection of its first Realm Profile. */
-  createRealm: (data: {
-    realm: string;
-    policy?: RealmPolicy;
+  /** An app under the Provider domain needs the Service and Front selection of its first App Profile. */
+  createApp: (data: {
+    app_id?: string;
+    policy?: AppJoinPolicy;
     enabled?: boolean;
     display_name?: string;
     template_id?: string;
+    connection_overrides?: AppConnectionOverrides;
     primary_package?: string;
     front_package?: string;
     packages?: Record<string, AppPackage>;
   }) =>
-    request<RealmMutationResponse>("/realms", {
+    request<AppMutationResponse>("/apps", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  getRealm: (realm: string) =>
-    request<{ success: boolean; realm: RealmInfo | null }>(
-      `/realms/${encodeURIComponent(realm)}`,
+  getApp: (appId: string) =>
+    request<{ success: boolean; app: AppInfo | null }>(
+      `/apps/${encodeURIComponent(appId)}`,
     ),
 
-  /** `enabled: false` suspends the Realm, `true` resumes it. */
-  updateRealm: (realm: string, data: { enabled?: boolean; expires_at?: number }) =>
-    request<RealmMutationResponse>(`/realms/${encodeURIComponent(realm)}`, {
+  /** Set whether the app accepts connections. */
+  updateApp: (appId: string, data: { enabled?: boolean; expires_at?: number }) =>
+    request<AppMutationResponse>(`/apps/${encodeURIComponent(appId)}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
 
-  setRealmPolicy: (realm: string, policy: RealmPolicy) =>
-    request<RealmMutationResponse>(`/realms/${encodeURIComponent(realm)}/admission`, {
+  setAppJoinPolicy: (appId: string, policy: AppJoinPolicy) =>
+    request<AppMutationResponse>(`/apps/${encodeURIComponent(appId)}/admission`, {
       method: "PUT",
       body: JSON.stringify(policy),
     }),
 
-  retireRealm: (realm: string) =>
-    request<RealmMutationResponse>(`/realms/${encodeURIComponent(realm)}/retire`, {
+  retireApp: (appId: string) =>
+    request<AppMutationResponse>(`/apps/${encodeURIComponent(appId)}/retire`, {
       method: "POST",
     }),
 
   /** A new owner invite (owner recovery); unused earlier ones stop working. */
-  issueOwnerInvite: (realm: string) =>
-    request<OwnerInviteResponse>(`/realms/${encodeURIComponent(realm)}/owner-invite`, {
+  issueOwnerInvite: (appId: string) =>
+    request<OwnerInviteResponse>(`/apps/${encodeURIComponent(appId)}/owner-invite`, {
       method: "POST",
     }),
 
-  /** Members, clients and open invites of a Realm, read-only. */
-  listRealmMembers: (realm: string) =>
-    request<RealmMembersResponse>(`/realms/${encodeURIComponent(realm)}/members`),
+  /** Application members, devices and open invites. */
+  listAppMembers: (appId: string) =>
+    request<AppMembersResponse>(`/apps/${encodeURIComponent(appId)}/members`),
 
-  signedAppRequest: (id:string, signed:string) => request<Record<string,unknown>>(`/realms/${encodeURIComponent(id)}/signed-management`,{method:"POST",body:signed}),
+  signedAppRequest: (id:string, signed:string) => request<Record<string,unknown>>(`/apps/${encodeURIComponent(id)}/signed-management`,{method:"POST",body:signed}),
   checkPackages: (selection:PackageSelection) => request<{verified:boolean;count:number}>("/apps/check-selection",{method:"POST",body:JSON.stringify(selection)}),
-  getRealmPackages: (realm: string) =>
-    request<RealmPackageState>(`/realms/${encodeURIComponent(realm)}/packages`),
-  updateRealmPackages: (realm: string, data: {
+  getAppPackages: (appId: string) =>
+    request<AppPackageState>(`/apps/${encodeURIComponent(appId)}/packages`),
+  updateAppPackages: (appId: string, data: {
     selection: PackageSelection;
     operation: { operation_id: string; expected_sequence: number; rollback: boolean };
-  }) => request<{ sequence: number; changed?: boolean }>(`/realms/${encodeURIComponent(realm)}/packages`, {
+  }) => request<{ sequence: number; changed?: boolean }>(`/apps/${encodeURIComponent(appId)}/packages`, {
     method: "PUT",
     body: JSON.stringify(data),
   }),
-  appProfile: (id: string) => request<{profile: AppProfile | null}>(`/realms/${encodeURIComponent(id)}/profile?optional=true`),
-  managementClient: (id: string) => request<ManagementClient>(`/realms/${encodeURIComponent(id)}/management-client`),
-  connectManagementClient: (id: string, invite: string) => request<ManagementClient>(`/realms/${encodeURIComponent(id)}/management-client`, {method: "POST", body: JSON.stringify({invite})}),
-  memberAction: (id: string, request_id: string, action: MemberAction) => request<ActionResult>(`/realms/${encodeURIComponent(id)}/member-actions`, {method:"POST", body: JSON.stringify({request_id, ...action})}),
-  dismissInvitation: (id:string, requestId:string) => request(`/realms/${encodeURIComponent(id)}/operations/${encodeURIComponent(requestId)}/reveal`,{method:"DELETE"}),
-  revealInvitation: (id: string, requestId: string) => request<ActionResult>(`/realms/${encodeURIComponent(id)}/operations/${encodeURIComponent(requestId)}/reveal`, {method:"POST"}),
+  appProfile: (id: string) => request<{profile: AppProfile | null}>(`/apps/${encodeURIComponent(id)}/profile?optional=true`),
+  managementClient: (id: string) => request<ManagementClient>(`/apps/${encodeURIComponent(id)}/management-client`),
+  connectManagementClient: (id: string, invite: string) => request<ManagementClient>(`/apps/${encodeURIComponent(id)}/management-client`, {method: "POST", body: JSON.stringify({invite})}),
+  memberAction: (id: string, request_id: string, action: MemberAction) => request<ActionResult>(`/apps/${encodeURIComponent(id)}/member-actions`, {method:"POST", body: JSON.stringify({request_id, ...action})}),
+  dismissInvitation: (id:string, requestId:string) => request(`/apps/${encodeURIComponent(id)}/operations/${encodeURIComponent(requestId)}/reveal`,{method:"DELETE"}),
+  revealInvitation: (id: string, requestId: string) => request<ActionResult>(`/apps/${encodeURIComponent(id)}/operations/${encodeURIComponent(requestId)}/reveal`, {method:"POST"}),
   getConfig: (configType: number, key: string) =>
     request<{
       success: boolean;

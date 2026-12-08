@@ -68,7 +68,8 @@ required_files=(
   "windows/src/BrowserBookmarkStore.cs"
   "windows/src/BrowserHistoryDocumentPolicy.cs"
   "windows/src/BrowserHistoryStore.cs"
-  "windows/src/BrowserHomeDocumentPolicy.cs"
+  "windows/src/BrowserStartPagePolicy.cs"
+  "windows/src/BrowserStartPage.cs"
   "windows/src/BrowserLocalListDocumentPolicy.cs"
   "windows/src/BrowserAppMenu.cs"
   "windows/src/BrowserEscapePolicy.cs"
@@ -94,11 +95,10 @@ required_files=(
   "windows/src/BrowserSyncProviderStatusFormatter.cs"
   "windows/src/BrowserSyncSettingsDialog.cs"
   "windows/src/BrowserWindowStateStore.cs"
-  "windows/src/BrowserSidebarLayoutPolicy.cs"
   "windows/src/BrowserTab.cs"
   "windows/src/BrowserTabOverviewPanel.cs"
   "windows/src/BrowserTabOverviewPolicy.cs"
-  "windows/src/BrowserTabSidebar.cs"
+  "windows/src/BrowserTabStrip.cs"
   "windows/src/BrowserTheme.cs"
   "windows/src/BrowserThemeManager.cs"
   "windows/src/BrowserThemeSelectionPolicy.cs"
@@ -223,46 +223,19 @@ else
   print_ok "Windows shell no longer wires a classic menu strip"
 fi
 
-check_pattern_in_each_file \
-  'new BrowserTabSidebar' \
-  "Windows shell attaches a vertical tab sidebar" \
-  "Windows shell does not attach a vertical tab sidebar" \
-  windows/src/MainForm.cs
-
-missing_sidebar_shell_symbols=()
-for sidebar_shell_symbol in SplitContainer Panel1Collapsed BrowserSidebarLayoutPolicy ToggleSidebar ApplySidebarLayout FaviconChanged GetFaviconAsync UpdateTabFaviconAsync; do
-  if ! rg -q "$sidebar_shell_symbol" windows/src/MainForm.cs; then
-    missing_sidebar_shell_symbols+=("$sidebar_shell_symbol")
+missing_tab_shell_symbols=()
+for tab_shell_symbol in WireTabStrip TabStrip MoveTab CloseOtherTabsAsync FaviconChanged GetFaviconAsync UpdateTabFaviconAsync; do
+  if ! rg -q "$tab_shell_symbol" windows/src/MainForm.cs; then
+    missing_tab_shell_symbols+=("$tab_shell_symbol")
   fi
 done
 
-if [[ "${#missing_sidebar_shell_symbols[@]}" -ne 0 ]]; then
-  print_failure "Windows shell is missing sidebar split/collapse/favicon behavior"
-  printf '%s\n' "${missing_sidebar_shell_symbols[@]}"
+if [[ "${#missing_tab_shell_symbols[@]}" -ne 0 ]]; then
+  print_failure "Windows shell is missing top tab behavior"
+  printf '%s\n' "${missing_tab_shell_symbols[@]}"
 else
-  print_ok "Windows shell owns sidebar split, collapse and favicon behavior"
+  print_ok "Windows shell owns top tab selection, ordering and favicon behavior"
 fi
-
-missing_sidebar_policy_symbols=()
-for sidebar_policy_symbol in MinWidth DefaultWidth MaxWidth ClampWidth CollapseThreshold ShouldCollapse; do
-  if ! rg -q "$sidebar_policy_symbol" windows/src/BrowserSidebarLayoutPolicy.cs; then
-    missing_sidebar_policy_symbols+=("$sidebar_policy_symbol")
-  fi
-done
-
-if [[ "${#missing_sidebar_policy_symbols[@]}" -ne 0 ]]; then
-  print_failure "Windows sidebar layout policy is missing expected symbols"
-  printf '%s\n' "${missing_sidebar_policy_symbols[@]}"
-else
-  print_ok "Windows sidebar layout policy owns width clamp and collapse rules"
-fi
-
-check_pattern_in_each_file \
-  'BrowserSidebarLayoutPolicy' \
-  "Windows tests link and exercise the sidebar layout policy" \
-  "Windows tests do not link and exercise the sidebar layout policy" \
-  windows/tests/Actrium.Windows.Tests.csproj \
-  windows/tests/Program.cs
 
 check_pattern_in_each_file \
   'WebView2' \
@@ -276,18 +249,18 @@ check_pattern_in_each_file \
   "Windows browser tab state does not carry host bridge ownership" \
   windows/src/BrowserTab.cs
 
-missing_tab_sidebar_events=()
-for tab_sidebar_event in NewTabRequested TabSelected TabCloseRequested UpdateTabs; do
-  if ! rg -q "$tab_sidebar_event" windows/src/BrowserTabSidebar.cs; then
-    missing_tab_sidebar_events+=("$tab_sidebar_event")
+missing_tab_strip_events=()
+for tab_strip_event in TabSelected TabCloseRequested OtherTabsCloseRequested TabMoveRequested UpdateTabs; do
+  if ! rg -q "$tab_strip_event" windows/src/BrowserTabStrip.cs; then
+    missing_tab_strip_events+=("$tab_strip_event")
   fi
 done
 
-if [[ "${#missing_tab_sidebar_events[@]}" -ne 0 ]]; then
-  print_failure "Windows vertical tab sidebar is missing tab events"
-  printf '%s\n' "${missing_tab_sidebar_events[@]}"
+if [[ "${#missing_tab_strip_events[@]}" -ne 0 ]]; then
+  print_failure "Windows top tab strip is missing tab events"
+  printf '%s\n' "${missing_tab_strip_events[@]}"
 else
-  print_ok "Windows vertical tab sidebar exposes tab events"
+  print_ok "Windows top tab strip exposes tab events"
 fi
 
 # Tab overview surface: per-tab snapshots are captured on tab deactivation
@@ -359,7 +332,7 @@ check_pattern_in_each_file \
   windows/tests/Program.cs
 
 missing_tab_lifecycle_calls=()
-for tab_lifecycle_call in CreateAndActivateTabAsync CloseTabAsync ReopenClosedTab DuplicateActiveTab RequestNewWindow BrowserClosedTabStack ActivateTab SyncSidebar ActivateNextTab ActivatePreviousTab ActivateTabAtIndex; do
+for tab_lifecycle_call in CreateAndActivateTabAsync CloseTabAsync ReopenClosedTab DuplicateActiveTab RequestNewWindow BrowserClosedTabStack ActivateTab SyncTabStrip ActivateNextTab ActivatePreviousTab ActivateTabAtIndex; do
   if ! rg -q "$tab_lifecycle_call" windows/src/MainForm.cs; then
     missing_tab_lifecycle_calls+=("$tab_lifecycle_call")
   fi
@@ -426,7 +399,6 @@ for menu_command in \
   ZoomOut \
   ZoomReset \
   FullScreen \
-  ToggleSidebar \
   ToggleTabOverview \
   Find \
   FindNext \
@@ -514,7 +486,7 @@ check_pattern_in_each_file \
   windows/tests/Program.cs
 
 missing_toolbar_events=()
-for toolbar_event in AddressRequested BackRequested ForwardRequested ReloadRequested NewTabRequested OverviewToggleRequested SidebarToggleRequested BookmarkRequested MenuRequested; do
+for toolbar_event in AddressRequested BackRequested ForwardRequested ReloadRequested NewTabRequested OverviewToggleRequested CloseActiveTabRequested BookmarkRequested MenuRequested; do
   if ! rg -q "$toolbar_event" windows/src/BrowserToolbar.cs; then
     missing_toolbar_events+=("$toolbar_event")
   fi
@@ -542,17 +514,17 @@ check_pattern_in_each_file \
   windows/src/MainForm.cs
 
 missing_toolbar_shell_symbols=()
-for toolbar_symbol in BrowserGlyphs BrowserToolbarLayoutPolicy SetSidebarLayout SetNavigationState SetBookmarkState SetOverviewActive; do
+for toolbar_symbol in BrowserGlyphs BrowserToolbarLayoutPolicy BrowserTabStrip LayoutActiveTab SetNavigationState SetBookmarkState SetOverviewActive; do
   if ! rg -q "$toolbar_symbol" windows/src/BrowserToolbar.cs; then
     missing_toolbar_shell_symbols+=("$toolbar_symbol")
   fi
 done
 
 if [[ "${#missing_toolbar_shell_symbols[@]}" -ne 0 ]]; then
-  print_failure "Windows browser toolbar is missing two-segment glyph behavior"
+  print_failure "Windows browser toolbar is missing compact tab behavior"
   printf '%s\n' "${missing_toolbar_shell_symbols[@]}"
 else
-  print_ok "Windows browser toolbar draws policy-laid-out MDL2 glyph segments"
+  print_ok "Windows browser toolbar positions the tab strip and action buttons"
 fi
 
 if rg -q 'SetStatus|statusLabel' windows/src/BrowserToolbar.cs; then
@@ -562,7 +534,7 @@ else
 fi
 
 missing_glyph_symbols=()
-for glyph_symbol in CommandGlyphs GlyphPointSize NewTab TabOverview ToggleSidebar Back Forward Reload Stop BookmarkStar BookmarkStarFilled AppMenu; do
+for glyph_symbol in CommandGlyphs GlyphPointSize NewTab TabOverview Back Forward Reload Stop BookmarkStar BookmarkStarFilled AppMenu; do
   if ! rg -q "$glyph_symbol" windows/src/BrowserGlyphs.cs; then
     missing_glyph_symbols+=("$glyph_symbol")
   fi
@@ -576,7 +548,7 @@ else
 fi
 
 missing_toolbar_layout_symbols=()
-for toolbar_layout_symbol in Segments CollapsedStubWidth OverviewSlotWidth AddressMaxWidth AddressWidth ButtonWidth ButtonGap EdgePadding; do
+for toolbar_layout_symbol in TabStripWidth TabWidths RevealOffset DropIndex TabGap ButtonWidth ButtonGap EdgePadding; do
   if ! rg -q "$toolbar_layout_symbol" windows/src/BrowserToolbarLayoutPolicy.cs; then
     missing_toolbar_layout_symbols+=("$toolbar_layout_symbol")
   fi
@@ -586,7 +558,7 @@ if [[ "${#missing_toolbar_layout_symbols[@]}" -ne 0 ]]; then
   print_failure "Windows toolbar layout policy is missing expected symbols"
   printf '%s\n' "${missing_toolbar_layout_symbols[@]}"
 else
-  print_ok "Windows toolbar layout policy owns the two-segment geometry"
+  print_ok "Windows toolbar layout policy owns the compact tab geometry"
 fi
 
 check_pattern_in_each_file \
@@ -691,7 +663,6 @@ check_pattern_in_each_file \
   'BrowserDocumentStylePolicy.RootCss' \
   "Windows internal documents embed the shared stylesheet" \
   "Windows internal documents do not embed the shared stylesheet" \
-  windows/src/BrowserHomeDocumentPolicy.cs \
   windows/src/BrowserLocalListDocumentPolicy.cs \
   windows/src/BrowserNavigationErrorPolicy.cs
 
@@ -708,7 +679,7 @@ check_pattern_in_each_file \
   windows/src/BrowserToolbar.cs \
   windows/src/BrowserFindBar.cs \
   windows/src/BrowserAppMenu.cs \
-  windows/src/BrowserTabSidebar.cs
+  windows/src/BrowserTabStrip.cs
 
 check_pattern_in_each_file \
   'BrowserTheme' \
@@ -1351,31 +1322,31 @@ check_pattern_in_each_file \
   "Windows address bar does not resolve user input through address input policy" \
   windows/src/MainForm.cs
 
-missing_home_document_policy_symbols=()
-for home_document_symbol in BuildDocument Title ActriumCoreStatus; do
-  if ! rg -q "$home_document_symbol" windows/src/BrowserHomeDocumentPolicy.cs; then
-    missing_home_document_policy_symbols+=("$home_document_symbol")
+missing_start_page_policy_symbols=()
+for start_page_symbol in Create Title BrowserBookmarkItemSnapshot BrowserHistoryItemSnapshot; do
+  if ! rg -q "$start_page_symbol" windows/src/BrowserStartPagePolicy.cs; then
+    missing_start_page_policy_symbols+=("$start_page_symbol")
   fi
 done
 
-if [[ "${#missing_home_document_policy_symbols[@]}" -ne 0 ]]; then
-  print_failure "Windows home document policy is missing expected symbols"
-  printf '%s\n' "${missing_home_document_policy_symbols[@]}"
+if [[ "${#missing_start_page_policy_symbols[@]}" -ne 0 ]]; then
+  print_failure "Windows Start Page policy is missing expected symbols"
+  printf '%s\n' "${missing_start_page_policy_symbols[@]}"
 else
-  print_ok "Windows home document policy owns native home-page document rules"
+  print_ok "Windows Start Page policy owns favorites and recent visits"
 fi
 
 check_pattern_in_each_file \
-  'BrowserHomeDocumentPolicy' \
-  "Windows tests exercise home document policy" \
-  "Windows tests do not exercise home document policy" \
+  'BrowserStartPagePolicy' \
+  "Windows tests exercise Start Page policy" \
+  "Windows tests do not exercise Start Page policy" \
   windows/tests/Actrium.Windows.Tests.csproj \
   windows/tests/Program.cs
 
 check_pattern_in_each_file \
-  'BrowserHomeDocumentPolicy.BuildDocument' \
-  "Windows shell delegates home-page HTML generation to the home document policy" \
-  "Windows shell does not delegate home-page HTML generation to the home document policy" \
+  'BrowserStartPagePolicy.Create' \
+  "Windows shell supplies data to the native Start Page" \
+  "Windows shell does not supply data to the native Start Page" \
   windows/src/MainForm.cs
 
 if rg -q 'BuildDefaultDocument' windows/src/MainForm.cs; then
@@ -1413,7 +1384,7 @@ else
 fi
 
 missing_local_list_document_symbols=()
-for local_list_document_symbol in BuildDocument BrowserLocalListDocumentOptions BrowserLocalListDocumentItem data-list-search data-filter removeHostMethod; do
+for local_list_document_symbol in BuildDocument BrowserLocalListDocumentOptions BrowserLocalListDocumentItem data-page-size data-page-number removeHostMethod; do
   if ! rg -q "$local_list_document_symbol" windows/src/BrowserLocalListDocumentPolicy.cs; then
     missing_local_list_document_symbols+=("$local_list_document_symbol")
   fi
@@ -1482,7 +1453,7 @@ else
 fi
 
 missing_history_document_symbols=()
-for history_document_symbol in BuildDocument Title BrowserHistoryItemSnapshot data-remove-history; do
+for history_document_symbol in BuildDocument Title BrowserHistoryVisit data-remove-history; do
   if ! rg -q "$history_document_symbol" windows/src/BrowserHistoryDocumentPolicy.cs; then
     missing_history_document_symbols+=("$history_document_symbol")
   fi

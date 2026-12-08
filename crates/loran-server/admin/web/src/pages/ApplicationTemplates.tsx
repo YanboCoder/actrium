@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ServicePageLayout } from "../components/layout/ServicePageLayout";
-import { emptyPackageSelection, PackageSelectionFields, parseSelection } from "../components/realms/PackageSelectionFields";
+import { ApplicationPublisherLayout } from "../components/layout/ApplicationPublisherLayout";
+import { emptyPackageSelection, PackageSelectionFields, parseSelection } from "../components/apps/PackageSelectionFields";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { ManagementDialog } from "../components/ui/ManagementDialog";
 import { ManagementTable, managementButton, managementCard, managementCell, managementRow } from "../components/ui/ManagementControls";
-import { api, type ApplicationTemplate } from "../lib/api";
+import { api, type ApplicationTemplate, type ApplicationTemplateInput } from "../lib/api";
 
 const field = "rounded-lg border border-gray-300 px-3 py-2 text-sm";
 
-function readTemplate(source: string): ApplicationTemplate {
+function readTemplate(source: string, existingId?: string): ApplicationTemplateInput {
   let value: unknown;
   try {
     value = JSON.parse(source);
@@ -18,13 +18,14 @@ function readTemplate(source: string): ApplicationTemplate {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw Error("Application template must be an object.");
   }
-  const { id, name, selection } = value as Record<string, unknown>;
-  if (typeof id !== "string" || typeof name !== "string" || Object.keys(value).length !== 3) {
-    throw Error("Application template needs id, name, and selection fields.");
+  const { id, name, selection, ...extra } = value as Record<string, unknown>;
+  if (typeof name !== "string" || (id !== undefined && typeof id !== "string") || Object.keys(extra).length) {
+    throw Error("Application template needs name and selection fields.");
   }
+  if (existingId && id !== undefined && id !== existingId) throw Error("Template ID cannot be changed.");
   const parsed = parseSelection(JSON.stringify(selection ?? null));
   if (parsed.error !== null) throw Error(parsed.error);
-  return { id, name, selection: parsed.selection };
+  return { name, selection: parsed.selection };
 }
 
 function TemplateEditor({ existing, onClose, onSaved }: {
@@ -32,7 +33,6 @@ function TemplateEditor({ existing, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (template: ApplicationTemplate) => void;
 }) {
-  const [id, setId] = useState(existing?.id ?? "");
   const [name, setName] = useState(existing?.name ?? "");
   const [selection, setSelection] = useState(existing?.selection ?? emptyPackageSelection);
   const [editingJson, setEditingJson] = useState(false);
@@ -45,12 +45,10 @@ function TemplateEditor({ existing, onClose, onSaved }: {
     if (next === editingJson) return;
     setError("");
     if (next) {
-      setSource(JSON.stringify({ id, name, selection }, null, 2));
+      setSource(JSON.stringify({ name, selection }, null, 2));
     } else {
       try {
-        const parsed = readTemplate(source);
-        if (existing && existing.id !== parsed.id) throw Error("Template ID cannot be changed.");
-        setId(parsed.id);
+        const parsed = readTemplate(source, existing?.id);
         setName(parsed.name);
         setSelection(parsed.selection);
       } catch (err) {
@@ -66,8 +64,7 @@ function TemplateEditor({ existing, onClose, onSaved }: {
     setError("");
     setSaving(true);
     try {
-      const template = readTemplate(editingJson ? source : JSON.stringify({ id, name, selection }));
-      if (existing && existing.id !== template.id) throw Error("Template ID cannot be changed.");
+      const template = readTemplate(editingJson ? source : JSON.stringify({ name, selection }), existing?.id);
       onSaved(await api.saveApplicationTemplate(template, existing?.id));
     } catch (err) {
       setError((err as Error).message);
@@ -91,10 +88,6 @@ function TemplateEditor({ existing, onClose, onSaved }: {
             </label>
           ) : (
             <>
-              <label className="grid gap-1 text-sm font-medium text-gray-700">
-                Template ID
-                <input value={id} readOnly={Boolean(existing)} className={field + " font-mono"} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}" required onChange={(event) => setId(event.target.value)} />
-              </label>
               <label className="grid gap-1 text-sm font-medium text-gray-700">
                 Template name
                 <input value={name} className={field} required onChange={(event) => setName(event.target.value)} />
@@ -153,8 +146,7 @@ export function ApplicationTemplates() {
   }
 
   return (
-    <ServicePageLayout
-      title="Application Templates"
+    <ApplicationPublisherLayout
       description="Reusable package combinations for creating apps."
       headerActions={<button className={managementButton.primary} disabled={!canWrite} onClick={() => setEditing(null)} type="button">Create template</button>}
     >
@@ -197,6 +189,6 @@ export function ApplicationTemplates() {
         onConfirm={() => void remove()}
         onCancel={() => setDeleting(null)}
       />
-    </ServicePageLayout>
+    </ApplicationPublisherLayout>
   );
 }

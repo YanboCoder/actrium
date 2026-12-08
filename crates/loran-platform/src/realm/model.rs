@@ -2,7 +2,7 @@
 //!
 //! Defines the core data structures and database CRUD operations for the Realm entity
 
-use actr_protocol::realm_profile::{RealmPackageSelection, RealmPolicy};
+use actr_protocol::app_profile::{AppPackageSelection, RealmPolicy};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -15,7 +15,7 @@ use crate::storage::db::get_database;
 
 /// Realm lifecycle status.
 ///
-/// `pending` waits for its first Realm Profile, `active` serves Actrs, and
+/// `pending` waits for its first App Profile, `active` serves Actrs, and
 /// `retired` is final: the row stays as the Actr Facility Provider tombstone so the
 /// name is never reused. The operator's local suspend switch is `enabled`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq, Display, EnumString)]
@@ -135,7 +135,7 @@ impl Realm {
     pub async fn insert_requested_with_selection(
         self,
         config: &RealmConfig,
-        selection: Option<&RealmPackageSelection>,
+        selection: Option<&AppPackageSelection>,
     ) -> Result<Self, RealmError> {
         self.insert_within(
             config.max_realms,
@@ -152,7 +152,7 @@ impl Realm {
         mut self,
         max_realms: Option<u32>,
         per_domain: Option<(Option<u32>, u32)>,
-        selection: Option<&RealmPackageSelection>,
+        selection: Option<&AppPackageSelection>,
     ) -> Result<Self, RealmError> {
         validate_name(&self.name)?;
         if self.status == RealmStatus::Retired {
@@ -242,8 +242,8 @@ impl Realm {
     /// Older pending rows acquire their first selection on the next authenticated creation retry.
     pub async fn pending_selection(
         &self,
-        requested: &RealmPackageSelection,
-    ) -> Result<RealmPackageSelection, RealmError> {
+        requested: &AppPackageSelection,
+    ) -> Result<AppPackageSelection, RealmError> {
         let mut tx = get_database()
             .get_pool()
             .begin_with("BEGIN IMMEDIATE")
@@ -377,7 +377,7 @@ impl Realm {
                 .await?;
         if signed {
             return Err(RealmError::Conflict(
-                "admission changes require a signed Realm Profile".into(),
+                "admission changes require a signed App Profile".into(),
             ));
         }
         Self::store_policy(&mut tx, name, policy).await?;

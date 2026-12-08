@@ -1,5 +1,5 @@
 //! `POST /actr/realm-management`: Realm management requests
-//! (`actr/protocols/realm-profile.md` section 8).
+//! (`actr/protocols/app-profile.md` section 8).
 //!
 //! The Realm domain's authority descriptor is fetched before any signature
 //! is checked, so requests are limited per source address, and fetches per
@@ -13,15 +13,15 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use issuer::app_profile::AppProfiles;
 use issuer::realm_management::{ManagementError, handle};
-use issuer::realm_profile::RealmProfiles;
 use platform::config::RealmConfig;
 use platform::net::CachedFetcher;
 use serde_json::json;
 use std::sync::Arc;
 
 struct ManagementState {
-    profiles: Arc<RealmProfiles>,
+    profiles: Arc<AppProfiles>,
     config: RealmConfig,
     fetcher: CachedFetcher,
 }
@@ -62,7 +62,7 @@ async fn post_request(State(state): State<Arc<ManagementState>>, body: Bytes) ->
     }
 }
 
-pub fn router(profiles: Arc<RealmProfiles>, config: RealmConfig) -> Router {
+pub fn router(profiles: Arc<AppProfiles>, config: RealmConfig) -> Router {
     let state = Arc::new(ManagementState {
         profiles,
         config,
@@ -70,7 +70,7 @@ pub fn router(profiles: Arc<RealmProfiles>, config: RealmConfig) -> Router {
     });
     Router::new()
         .route("/actr/realm-management", post(post_request))
-        // Room for a Realm Profile of up to 64 KiB and the envelope.
+        // Room for an App Profile of up to 64 KiB and the envelope.
         .layer(DefaultBodyLimit::max(128 * 1024))
         .layer(issuer::ratelimit::ip_rate_limiter())
         .with_state(state)

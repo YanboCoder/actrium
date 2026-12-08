@@ -1,0 +1,110 @@
+{
+  "ACTR_OPEN_FAILED": {
+    "title": "Could not open the application",
+    "message": "An unexpected error occurred while opening this application."
+  },
+  "ACTR_LINK_INVALID": {
+    "title": "Could not open the application",
+    "message": "Check the Actr link and try opening it again."
+  },
+  "ACTR_REALM_RETIRED": {
+    "title": "Could not open the application",
+    "message": "This Realm is no longer available."
+  },
+  "ACTR_INSTANCE_NOT_FOUND": {
+    "title": "Could not open the application",
+    "message": "This local instance could not be found."
+  },
+  "ACTR_REALM_UNVERIFIED": {
+    "title": "Could not open the application",
+    "message": "The Realm information could not be verified."
+  },
+  "ACTR_INVITE_REQUIRED": {
+    "title": "Could not join the Realm",
+    "message": "This Realm requires an invite. Paste the invite into the address bar."
+  },
+  "ACTR_INVITE_USED": {
+    "title": "Could not join the Realm",
+    "message": "This invite has already been used. Ask the Realm owner for a new invite."
+  },
+  "ACTR_INVITE_EXPIRED": {
+    "title": "Could not join the Realm",
+    "message": "This invite has expired. Ask the Realm owner for a new invite."
+  },
+  "ACTR_INVITE_REVOKED": {
+    "title": "Could not join the Realm",
+    "message": "This invite was revoked. Ask the Realm owner for a new invite."
+  },
+  "ACTR_INVITE_REALM_MISMATCH": {
+    "title": "Could not join the Realm",
+    "message": "This invite belongs to a different Realm."
+  },
+  "ACTR_REALM_ADMISSION_FAILED": {
+    "title": "Could not join the Realm",
+    "message": "The Realm issuer did not confirm that this device can join."
+  },
+  "PACKAGE_NOT_FOUND": {
+    "title": "Could not open the application",
+    "message": "The application package could not be found."
+  },
+  "PACKAGE_INVALID": {
+    "title": "Could not open the application",
+    "message": "The application package could not be read."
+  },
+  "PACKAGE_DOWNLOAD_FAILED": {
+    "title": "Could not open the application",
+    "message": "Check your connection and try opening the application again."
+  },
+  "PACKAGE_TOO_LARGE": {
+    "title": "Could not open the application",
+    "message": "The application package exceeds the download size limit."
+  },
+  "PACKAGE_SIGNATURE_INVALID": {
+    "title": "Actrium blocked this application",
+    "message": "The application package could not be verified."
+  },
+  "PACKAGE_DIGEST_MISMATCH": {
+    "title": "Actrium blocked this application",
+    "message": "The application package could not be verified."
+  },
+  "FRONT_VERIFICATION_FAILED": {
+    "title": "Actrium blocked this application",
+    "message": "The application package could not be verified."
+  },
+  "PUBLISHER_IDENTITY_CHANGED": {
+    "title": "Actrium blocked this application",
+    "message": "The publisher identity changed. Your saved data has not been shared."
+  },
+  "PUBLISHER_UNVERIFIED": {
+    "title": "Actrium blocked this application",
+    "message": "The application publisher could not be verified."
+  },
+  "ACTR_STORAGE_FAILED": {
+    "title": "Could not open the application",
+    "message": "The application’s saved data could not be accessed."
+  },
+  "component_not_allowed": {
+    "title": "This application is incompatible",
+    "message": "This version of Actrium does not support a feature the application needs."
+  },
+  "unknown_capability": {
+    "title": "This application is incompatible",
+    "message": "This version of Actrium does not support a feature the application needs."
+  },
+  "ACTR_HOST_FEATURE_MISSING": {
+    "title": "This application is incompatible",
+    "message": "This version of Actrium does not support a feature the application needs."
+  },
+  "capability_mismatch": {
+    "title": "Could not open the application",
+    "message": "The application’s declared capabilities could not be verified."
+  },
+  "GUEST_START_FAILED": {
+    "title": "Could not open the application",
+    "message": "The application could not start."
+  },
+  "GUEST_ROOT_CRASHED": {
+    "title": "The application stopped unexpectedly",
+    "message": "Reload the tab to open the application again."
+  }
+}

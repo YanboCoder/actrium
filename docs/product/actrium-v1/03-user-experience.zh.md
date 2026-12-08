@@ -44,7 +44,7 @@ Program 与 Service 必须在 UI 和数据模型中分开。安装一个程序�
 | 信息 | 来源 | 用户问题 |
 |---|---|---|
 | Realm 名 | 地址本身（`actr://<Realm 域名>/<realm_id>`） | 这是哪个实例？信任根是谁？ |
-| 程序（Publisher、程序名、版本） | Realm Profile 所指包的 manifest | 这个实例运行的是谁发布的哪个版本？ |
+| 程序（Publisher、程序名、版本） | App Profile 所指包的 manifest | 这个实例运行的是谁发布的哪个版本？ |
 | 页面路径 | 地址中 RealmId 之后的部分 | 我在应用里的哪一页？ |
 
 ### 2.1 安全指示
@@ -95,7 +95,7 @@ Actrium 首次启动完成以下配置：
 
 ### 4.2 打开链接时
 
-用户确认后，按 [04 §3](04-uri-and-resolution.zh.md) 验证 Realm Profile 并取得选定的 Front。
+用户确认后，按 [04 §3](04-uri-and-resolution.zh.md) 验证 App Profile 并取得选定的 Front。
 
 ### 4.3 本地导入
 
@@ -128,7 +128,7 @@ sequenceDiagram
     A->>M: Create(idempotency_key, verified_release, workspace, domain, realm_id, display_name)
     M->>M: 取得 Realm 签名 key 持有方授权
     M->>M: Actr Facility Provider 创建 pending Realm
-    M->>M: 在 package 中写入已验证的 Service 包，签名并激活 Realm Profile
+    M->>M: 在 package 中写入已验证的 Service 包，签名并激活 App Profile
     M->>M: 兑换 owner 邀请，成为该 Realm 的 owner（取得 Realm membership）
     M->>S: 在新 Realm 内持久化身份并启动 Service
     S-->>M: stable ActrId
@@ -146,8 +146,8 @@ sequenceDiagram
 每个新实例都会新建一个 Realm，确认页显示：
 
 - Realm 域名：默认创建本机 Realm；可选任一已信任的 Realm 域名。没有域名就不分配 Realm（本机 Realm 除外）；没有自己域名的用户使用 Actr Facility Provider 在其域名下分配的 Realm；
-- `realm_id`：Actrium 默认生成完全随机的短串（如 `k7m2q9xh`，base32 小写），不含程序名或用户输入；可读名称写入 `display_name` 显示给用户，只在本地和 Realm Profile 中出现，不进入 ActrId；用户也可以显式改用可读的 `realm_id`（如 `notes`），确认页提示可读名会随分享链接暴露；
-- 创建须经该 Realm 域名的 Realm 签名 key 持有方授权：持有方的签名服务按其自身策略认证当前用户后签署 Actr 管理信封与 Realm Profile，激活后把一次性 owner 邀请交回 Actrium，Actrium 当场兑换，创建者即该 Realm 唯一的 owner；确认页显示信任根为该 Realm 域名（受托代持对用户不可见）；
+- `realm_id`：Actrium 默认生成完全随机的短串（如 `k7m2q9xh`，base32 小写），不含程序名或用户输入；可读名称写入 `display_name` 显示给用户，只在本地和 App Profile 中出现，不进入 ActrId；用户也可以显式改用可读的 `realm_id`（如 `notes`），确认页提示可读名会随分享链接暴露；
+- 创建须经该 Realm 域名的 Realm 签名 key 持有方授权：持有方的签名服务按其自身策略认证当前用户后签署 Actr 管理信封与 App Profile，激活后把一次性 owner 邀请交回 Actrium，Actrium 当场兑换，创建者即该 Realm 唯一的 owner；确认页显示信任根为该 Realm 域名（受托代持对用户不可见）；
 - Realm 域名等于或属于 Actr Facility Provider ID 时，v1 不能自助新建：用户向该 Actr Facility Provider 的运营者申请，运营者建好 Realm 后把 owner 邀请经带外渠道交给用户，用户在身份页「使用邀请加入」，兑换后 Actrium 在该 Realm 中创建 Service 与 Front，确认页提示信任根即该 Actr Facility Provider。以 Actr Facility Provider 账号自助新建属于后续能力；
 - 授权被拒或持有方不可达时给出明确错误，不回落到其他 Realm 域名。
 
@@ -187,9 +187,9 @@ Host 按实例保存选定的 Provider、位置、实际授权和租约。
 - 用户再次点「创建实例」表示一次新的新建，需要再次确认；
 - 外部来源短时间批量触发创建必须受配额和速率限制。
 
-新建按「持有方授权 → pending Realm → 签名 Realm Profile 并提交激活 → Realm active → 创建 Service」顺序执行：
+新建按「持有方授权 → pending Realm → 签名 App Profile 并提交激活 → Realm active → 创建 Service」顺序执行：
 
-- 在 Realm 变为 active 之前的任一步失败，都不创建 Service，Inventory 中不出现半成品实例；页面说明失败在哪一步（授权被拒、Actr Facility Provider 不可达、Realm Profile 发布失败），并提供重试；
+- 在 Realm 变为 active 之前的任一步失败，都不创建 Service，Inventory 中不出现半成品实例；页面说明失败在哪一步（授权被拒、Actr Facility Provider 不可达、App Profile 发布失败），并提供重试；
 - 默认随机的 RealmId 在开始新建时生成一次并随之持久化，重试不会重新生成；
 - 重试沿用同一 `idempotency_key`，继续同一个 pending Realm 与同一 RealmId，不重复创建；若 Realm 已激活但响应丢失，重试只返回其状态，owner 邀请用 `reissue_owner_invite` 重新签发；
 - 用户放弃后，pending Realm 由 Actr Facility Provider 过期自动清理。
@@ -199,9 +199,9 @@ Host 按实例保存选定的 Provider、位置、实际授权和租约。
 ### 6.1 主流程
 
 1. 解析 Realm 链接，得到 Realm 名；
-2. 获取该域名的 Realm 签名 key 与 Realm Profile 并验证签名；
+2. 获取该域名的 Realm 签名 key 与 App Profile 并验证签名；
 3. 获取或复用选定的 Front 归档并验证，按已签名的 Service 引用检查 Front 的必需依赖。
-4. 经 Realm Profile 指定的 Actr Facility Provider，在该 Realm 内找到 Actr 类型与已签名引用匹配的 Service。
+4. 经 App Profile 指定的 Actr Facility Provider，在该 Realm 内找到 Actr 类型与已签名引用匹配的 Service。
 5. 完成双方身份和 challenge 验证；
 6. 协商 Front–Service contract；
 7. 获取独占 lease；
@@ -365,7 +365,7 @@ Service Inventory 可以显示最后一次观察到的应用结论与时间，�
 
 | 错误 | 用户含义 | 主要操作 |
 |---|---|---|
-| Package unavailable | Realm Profile 所指的包下载失败，或 digest、签名不符 | 重试；联系实例管理员 |
+| Package unavailable | App Profile 所指的包下载失败，或 digest、签名不符 | 重试；联系实例管理员 |
 | Publisher untrusted | Publisher 域名或 key 未受信 | 查看证书/开发模式 |
 | Digest conflict | 同版本出现不同内容 | 阻止运行、查看安全报告 |
 | Package revoked | 版本被撤销 | 查看原因、隔离运行或删除 |
@@ -445,7 +445,7 @@ Service 的最小应用权限角色为：
 分享流程：
 
 1. owner 选择角色（editor 或 viewer）和过期时间；
-2. 该实例 Realm 的 Issuer 生成一次性 Realm 邀请（文本 `ri_…`），携带 Realm 名，可内嵌 Realm Profile；
+2. 该实例 Realm 的 Issuer 生成一次性 Realm 邀请（文本 `ri_…`），携带 Realm 名，可内嵌 App Profile；
 3. 邀请通过独立安全通道传递，不写进 `actr://` URI；
 4. 接收者信任该域名（如尚未信任），兑换邀请加入该 Realm，成为该角色的成员；
 5. 邀请随即失效；owner 可在兑换前撤销未用的邀请；

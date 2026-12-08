@@ -13,6 +13,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODUL
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE });
 const page = await browser.newPage({
   ignoreHTTPSErrors: process.env.LORAN_ADMIN_LOCAL_TLS === "1",
+  locale: "en-US",
   viewport: { width: 1280, height: 900 },
 });
 page.setDefaultTimeout(10000);
@@ -21,7 +22,7 @@ const pageErrors = [];
 page.on("pageerror", (error) => pageErrors.push(error.name));
 let bearer;
 const url = (path) => new URL(path, base).href;
-const endpoint = (id, action = "") => "/admin/api/realms/" + encodeURIComponent(id) + action;
+const endpoint = (id, action = "") => "/admin/api/apps/" + encodeURIComponent(id) + action;
 const button = (name, root = page) => root.getByRole("button", { name, exact: true });
 async function step(name, task) {
   await task();
@@ -103,7 +104,7 @@ const owner = device(),
 async function membership(client, op, fields = {}, expected = 200, id = realm) {
   const envelope = {
     op,
-    realm: id,
+    app: id,
     provider_id: provider,
     nonce: randomUUID(),
     issued_at: now(),
@@ -202,67 +203,78 @@ async function stun(port) {
 try {
   await step("Browser login, protected API and legacy Apps link", async () => {
     await http("/admin/api/capabilities", null, false, 401);
-    await page.goto(url("/admin/realms"));
+    await page.goto(url("/admin/apps"));
     await page
       .locator('input[type="password"]')
       .fill((await readFile(process.env.LORAN_ADMIN_PASSWORD_FILE, "utf8")).trim());
     await page.locator('button[type="submit"]').click();
     await page.waitForFunction(() => Boolean(localStorage.getItem("loran_admin_token")));
     bearer = await page.evaluate(() => localStorage.getItem("loran_admin_token"));
-    await page.goto(url("/admin/realms"));
+    await page.goto(url("/admin/apps"));
     await page.waitForURL("**/admin/apps");
     const capabilities = await http("/admin/api/capabilities", null, true);
     assert(capabilities.realm_writes_enabled);
     for (let i = 0; i < 60; i++) {
       const descriptor = await fetch(url("/.well-known/actr"));
-      if (descriptor.ok && (await descriptor.json()).realm_signing_keys?.keys?.length) break;
+      if (descriptor.ok && (await descriptor.json()).app_signing_keys?.keys?.length) break;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     provider = capabilities.provider_id;
-    realm = "admin-e2e-" + randomUUID().slice(0, 8) + "@" + provider;
-    appName = "Local acceptance " + realm.split("@")[0];
+    appName = "Local acceptance " + randomUUID().slice(0, 8);
   });
   await step("Create suspended App with a signed three-package profile, then resume", async () => {
     await button("Create app").click();
-    await page.getByPlaceholder("realm-id@example.com").fill(realm);
-    await page
-      .locator("form")
-      .filter({ has: page.getByPlaceholder("realm-id@example.com") })
-      .locator("input[type=text]")
-      .nth(1)
-      .fill(appName);
+    const capabilities = await http("/admin/api/capabilities", null, true);
+    const advanced = page.locator("details").filter({ hasText: "Advanced settings" });
+    const issuer = advanced.getByRole("textbox", { name: "Issuer URL", exact: true });
+    assert.equal(await issuer.isVisible(), false);
+    await advanced.locator("summary").click();
+    assert.equal(await issuer.inputValue(), capabilities.connection_defaults.issuer_url);
+    assert.equal(await advanced.getByRole("spinbutton").count(), 0);
+    assert.equal(await advanced.getByLabel("Control plane ID").count(), 0);
+    assert.equal(await advanced.getByLabel("Ticket audience").count(), 0);
+    assert.equal(await advanced.getByLabel("Credential audience").count(), 0);
+    await advanced.locator("summary").click();
+    assert.equal(await page.getByLabel("App ID", { exact: true }).count(), 0);
+    await page.getByLabel("Display name", { exact: true }).fill(appName);
+    await page.getByLabel("Template name", { exact: true }).fill(appName);
     await page.getByLabel("Edit complete package selection").check();
     await page.getByLabel(/Package selection JSON/).fill(JSON.stringify(selection));
     const creation = page.waitForResponse(
-      (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/admin/api/realms",
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/admin/api/apps",
     );
     await button("Next").click();
     const creationResponse = await creation;
+    assert.equal(creationResponse.request().postDataJSON().connection_overrides, undefined);
+    const created = await creationResponse.json();
     if (!creationResponse.ok()) {
-      const body = await creationResponse.json();
       throw Error(
-        "Create app: " + (body.error_message || body.error || body.message || creationResponse.status()),
+        "Create app: " + (created.error_message || created.error || created.message || creationResponse.status()),
       );
     }
+    realm = created.app.app_id;
+    assert.match(realm.split("@")[0], /^app-[a-f0-9]{32}$/);
+    assert(realm.endsWith("@" + provider));
     const first = page.locator("code").filter({ hasText: /^ri_/ }).first();
     await first.waitFor();
     ownerInvite = await first.innerText();
     const before = await http(endpoint(realm), null, true);
-    assert.equal(before.realm.enabled, false);
-    assert.equal(before.realm.policy.membership, "invite-only");
-    await page.getByRole("button", { name: /saved the invite, resume app/ }).click();
+    assert.equal(before.app.enabled, false);
+    assert.equal(before.app.policy.membership, "invite-only");
+    await button("I have saved the invite, enable app access").click();
     await button(appName).click();
     await page.getByRole("heading", { name: appName, exact: true }).waitFor();
     assert.equal(decodeURIComponent(new URL(page.url()).pathname), "/admin/apps/" + realm);
     const { profile } = await http(endpoint(realm, "/profile"), null, true);
-    assert.equal(profile.realm.name, realm);
+    assert.equal(profile.app.name, realm);
+    assert.equal(profile.app.application_template_id, creationResponse.request().postDataJSON().template_id);
     assert.equal(profile.primary_package, "core");
     assert.equal(profile.front_package, "ui");
     assert.deepEqual(Object.keys(profile.packages).sort(), ["core", "extra", "ui"]);
     assert(profile.signature);
     assert.equal(profile.policy.membership, "invite-only");
     await joinWithoutInvite(device(), realm, { status: 400, error: "invalid_request" });
-    await page.getByRole("region", { name: "Admission" }).getByText("Invitation required").waitFor();
+    await page.getByRole("region", { name: "Join policy" }).getByText("Invitation required").waitFor();
   });
   await step("Owner redeems first invite and explicitly authorizes the Admin device", async () => {
     await http(endpoint(realm, "/management-client"), { invite: ownerInvite }, true, "reject");
@@ -327,41 +339,46 @@ try {
     await button("Save signed profile").click();
     await page.getByRole("heading", { name: nextName, exact: true }).waitFor();
     const profile = (await http(endpoint(realm, "/profile"), null, true)).profile;
-    assert.equal(profile.realm.name, realm);
+    assert.equal(profile.app.name, realm);
     assert(profile.sequence > current.sequence);
     assert.deepEqual(profile.packages, current.packages);
   });
   await step("Suspension blocks redemption and a resumed app accepts the same invitation", async () => {
     const open = await issue("viewer"),
       appClient = device();
-    await button("Suspend app").click();
-    await button("Resume app").waitFor();
+    await button("Pause app access").click();
+    await button("Enable app access").waitFor();
     await join(appClient, open, "reject");
-    await button("Resume app").click();
-    await button("Suspend app").waitFor();
+    await button("Enable app access").click();
+    await button("Pause app access").waitFor();
     const joined = await join(appClient, open);
     assert.equal(joined.role, "viewer");
     await membership(owner, "remove_member", { member_id: joined.member_id });
   });
-  const other = realm.replace("admin-e2e-", "isolated-");
-  const otherName = "Open admission " + other.split("@")[0];
+  const otherName = "Open admission " + randomUUID().slice(0, 8);
   const otherOwner = device();
+  let other;
   let openProfile;
   await step("Create an open App in the browser with independent membership and a signed admission policy", async () => {
     await page.goto(url("/admin/apps"));
     await button("Create app").click();
-    await page.getByLabel("App ID", { exact: true }).fill(other);
+    assert.equal(await page.getByLabel("App ID", { exact: true }).count(), 0);
     await page.getByLabel("Display name", { exact: true }).fill(otherName);
+    await page.getByLabel("Template name", { exact: true }).fill(otherName);
     await page.getByRole("combobox", { name: "Membership", exact: true }).selectOption("open");
     await page.getByLabel("Invite-free joins per minute", { exact: true }).fill("1");
     await page.getByLabel("Member limit", { exact: true }).fill("4");
     await page.getByLabel("Edit complete package selection").check();
     await page.getByLabel(/Package selection JSON/).fill(JSON.stringify(selection));
+    const creation = page.waitForResponse((r) => r.url() === url("/admin/api/apps") && r.request().method() === "POST");
     await button("Next").click();
+    const created = await creation;
+    assert.equal(created.status(), 201);
+    other = (await created.json()).app.app_id;
     const code = page.locator("code").filter({ hasText: /^ri_/ }).first();
     await code.waitFor();
     const otherInvite = await code.innerText();
-    await button("I have saved the invite, resume app").click();
+    await button("I have saved the invite, enable app access").click();
     const row = page.getByRole("row").filter({ has: button(otherName) });
     await row.getByText("0 / 4", { exact: true }).waitFor();
     await row.getByText("Open", { exact: true }).waitFor();
@@ -383,10 +400,10 @@ try {
     const revoked = await grant();
     await membership(otherOwner, "revoke_invite", { invite_id: revoked.invite_id }, 200, other);
     await http(endpoint(other, "/management-client"), { invite: revoked.invite }, true, 409);
-    assert.equal((await http(endpoint(other), null, true)).realm.active_members, 1);
+    assert.equal((await http(endpoint(other), null, true)).app.active_members, 1);
     const active = await grant();
     assert((await http(endpoint(other, "/management-client"), { invite: active.invite }, true)).connected);
-    assert.equal((await http(endpoint(other), null, true)).realm.active_members, 1);
+    assert.equal((await http(endpoint(other), null, true)).app.active_members, 1);
   });
   let unusedInvite;
   const lastEditor = device();
@@ -406,16 +423,16 @@ try {
     await joinWithoutInvite(device(), other, { status: 429, error: "quota" });
     unusedInvite = (await invite()).invite;
     await join(lastEditor, unusedInvite, { status: 429, error: "quota" }, other);
-    const app = (await http(endpoint(other), null, true)).realm;
+    const app = (await http(endpoint(other), null, true)).app;
     assert.equal(app.active_members, 4);
     assert.equal(app.effective_max_members, 4);
   });
-  await step("Edit admission from App details; a quota refusal preserves an invitation", async () => {
+  await step("Edit the App join policy; a quota refusal preserves an invitation", async () => {
     await button(otherName).click();
-    const admission = page.getByRole("region", { name: "Admission" });
+    const admission = page.getByRole("region", { name: "Join policy" });
     await admission.getByText("4 / 4", { exact: true }).waitFor();
-    await button("Edit admission", admission).click();
-    const dialog = page.getByRole("dialog", { name: "Edit admission" });
+    await button("Edit join policy", admission).click();
+    const dialog = page.getByRole("dialog", { name: "Edit join policy" });
     await dialog.getByRole("combobox", { name: "Membership", exact: true }).selectOption("invite-only");
     await dialog.getByLabel("Member limit", { exact: true }).fill("5");
     await button("Save", dialog).click();
@@ -476,8 +493,10 @@ try {
       }).waitFor();
       assert(failedReads > 0);
       assert(await page.getByRole("heading", { name: "Application", exact: true }).isVisible());
-      assert(await page.getByRole("heading", { name: "Realm profile", exact: true }).isVisible());
-      assert(await page.getByText(/^Provider .+ · Sequence \d+$/).isVisible());
+      assert(await page.getByRole("heading", { name: "App Profile", exact: true }).isVisible());
+      assert(await page.getByText(/^Sequence · \d+$/).isVisible());
+      await page.getByText("Network details", { exact: true }).click();
+      assert(await page.getByText("AFP · " + provider, { exact: true }).isVisible());
       assert(await page.getByText("Invitation required", { exact: true }).isVisible());
       assert(await viewerRow.isVisible());
       assert.equal(await ownerSection.getByLabel("Owner device invite").count(), 0);
@@ -485,13 +504,13 @@ try {
       for (const control of [button("Generate invite"), button("Make Editor", viewerRow), button("Release packages")]) {
         assert(await control.isDisabled());
       }
-      assert(await button("Edit admission").isEnabled());
+      assert(await button("Edit join policy").isEnabled());
       await button("Recover Owner").click();
       await page.getByRole("heading", { name: "Recover Owner", exact: true }).waitFor();
       await button("Cancel").click();
-      await button("Suspend app").click();
-      await button("Resume app").click();
-      await button("Suspend app").waitFor();
+      await button("Pause app access").click();
+      await button("Enable app access").click();
+      await button("Pause app access").waitFor();
       assert(await button("Generate invite").isDisabled());
     } finally {
       await page.unroute(deviceStatus, failStatus);
@@ -551,8 +570,8 @@ try {
   await step("Retire app permanently and read back its profile", async () => {
     await uiAction(button("Retire app"), "Retire app");
     const current = await http(endpoint(realm), null, true);
-    assert.equal(current.realm.status, "retired");
-    assert.equal((await http(endpoint(realm, "/profile"), null, true)).profile.realm.status, "retired");
+    assert.equal(current.app.status, "retired");
+    assert.equal((await http(endpoint(realm, "/profile"), null, true)).profile.app.status, "retired");
   });
   await step("Dashboard, architecture, WSS Relay, actual network listeners and UDP STUN", async () => {
     await page.goto(url("/admin"));

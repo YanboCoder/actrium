@@ -29,6 +29,6 @@ if __name__ == "__main__":
     metadata = (
         f"Commit: {sys.argv[1]}\n\n"
         f"Built: {built} (UTC)\n\n"
-        "Apple Silicon, macOS 26.1 or later. Unsigned and not notarized."
+        "Apple Silicon, macOS 26.1 or later. Developer ID signed and notarized."
     )
     sys.stdout.write(update_notes(existing, metadata))

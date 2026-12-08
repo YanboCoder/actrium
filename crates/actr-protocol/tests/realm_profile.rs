@@ -1,7 +1,7 @@
-//! Shared Realm Profile vectors exercise both the JSON Schema and the real
+//! Shared App Profile vectors exercise both the JSON Schema and the real
 //! signature/successor verifier. Schema acceptance alone never grants trust.
 
-use actr_protocol::realm_profile::{RealmPackageSelection, RealmProfile, jcs};
+use actr_protocol::app_profile::{AppPackageSelection, AppProfile, jcs, sign_document};
 use actr_protocol::{KeyPinOutcome, RealmSigningKeys};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -10,14 +10,14 @@ use serde_json::{Value, json};
 
 fn vectors() -> Value {
     serde_json::from_str(include_str!(
-        "../../../contracts/actr/test-vectors/realm-profile.json"
+        "../../../contracts/actr/test-vectors/app-profile.json"
     ))
     .unwrap()
 }
 
 fn schema() -> jsonschema::Validator {
     let schema: Value = serde_json::from_str(include_str!(
-        "../../../contracts/actr/realm-profile.schema.json"
+        "../../../contracts/actr/app-profile.schema.json"
     ))
     .unwrap();
     assert!(jsonschema::meta::is_valid(&schema));
@@ -36,8 +36,8 @@ fn keys(vectors: &Value, name: &str) -> RealmSigningKeys {
     keys
 }
 
-fn profile(vectors: &Value, name: &str) -> RealmProfile {
-    RealmProfile::verify(
+fn profile(vectors: &Value, name: &str) -> AppProfile {
+    AppProfile::verify(
         &serde_json::to_vec(&vectors["profiles"][name]["document"]).unwrap(),
         vectors["realm"].as_str().unwrap(),
         &keys(vectors, "initial"),
@@ -70,7 +70,7 @@ fn schema_and_protocol_give_the_expected_results() {
             "{name}: {:?}",
             schema.iter_errors(document).collect::<Vec<_>>()
         );
-        let result = RealmProfile::verify(
+        let result = AppProfile::verify(
             &serde_json::to_vec(document).unwrap(),
             case["realm"]
                 .as_str()
@@ -118,7 +118,7 @@ fn local_front_path_policy_matches_the_schema() {
             "{path:?}: {:?}",
             schema.iter_errors(&document).collect::<Vec<_>>()
         );
-        let selection = serde_json::from_value::<RealmPackageSelection>(document.clone()).unwrap();
+        let selection = serde_json::from_value::<AppPackageSelection>(document.clone()).unwrap();
         assert_eq!(selection.check().is_ok(), allowed, "{path:?}");
     }
 }
@@ -166,6 +166,47 @@ fn schema_rejects_malformed_shapes_but_allows_extensions() {
 }
 
 #[test]
+fn application_template_id_is_required_and_matches_the_schema() {
+    let vectors = vectors();
+    let schema = schema();
+    let signer = SigningKey::from_bytes(&rand::random());
+    let key_id = "rs-a";
+    let mut key_document = vectors["key_sets"]["initial"]["document"].clone();
+    key_document["keys"][0]["public_key"] = json!(BASE64.encode(signer.verifying_key().to_bytes()));
+    sign_document(&mut key_document, key_id, &signer);
+    let (keys, _) = RealmSigningKeys::accept(&key_document, None).unwrap();
+    let realm = vectors["realm"].as_str().unwrap();
+
+    for (name, id, valid) in [
+        ("missing", None, false),
+        ("null", Some(Value::Null), false),
+        ("number", Some(json!(1)), false),
+        ("empty", Some(json!("")), false),
+        ("too long", Some(json!("x".repeat(65))), false),
+        ("invalid character", Some(json!("x/y")), false),
+        ("invalid first character", Some(json!("-echo")), false),
+        ("one character", Some(json!("0")), true),
+        (
+            "64 characters",
+            Some(json!(format!("A{}", "._-".repeat(21)))),
+            true,
+        ),
+    ] {
+        let mut document = vectors["profiles"]["active"]["document"].clone();
+        let members = document["app"].as_object_mut().unwrap();
+        if let Some(id) = id {
+            members.insert("application_template_id".to_owned(), id);
+        } else {
+            members.remove("application_template_id");
+        }
+        sign_document(&mut document, key_id, &signer);
+        assert_eq!(schema.is_valid(&document), valid, "{name}");
+        let result = AppProfile::verify(&serde_json::to_vec(&document).unwrap(), realm, &keys);
+        assert_eq!(result.is_ok(), valid, "{name}: {result:?}");
+    }
+}
+
+#[test]
 fn endpoint_vectors_match_schema_and_signed_verification() {
     let vectors = vectors();
     let schema = schema();
@@ -201,14 +242,14 @@ fn endpoint_vectors_match_schema_and_signed_verification() {
             schema.iter_errors(&document).collect::<Vec<_>>()
         );
         resign(&mut document, &key_id);
-        let result = RealmProfile::verify(
+        let result = AppProfile::verify(
             &serde_json::to_vec(&document).unwrap(),
             vectors["realm"].as_str().unwrap(),
             &keys,
         );
         assert_eq!(result.is_ok(), valid, "{name}: {result:?}");
         if let Err(error) = result {
-            assert_eq!(error.code(), "REALM_PROFILE_INVALID", "{name}: {error}");
+            assert_eq!(error.code(), "APP_PROFILE_INVALID", "{name}: {error}");
             assert!(
                 error
                     .to_string()
@@ -254,7 +295,7 @@ fn json_whitespace_and_member_order_do_not_change_signed_content() {
             .collect::<Vec<_>>()
             .join(",\n")
     );
-    let reordered = RealmProfile::verify(
+    let reordered = AppProfile::verify(
         reordered.as_bytes(),
         vectors["realm"].as_str().unwrap(),
         &keys(&vectors, "initial"),
@@ -279,18 +320,19 @@ fn credential_key_ids_resolve_active_and_retired_issuer_keys() {
 
 #[test]
 fn published_echo_example_selects_service_and_front() {
-    let bytes = include_bytes!("../../../actr/protocols/examples/realm-profile.json");
+    let bytes = include_bytes!("../../../actr/protocols/examples/app-profile.json");
     let key = actr_protocol::RealmSigningKey {
         id: "rs-demo-minimal-1".into(),
         algorithm: "Ed25519".into(),
         status: actr_protocol::KeyStatus::Active,
-        public_key: "MwhxEhQQQtS1V6jX0bfHvy+wPND44QXNlEFg9frdHlc=".into(),
+        public_key: "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=".into(),
     };
     // As in a host with a preconfigured Realm trust root.
     let mut trusted = keys(&vectors(), "initial");
     trusted.signature.key_id = key.id.clone();
     trusted.keys = vec![key];
-    let checked = RealmProfile::verify(bytes, "echo@realm.example", &trusted).unwrap();
+    let checked = AppProfile::verify(bytes, "echo@realm.example", &trusted).unwrap();
+    assert_eq!(checked.app.application_template_id, "echo");
     let (service, front) = checked.selection.as_ref().unwrap().selected().unwrap();
     assert_eq!(service.r#type, "publisher.example/echo@0.1.1");
     assert_eq!(front.r#type, "publisher.example/echo-ui@0.1.1");
@@ -309,7 +351,7 @@ fn published_echo_example_selects_service_and_front() {
         ),
         format!("{}{}", " ".repeat(65536), text),
     ] {
-        assert!(RealmProfile::verify(invalid.as_bytes(), "echo@realm.example", &trusted).is_err());
+        assert!(AppProfile::verify(invalid.as_bytes(), "echo@realm.example", &trusted).is_err());
     }
 }
 
@@ -361,7 +403,7 @@ fn dependency_selections_match_schema_and_reject_missing_targets() {
         let mut document = vectors["profiles"]["active"]["document"].clone();
         document["packages"]["ui"]["dependencies"] = bindings;
         assert_eq!(schema.is_valid(&document), schema_valid, "{name}");
-        let result = serde_json::from_value::<RealmPackageSelection>(document)
+        let result = serde_json::from_value::<AppPackageSelection>(document)
             .map_err(|error| error.to_string())
             .and_then(|selection| selection.check());
         assert_eq!(result.is_ok(), valid, "{name}: {result:?}");
@@ -382,7 +424,7 @@ fn dependency_selection_example_round_trips_and_allows_cycles() {
     document["packages"]["index"] = index;
     document["packages"]["ui"]["dependencies"] = json!({"service": "notes"});
     document["packages"]["notes"]["dependencies"] = json!({"index": "index"});
-    let mut selection: RealmPackageSelection = serde_json::from_value(document.clone()).unwrap();
+    let mut selection: AppPackageSelection = serde_json::from_value(document.clone()).unwrap();
     selection.check().unwrap();
     assert_eq!(selection.packages["ui"].dependencies["service"], "notes");
     assert_eq!(selection.packages["notes"].dependencies["index"], "index");

@@ -1,23 +1,23 @@
-//! Loran-signed Realm Profiles and the refresh of other domains' Realms,
-//! checked with the Actr Host rules (`RealmProfile::verify` and
+//! Loran-signed App Profiles and the refresh of other domains' Realms,
+//! checked with the Actr Host rules (`AppProfile::verify` and
 //! `check_successor`).
 
-use actr_protocol::realm_membership::{RealmInvite, Role, client_key_id, invite_secret_hash};
-use actr_protocol::realm_profile::{
-    IceEndpoint, RealmPackageSelection, RealmProfile, RealmStatus as ProfileStatus,
-    SignalingEndpoint, jcs,
+use actr_protocol::app_profile::{
+    AppPackageSelection, AppProfile, AppStatus as ProfileStatus, IceEndpoint, SignalingEndpoint,
+    jcs,
 };
+use actr_protocol::realm_membership::{RealmInvite, Role, client_key_id, invite_secret_hash};
 use actr_protocol::{KeyStatus, RealmSigningKeys};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use ed25519_dalek::{Signer as _, SigningKey};
-use issuer::realm_profile::{ProfileChange, ProfileError, ProviderEndpoints, RealmProfiles};
+use issuer::app_profile::{AppProfiles, ProfileChange, ProfileError, ProviderEndpoints};
 use issuer::signer_client_wrapper::create_signer_client;
 use nonce_auth::storage::MemoryStorage;
 use platform::config::signer::SignerClientConfig;
 use platform::net::FetchError;
 use platform::realm::membership::{self, Code, Signer};
-use platform::realm::{Realm, RealmError, RealmProfileRecord, RealmStatus};
+use platform::realm::{AppProfileRecord, Realm, RealmError, RealmStatus};
 use serde_json::{Value, json};
 use serial_test::serial;
 use signer::{KeyStorage, SignerServiceConfig, create_grpc_service};
@@ -29,7 +29,7 @@ use tonic::transport::Server;
 
 const PROVIDER: &str = "provider.example";
 
-fn selection() -> RealmPackageSelection {
+fn selection() -> AppPackageSelection {
     serde_json::from_value(json!({
         "primary_package":"service",
         "front_package":"ui",
@@ -40,9 +40,9 @@ fn selection() -> RealmPackageSelection {
     })).unwrap()
 }
 
-/// An embedded Signer, the global database, and `RealmProfiles` for
+/// An embedded Signer, the global database, and `AppProfiles` for
 /// `provider.example` with its signing key ready.
-async fn setup() -> (Arc<RealmProfiles>, TempDir) {
+async fn setup() -> (Arc<AppProfiles>, TempDir) {
     // The database is process-global; keep its directory for the process.
     static DB_DIR: std::sync::OnceLock<TempDir> = std::sync::OnceLock::new();
     let db_dir = DB_DIR.get_or_init(|| TempDir::new().unwrap());
@@ -95,7 +95,7 @@ async fn setup() -> (Arc<RealmProfiles>, TempDir) {
     )
     .await
     .unwrap();
-    let profiles = Arc::new(RealmProfiles::new(
+    let profiles = Arc::new(AppProfiles::new(
         ProviderEndpoints {
             provider_id: PROVIDER.to_string(),
             issuer_url: format!("https://{PROVIDER}/issuer"),
@@ -109,7 +109,7 @@ async fn setup() -> (Arc<RealmProfiles>, TempDir) {
                 urls: vec!["turn:198.51.100.1:3478".to_string()],
                 credential_audience: Some("actr.turn".to_string()),
             }],
-            realms_base: format!("https://{PROVIDER}/actr/realms/"),
+            apps_base: format!("https://{PROVIDER}/actr/apps/"),
         },
         signer,
         3600,
@@ -153,6 +153,7 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
@@ -160,10 +161,11 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
         .unwrap();
     assert_eq!(realm.status, RealmStatus::Active);
 
-    let record = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let first = RealmProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
+    let record = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let first = AppProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
     assert_eq!(first.sequence, 1);
-    assert_eq!(first.realm.display_name, "k7m2q9xh");
+    assert_eq!(first.app.display_name, "k7m2q9xh");
+    assert_eq!(first.app.application_template_id, "notes");
     assert_eq!(first.selection, Some(selection()));
     assert_eq!(first.provider.id, PROVIDER);
     assert_eq!(
@@ -172,7 +174,7 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
     );
     assert_eq!(
         first.policy.membership,
-        actr_protocol::realm_profile::MembershipMode::InviteOnly
+        actr_protocol::app_profile::MembershipMode::InviteOnly
     );
     let current = platform::realm::RealmIssuerKey::current(&name)
         .await
@@ -195,14 +197,18 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
         )
         .await
         .unwrap();
-    let record = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let second = RealmProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
+    let record = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let second = AppProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
     first.check_successor(&second).unwrap();
     assert_eq!(
-        (second.sequence, second.realm.display_name.as_str()),
+        (second.sequence, second.app.display_name.as_str()),
         (2, "Notes")
     );
     assert_eq!(second.selection, Some(selection()));
+    assert_eq!(
+        second.app.application_template_id,
+        first.app.application_template_id
+    );
     assert_eq!(second.issuer.keys, first.issuer.keys);
 
     let realm = profiles
@@ -216,10 +222,10 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
         .await
         .unwrap();
     assert_eq!(realm.status, RealmStatus::Retired);
-    let record = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let retired = RealmProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
+    let record = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let retired = AppProfile::verify(record.document.as_bytes(), &name, &keys).unwrap();
     second.check_successor(&retired).unwrap();
-    assert_eq!(retired.realm.status, ProfileStatus::Retired);
+    assert_eq!(retired.app.status, ProfileStatus::Retired);
     assert!(matches!(
         profiles.issue(&name, ProfileChange::default()).await,
         Err(ProfileError::Realm(RealmError::Retired))
@@ -233,6 +239,7 @@ async fn signs_verifiable_profiles_for_the_provider_domain() {
                 "other@acme.com",
                 ProfileChange {
                     selection: Some(selection()),
+                    application_template_id: Some("notes".into()),
                     ..Default::default()
                 }
             )
@@ -292,6 +299,7 @@ async fn stores_an_owner_update_only_for_the_current_owner() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
@@ -312,13 +320,7 @@ async fn stores_an_owner_update_only_for_the_current_owner() {
     )
     .await;
     let editor = redeem(&name, &invite(&owner, Some(Role::Editor), None).await, 13).await;
-    let digest = || async {
-        RealmProfileRecord::get(&name)
-            .await
-            .unwrap()
-            .unwrap()
-            .digest
-    };
+    let digest = || async { AppProfileRecord::get(&name).await.unwrap().unwrap().digest };
     let before = digest().await;
     let refused = |result: Result<Realm, ProfileError>| match result {
         Err(ProfileError::Realm(RealmError::Membership(error))) => error.code,
@@ -369,8 +371,8 @@ async fn stores_an_owner_update_only_for_the_current_owner() {
     assert_ne!(digest().await, before);
 }
 
-/// `acme.com` as its key holder: a signed `realm_signing_keys` member and
-/// Realm Profiles for `provider.example`.
+/// `acme.com` as its key holder: a signed `app_signing_keys` member and
+/// App Profiles for `provider.example`.
 struct Domain {
     keys: Vec<(&'static str, SigningKey)>,
 }
@@ -396,16 +398,16 @@ impl Domain {
             "version": 1,
             "authority": "actr://acme.com",
             "services": [{
-                "rel": "realms",
-                "href": "https://acme.com/realms/",
-                "protocol": "actr-realm-profile/1"
+                "rel": "apps",
+                "href": "https://acme.com/apps/",
+                "protocol": "actr-app-profile/1"
             }],
-            "realm_signing_keys": member,
+            "app_signing_keys": member,
         }))
         .unwrap()
     }
 
-    /// A Realm Profile naming `issuer` (see [`issuer_of`]).
+    /// An App Profile naming `issuer` (see [`issuer_of`]).
     fn profile(
         &self,
         name: &str,
@@ -415,9 +417,9 @@ impl Domain {
         issuer: &Value,
     ) -> Vec<u8> {
         let mut profile = json!({
-            "schema": "actr.realm/v1",
+            "schema": "actr.app/v1",
             "sequence": sequence,
-            "realm": { "name": name, "display_name": "Acme", "status": status },
+            "app": { "name": name, "display_name": "Acme", "status": status, "application_template_id": "notes" },
             "issuer": issuer,
             "provider": { "id": PROVIDER, "signaling": [], "ice": [] },
             "policy": { "membership": "invite-only" },
@@ -449,9 +451,9 @@ async fn accept(name: &str, document: &[u8], member: &Value) {
     platform::realm::RealmDomain::accept("acme.com", member)
         .await
         .unwrap();
-    let profile = RealmProfile::verify(document, name, &keys).unwrap();
-    let previous = RealmProfileRecord::get(name).await.unwrap();
-    RealmProfileRecord::store(
+    let profile = AppProfile::verify(document, name, &keys).unwrap();
+    let previous = AppProfileRecord::get(name).await.unwrap();
+    AppProfileRecord::store(
         &profile,
         std::str::from_utf8(document).unwrap(),
         previous.as_ref().map(|record| record.digest.as_str()),
@@ -464,13 +466,17 @@ async fn accept(name: &str, document: &[u8], member: &Value) {
 
 /// The `issuer` member Loran expects in the Realm's Profile: its Issuer and
 /// the Realm's issuer key.
-async fn issuer_of(profiles: &RealmProfiles, name: &str) -> Value {
-    profiles.draft(name, 0, "", None, false).await.unwrap()["issuer"].clone()
+async fn issuer_of(profiles: &AppProfiles, name: &str) -> Value {
+    profiles
+        .draft(name, 0, "", None, None, false)
+        .await
+        .unwrap()["issuer"]
+        .clone()
 }
 
 type Documents = HashMap<String, Vec<u8>>;
 
-async fn refresh(profiles: &RealmProfiles, documents: &Documents) {
+async fn refresh(profiles: &AppProfiles, documents: &Documents) {
     let fetch = |url: String| {
         let found = documents.get(&url).cloned();
         async move {
@@ -495,14 +501,15 @@ async fn rotates_the_issuer_keys_of_provider_domain_realms() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
     let latest = || async {
-        let record = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-        RealmProfile::verify(record.document.as_bytes(), &name, &keys).unwrap()
+        let record = AppProfileRecord::get(&name).await.unwrap().unwrap();
+        AppProfile::verify(record.document.as_bytes(), &name, &keys).unwrap()
     };
     let old = RealmIssuerKey::current(&name).await.unwrap().unwrap();
 
@@ -521,7 +528,7 @@ async fn rotates_the_issuer_keys_of_provider_domain_realms() {
     assert_eq!(current.key_id, old.key_id);
 
     // Switch after 24 hours; the old key is retired but still listed.
-    let switch = now + issuer::realm_profile::PREPUBLISH_SECS + 1;
+    let switch = now + issuer::app_profile::PREPUBLISH_SECS + 1;
     profiles.maintain_issuer_keys(switch).await.unwrap();
     let current = RealmIssuerKey::current(&name).await.unwrap().unwrap();
     assert_eq!(current.key_id, next);
@@ -570,7 +577,7 @@ async fn rotates_the_issuer_keys_of_provider_domain_realms() {
     assert_eq!(expires_at as i64, switch + 3600 + 300);
 
     // The next rotation starts on its own after 90 days.
-    let due = switch + issuer::realm_profile::ROTATION_INTERVAL_SECS;
+    let due = switch + issuer::app_profile::ROTATION_INTERVAL_SECS;
     profiles.maintain_issuer_keys(due - 1).await.unwrap();
     assert_eq!(latest().await.sequence, 4);
     profiles.maintain_issuer_keys(due).await.unwrap();
@@ -591,12 +598,13 @@ async fn lists_a_next_issuer_key_whose_profile_was_not_signed() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
         .await
         .unwrap();
-    // A rotation whose Realm Profile could not be signed (the Signer was
+    // A rotation whose App Profile could not be signed (the Signer was
     // down): the next key exists but no Profile lists it.
     let now = chrono::Utc::now().timestamp();
     RealmIssuerKey {
@@ -615,7 +623,7 @@ async fn lists_a_next_issuer_key_whose_profile_was_not_signed() {
     .unwrap();
 
     profiles.maintain_issuer_keys(now).await.unwrap();
-    let record = RealmProfileRecord::get(&name).await.unwrap().unwrap();
+    let record = AppProfileRecord::get(&name).await.unwrap().unwrap();
     assert_eq!(record.sequence, 2);
     let next = RealmIssuerKey::list(&name)
         .await
@@ -663,7 +671,7 @@ async fn switches_only_to_an_issuer_key_the_accepted_profile_lists() {
     )
     .await;
 
-    let later = chrono::Utc::now().timestamp() + issuer::realm_profile::PREPUBLISH_SECS + 60;
+    let later = chrono::Utc::now().timestamp() + issuer::app_profile::PREPUBLISH_SECS + 60;
     profiles.maintain_issuer_keys(later).await.unwrap();
     let current = RealmIssuerKey::current(name).await.unwrap().unwrap();
     assert_eq!(
@@ -732,28 +740,24 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
     successor["packages"][&front]["type"] = "acme.com/notes-ui@2.0.0".into();
     successor.as_object_mut().unwrap().remove("signature");
     let switched = serde_json::to_vec(&acme.sign(successor, "rs-1")).unwrap();
-    documents.insert("https://acme.com/realms/one".into(), switched.clone());
+    documents.insert("https://acme.com/apps/one".into(), switched.clone());
     documents.insert(
-        "https://acme.com/realms/two".into(),
+        "https://acme.com/apps/two".into(),
         acme.profile(two, 4, "active", "rs-1", &issuer[two]),
     );
     refresh(&profiles, &documents).await;
-    let record = RealmProfileRecord::get(one).await.unwrap().unwrap();
+    let record = AppProfileRecord::get(one).await.unwrap().unwrap();
     assert_eq!(record.sequence, 2);
     assert_eq!(record.document.as_bytes(), switched);
     // Rollback is refused.
     assert_eq!(
-        RealmProfileRecord::get(two)
-            .await
-            .unwrap()
-            .unwrap()
-            .sequence,
+        AppProfileRecord::get(two).await.unwrap().unwrap().sequence,
         5
     );
 
     // A retired Profile retires the Realm.
     documents.insert(
-        "https://acme.com/realms/one".into(),
+        "https://acme.com/apps/one".into(),
         acme.profile(one, 3, "retired", "rs-1", &issuer[one]),
     );
     refresh(&profiles, &documents).await;
@@ -769,19 +773,19 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
         "https://acme.com/.well-known/actr".into(),
         acme.descriptor(&rotated_member),
     );
-    let before_rotation = RealmProfileRecord::get(two).await.unwrap().unwrap();
+    let before_rotation = AppProfileRecord::get(two).await.unwrap().unwrap();
     assert!(Realm::get(two).await.unwrap().unwrap().enabled);
     let mut replacement: Value =
         serde_json::from_slice(&acme.profile(two, 1, "active", "rs-2", &issuer[two])).unwrap();
     replacement.as_object_mut().unwrap().remove("signature");
     replacement["packages"][&primary]["type"] = "acme.com/notes-next@1.0.0".into();
-    let profile_url = "https://acme.com/realms/two";
+    let profile_url = "https://acme.com/apps/two";
     let service_only = serde_json::to_vec(&acme.sign(replacement.clone(), "rs-2")).unwrap();
     let current_keys: RealmSigningKeys = serde_json::from_value(rotated_member).unwrap();
-    RealmProfile::verify(&service_only, two, &current_keys).unwrap();
+    AppProfile::verify(&service_only, two, &current_keys).unwrap();
     documents.insert(profile_url.into(), service_only);
     refresh(&profiles, &documents).await;
-    let record = RealmProfileRecord::get(two).await.unwrap().unwrap();
+    let record = AppProfileRecord::get(two).await.unwrap().unwrap();
     assert_eq!(record.digest, before_rotation.digest);
     assert!(!Realm::get(two).await.unwrap().unwrap().enabled);
 
@@ -789,7 +793,7 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
     let switched_after_rotation = serde_json::to_vec(&acme.sign(replacement, "rs-2")).unwrap();
     documents.insert(profile_url.into(), switched_after_rotation.clone());
     refresh(&profiles, &documents).await;
-    let record = RealmProfileRecord::get(two).await.unwrap().unwrap();
+    let record = AppProfileRecord::get(two).await.unwrap().unwrap();
     assert_eq!(record.sequence, 1);
     assert_eq!(record.document.as_bytes(), switched_after_rotation);
     assert!(!Realm::get(two).await.unwrap().unwrap().enabled);
@@ -800,7 +804,7 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
         keys: vec![("rs-2", SigningKey::from_bytes(&[9; 32]))],
     };
     documents.insert(
-        "https://acme.com/realms/two".into(),
+        "https://acme.com/apps/two".into(),
         stranger.profile(two, 9, "active", "rs-2", &issuer[two]),
     );
     documents.insert(
@@ -810,13 +814,13 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
     // Make the accepted Profile unverifiable: sign it with a key the domain
     // no longer lists.
     let old: RealmSigningKeys = serde_json::from_value(member.clone()).unwrap();
-    let profile = RealmProfile::verify(
+    let profile = AppProfile::verify(
         &acme.profile(three, 1, "active", "rs-1", &issuer[three]),
         three,
         &old,
     )
     .unwrap();
-    RealmProfileRecord::store(
+    AppProfileRecord::store(
         &profile,
         std::str::from_utf8(&acme.profile(three, 1, "active", "rs-1", &issuer[three])).unwrap(),
         None,
@@ -837,16 +841,12 @@ async fn refreshes_other_domains_profiles_under_the_key_pin() {
     let mut other_issuer = issuer[two].clone();
     other_issuer["keys"][0]["public_key"] = BASE64.encode([7u8; 32]).into();
     documents.insert(
-        "https://acme.com/realms/two".into(),
+        "https://acme.com/apps/two".into(),
         acme.profile(two, 2, "active", "rs-2", &other_issuer),
     );
     refresh(&profiles, &documents).await;
     assert_eq!(
-        RealmProfileRecord::get(two)
-            .await
-            .unwrap()
-            .unwrap()
-            .sequence,
+        AppProfileRecord::get(two).await.unwrap().unwrap().sequence,
         2
     );
     assert!(!Realm::get(two).await.unwrap().unwrap().enabled);
@@ -871,16 +871,16 @@ async fn stale_external_refresh_leaves_a_concurrently_replaced_profile_enabled()
         &acme.member(1, &["rs-1", "rs-2"]),
     )
     .await;
-    let previous = RealmProfileRecord::get(realm).await.unwrap().unwrap();
+    let previous = AppProfileRecord::get(realm).await.unwrap().unwrap();
 
     let rotated_member = acme.member(2, &["rs-2"]);
     let descriptor = acme.descriptor(&rotated_member);
     let keys: RealmSigningKeys = serde_json::from_value(rotated_member).unwrap();
     let replacement = acme.profile(realm, 2, "active", "rs-2", &issuer);
     let replacement_text = std::str::from_utf8(&replacement).unwrap();
-    let accepted = RealmProfile::verify(&replacement, realm, &keys).unwrap();
+    let accepted = AppProfile::verify(&replacement, realm, &keys).unwrap();
     let fetched = acme.profile(realm, 3, "active", "rs-2", &issuer);
-    let profile_url = "https://acme.com/realms/refresh-race";
+    let profile_url = "https://acme.com/apps/refresh-race";
     profiles
         .refresh(|url| {
             let descriptor = &descriptor;
@@ -893,7 +893,7 @@ async fn stale_external_refresh_leaves_a_concurrently_replaced_profile_enabled()
                     url if url == profile_url => {
                         // Complete another refresh after the first one read
                         // the revoked baseline, while its fetch is in flight.
-                        RealmProfileRecord::store_fetched(
+                        AppProfileRecord::store_fetched(
                             accepted,
                             replacement_text,
                             previous_digest,
@@ -909,15 +909,15 @@ async fn stale_external_refresh_leaves_a_concurrently_replaced_profile_enabled()
         .await
         .unwrap();
 
-    let record = RealmProfileRecord::get(realm).await.unwrap().unwrap();
+    let record = AppProfileRecord::get(realm).await.unwrap().unwrap();
     assert_eq!(record.document.as_bytes(), replacement);
     assert!(Realm::get(realm).await.unwrap().unwrap().enabled);
 }
 
 mod management {
     use super::*;
+    use actr_protocol::app_profile::sign_document;
     use actr_protocol::realm_management::{ManagementOp, ManagementRequest};
-    use actr_protocol::realm_profile::sign_document;
     use issuer::realm_management::{ManagementError, handle};
     use platform::config::RealmConfig;
 
@@ -947,7 +947,7 @@ mod management {
     }
 
     async fn send(
-        profiles: &RealmProfiles,
+        profiles: &AppProfiles,
         config: &RealmConfig,
         descriptor: &[u8],
         document: &[u8],
@@ -1111,7 +1111,7 @@ mod management {
         let config = RealmConfig::default();
         let name = "open@acme.com";
         let mut request = create(name, "open-create", None);
-        let policy: actr_protocol::realm_profile::RealmPolicy = serde_json::from_value(
+        let policy: actr_protocol::app_profile::RealmPolicy = serde_json::from_value(
             json!({"membership":"open", "open_joins_per_minute":2, "max_members":7}),
         )
         .unwrap();
@@ -1137,13 +1137,15 @@ mod management {
             Err(ManagementError::Conflict(_))
         ));
         let mut draft = created["profile"].clone();
-        draft["policy"] = json!({"membership":"invite-only"});
+        draft["app"]["application_template_id"] = "notes".into();
+        let mut changed = draft.clone();
+        changed["policy"] = json!({"membership":"invite-only"});
         assert!(matches!(
             send(
                 &profiles,
                 &config,
                 &descriptor,
-                &publish(name, "changed-profile", draft, &domain)
+                &publish(name, "changed-profile", changed, &domain)
             )
             .await,
             Err(ManagementError::Conflict(_))
@@ -1152,7 +1154,7 @@ mod management {
             &profiles,
             &config,
             &descriptor,
-            &publish(name, "open-profile", created["profile"].clone(), &domain),
+            &publish(name, "open-profile", draft, &domain),
         )
         .await
         .unwrap();
@@ -1207,7 +1209,7 @@ mod management {
         assert_eq!(draft["issuer"]["keys"][0]["id"], current.key_id.to_string());
         assert_eq!(draft["provider"]["id"], PROVIDER);
         assert_eq!(
-            serde_json::from_value::<RealmPackageSelection>(draft.clone()).unwrap(),
+            serde_json::from_value::<AppPackageSelection>(draft.clone()).unwrap(),
             selection()
         );
         assert_eq!(
@@ -1233,18 +1235,23 @@ mod management {
         assert_eq!(retry["profile"]["issuer"], draft["issuer"]);
         assert_eq!(retry["profile"]["packages"], draft["packages"]);
         let mut mismatched = draft.clone();
+        mismatched["app"]["application_template_id"] = "team-notes".into();
         mismatched["packages"]["ui"]["href"] = "https://cdn.example/alternate-ui.actr".into();
-        assert!(
-            send(publish(name, "wrong-initial-selection", mismatched, &acme))
-                .await
-                .is_err()
-        );
+        assert!(matches!(
+            send(publish(name, "wrong-initial-selection", mismatched, &acme)).await,
+            Err(ManagementError::Conflict(_))
+        ));
         let other = send(signed(&create(name, "n-3", Some("m-2")), &acme, "rs-1")).await;
         assert!(matches!(other, Err(ManagementError::Conflict(_))));
 
         // The first Profile activates the Realm and returns the owner invite once.
         let mut profile = draft.clone();
-        profile["realm"]["display_name"] = "Team notes".into();
+        profile["app"]["display_name"] = "Team notes".into();
+        assert!(matches!(
+            send(publish(name, "missing-template-id", profile.clone(), &acme)).await,
+            Err(ManagementError::Invalid(_))
+        ));
+        profile["app"]["application_template_id"] = "team-notes".into();
         let activated = send(publish(name, "n-4", profile.clone(), &acme))
             .await
             .unwrap();
@@ -1289,10 +1296,11 @@ mod management {
         assert_eq!(rotated["sequence"], 3);
         assert_eq!(rotated["packages"]["ui"]["type"], "acme.com/notes-ui@2.0.0");
         assert_eq!(rotated["front_package"], "ui");
-        assert_eq!(rotated["realm"]["display_name"], "Team notes");
+        assert_eq!(rotated["app"]["display_name"], "Team notes");
+        assert_eq!(rotated["app"]["application_template_id"], "team-notes");
         assert_eq!(rotated["issuer"]["keys"].as_array().unwrap().len(), 2);
         let now = chrono::Utc::now().timestamp();
-        let later = now + issuer::realm_profile::PREPUBLISH_SECS + 1;
+        let later = now + issuer::app_profile::PREPUBLISH_SECS + 1;
         profiles.maintain_issuer_keys(later).await.unwrap();
         let current = platform::realm::RealmIssuerKey::current(name)
             .await
@@ -1346,7 +1354,7 @@ mod management {
         // A retired Profile retires the Realm; the name is never reused.
         let mut retired = profile.clone();
         retired["sequence"] = 4.into();
-        retired["realm"]["status"] = "retired".into();
+        retired["app"]["status"] = "retired".into();
         retired["issuer"] = drafted["profile"]["issuer"].clone();
         let done = send(publish(name, "n-10", retired, &acme)).await.unwrap();
         assert_eq!(done["status"], "retired");
@@ -1354,7 +1362,7 @@ mod management {
         assert_eq!(invite_state(new_token).await, None);
         let recreate = send(signed(&create(name, "n-11", Some("m-1")), &acme, "rs-1")).await;
         assert!(matches!(recreate, Err(ManagementError::Conflict(_))));
-        let record = RealmProfileRecord::get(name).await.unwrap().unwrap();
+        let record = AppProfileRecord::get(name).await.unwrap().unwrap();
         assert_eq!(record.sequence, 4);
     }
 
@@ -1414,6 +1422,7 @@ mod management {
             .await
             .unwrap();
         let mut foreign = created["profile"].clone();
+        foreign["app"]["application_template_id"] = "notes".into();
         foreign["issuer"]["keys"][0]["public_key"] = BASE64
             .encode(SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes())
             .into();
@@ -1577,6 +1586,7 @@ async fn rotation_republishes_after_interrupted_switch() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
@@ -1584,18 +1594,18 @@ async fn rotation_republishes_after_interrupted_switch() {
         .unwrap();
     let old = RealmIssuerKey::current(&name).await.unwrap().unwrap();
     let next = profiles.rotate_issuer_key(&name).await.unwrap();
-    let before = RealmProfileRecord::get(&name).await.unwrap().unwrap();
+    let before = AppProfileRecord::get(&name).await.unwrap().unwrap();
     assert_eq!(before.sequence, 2);
     let now = chrono::Utc::now().timestamp();
     // Fast-forward the prepublication timer through persisted state.
     sqlx::query("UPDATE realm_issuer_key SET published_at = ? WHERE realm = ? AND state = 'next'")
-        .bind(now - issuer::realm_profile::PREPUBLISH_SECS - 1)
+        .bind(now - issuer::app_profile::PREPUBLISH_SECS - 1)
         .bind(&name)
         .execute(platform::storage::db::get_database().get_pool())
         .await
         .unwrap();
     // This is the durable state left by a crash/RPC failure in the gap
-    // between RealmIssuerKey::switch and RealmProfiles::republish.
+    // between RealmIssuerKey::switch and AppProfiles::republish.
     RealmIssuerKey::list(&name)
         .await
         .unwrap()
@@ -1616,8 +1626,8 @@ async fn rotation_republishes_after_interrupted_switch() {
     // On restart/background retry the healthy signer should reconcile the Profile.
     fail_profile_publication_twice(&profiles, &name, now + 60).await;
     profiles.maintain_issuer_keys(now + 60).await.unwrap();
-    let after = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let profile = RealmProfile::verify(after.document.as_bytes(), &name, &keys).unwrap();
+    let after = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let profile = AppProfile::verify(after.document.as_bytes(), &name, &keys).unwrap();
     assert_eq!(
         profile.issuer_key(old.key_id).unwrap().status,
         KeyStatus::Retired,
@@ -1640,6 +1650,7 @@ async fn rotation_republishes_after_interrupted_removal() {
             &name,
             ProfileChange {
                 selection: Some(selection()),
+                application_template_id: Some("notes".into()),
                 ..Default::default()
             },
         )
@@ -1651,7 +1662,7 @@ async fn rotation_republishes_after_interrupted_removal() {
     let switch_time = now - 3600 - 300 - 60;
     // Persist a due transition; create the signed switched Profile normally.
     sqlx::query("UPDATE realm_issuer_key SET published_at = ? WHERE realm = ? AND state = 'next'")
-        .bind(switch_time - issuer::realm_profile::PREPUBLISH_SECS - 1)
+        .bind(switch_time - issuer::app_profile::PREPUBLISH_SECS - 1)
         .bind(&name)
         .execute(platform::storage::db::get_database().get_pool())
         .await
@@ -1665,8 +1676,8 @@ async fn rotation_republishes_after_interrupted_removal() {
             .key_id,
         next
     );
-    let before = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let old_profile = RealmProfile::verify(before.document.as_bytes(), &name, &keys).unwrap();
+    let before = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let old_profile = AppProfile::verify(before.document.as_bytes(), &name, &keys).unwrap();
     assert_eq!(
         old_profile.issuer_key(old.key_id).unwrap().status,
         KeyStatus::Retired
@@ -1675,19 +1686,14 @@ async fn rotation_republishes_after_interrupted_removal() {
     RealmIssuerKey::remove(&name, old.key_id).await.unwrap();
     // A signing RPC that started before removal cannot restore its stale snapshot.
     assert!(matches!(
-        RealmProfileRecord::store_issued(
-            &old_profile,
-            &before.document,
-            Some(&before.digest),
-            None,
-        )
-        .await,
+        AppProfileRecord::store_issued(&old_profile, &before.document, Some(&before.digest), None,)
+            .await,
         Err(platform::realm::RealmError::Conflict(_))
     ));
     fail_profile_publication_twice(&profiles, &name, now).await;
     profiles.maintain_issuer_keys(now).await.unwrap();
-    let after = RealmProfileRecord::get(&name).await.unwrap().unwrap();
-    let profile = RealmProfile::verify(after.document.as_bytes(), &name, &keys).unwrap();
+    let after = AppProfileRecord::get(&name).await.unwrap().unwrap();
+    let profile = AppProfile::verify(after.document.as_bytes(), &name, &keys).unwrap();
     assert!(
         profile.issuer_key(old.key_id).is_none(),
         "removed key remained in published Profile after maintenance resumed"
@@ -1695,8 +1701,8 @@ async fn rotation_republishes_after_interrupted_removal() {
     assert!(after.sequence > before.sequence);
 }
 
-async fn fail_profile_publication_twice(profiles: &RealmProfiles, realm: &str, now: i64) {
-    let before = RealmProfileRecord::get(realm).await.unwrap().unwrap();
+async fn fail_profile_publication_twice(profiles: &AppProfiles, realm: &str, now: i64) {
+    let before = AppProfileRecord::get(realm).await.unwrap().unwrap();
     let pool = platform::storage::db::get_database().get_pool();
     // Use a persistent trigger: maintenance may acquire another pooled connection.
     sqlx::query("CREATE TRIGGER fail_profile_publish_all BEFORE UPDATE ON realm_profile BEGIN SELECT RAISE(FAIL, 'injected Profile store failure'); END")
@@ -1704,11 +1710,7 @@ async fn fail_profile_publication_twice(profiles: &RealmProfiles, realm: &str, n
     for _ in 0..2 {
         profiles.maintain_issuer_keys(now).await.unwrap();
         assert_eq!(
-            RealmProfileRecord::get(realm)
-                .await
-                .unwrap()
-                .unwrap()
-                .digest,
+            AppProfileRecord::get(realm).await.unwrap().unwrap().digest,
             before.digest
         );
     }
@@ -1847,7 +1849,7 @@ async fn issuer_key_switch_rechecks_withdrawal_and_continuous_publication() {
     let now = chrono::Utc::now().timestamp();
     let pool = platform::storage::db::get_database().get_pool();
     sqlx::query("UPDATE realm_issuer_key SET published_at = ? WHERE realm = ? AND state = 'next'")
-        .bind(now - issuer::realm_profile::PREPUBLISH_SECS - 1)
+        .bind(now - issuer::app_profile::PREPUBLISH_SECS - 1)
         .bind(name)
         .execute(pool)
         .await
@@ -1858,7 +1860,7 @@ async fn issuer_key_switch_rechecks_withdrawal_and_continuous_publication() {
         .into_iter()
         .find(|key| key.state == IssuerKeyState::Next)
         .unwrap();
-    assert!(eligible.published_at.unwrap() + issuer::realm_profile::PREPUBLISH_SECS <= now);
+    assert!(eligible.published_at.unwrap() + issuer::app_profile::PREPUBLISH_SECS <= now);
 
     accept(
         name,
@@ -1909,7 +1911,7 @@ async fn issuer_key_switch_rechecks_withdrawal_and_continuous_publication() {
         .into_iter()
         .find(|key| key.state == IssuerKeyState::Next)
         .unwrap();
-    let ready_at = republished.published_at.unwrap() + issuer::realm_profile::PREPUBLISH_SECS;
+    let ready_at = republished.published_at.unwrap() + issuer::app_profile::PREPUBLISH_SECS;
     assert!(
         republished
             .switch(ready_at - 1, ready_at + 3900)

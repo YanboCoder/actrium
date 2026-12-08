@@ -14,6 +14,7 @@ type NativeUploadRequest = {
   streamId?: string;
   chunkSize?: number;
   payloadBase64?: string;
+  fileId?: string;
 };
 
 export type NativeService = {

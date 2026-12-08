@@ -7,6 +7,40 @@ import Testing
 
 @MainActor
 struct PublisherStorageIdentityTests {
+    @Test func realmInstancesShareOnlyWithinTheSignedTemplate() async throws {
+        let fixture = try packageFixture()
+        let targets = [
+            ("one@acme.com", "Publisher.Counter-v1"),
+            ("two@acme.com", "Publisher.Counter-v1"),
+            ("three@acme.com", "Publisher.Counter-v2"),
+        ]
+        let profiles = try targets.map { try signedProfile(fixture, realmName: $0.0, template: $0.1) }
+        let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
+        let accepted = try await database.acceptPublisherProfile(
+            body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example"
+        )
+        let identity = try #require(accepted.profile.storageIdentity)
+        let broker = RendererLocalStorage(access: database)
+        var documents: [(tab: UUID, id: UUID)] = []
+        for profile in profiles {
+            let tab = UUID()
+            var config = try configuration(seed: 3, publisherIdentity: identity)
+            config["localStorageOrigin"] = try #require(ActrPackageManifestInfo.signedStorageOrigin(
+                appId: profile.packageType, signingKey: PublisherStorageFixture.key(3).publicKey.rawRepresentation,
+                applicationTemplateId: profile.applicationTemplateId
+            ))
+            let resolved = try await broker.resolveOrigin(config: config)
+            documents.append((tab, try document(broker.prepare(tabId: tab, config: resolved))))
+        }
+        let (first, same, other) = (documents[0], documents[1], documents[2])
+        #expect(try await call(broker, first.tab, first.id, .setItem, value: "dark").error == nil)
+        #expect(try await call(broker, same.tab, same.id, .getItem).value == "dark")
+        let isolated = try await call(broker, other.tab, other.id, .getItem)
+        #expect(isolated.error == nil && isolated.value == nil)
+        #expect(try await call(broker, other.tab, other.id, .setItem, value: "light").error == nil)
+        #expect(try await call(broker, first.tab, first.id, .getItem).value == "dark")
+    }
+
     @Test func nativeDiscoveryAndRestoreKeepDataButRevokeTheOldGuestDocument() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -44,7 +78,7 @@ struct PublisherStorageIdentityTests {
     @Test func queuedGuestRequestObservesPublisherRevocationFromAnotherConnection() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let database = GuestStorageDatabase(profileDirectory: directory)
+        let database = GuestStorageDatabase(profileDirectory: directory, keychain: InMemoryGuestStorageKeychain())
         let accepted = try await database.acceptPublisherProfile(
             body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example"
         )
@@ -117,15 +151,13 @@ struct PublisherStorageIdentityTests {
     }
 
     @Test func overlappingActiveKeysSelectTheActualArchiveSignerAndRejectChangedBytes() async throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/publisher-rotation.json")
-        let fixture = try JSONDecoder().decode(PackageFixture.self, from: Data(contentsOf: url))
+        let fixture = try packageFixture()
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         let acceptance = try await database.acceptPublisherProfile(body: fixture.publisher, domain: "publisher.example")
         let publisher = acceptance.profile
         #expect(publisher.packageSigningKeys.count == 2)
-        let profile = try ActriumCore.acceptRealmProfile(
-            body: fixture.realm_profile, realmName: fixture.realm_name, signingKeysJson: fixture.realm_keys
+        let profile = try ActriumCore.acceptAppProfile(
+            body: fixture.app_profile, realmName: fixture.realm_name, signingKeysJson: fixture.realm_keys
         )
         let keys = publisher.fixedArchiveVerificationKeys
         #expect(keys.first != fixture.signer)
@@ -136,6 +168,34 @@ struct PublisherStorageIdentityTests {
         #expect(keys.allSatisfy {
             (try? ActriumCore.verifyRealmFrontPackage(archive: fixture.archive + Data([0]), trustedPublicKey: $0, profile: profile)) == nil
         })
+    }
+
+    private func packageFixture() throws -> PackageFixture {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/publisher-rotation.json")
+        return try JSONDecoder().decode(PackageFixture.self, from: Data(contentsOf: url))
+    }
+
+    private func signedProfile(_ fixture: PackageFixture, realmName: String, template: String) throws -> AppProfileInfo {
+        let payload = PublisherStorageFixture.payload
+        let signer = try PublisherStorageFixture.key(5)
+        func signed(_ body: [String: Any]) throws -> String {
+            var document = body
+            document["signature"] = [
+                "key_id": "realm-test", "algorithm": "Ed25519",
+                "value": try signer.signature(for: payload(body)).base64EncodedString(),
+            ]
+            return String(decoding: try payload(document), as: UTF8.self)
+        }
+        var profile = try #require(JSONSerialization.jsonObject(with: Data(fixture.app_profile.utf8)) as? [String: Any])
+        profile.removeValue(forKey: "signature")
+        // Keep the fixture's Unicode canonicalization vector out of these storage profiles.
+        profile.removeValue(forKey: "x-extension")
+        profile["app"] = [
+            "name": realmName, "display_name": "Test", "status": "active", "application_template_id": template,
+        ]
+        let keys: [String: Any] = ["sequence": 1, "keys": [try PublisherStorageFixture.entry(5, id: "realm-test")]]
+        return try ActriumCore.acceptAppProfile(body: signed(profile), realmName: realmName, signingKeysJson: signed(keys))
     }
 
     private func document(_ config: [String: Any]) throws -> UUID {
@@ -157,7 +217,7 @@ struct PublisherStorageIdentityTests {
 private struct PackageFixture: Decodable {
     let archive: Data
     let realm_name: String
-    let realm_profile: String
+    let app_profile: String
     let realm_keys: String
     let publisher: String
     let signer: Data

@@ -1022,11 +1022,12 @@ test_publish_mode_uses_prepared_versions_without_mutating() {
   assert_eq "set_release_sha" "${calls[3]}" "release identity after registry validation"
 }
 
-test_prepare_only_updates_validates_and_commits_without_publishing() {
+test_prepare_only_updates_validates_and_commits_without_publishing() (
   reset_release_train_state
 
   local calls=()
   update_versions() { calls+=("update_versions"); }
+  cargo() { calls+=("cargo $*"); }
   run_validation_suite() { calls+=("run_validation_suite"); }
   commit_release_prepare() { calls+=("commit_release_prepare"); }
   ensure_versions_prepared() { calls+=("ensure_versions_prepared"); }
@@ -1040,8 +1041,16 @@ test_prepare_only_updates_validates_and_commits_without_publishing() {
   run_release_train
 
   assert_eq "update_versions" "${calls[0]}" "first prepare step"
-  assert_eq "run_validation_suite" "${calls[1]}" "second prepare step"
-  assert_eq "commit_release_prepare" "${calls[2]}" "third prepare step"
+  assert_eq "cargo update --workspace --manifest-path examples/actr/rust/Cargo.toml" "${calls[4]}" "refresh Rust examples"
+  assert_eq "cargo update --workspace --manifest-path examples/actr/audio-capture/rust-receiver/Cargo.toml" "${calls[5]}" "refresh audio receiver"
+  assert_eq "cargo update --workspace --manifest-path crates/actr-hyper/tests/dynclib_actr_fixture/Cargo.toml" "${calls[6]}" "refresh native fixture"
+  assert_eq "run_validation_suite" "${calls[7]}" "validate after lockfile refresh"
+  assert_eq "commit_release_prepare" "${calls[8]}" "commit after validation"
+
+  if ! declare -f stage_release_version_files | grep -F 'crates/actr-hyper/tests/dynclib_actr_fixture/Cargo.lock' >/dev/null; then
+    printf 'release prepare must stage the native fixture lockfile\n' >&2
+    exit 1
+  fi
 
   local joined
   joined=$(printf '%s\n' "${calls[@]}")
@@ -1049,7 +1058,7 @@ test_prepare_only_updates_validates_and_commits_without_publishing() {
     printf 'prepare-only mode must stop before publish-only steps\n' >&2
     exit 1
   fi
-}
+)
 
 test_create_tag_dry_run_does_not_push() {
   reset_release_train_state
@@ -1144,6 +1153,70 @@ test_main_validate_and_create_tag_check_absent_tag() {
     fi
   done
 }
+
+test_staged_release_retries_use_the_original_commit() (
+  reset_release_train_state
+
+  local temp_dir release_commit next_commit
+  temp_dir=$(mktemp -d)
+  trap 'rm -rf "$temp_dir"' EXIT
+  git init --quiet --bare --initial-branch=main "$temp_dir/origin"
+  git init --quiet --initial-branch=main "$temp_dir/checkout"
+  cd "$temp_dir/checkout"
+  git config user.name "Release Test"
+  git config user.email "release-test@example.com"
+  git config commit.gpgsign false
+  git remote add origin "$temp_dir/origin"
+  printf 'release/reports/\n' >.gitignore
+  git add .gitignore
+  git commit --quiet -m 'Release commit'
+  release_commit=$(git rev-parse HEAD)
+  git push --quiet origin main
+
+  export PACKAGE_SYNC_OWNER=release-test
+  ensure_versions_prepared() { :; }
+  publish_typescript_package() { git rev-parse HEAD >>"$temp_dir/uploads"; }
+  fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+  git checkout --quiet --detach "$release_commit"
+  (main --version 1.2.3 --stage create-tag --skip-python)
+  (main --version 1.2.3 --stage publish-typescript --skip-python)
+
+  git checkout --quiet main
+  git commit --quiet --allow-empty -m 'Advance main'
+  next_commit=$(git rev-parse HEAD)
+  git push --quiet origin main
+
+  git checkout --quiet --detach "$release_commit"
+  (main --version 1.2.3 --stage create-tag --skip-python)
+  (main --version 1.2.3 --stage publish-typescript --skip-python)
+  assert_eq "$next_commit" "$(git rev-parse origin/main)" "main advanced"
+  assert_eq "$release_commit" "$(git rev-parse 'refs/tags/v1.2.3^{commit}')" "release tag stayed pinned"
+
+  if (main --version 1.2.4 --stage create-tag --skip-python) >"$temp_dir/error" 2>&1; then
+    printf 'a new tag must fail when the release commit is behind the target branch\n' >&2
+    exit 1
+  fi
+  grep -Fq 'before creating a tag' "$temp_dir/error"
+
+  git checkout --quiet --detach "$next_commit"
+  if (main --version 1.2.3 --stage publish-typescript --skip-python) >"$temp_dir/error" 2>&1; then
+    printf 'a publish checkout at the newer branch tip must fail\n' >&2
+    exit 1
+  fi
+  grep -Fq 'does not match current HEAD' "$temp_dir/error"
+
+  git tag v1.2.4 "$next_commit"
+  git push --quiet origin refs/tags/v1.2.4
+  git checkout --quiet --detach "$release_commit"
+  VERSION=1.2.4 FINAL_TAG=v1.2.4 RELEASE_SHA="$release_commit" REPORT_DIR="$PWD/release/reports" write_context
+  if (main --version 1.2.4 --stage publish-typescript --skip-python) >"$temp_dir/error" 2>&1; then
+    printf 'a tag pointing to a different commit must fail before publishing\n' >&2
+    exit 1
+  fi
+  grep -Fq "Release tag v1.2.4 points to $next_commit, expected $release_commit" "$temp_dir/error"
+  assert_eq "$(printf '%s\n%s' "$release_commit" "$release_commit")" "$(cat "$temp_dir/uploads")" "only the pinned commit reached publishing"
+)
 
 test_publish_python_package_builds_distribution_before_upload() {
   reset_release_train_state
@@ -1564,6 +1637,33 @@ test_report_keeps_required_macos_failures() (
   assert_eq 1 "$(jq -r '.components|length' "$REPORT_JSON")" "intentional skip adds no macOS row"
 )
 
+test_report_keeps_registry_failures() (
+  reset_release_train_state
+
+  REPORT_DIR=$(mktemp -d)
+  trap 'rm -rf "$REPORT_DIR"' EXIT
+  VERSION="1.2.3"
+  STAGE="report"
+  STATE_FILE="$REPORT_DIR/report.tsv"
+  REPORT_MARKDOWN="$REPORT_DIR/report.md"
+  REPORT_JSON="$REPORT_DIR/report.json"
+
+  REGISTRY_PUBLISH_JOB_RESULTS=$'publish-rust=failure\npublish-typescript=skipped' generate_report
+  assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "failed Rust job without state"
+  assert_eq "Registry release jobs failed: publish-rust=failure" "$(jq -r .failure_reason "$REPORT_JSON")" "missing Rust job detail"
+
+  REGISTRY_PUBLISH_JOB_RESULTS="publish-web=cancelled" generate_report
+  assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "cancelled npm job without state"
+
+  REGISTRY_PUBLISH_JOB_RESULTS="publish-rust=skipped" generate_report
+  assert_eq success "$(jq -r .overall_status "$REPORT_JSON")" "intentional registry skip"
+
+  printf 'actr\tsdk\tcrate\t1.2.3\tfailure\tpublish_failed\t-\tabc123\n' >"$(stage_state_file publish-rust)"
+  generate_report
+  assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "recorded Rust crate failure"
+  assert_eq publish_failed "$(jq -r '.components[0].mode' "$REPORT_JSON")" "recorded Rust crate detail"
+)
+
 test_release_prepare_stages_workload_lockfile() {
   local stage_function
   stage_function=$(declare -f stage_release_version_files)
@@ -1679,6 +1779,7 @@ EOF
   # Stub out all Cargo.toml paths.
   for f in \
     Cargo.toml \
+    examples/actr/rust/Cargo.toml \
     crates/actr-relay-security/Cargo.toml \
     crates/loran-relay-protocol/Cargo.toml \
     crates/loran-relay/Cargo.toml \
@@ -1722,6 +1823,16 @@ EOF
     printf '[package]\nversion = "0.2.0"\n' >"$temp_dir/$f"
   done
 
+  cat >"$temp_dir/examples/actr/rust/Cargo.toml" <<'EOF'
+[workspace.package]
+version = "0.2.1"
+
+[workspace.dependencies]
+actr = { version = "0.2.0" }
+actr-hyper = { version = "0.2.0", features = ["opentelemetry"] }
+serde = { version = "1.0" }
+EOF
+
   cat >"$temp_dir/crates/loran-platform/Cargo.toml" <<'EOF'
 [package]
 version.workspace = true
@@ -1761,6 +1872,20 @@ println("    0.2.0")
 EOF
 
   update_versions
+
+  python3 - "$temp_dir/examples/actr/rust/Cargo.toml" <<'PY'
+import sys
+import tomllib
+from pathlib import Path
+
+workspace = tomllib.loads(Path(sys.argv[1]).read_text())["workspace"]
+assert workspace["package"]["version"] == "0.2.1"
+assert workspace["dependencies"] == {
+    "actr": {"version": "0.3.0"},
+    "actr-hyper": {"version": "0.3.0", "features": ["opentelemetry"]},
+    "serde": {"version": "1.0"},
+}
+PY
 
   assert_eq \
     'version = "0.3.0"' \
@@ -1835,6 +1960,7 @@ test_update_versions_rewrites_prerelease_embedded_versions() {
   # Stub out all Cargo.toml paths.
   for f in \
     Cargo.toml \
+    examples/actr/rust/Cargo.toml \
     crates/actr-relay-security/Cargo.toml \
     crates/loran-relay-protocol/Cargo.toml \
     crates/loran-relay/Cargo.toml \
@@ -2009,6 +2135,82 @@ EOF
 
   rm -rf "$temp_dir"
 }
+
+test_web_package_publish_resumes_after_partial_upload() (
+  local temp_dir web_root
+  temp_dir=$(mktemp -d)
+  trap 'rm -rf "$temp_dir"' EXIT
+  web_root="$temp_dir/web"
+  mkdir -p "$web_root/scripts" "$web_root/packages/"{actr-dom,web-sdk,web-react} "$temp_dir/bin"
+  cp "$repo_root/packages/actr-web/scripts/publish.sh" "$web_root/scripts/publish.sh"
+  printf '{"name":"@actrium/actr-dom","version":"1.2.3"}\n' >"$web_root/packages/actr-dom/package.json"
+  printf '{"name":"@actrium/actr-web","version":"1.2.3"}\n' >"$web_root/packages/web-sdk/package.json"
+  printf '{"name":"@actrium/actr-web-react","version":"1.2.3"}\n' >"$web_root/packages/web-react/package.json"
+
+  cat >"$temp_dir/bin/pnpm" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == pack && "$2" == --pack-destination && "$4" == --json ]]
+name=$(node -p "require('./package.json').name.split('/')[1]")
+tarball="$3/$name.tgz"
+printf '%s\n' "$name" >>"$WEB_TEST_STATE/packed"
+touch "$tarball"
+printf '{"filename":"%s"}\n' "$tarball"
+EOF
+  cat >"$temp_dir/bin/npm" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+  view)
+    [[ "$2" == @actrium/*@1.2.3 && "$3" == version && "$4" == --json && "$5" == --prefer-online ]]
+    package="${2#@actrium/}"
+    package="${package%@1.2.3}"
+    if [[ -f "$WEB_TEST_STATE/unavailable" ]]; then
+      printf '{"error":{"code":"E503"}}\n'
+      echo "mock registry unavailable" >&2
+      exit 1
+    fi
+    if [[ -f "$WEB_TEST_STATE/$package" ]]; then
+      printf '"1.2.3"\n'
+      exit 0
+    fi
+    printf '{"error":{"code":"E404"}}\n'
+    exit 1
+    ;;
+  publish)
+    package=$(basename "${@: -1}" .tgz)
+    printf '%s\n' "$package" >>"$WEB_TEST_STATE/uploads"
+    [[ ! -f "$WEB_TEST_STATE/$package" ]]
+    if [[ "$package" == "actr-web" && -f "$WEB_TEST_STATE/fail-once" ]]; then
+      rm "$WEB_TEST_STATE/fail-once"
+      exit 1
+    fi
+    touch "$WEB_TEST_STATE/$package"
+    ;;
+esac
+EOF
+  chmod +x "$temp_dir/bin/"{npm,pnpm}
+  export PATH="$temp_dir/bin:$PATH" WEB_TEST_STATE="$temp_dir"
+  touch "$temp_dir/fail-once"
+  if bash "$web_root/scripts/publish.sh" --skip-build --expected-version 1.2.3 >"$temp_dir/output"; then
+    printf 'the first publish must stop after the second upload fails\n' >&2
+    exit 1
+  fi
+  assert_eq $'actr-dom\nactr-web' "$(cat "$temp_dir/uploads")" "first publish"
+
+  bash "$web_root/scripts/publish.sh" --skip-build --expected-version 1.2.3 >"$temp_dir/output"
+  grep -Fq '@actrium/actr-dom@1.2.3 already exists; skipping' "$temp_dir/output"
+  assert_eq $'actr-dom\nactr-web\nactr-web\nactr-web-react' "$(cat "$temp_dir/uploads")" "resumed publish"
+  assert_eq "$(cat "$temp_dir/uploads")" "$(cat "$temp_dir/packed")" "existing package was not packed again"
+
+  touch "$temp_dir/unavailable"
+  if bash "$web_root/scripts/publish.sh" --skip-build >"$temp_dir/output" 2>"$temp_dir/error"; then
+    printf 'a registry error must stop publishing\n' >&2
+    exit 1
+  fi
+  grep -Fq 'mock registry unavailable' "$temp_dir/error"
+  assert_eq $'actr-dom\nactr-web\nactr-web\nactr-web-react' "$(cat "$temp_dir/uploads")" "registry error never uploaded"
+)
 
 test_cli_zigbuild_uses_zigbuild_arguments_without_build_subcommand() {
   reset_release_train_state
@@ -2630,18 +2832,13 @@ test_release_train_publishes_release_assets_in_parallel() {
     printf 'release report must wait for protoc plugin release assets\n' >&2
     exit 1
   fi
-  if ! sed -n '/^  publish-cli:/,/^    secrets: inherit/p' "$workflow" | grep -Fq "source_ref: \${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}"; then
-    printf 'CLI assets must build from release_sha during release train dry-run\n' >&2
-    exit 1
-  fi
-  if ! sed -n '/^  publish-loran:/,/^    secrets: inherit/p' "$workflow" | grep -Fq "source_ref: \${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}"; then
-    printf 'loran assets must build from release_sha during release train dry-run\n' >&2
-    exit 1
-  fi
-  if ! sed -n '/^  publish-protoc-plugins:/,/^    secrets: inherit/p' "$workflow" | grep -Fq "source_ref: \${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}"; then
-    printf 'protoc plugin assets must build from release_sha during release train dry-run\n' >&2
-    exit 1
-  fi
+  local job
+  for job in publish-cli publish-loran publish-protoc-plugins publish-actrsharp; do
+    if ! sed -n "/^  $job:/,/^    secrets: inherit/p" "$workflow" | grep -Fq 'source_ref: ${{ needs.context.outputs.release_sha }}'; then
+      printf '%s must build from release_sha\n' "$job" >&2
+      exit 1
+    fi
+  done
   local reusable
   for reusable in \
     .github/workflows/_actr-cli-release.yml \
@@ -2653,6 +2850,27 @@ test_release_train_publishes_release_assets_in_parallel() {
     fi
     if ! grep -A3 'path: tag-source' "$reusable" | grep -Fq 'fetch-depth: 0'; then
       printf '%s must keep the release tag checkout scoped and explicit\n' "$reusable" >&2
+      exit 1
+    fi
+  done
+}
+
+test_release_train_jobs_check_out_the_release_commit() {
+  local workflow=.github/workflows/release-train.yml job
+  grep -Fq 'ref: ${{ steps.check.outputs.source_sha }}' "$workflow"
+  grep -Fq 'ref: ${{ needs.gate.outputs.release_sha }}' "$workflow"
+  for job in create-tag create-release publish-rust publish-python publish-swift publish-kotlin publish-web \
+    build-typescript-native publish-typescript-workload publish-typescript collect-report notify-wechat; do
+    if ! awk -v job="$job" '
+      /^  [a-z-]+:$/ { active = ($1 == job ":") }
+      active && /uses: actions\/checkout@/ { checkout = 1 }
+      active && checkout && /ref:/ {
+        if ($0 ~ /needs\.context\.outputs\.release_sha/) found = 1
+        else wrong_ref = 1
+      }
+      END { exit !found || wrong_ref }
+    ' "$workflow"; then
+      printf '%s must check out release_sha\n' "$job" >&2
       exit 1
     fi
   done
@@ -2714,6 +2932,7 @@ test_prepare_only_updates_validates_and_commits_without_publishing
 test_create_tag_dry_run_does_not_push
 test_main_publish_stage_skips_tag_availability_check
 test_main_validate_and_create_tag_check_absent_tag
+test_staged_release_retries_use_the_original_commit
 test_publish_python_package_builds_distribution_before_upload
 test_publish_python_package_uses_testpypi_for_pre_release
 test_publish_rust_package_prepares_cli_web_assets_before_publish
@@ -2724,6 +2943,7 @@ test_release_train_workflow_downloads_only_typescript_native_artifacts
 test_release_prepare_workflow_skips_release_commits
 test_report_stage_merges_state_files
 test_report_keeps_required_macos_failures
+test_report_keeps_registry_failures
 test_release_prepare_stages_workload_lockfile
 test_release_prepare_stages_actr_facade_manifest
 test_notify_wechat_includes_nuget_packages
@@ -2731,6 +2951,7 @@ test_release_prepare_refreshes_and_stages_e2e_lockfile
 test_update_versions_syncs_optional_dependencies
 test_update_versions_rewrites_prerelease_embedded_versions
 test_publish_web_packages_skips_puppeteer_download
+test_web_package_publish_resumes_after_partial_upload
 test_cli_zigbuild_uses_zigbuild_arguments_without_build_subcommand
 test_cli_release_state_rows_match_report_schema
 test_cli_sha256_uses_sha256sum_without_shasum
@@ -2739,6 +2960,7 @@ test_cli_validation_tag_requires_strict_semver
 test_protoc_plugin_release_workflow_is_reusable
 test_actrsharp_release_workflow_supports_manual_recovery
 test_release_train_publishes_release_assets_in_parallel
+test_release_train_jobs_check_out_the_release_commit
 test_loran_release_stages_binaries_with_bash
 test_publish_web_workflow_has_timeout
 test_release_prepare_workflow_rejects_stale_runs

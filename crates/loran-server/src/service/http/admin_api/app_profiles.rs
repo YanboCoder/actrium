@@ -1,8 +1,8 @@
 //! Private Admin adapters for the existing domain protocol and package verifier.
 use super::{AdminApiState, realm_writes_disabled_response};
 use actr_protocol::{
+    app_profile::AppPackageSelection,
     realm_management::{ManagementOp, ManagementRequest},
-    realm_profile::RealmPackageSelection,
 };
 use axum::{
     Json,
@@ -84,7 +84,7 @@ pub(super) async fn package_verifier(state: &AdminApiState) -> Option<&OsStr> {
             let binary = std::env::var_os("LORAN_ADMIN_ACTR_BIN").unwrap_or_else(|| "actr".into());
             let mut command = Command::new(&binary);
             command
-                .args(["realm", "check-selection", "--help"])
+                .args(["app", "check-selection", "--help"])
                 .kill_on_drop(true)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -107,7 +107,7 @@ impl Drop for SelectionDirectory {
 
 pub(super) async fn check_selection(
     State(state): State<Arc<AdminApiState>>,
-    Json(selection): Json<RealmPackageSelection>,
+    Json(selection): Json<AppPackageSelection>,
 ) -> Response {
     if !state.realm_writes_enabled {
         return realm_writes_disabled_response();
@@ -118,7 +118,7 @@ pub(super) async fn check_selection(
     let Some(binary) = package_verifier(&state).await else {
         return message(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Install actr with realm check-selection on this node, or set LORAN_ADMIN_ACTR_BIN and restart Loran",
+            "Install actr with app check-selection on this node, or set LORAN_ADMIN_ACTR_BIN and restart Loran",
         );
     };
     let Ok(_slot) = CHECKS.try_acquire() else {
@@ -155,7 +155,7 @@ pub(super) async fn check_selection(
         );
     }
     let mut cmd = Command::new(binary);
-    cmd.args(["realm", "check-selection", "--selection"])
+    cmd.args(["app", "check-selection", "--selection"])
         .arg(selection_file)
         .arg("--output")
         .arg(&directory.0)
@@ -171,7 +171,7 @@ pub(super) async fn check_selection(
         Ok(Err(_)) => {
             return message(
                 StatusCode::SERVICE_UNAVAILABLE,
-                "Install actr with realm check-selection or set LORAN_ADMIN_ACTR_BIN",
+                "Install actr with app check-selection or set LORAN_ADMIN_ACTR_BIN",
             );
         }
         Ok(Ok(output)) => output,

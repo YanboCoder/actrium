@@ -265,6 +265,14 @@ export const FRONT_CAPABILITY_DEFINITIONS: Record<
     name: 'host:file-import.release', audience: 'third_party', requiresGrant: 'none',
     requiresBroker: false, requiresSandbox: true, implemented: true,
   },
+  'host:file-import.read': {
+    name: 'host:file-import.read', audience: 'third_party', requiresGrant: 'none',
+    requiresBroker: false, requiresSandbox: true, implemented: true,
+  },
+  'host:file-import.thumbnail': {
+    name: 'host:file-import.thumbnail', audience: 'third_party', requiresGrant: 'none',
+    requiresBroker: false, requiresSandbox: true, implemented: true,
+  },
   'host:file-export.save': {
     name: 'host:file-export.save',
     audience: 'third_party',

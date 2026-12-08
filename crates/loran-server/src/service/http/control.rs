@@ -1,7 +1,7 @@
 use super::admin_api::{AdminApiState, AppManagement, build_admin_api_router};
 use anyhow::Result;
 use axum::{Json, Router, routing::get};
-use issuer::realm_profile::RealmProfiles;
+use issuer::app_profile::AppProfiles;
 use loran_sdk::control::{AdminApiService, AuthService, NodeAdminServiceServer};
 use platform::{
     ServiceCollector, config::LoranConfig, config::config_store::ConfigOverrideStore,
@@ -21,7 +21,7 @@ use tokio::sync::broadcast;
 /// reload to avoid invalidating active admin sessions.
 ///
 /// `aid_issuer` is the issuer backing the public `/issuer` router when Issuer is
-/// enabled, so a Realm created here gets its issuer key from the live issuer. `realm_profiles` signs Realm Profiles when this Loran is
+/// enabled, so a Realm created here gets its issuer key from the live issuer. `realm_profiles` signs App Profiles when this Loran is
 /// the Actr Facility Provider for its own domain.
 ///
 /// Returns `(Router, jwt_secret)` — the caller should persist the secret
@@ -36,7 +36,7 @@ pub async fn build_control_router(
     config_store: Arc<ConfigOverrideStore>,
     metrics_store: MetricsStore,
     aid_issuer: Option<Arc<issuer::AIdIssuer>>,
-    realm_profiles: Option<Arc<RealmProfiles>>,
+    realm_profiles: Option<Arc<AppProfiles>>,
 ) -> Result<(Router, Vec<u8>)> {
     let mut router = Router::new();
     // Discard any carried-over secret that is empty or too short: an empty key
@@ -94,7 +94,7 @@ async fn build_admin_ui_router(
     config_store: Arc<ConfigOverrideStore>,
     metrics_store: MetricsStore,
     aid_issuer: Option<Arc<issuer::AIdIssuer>>,
-    realm_profiles: Option<Arc<RealmProfiles>>,
+    realm_profiles: Option<Arc<AppProfiles>>,
 ) -> Result<(Router, Vec<u8>)> {
     // Read raw TOML content for L1 detection
     let toml_content = tokio::fs::read_to_string(&config_path)
@@ -124,11 +124,22 @@ async fn build_admin_ui_router(
         .as_ref()
         .map(|profiles| super::realm_management::router(profiles.clone(), config.realm.clone()));
     let provider = realm_profiles.as_ref().map(|p| p.provider_id().to_owned());
+    let connection_defaults = realm_profiles.as_ref().map(|p| p.connection_defaults());
+    let app_domain = provider.clone().unwrap_or_else(|| {
+        config
+            .bind
+            .http
+            .as_ref()
+            .and_then(|http| actr_protocol::uri::ActrUri::from_domain(&http.domain_name).ok())
+            .filter(|uri| !uri.is_local())
+            .map(|uri| uri.domain().to_owned())
+            .unwrap_or_else(|| "localhost".into())
+    });
     if let Some(issuer) = aid_issuer {
         service = service.with_aid_issuer(issuer);
     }
     if let Some(profiles) = realm_profiles {
-        service = service.with_realm_profiles(profiles);
+        service = service.with_app_profiles(profiles);
     }
 
     let shutdown_tx_for_handler = shutdown_tx.clone();
@@ -185,6 +196,8 @@ async fn build_admin_ui_router(
         app_management,
         domain_management,
         provider,
+        connection_defaults,
+        app_domain,
         package_verifier: Default::default(),
         package_uploads: super::admin_api::package_upload::PackageUploads::configured(config)?,
         package_catalog: super::admin_api::packages::PackageCatalog::configured(config)
@@ -224,7 +237,7 @@ async fn build_grpc_api_router(
     config_store: Arc<ConfigOverrideStore>,
     include_admin_index_and_alias: bool,
     aid_issuer: Option<Arc<issuer::AIdIssuer>>,
-    realm_profiles: Option<Arc<RealmProfiles>>,
+    realm_profiles: Option<Arc<AppProfiles>>,
 ) -> Result<Router> {
     let grpc_cfg = &config.control.grpc_api;
     let shared_secret = Arc::new(
@@ -254,7 +267,7 @@ async fn build_grpc_api_router(
         service = service.with_aid_issuer(issuer);
     }
     if let Some(profiles) = realm_profiles {
-        service = service.with_realm_profiles(profiles);
+        service = service.with_app_profiles(profiles);
     }
 
     let shutdown_tx_for_handler = shutdown_tx.clone();

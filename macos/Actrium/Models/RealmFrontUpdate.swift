@@ -1,6 +1,7 @@
 struct RealmFrontSelection: Equatable {
     let front: String
     let service: String
+    let applicationTemplateId: String
 }
 
 enum RealmFrontRefreshAction: Equatable {

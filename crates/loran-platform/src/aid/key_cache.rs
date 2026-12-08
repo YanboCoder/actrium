@@ -227,13 +227,13 @@ impl KeyCache {
     /// public key under the same id. Other Realms are unaffected.
     pub async fn retain_profile_keys(
         &self,
-        profile: &actr_protocol::realm_profile::RealmProfile,
+        profile: &actr_protocol::app_profile::AppProfile,
     ) -> Result<(), AidError> {
         let mut query =
             sqlx::QueryBuilder::<sqlx::Sqlite>::new("DELETE FROM key_cache WHERE realm = ");
-        query.push_bind(&profile.realm.name);
+        query.push_bind(&profile.app.name);
         for key in &profile.issuer.keys {
-            if let Some(id) = actr_protocol::realm_profile::parse_issuer_key_id(&key.id) {
+            if let Some(id) = actr_protocol::app_profile::parse_issuer_key_id(&key.id) {
                 query
                     .push(" AND NOT (key_id = ")
                     .push_bind(i64::from(id))

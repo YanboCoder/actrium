@@ -58,7 +58,7 @@ pub struct DiscoveryContext {
     /// Realm name for temporary actr registration
     pub realm: Option<String>,
 
-    /// Realm client key file (`actr realm join`) that signs the temporary
+    /// Realm client key file (`actr app join`) that signs the temporary
     /// actr's registration
     pub realm_client_key: Option<std::path::PathBuf>,
 }

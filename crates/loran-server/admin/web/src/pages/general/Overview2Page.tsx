@@ -283,7 +283,7 @@ export function Overview2Page() {
                 </g>
 
                 {/* ── Realm Data (organic ellipse layout) ── */}
-                <g transform="translate(367,232)" style={{ cursor: "pointer" }} onClick={() => navigate("/admin/realms")} onMouseEnter={() => setHovered("realm")} onMouseLeave={() => setHovered(null)}>
+                <g transform="translate(367,232)" style={{ cursor: "pointer" }} onClick={() => navigate("/admin/apps")} onMouseEnter={() => setHovered("realm")} onMouseLeave={() => setHovered(null)}>
                   <rect width={326} height={200} rx={14} fill="#ecfdf5" stroke={hovered === "realm" ? "#22c55e" : "none"} strokeWidth={1.5} opacity={0.85} />
                   <text x={16} y={22} textAnchor="start" fontSize={11} fontWeight={800} fill="#166534">
                     Realms, security domain

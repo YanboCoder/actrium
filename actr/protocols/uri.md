@@ -20,9 +20,9 @@ actr://acme.com/k7m2q9xh/today?view=week    ; same instance, with a path
 actr://acme.com/2af01.k7m2q9xh              ; Actr 2af01.k7m2q9xh@acme.com
 ```
 
-Opening an instance means: fetch the Realm's Realm Profile, start the
+Opening an instance means: fetch the Realm's App Profile, start the
 application from the package it names, then connect to the instance's Service
-(Section 4). Where the program is downloaded from is stated in the Realm
+(Section 4). Where the program is downloaded from is stated in the App
 Profile, not in the URI.
 
 An `actr:` URI is not a transport address for signaling, WebSocket, WebRTC,
@@ -91,15 +91,15 @@ When an Actr Host opens `actr://<domain>/<realm_id>[…]` (an instance), it:
 1. Parses and normalizes the URI (Section 6).
 2. For a local Realm (`domain` ending in `.actr.alt`), uses only local
    records, which hold the same package information, and skips the Realm
-   Profile; otherwise obtains and validates the Realm Profile of
-   `<realm_id>@<domain>` as in [Actr Realm Profile](realm-profile.md),
+   Profile; otherwise obtains and validates the App Profile of
+   `<realm_id>@<domain>` as in [Actr App Profile](app-profile.md),
    Sections 3 and 5.
 3. Resolves `primary_package` and `front_package` in `packages`. A missing or invalid reference stops opening.
 4. Fetches and verifies the Front archive and checks its required Service dependency against the
-   signed Service reference as in [Realm Profile §6](realm-profile.md#6-using-a-realm).
+   signed Service reference as in [App Profile §6](app-profile.md#6-using-a-realm).
    The remaining path, query and fragment are passed to the selected Front after Attach.
 5. Connects to the instance's Service through the Actr Facility Provider named in the
-   Realm Profile: there is exactly one Actr in this Realm whose Actr type
+   App Profile: there is exactly one Actr in this Realm whose Actr type
    equals the Service package's; finding none or more than one is an error, and the
    Actr Host does not choose. Connecting requires Realm membership; without
    it, the Actr Host starts a join flow (for example a Realm invitation). Confirm the RPC contract
@@ -201,7 +201,7 @@ silently accept them as conforming URIs:
   contain secrets.
 - A Realm link reveals the Realm domain and RealmId. An Actr Host
   **SHOULD** generate a random RealmId by default and put the human-readable
-  name in the Realm Profile's `display_name`.
+  name in the App Profile's `display_name`.
 - The https form is converted only as `links` declares, so an arbitrary web
   path cannot be taken for a Realm link.
 - Displays should emphasize the Realm domain (it is the trust root) and guard

@@ -31,6 +31,7 @@ pub use generated::webrtc::*;
 // Stateless, self-contained extensions and utilities
 pub mod actr_ext;
 pub mod actr_key_proof;
+pub mod app_profile;
 pub mod authority;
 pub mod error;
 pub mod message;
@@ -39,7 +40,6 @@ pub mod name;
 pub mod oci;
 pub mod realm_management;
 pub mod realm_membership;
-pub mod realm_profile;
 pub mod signed_json;
 pub mod transport_control;
 pub mod turn;

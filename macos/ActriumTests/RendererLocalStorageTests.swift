@@ -31,8 +31,9 @@ struct RendererLocalStorageTests {
         )
         let tabId = tab.id
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(tabId.uuidString)
-        let database = GuestLocalStorage(path: url.path)
-        let pool = RendererProcessPool(localStorage: RendererLocalStorage(database: database))
+        let keychain = InMemoryGuestStorageKeychain()
+        let database = GuestStorageDatabase(profileDirectory: url, keychain: keychain)
+        let pool = RendererProcessPool(localStorage: RendererLocalStorage(access: database))
         let origin = "test:\(tabId.uuidString)"
         tab.localStorageOrigin = origin
         defer {
@@ -47,17 +48,19 @@ struct RendererLocalStorageTests {
             tab.reloadNonce = min(revision, 1)
             tab.capabilityRevision = revision
             if revision == 2 { tab.permissions.append("host:clipboard.write") }
-            try database.removeItem(origin: origin, key: "report")
+            try await database.run { try $0.removeItem(origin: origin, key: "report") }
             try await pool.prepareTab(tabId: tabId, config: rendererConfig(for: tab))
 
             let deadline = ContinuousClock.now + .seconds(8)
             var outcome: String?
             while outcome == nil && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(100))
-                outcome = try database.getItem(origin: origin, key: "report")
+                outcome = try await database.run { try $0.getItem(origin: origin, key: "report") }
             }
             #expect(outcome == "[\"dark\\u0000\u{e9}🌲\",\"plain\",null]")
         }
+        let reopened = GuestStorageDatabase(profileDirectory: url, keychain: keychain)
+        #expect(try await reopened.run { try $0.getItem(origin: origin, key: "report") } == "[\"dark\\u0000\u{e9}🌲\",\"plain\",null]")
     }
 
     @Test func resentConfigsPreserveStorageAcrossReloadAndCapabilityChanges() async throws {

@@ -13,7 +13,7 @@ actr://acme.com/2af01.k7m2q9xh                   ; 实例里的某个 Actr（Act
 actr://<installation-id>.actr.alt/h3x8p2wq       ; 本机 Realm，不可分享
 ```
 
-RealmId 默认由 Actrium 随机生成（base32 小写短串，不含程序名），可读名称写入 Realm Profile 的 `display_name`；用户可在新建确认页显式改用可读 RealmId，如上例的 `notes`。
+RealmId 默认由 Actrium 随机生成（base32 小写短串，不含程序名），可读名称写入 App Profile 的 `display_name`；用户可在新建确认页显式改用可读 RealmId，如上例的 `notes`。
 
 实例里的 Actr 以 ActrId 标识，例如 `2af01.k7m2q9xh@acme.com`：去掉 `2af01.` 即 Realm 名。它的链接形式是 `actr://acme.com/2af01.k7m2q9xh`；程序升级替换 Actr 后这类链接失效，分享时默认用实例链接。程序身份 `publisher/program@version` 由包 manifest 与 Actr credential 携带。
 
@@ -81,11 +81,11 @@ https://notes.example/.well-known/actr
 }
 ```
 
-`publisher.signature` 对象本身不进入 payload；`publisher` 成员的其余 JSON 按 RFC 8785 JCS 规范化后做 detached Ed25519 验证。`sequence` 必须单调递增。descriptor 中 `publisher` 以外的部分不签名，不参与 Publisher 信任判断。`profile_signing_keys` 与可选的 `rotations` 的格式、接受与轮换规则同 `realm_signing_keys`（Actr Authority Discovery §4.4）。包签名 key 的 `id` 由公钥算出，与 manifest `signature.key-id` 相同；`keys` 至多 8 项、其中 `active` 至多 2 项，轮换时先发布新 key、至少 24 小时后再用它签包（[Actr Package](../../../actr/protocols/actr-package.zh.md) §6.8）。
+`publisher.signature` 对象本身不进入 payload；`publisher` 成员的其余 JSON 按 RFC 8785 JCS 规范化后做 detached Ed25519 验证。`sequence` 必须单调递增。descriptor 中 `publisher` 以外的部分不签名，不参与 Publisher 信任判断。`profile_signing_keys` 与可选的 `rotations` 的格式、接受与轮换规则同 `app_signing_keys`（Actr Authority Discovery §4.4）。包签名 key 的 `id` 由公钥算出，与 manifest `signature.key-id` 相同；`keys` 至多 8 项、其中 `active` 至多 2 项，轮换时先发布新 key、至少 24 小时后再用它签包（[Actr Package](../../../actr/protocols/actr-package.zh.md) §6.8）。
 
 ## 3. 包下载
 
-从已验证的 Realm Profile 解析 `primary_package` 和 `front_package`。客户端打开已有 Realm 时只获取
+从已验证的 App Profile 解析 `primary_package` 和 `front_package`。客户端打开已有 Realm 时只获取
 Front 归档。部署 Service 时，由 Service Host 验证选定的 Service 归档。下载的每份归档都通过不带
 凭据的 HTTPS GET 获取，核对整包 SHA-256，并用选定 Actr 类型所属 Publisher 的受信公钥验证
 `manifest.sig`。客户端按签名的 Service 引用检查 Front 的依赖，并在 Attach 时与通过身份验证的
@@ -263,7 +263,7 @@ Realm、信令与信任等部署参数由 `actr.toml` 提供。
 
 Actrium 不能只信这个文件；安装分析结果必须与它一致。
 
-## 6. Realm 签名 key 与 Realm Profile
+## 6. Realm 签名 key 与 App Profile
 
 ### 6.1 Realm 签名 key：authority descriptor 扩展
 
@@ -273,7 +273,7 @@ Actrium 不能只信这个文件；安装分析结果必须与它一致。
 https://acme.com/.well-known/actr
 ```
 
-样例（`realm_signing_keys` 成员与 `realms` relation 已在 Actr Authority Discovery §4.3–4.4 定义）：
+样例（`app_signing_keys` 成员与 `apps` relation 已在 Actr Authority Discovery §4.3–4.4 定义）：
 
 ```json
 {
@@ -291,13 +291,13 @@ https://acme.com/.well-known/actr
       "protocol": "actr-ice-config/1"
     },
     {
-      "rel": "realms",
-      "href": "https://realms.provider.example/acme.com",
-      "protocol": "actr-realm-profile/1"
+      "rel": "apps",
+      "href": "https://apps.provider.example/acme.com",
+      "protocol": "actr-app-profile/1"
     }
   ],
   "links": ["/i/"],
-  "realm_signing_keys": {
+  "app_signing_keys": {
     "sequence": 3,
     "keys": [
       {
@@ -330,11 +330,11 @@ https://acme.com/.well-known/actr
 }
 ```
 
-`realm_signing_keys.keys` 是该域名下所有 Realm 的长期信任根；`rotations` 中每一项由 `from` key 对 `{from, to, public_key, sequence}` 的 JCS 形式签名，`sequence` 为引入该轮换时的成员 `sequence`；从 `keys` 移除某个 key 即吊销它签过的全部 Realm Profile；`realm_signing_keys.signature` 由某个 `active` key 对去掉 `signature` 后的该成员 JCS 规范化结果签名，覆盖 `sequence`。descriptor 其余部分不签名，也不列出 Realm 清单。`links` 作为 descriptor 元数据保留（Actr Authority Discovery §4.6），但 Actrium 不通过它解析或分享 Realm 链接；Realm 链接的输入与分享只使用 `actr://`。`services` 中的 signaling、ice-config 等服务于该 authority 自身，与该域名下的 Realm 无关；访问 Realm 只使用其 Realm Profile 指定的 Actr Facility Provider，Realm Profile 不可用、无效或退役时不得使用任何其他 Actr Facility Provider。Actr Facility Provider 自身的 descriptor（`https://provider.example/.well-known/actr`）另以 `realm-management` link（protocol `actr-realm-management/1`）公布管理请求端点。
+`app_signing_keys.keys` 是该域名下所有 Realm 的长期信任根；`rotations` 中每一项由 `from` key 对 `{from, to, public_key, sequence}` 的 JCS 形式签名，`sequence` 为引入该轮换时的成员 `sequence`；从 `keys` 移除某个 key 即吊销它签过的全部 App Profile；`app_signing_keys.signature` 由某个 `active` key 对去掉 `signature` 后的该成员 JCS 规范化结果签名，覆盖 `sequence`。descriptor 其余部分不签名，也不列出 Realm 清单。`links` 作为 descriptor 元数据保留（Actr Authority Discovery §4.6），但 Actrium 不通过它解析或分享 Realm 链接；Realm 链接的输入与分享只使用 `actr://`。`services` 中的 signaling、ice-config 等服务于该 authority 自身，与该域名下的 Realm 无关；访问 Realm 只使用其 App Profile 指定的 Actr Facility Provider，App Profile 不可用、无效或退役时不得使用任何其他 Actr Facility Provider。Actr Facility Provider 自身的 descriptor（`https://provider.example/.well-known/actr`）另以 `realm-management` link（protocol `actr-realm-management/1`）公布管理请求端点。
 
-### 6.2 Realm Profile
+### 6.2 App Profile
 
-[Echo 的完整签名示例](../../../actr/protocols/examples/realm-profile.json)用 `primary_package: "echo"` 选择 Service，用 `front_package: "ui"` 选择 Front。Realm 签署整份 Profile，更换选择时递增 `sequence` 并重签。测试公钥和字段定义见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。
+[Echo 的完整签名示例](../../../actr/protocols/examples/app-profile.json)用 `primary_package: "echo"` 选择 Service，用 `front_package: "ui"` 选择 Front。Realm 签署整份 Profile，更换选择时递增 `sequence` 并重签。测试公钥和字段定义见 [App Profile §4](../../../actr/protocols/app-profile.zh.md#4-app-profile-格式)。
 
 ## 7. Service Inventory Record
 
@@ -483,10 +483,10 @@ SERVICE_IMPORT_FORBIDDEN
 REALM_KEYS_INVALID
 REALM_DOMAIN_UNTRUSTED
 REALM_SIGNING_KEY_CHANGED
-REALM_PROFILE_UNAVAILABLE
-REALM_PROFILE_INVALID
+APP_PROFILE_UNAVAILABLE
+APP_PROFILE_INVALID
 ACTR_FACILITY_PROVIDER_MISMATCH
-REALM_PROFILE_ROLLBACK
+APP_PROFILE_ROLLBACK
 REALM_RETIRED
 REALM_LOGIN_REQUIRED
 REALM_MEMBERSHIP_REVOKED

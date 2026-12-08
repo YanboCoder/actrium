@@ -29,8 +29,8 @@ export PATH="$PWD/target/debug:$PATH"
 
 The Service requires a Realm owner client key. To enroll a new Service host,
 the owner can issue an invite for their own member ID with
-`actr realm invite --key <owner-key-file> --member <owner-member-id>`.
-On the Service host, run `actr realm join - --output service-owner-client.json`
+`actr app invite --key <owner-key-file> --member <owner-member-id>`.
+On the Service host, run `actr app join - --output service-owner-client.json`
 and pass the invite on stdin.
 
 With the owner client key ready, start the Service from the repository root:

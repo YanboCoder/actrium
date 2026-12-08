@@ -36,7 +36,7 @@ The Publisher Profile is published as the optional `publisher` member of the aut
 GET https://<publisher>/.well-known/actr
 ```
 
-The `publisher` member is defined in Actr Authority Discovery §4.5; per the authority-discovery rules, no sub-paths are defined under `/.well-known/actr`, so Publishers do not get a separate well-known file. The same descriptor may also carry `realm_signing_keys` (if the domain also has Realms) and `services`.
+The `publisher` member is defined in Actr Authority Discovery §4.5; per the authority-discovery rules, no sub-paths are defined under `/.well-known/actr`, so Publishers do not get a separate well-known file. The same descriptor may also carry `app_signing_keys` (if the domain also has Realms) and `services`.
 
 The bootstrap URL is derived directly from the Publisher's identity domain and must use standard HTTPS on port 443.
 
@@ -75,7 +75,7 @@ Control of a domain only determines the future publishing entry point; it must n
 
 ## 3. Where a package comes from
 
-Publishers distribute independently signed archives. When creating a Realm, choose the Service and Front from the Program Catalog, Marketplace, Publisher or local imports. Record their exact types, download URLs and digests in `packages` and sign the Realm Profile. A local Realm stores the selection on the device. When opening a networked instance, use its [signed Realm Profile](../../../actr/protocols/realm-profile.md#6-using-a-realm).
+Publishers distribute independently signed archives. When creating a Realm, choose the Service and Front from the Program Catalog, Marketplace, Publisher or local imports. Record their exact types, download URLs and digests in `packages` and sign the App Profile. A local Realm stores the selection on the device. When opening a networked instance, use its [signed App Profile](../../../actr/protocols/app-profile.md#6-using-a-realm).
 
 ## 4. Service and Front packages
 
@@ -83,7 +83,7 @@ Publishers distribute independently signed archives. When creating a Realm, choo
 
 Each `actr-package/2` archive declares one Actr type and one Workload. The Host checks each selected package's Workload Profile against its role and distribution policy. See [Actr Package](../../../actr/protocols/actr-package.zh.md).
 
-- **Service package.** `[workload]` selects the Service executable. The Realm Profile's resolved primary `packages[primary_package]`
+- **Service package.** `[workload]` selects the Service executable. The App Profile's resolved primary `packages[primary_package]`
   points to this archive. A Marketplace Service uses `actr.component/1`.
 - **Front package.** `[workload]` selects the Keel Guest under `keel.guest/1`.
   `[workload.keel]` names its runtime, capability manifest, and Keel contract.
@@ -264,7 +264,7 @@ The Privacy Declaration is a static allowlist and installation notice, not the a
 
 ### 8.1 Check order
 
-When opening an existing Realm, the client verifies the Realm Profile and fetches and verifies
+When opening an existing Realm, the client verifies the App Profile and fetches and verifies
 the selected Front archive. It checks the Front's `dependencies.service` against the signed Service
 reference and confirms the RPC contract with the authenticated Service during Attach. Deploying
 the Service or importing local packages requires verification of the selected archives and their
@@ -382,8 +382,8 @@ v1 upgrade:
 3. the old Service produces a migration snapshot;
 4. explicitly hand off the Workspace lease;
 5. the new Service imports and verifies;
-6. the user confirms the switch, after which a Realm Profile whose resolved primary selects the new Service archive is published via `publish_profile`;
-7. the old Service is archived after a rollback window; rolling back means publishing another Realm Profile, with a higher `sequence`, that points back at the old package.
+6. the user confirms the switch, after which an App Profile whose resolved primary selects the new Service archive is published via `publish_profile`;
+7. the old Service is archived after a rollback window; rolling back means publishing another App Profile, with a higher `sequence`, that points back at the old package.
 
 This avoids a mismatch between the version in an ActrId and the workload actually running, and keeps a failed rollback explainable.
 
@@ -421,6 +421,6 @@ Requirements:
 - atomic writes;
 - incomplete downloads are isolated;
 - cache metadata records the Publisher key and verification time;
-- Keep the accepted Realm Profile with its pinned archives for offline re-verification.
+- Keep the accepted App Profile with its pinned archives for offline re-verification.
 - a local instance can run offline from its pinned Service and Front packages under the offline policy.
 - expiry of Realm credentials/revocations is handled under offline security policy, and is not equivalent to package verification failure.

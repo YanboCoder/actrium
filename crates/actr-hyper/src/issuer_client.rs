@@ -381,7 +381,7 @@ impl RealmClientKey {
             .as_object_mut()
             .ok_or_else(|| HyperError::Config("signing payload must be an object".into()))?
             .remove("signature");
-        let payload = actr_protocol::realm_profile::jcs(&document);
+        let payload = actr_protocol::app_profile::jcs(&document);
         let signature = self
             .key
             .sign_payload(payload.as_bytes())
@@ -402,7 +402,7 @@ impl RealmClientKey {
         Ok(document)
     }
 
-    /// Load a key file written by `actr realm join`; it must be readable
+    /// Load a key file written by `actr app join`; it must be readable
     /// only by its owner ([`RealmClientKeyFile::read`]).
     pub fn load(path: &Path) -> HyperResult<Self> {
         let (file, key) = RealmClientKeyFile::read(path)

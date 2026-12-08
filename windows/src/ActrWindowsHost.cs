@@ -1,0 +1,214 @@
+using System.Text.Json;
+using System.Text;
+
+namespace Actrium.Windows;
+
+internal sealed class ActrWindowsHost(
+    Form owner, Control surface, VerifiedActrLaunch package, string profile, Func<bool> isActive,
+    Action<string> setTitle) : IDisposable
+{
+    private static readonly Dictionary<string, string> PermissionLabels = new()
+    {
+        ["host:clipboard.write"] = "write to the clipboard",
+        ["host:file-import.pick"] = "open the file picker",
+        ["host:file-export.save"] = "save a file",
+    };
+    private readonly SynchronizationContext ui = SynchronizationContext.Current
+        ?? throw new InvalidOperationException("The Windows Host requires the browser UI thread.");
+    private readonly Dictionary<string, string> grants = new();
+    private readonly ActrWindowsFiles files = new(owner, profile);
+    private ContextMenuStrip? menu;
+    private bool prompting;
+    private bool disposed;
+    private int revision = 1;
+
+    public bool Handles(string? method) => method is "permission.request" or "clipboard.write" or "menu.show"
+        or "file.pick" or "file.cached" or "file.save" or "asset.image" or "tab.title";
+
+    public Task<object?> ReceiveAsync(string method, JsonElement input, CancellationToken cancellation) =>
+        method == "asset.image"
+            ? ReadImageAsync(input, cancellation)
+            : OnUiAsync(() => DispatchAsync(method, input, cancellation), cancellation);
+
+    private async Task<object?> DispatchAsync(string method, JsonElement input, CancellationToken cancellation)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (method == "tab.title")
+        {
+            RequireCapability("host:tab.setTitle");
+            var title = ReadString(input, "title", 256, allowEmpty: true);
+            if (Encoding.UTF8.GetByteCount(title) > 256 || title.Any(char.IsControl))
+                throw new InvalidDataException("The ACTR tab title is invalid.");
+            setTitle(title);
+            return null;
+        }
+        RequireActive();
+        switch (method)
+        {
+            case "permission.request": return RequestGrant(input);
+            case "menu.show": return await ShowMenuAsync(input, cancellation);
+            case "clipboard.write":
+                RequireGrant("host:clipboard.write");
+                var text = ReadString(input, "text", 64 * 1024, allowEmpty: true);
+                if (text.Length == 0) Clipboard.Clear();
+                else Clipboard.SetText(text);
+                return null;
+            case "file.pick":
+                RequireGrant("host:file-import.pick");
+                return files.Pick(input, RequireActive);
+            case "file.cached":
+                return CachedFile(input);
+            case "file.save":
+                RequireGrant("host:file-export.save");
+                return files.Save(input, RequireActive);
+            default: throw new InvalidDataException("Unknown Windows Host operation.");
+        }
+    }
+
+    private async Task<object?> ReadImageAsync(JsonElement input, CancellationToken cancellation)
+    {
+        var relative = ReadString(input, "path", 1024);
+        if (relative.StartsWith("./", StringComparison.Ordinal)) relative = relative[2..];
+        var type = Path.GetExtension(relative).ToLowerInvariant() switch
+        {
+            ".png" => "png", ".jpg" or ".jpeg" => "jpeg", ".gif" => "gif", ".webp" => "webp", ".bmp" => "bmp",
+            _ => throw new InvalidDataException("Unsupported ACTR image asset format."),
+        };
+        var entryDirectory = Path.GetDirectoryName(package.Entry) ?? "";
+        var path = ActrPackageLoader.ResolveEntryPath(Path.Combine(package.ContentRoot, entryDirectory), relative);
+        await using var stream = File.OpenRead(path);
+        var size = stream.Length;
+        if (size is <= 0 or > 7 * 1024 * 1024)
+            throw new InvalidDataException("The ACTR image asset is empty or exceeds 7 MiB.");
+        var bytes = new byte[(int)size];
+        await stream.ReadExactlyAsync(bytes, cancellation);
+        return $"data:image/{type};base64,{Convert.ToBase64String(bytes)}";
+    }
+
+    private object RequestGrant(JsonElement input)
+    {
+        var capability = ReadString(input, "capability", 80);
+        RequireCapability(capability);
+        if (!PermissionLabels.TryGetValue(capability, out var label))
+            throw new InvalidDataException("The Windows Host cannot grant this capability.");
+        if (!grants.ContainsKey(capability))
+        {
+            if (prompting) throw new InvalidOperationException("Another ACTR permission prompt is open.");
+            prompting = true;
+            try
+            {
+                var answer = MessageBox.Show(owner, $"Allow {package.Title} to {label} in this tab?",
+                    "ACTR permission", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                RequireActive();
+                grants.Add(capability, answer == DialogResult.Yes ? "granted" : "denied");
+                revision++;
+            }
+            finally { prompting = false; }
+        }
+        return new { revision, grants = new Dictionary<string, string>(grants) };
+    }
+
+    private void RequireActive()
+    {
+        if (disposed || !isActive())
+            throw new InvalidOperationException("The Windows Host operation requires the active ACTR tab.");
+    }
+
+    private void RequireCapability(string capability)
+    {
+        var separator = capability.LastIndexOf('.');
+        if (!package.Declares(capability) && (separator < 0 || !package.Declares(capability[..separator])))
+            throw new InvalidOperationException("This Windows Host capability was not declared by the signed Front.");
+    }
+
+    private void RequireGrant(string capability)
+    {
+        RequireCapability(capability);
+        if (grants.GetValueOrDefault(capability) != "granted")
+            throw new InvalidOperationException("This Windows Host capability was not granted for this tab.");
+    }
+
+    private object? CachedFile(JsonElement input)
+    {
+        var action = ReadString(input, "action", 8);
+        RequireGrant("host:file-import.pick");
+        if (action == "preview") RequireCapability("host:file-import.openPreview");
+        if (action == "release") RequireCapability("host:file-import.release");
+        return files.Cached(action, ReadString(input, "fileId", 40));
+    }
+
+    private async Task<object?> ShowMenuAsync(JsonElement input, CancellationToken cancellation)
+    {
+        if (menu is not null) throw new InvalidOperationException("An ACTR menu is already open.");
+        using var popup = new ContextMenuStrip();
+        var choice = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var items = input.GetProperty("items");
+        if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() is < 1 or > 128)
+            throw new InvalidDataException("Invalid ACTR menu items.");
+        var selected = input.TryGetProperty("selectedValue", out var selection) ? selection.GetString() : null;
+        foreach (var item in items.EnumerateArray())
+        {
+            var value = ReadString(item, "value", 1024, allowEmpty: true);
+            var label = ReadString(item, "label", 1024, allowEmpty: true).Replace("&", "&&");
+            var entry = new ToolStripMenuItem(label) { Enabled = !ReadOptionalBool(item, "disabled"), Checked = value == selected };
+            entry.Click += (_, _) => choice.TrySetResult(value);
+            popup.Items.Add(entry);
+        }
+        var anchor = input.GetProperty("anchor");
+        var scale = surface.DeviceDpi / 96.0;
+        var x = ReadCoordinate(anchor, "x", surface.Width / scale);
+        var y = ReadCoordinate(anchor, "y", surface.Height / scale);
+        var height = ReadCoordinate(anchor, "height", surface.Height / scale);
+        popup.Closed += (_, _) => ui.Post(_ => choice.TrySetResult(null), null);
+        menu = popup;
+        try
+        {
+            popup.Show(surface, new Point((int)(x * scale), Math.Min(surface.Height, (int)((y + height) * scale))));
+            return await choice.Task.WaitAsync(cancellation);
+        }
+        finally { menu = null; }
+    }
+
+    private static double ReadCoordinate(JsonElement input, string name, double upperBound)
+    {
+        var value = input.GetProperty(name).GetDouble();
+        if (!double.IsFinite(value)) throw new InvalidDataException("Invalid ACTR menu anchor.");
+        return Math.Clamp(value, 0, Math.Max(upperBound, 0));
+    }
+
+    private async Task<object?> OnUiAsync(Func<Task<object?>> operation, CancellationToken cancellation)
+    {
+        var completion = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(async _ =>
+        {
+            try
+            {
+                cancellation.ThrowIfCancellationRequested();
+                completion.TrySetResult(await operation());
+            }
+            catch (Exception error) { completion.TrySetException(error); }
+        }, null);
+        return await completion.Task.WaitAsync(cancellation).ConfigureAwait(false);
+    }
+
+    public void Deactivate() => menu?.Close();
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        try { Deactivate(); }
+        finally { files.Dispose(); }
+    }
+
+    internal static string ReadString(JsonElement input, string name, int limit, bool allowEmpty = false)
+    {
+        if (!input.TryGetProperty(name, out var field) || field.ValueKind != JsonValueKind.String
+            || field.GetString() is not { } text || text.Length > limit || (!allowEmpty && text.Length == 0))
+            throw new InvalidDataException($"Invalid Windows Host argument: {name}.");
+        return text;
+    }
+
+    internal static bool ReadOptionalBool(JsonElement input, string name) =>
+        input.TryGetProperty(name, out var field) && field.GetBoolean();
+}

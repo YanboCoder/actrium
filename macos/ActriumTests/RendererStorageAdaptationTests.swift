@@ -11,7 +11,7 @@ struct RendererStorageAdaptationTests {
         let suite = "storage-first-enrollment-\(UUID().uuidString)"
         let preferences = try #require(UserDefaults(suiteName: suite))
         defer { preferences.removePersistentDomain(forName: suite) }
-        _ = try RealmProfileStore.acceptPublisher(
+        _ = try AppProfileStore.acceptPublisher(
             body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example", preferences: preferences
         )
         let core = GuestLocalStorage(path: ":memory:")
@@ -19,7 +19,7 @@ struct RendererStorageAdaptationTests {
         let oldOrigin = "signed:\(key):publisher.example/counter"
         try core.setItem(origin: oldOrigin, key: "theme", value: "dark")
         let database = GuestStorageDatabase(database: core)
-        let profile = try await RealmProfileStore.acceptPublisher(
+        let profile = try await AppProfileStore.acceptPublisher(
             body: PublisherStorageFixture.profile(rotated: true), domain: "publisher.example",
             preferences: preferences, database: database
         )
@@ -39,21 +39,21 @@ struct RendererStorageAdaptationTests {
         let preferences = try #require(UserDefaults(suiteName: suite))
         defer { preferences.removePersistentDomain(forName: suite) }
         let body = try PublisherStorageFixture.profile(rotated: false)
-        _ = try RealmProfileStore.acceptPublisher(body: body, domain: "publisher.example", preferences: preferences)
+        _ = try AppProfileStore.acceptPublisher(body: body, domain: "publisher.example", preferences: preferences)
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         do {
-            _ = try await RealmProfileStore.acceptPublisher(
+            _ = try await AppProfileStore.acceptPublisher(
                 body: PublisherStorageFixture.profile(rotated: true, chained: false),
                 domain: "publisher.example", preferences: preferences, database: database
             )
             Issue.record("Storage enrollment discarded existing Host trust.")
         } catch GuestLocalStorageError.IdentityChanged { }
-        let profile = try await RealmProfileStore.acceptPublisher(
+        let profile = try await AppProfileStore.acceptPublisher(
             body: body, domain: "publisher.example", preferences: preferences, database: database
         )
         #expect(profile.storageIdentity != nil)
         let key = try #require(profile.packageSigningKeys.first)
-        try await RealmProfileStore.requirePublisherKey(
+        try await AppProfileStore.requirePublisherKey(
             try #require(Data(base64Encoded: key.publicKeyBase64)),
             domain: profile.domain, database: database
         )
@@ -65,7 +65,7 @@ struct RendererStorageAdaptationTests {
         defer { preferences.removePersistentDomain(forName: suite) }
         preferences.set(["body": "broken"], forKey: "actr.acceptedPublisherProfile.publisher.example")
         do {
-            _ = try await RealmProfileStore.acceptPublisher(
+            _ = try await AppProfileStore.acceptPublisher(
                 body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example",
                 preferences: preferences, database: GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
             )
@@ -83,13 +83,13 @@ struct RendererStorageAdaptationTests {
         ).pinsJson
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         do {
-            _ = try await RealmProfileStore.acceptPublisher(
+            _ = try await AppProfileStore.acceptPublisher(
                 body: PublisherStorageFixture.profile(rotated: true, chained: false),
                 domain: "publisher.example", preferences: preferences, database: database, fallbackPins: { pins }
             )
             Issue.record("Storage enrollment discarded durable Publisher trust.")
         } catch GuestLocalStorageError.IdentityChanged { }
-        let profile = try await RealmProfileStore.acceptPublisher(
+        let profile = try await AppProfileStore.acceptPublisher(
             body: PublisherStorageFixture.profile(rotated: true), domain: "publisher.example",
             preferences: preferences, database: database, fallbackPins: { pins }
         )

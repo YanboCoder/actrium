@@ -1,5 +1,5 @@
 use super::*;
-use actr_protocol::realm_profile::sign_document;
+use actr_protocol::app_profile::sign_document;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use ed25519_dalek::SigningKey;
 use loran_publisher_registry::{PublisherRegistryManager, model::Publisher};

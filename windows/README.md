@@ -33,20 +33,18 @@ Native Windows WebView2 browser shell for Actrium.
   blocking toggle state.
 - `src/BrowserBookmarkStore.cs` owns Windows-local browser bookmark snapshots for
   explicit page bookmarks, backed by the shared browser SQLite schema.
-- `src/BrowserBookmarksDocumentPolicy.cs` owns safe generated bookmarks-page
-  HTML plus in-page filtering and remove controls for the local
-  `actro://bookmarks` document.
+- `src/BrowserBookmarksDocumentPolicy.cs` generates the `about:bookmarks` list
+  with controls to open and remove bookmarks.
 - `src/BrowserLocalListDocumentPolicy.cs` owns shared generated-list chrome for
-  Windows-local pages that need safe rows, filtering, and remove controls.
+  the Windows history and bookmarks pages.
 - `src/BrowserHistoryStore.cs` owns Windows-local browser history snapshots for
   successful non-private external navigations, backed by the shared browser
   SQLite schema.
 - `src/BrowserStorageDatabase.cs` adapts the Rust-owned `actro_browser.db`
   schema and repository SQL to Windows through `Microsoft.Data.Sqlite`, including
   one-time import from the older JSON files.
-- `src/BrowserHistoryDocumentPolicy.cs` owns safe generated history-page HTML
-  plus in-page filtering and remove controls for the local `actro://history`
-  document.
+- `src/BrowserHistoryDocumentPolicy.cs` generates `about:history` with visits
+  grouped by local date and 200 entries per page.
 - `src/BrowserMenuCommand.cs`, `src/BrowserMenuModel.cs` and
   `src/BrowserAppMenu.cs` own the compact application menu (Chrome/Edge
   three-dot style): the command enum, the menu tree with shortcuts and aliases
@@ -84,14 +82,12 @@ Native Windows WebView2 browser shell for Actrium.
   failure status text and recoverable-tab reload classification.
 - `src/BrowserClosedTabStack.cs` owns Windows-local last-closed-tab state for
   `Ctrl+Shift+T` reopening.
-- `src/BrowserSidebarLayoutPolicy.cs` owns the vertical sidebar width clamp,
-  collapse threshold, and DPI scaling rules.
-- `src/BrowserTabSidebar.cs` owns the vertical tab sidebar: new tab, select
-  tab, close tab, favicon/letter-avatar rendering, and tab title/loading
-  state rendering.
-- `src/BrowserToolbar.cs` owns the first Windows browser chrome: address entry,
-  back, forward, reload/stop, home, address focus, loading/status display, and
-  link-hover status text.
+- `src/BrowserToolbarLayoutPolicy.cs` computes top-tab widths, scroll position
+  and drag insertion.
+- `src/BrowserTabStrip.cs` shows tabs horizontally and handles selection,
+  scrolling, drag ordering and tab context menus.
+- `src/BrowserToolbar.cs` puts navigation and address entry in the selected
+  tab, with New Tab, Tab Overview and the Windows app menu at the right.
 - `src/BrowserZoomPolicy.cs` owns Windows-local WebView2 zoom bounds, step
   behavior, command availability, and zoom percentage text.
 - `src/MainForm.cs` owns tab shortcut routing, WebView2 full-screen element
@@ -234,12 +230,10 @@ WebView2 wrapper so it can be tested without launching WebView2. Do not push tab
 routing, page navigation, WebView lifecycle, or high-volume UI events through
 Rust just to centralize them.
 
-The native home page is Windows-owned. `BrowserHomeDocumentPolicy` builds the
-generated `actro://home` HTML and safely renders the ActriumCore availability
-summary before the page requests the host bridge for live status. `MainForm` only
-decides when to show that document. This keeps start-page UX and WebView2
-document rendering in the shell; Rust only provides stable core metadata through
-`ActriumCore.cs`.
+Windows opens its Start Page at `about:blank` with an empty address field
+when there is no session to restore or when the user opens a new tab.
+`BrowserHomeDocumentPolicy` builds the generated document from local favorites
+and recent visits. Previously saved `actro://home` tabs open the same Start Page.
 
 The toolbar, main menu, and WebView navigation loop are Windows-owned. They keep
 address entry, back/forward history, reload/stop, home navigation, page zoom,
@@ -268,8 +262,8 @@ Browser history is Windows-owned in this first slice. `MainForm` records
 successful non-private external navigations and handles the generated page's
 remove action, `BrowserHistoryStore` persists through `BrowserStorageDatabase`
 into the Rust-owned `actro_browser.db` schema, and
-`BrowserHistoryDocumentPolicy` renders the generated `actro://history` page with
-local filtering through `BrowserLocalListDocumentPolicy`. Older
+`BrowserHistoryDocumentPolicy` renders `about:history` through
+`BrowserLocalListDocumentPolicy`. Older
 `browser-history.json` files are imported once. WebView2 event timing,
 private-window rules, generated document routing, and host-bridge action
 dispatch stay in the Windows shell.
@@ -278,10 +272,10 @@ Browser bookmarks are Windows-owned in this first slice too. `MainForm` handles
 the explicit bookmark/unbookmark command and the generated page's remove action,
 `BrowserBookmarkStore` persists through `BrowserStorageDatabase` into the
 Rust-owned `actro_browser.db` schema, and `BrowserBookmarksDocumentPolicy`
-renders the generated `actro://bookmarks` page. Older `browser-bookmarks.json`
-files are imported once. Menu routing, bookmark-page filtering/rendering through
-`BrowserLocalListDocumentPolicy`, host-bridge action dispatch, and active-tab
-checked state stay in the Windows shell.
+renders `about:bookmarks`. Older `browser-bookmarks.json` files are imported
+once. The History and Bookmarks commands select an existing system tab or open
+a new one. Entries open in a new tab. Legacy `actro://history` and
+`actro://bookmarks` addresses resolve to the corresponding `about:` pages.
 
 The navigation policy is also Windows-owned. It is extracted from `MainForm` so
 toolbar entry, local file opening, startup URLs, host-bridge navigation, and
@@ -329,7 +323,7 @@ opening the target through Windows' default protocol handler. Browser-internal o
 unsafe schemes such as `javascript:`, `data:`, `blob:`, and `actro:` are never
 handed off.
 
-The tab sidebar is also Windows-owned. Each tab owns a separate WebView2 control
+The top tab strip is Windows-owned. Each tab owns a separate WebView2 control
 and host message bridge; selecting a tab swaps the active WebView host, closing
 the last tab creates a fresh home tab, `Ctrl+Shift+T` reopens the last closed
 tab from a Windows-local stack, File > Duplicate Tab opens the active tab's
@@ -399,7 +393,7 @@ WebView2 and browser full-screen are Windows-owned. `MainForm` listens for
 and keeps page full-screen separate from user-requested browser full-screen.
 Both modes share the same WinForms chrome transition: browser chrome is hidden
 while full-screen is active, then the previous border, window state, topmost
-state, toolbar, tab sidebar, menu, and find bar are restored when neither mode is
+state, toolbar, menu, and find bar are restored when neither mode is
 active. `Esc` requests the document to leave page full-screen first, or exits browser
 full-screen when the page is not full-screen. This is local window orchestration
 and should not move into Rust.

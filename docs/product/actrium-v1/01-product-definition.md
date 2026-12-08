@@ -99,7 +99,7 @@ Provides program discovery, categorization, review, risk labeling and revocation
 
 ### 4.6 Realm and network
 
-> As a user, I don't need to manually fill in signaling and TURN addresses; Actrium selects endpoints and short-lived credentials based on a Realm Profile signed by a trusted Realm signing key, while showing me the current instance's Realm, its domain and connection status.
+> As a user, I don't need to manually fill in signaling and TURN addresses; Actrium selects endpoints and short-lived credentials based on an App Profile signed by a trusted Realm signing key, while showing me the current instance's Realm, its domain and connection status.
 
 ### 4.7 Multi-Actr privacy state
 
@@ -127,7 +127,7 @@ UI-only programs also use the minimal Service the platform provides, instead of 
 ### G-03: Make addresses readable, copyable and recoverable
 
 - The Realm link `actr://<Realm domain>/<realm_id>` answers "which instance", i.e. where to verify and address it;
-- the signed Realm Profile selects the Service and Front for this instance.
+- the signed App Profile selects the Service and Front for this instance.
 - the address carries no secrets.
 
 ### G-04: Reuse the mature security infrastructure of the Web
@@ -204,7 +204,7 @@ A controlled node cannot offset another unknown or uncontrolled node; lacking ev
 - a fixed Native Front Host + Keel JS Guest;
 - local Service create, stop, start, connect, trash and permanent deletion;
 - Workspace binding;
-- the Realm signing key, per-instance Realms and their Realm Profiles, identity, signaling and short-lived TURN credentials;
+- the Realm signing key, per-instance Realms and their App Profiles, identity, signaling and short-lived TURN credentials;
 - `ActrAssurance` / `ApplicationAssurance`, the unrooted dependency graph, weakest-link aggregation and `Ready` display;
 - permissions, quotas, audit and error pages;
 - local development sources.

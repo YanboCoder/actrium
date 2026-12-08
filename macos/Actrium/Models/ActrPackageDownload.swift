@@ -69,14 +69,14 @@ struct ActivePackageDownload: Identifiable {
 }
 
 /// Notice shown when the user enters a formal `actr://` address.
-/// Realm Profile resolution (04 §3 open flow) is not wired yet in the prototype,
+/// App Profile resolution (04 §3 open flow) is not wired yet in the prototype,
 /// so the address cannot be opened; the notice tells the user what to do instead.
 struct ActrUriNotice: Identifiable {
     let id = UUID()
     let uri: String
     let domain: String
     /// Optional failure detail (e.g. local instance not found); when nil the
-    /// sheet explains the pending formal Realm Profile resolution.
+    /// sheet explains the pending formal App Profile resolution.
     var detail: String? = nil
 }
 

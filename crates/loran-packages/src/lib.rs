@@ -1,7 +1,7 @@
 //! Content-addressed `.actr` artifact hosting for Loran.
 //!
 //! This component is a plain static download service. Each configured `.actr`
-//! file is served by its SHA-256 digest, so a Realm Profile `package.href` may
+//! file is served by its SHA-256 digest, so an App Profile `package.href` may
 //! point at it. It does not resolve URI targets and is not advertised in the
 //! authority descriptor.
 

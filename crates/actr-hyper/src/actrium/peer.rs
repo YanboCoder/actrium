@@ -36,7 +36,7 @@ use super::metadata;
 use super::service::{PendingCall, PendingCallGuard, Shared as PeerShared, TakeoverPayload};
 use crate::actr_ref::ActrRef;
 use crate::outbound::PeerGate;
-use crate::transport::{PeerTransport, RpcDeadline, VerifiedPeerContext};
+use crate::transport::{ConnType, PeerTransport, RpcDeadline, VerifiedPeerContext};
 
 const SESSION_RPC_TIMEOUT_MS: i64 = 30_000;
 /// Resume runs before the next business request, which may race the verified
@@ -44,6 +44,13 @@ const SESSION_RPC_TIMEOUT_MS: i64 = 30_000;
 /// the request the moment the old channel disappears.
 const CHANNEL_RECOVERY_TIMEOUT: Duration = Duration::from_secs(30);
 const CHANNEL_RECOVERY_POLL: Duration = Duration::from_millis(200);
+/// Open the lease-migration window this far ahead of the lease deadline. RTC
+/// rotation starts 60 seconds before the channel credential expires, so the
+/// window has to open earlier for the replacement to be authenticated when we
+/// look for it.
+const LEASE_MIGRATION_LEAD_SECS: u64 = 90;
+/// Re-check for the authenticated replacement inside the migration window.
+const LEASE_MIGRATION_POLL: Duration = Duration::from_secs(1);
 
 fn now_secs() -> u64 {
     SystemTime::now()
@@ -85,9 +92,12 @@ impl PeerRuntime {
         }
     }
 
-    /// Connect to the peer and return the verified channel view. Legacy wires
-    /// never produce a context, so Attach cannot silently downgrade.
-    async fn verified_context(&self, service: &ActrId) -> ActrResult<Arc<VerifiedPeerContext>> {
+    /// Connect to the peer and return its verified channel context.
+    async fn verified_context(
+        &self,
+        service: &ActrId,
+        required: Option<ConnType>,
+    ) -> ActrResult<(ConnType, Arc<VerifiedPeerContext>)> {
         let transport = self
             .transport
             .get_or_create_transport(&Dest::Peer(service.clone()))
@@ -95,12 +105,47 @@ impl PeerRuntime {
             .map_err(|error| {
                 ActrError::Unavailable(format!("Actrium peer connection failed: {error}"))
             })?;
-        transport.verified_peer_context().await.ok_or_else(|| {
+        transport.verified_peer_context(required).await.ok_or_else(|| {
             ActrError::PermissionDenied(
                 "the peer has no verified Actr channel; Actrium Attach requires mutual authentication"
                     .to_string(),
             )
         })
+    }
+
+    /// A rebuilt peer transport becomes usable asynchronously. Resume waits
+    /// for that verified channel (bounded) so the request that triggered
+    /// recovery is not rejected by the handshake still being in flight.
+    async fn wait_for_verified_context(
+        &self,
+        service: &ActrId,
+        required: Option<ConnType>,
+    ) -> ActrResult<(ConnType, Arc<VerifiedPeerContext>)> {
+        let deadline = tokio::time::Instant::now() + CHANNEL_RECOVERY_TIMEOUT;
+        loop {
+            match self.verified_context(service, required).await {
+                Ok(channel) => return Ok(channel),
+                Err(error)
+                    if Self::channel_is_recovering(&error)
+                        && tokio::time::Instant::now() < deadline =>
+                {
+                    crate::timer::sleep(
+                        crate::timer::ids::ACTRIUM_SESSION_CHANNEL_RECOVERY,
+                        CHANNEL_RECOVERY_POLL,
+                    )
+                    .await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn channel_is_recovering(error: &ActrError) -> bool {
+        match error {
+            ActrError::Unavailable(_) => true,
+            ActrError::PermissionDenied(message) => message.contains("no verified Actr channel"),
+            _ => false,
+        }
     }
 }
 
@@ -126,7 +171,10 @@ pub struct ActriumPeerSession {
     params: ActriumAttachParams,
     actr_signing_key: ed25519_dalek::SigningKey,
     state: Mutex<SessionState>,
+    session_transport: ConnType,
+    lease_transition: Mutex<()>,
     heartbeat: Mutex<Option<JoinHandle<()>>>,
+    lease_migration: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl ActriumPeerSession {
@@ -136,6 +184,11 @@ impl ActriumPeerSession {
 
     pub async fn lease_epoch(&self) -> u64 {
         self.state.lock().await.lease_epoch
+    }
+
+    #[cfg(feature = "test-utils")]
+    pub async fn lease_expiry_for_test(&self) -> u64 {
+        self.state.lock().await.expires_at_epoch_secs
     }
 
     fn envelope(method: &str, payload: Vec<u8>) -> ActrResult<RpcEnvelope> {
@@ -153,25 +206,30 @@ impl ActriumPeerSession {
         &self,
         method: &str,
         request: &Req,
+        channel: &Arc<VerifiedPeerContext>,
     ) -> ActrResult<Resp> {
         let payload = serde_json::to_vec(request)
             .map_err(|error| ActrError::Internal(format!("session encoding failed: {error}")))?;
-        let response = self.session_rpc_bytes(method, payload).await?;
+        let response = self.session_rpc_bytes(method, payload, channel).await?;
         serde_json::from_slice(&response)
             .map_err(|error| ActrError::Internal(format!("invalid session response: {error}")))
     }
 
-    async fn session_rpc_bytes(&self, method: &str, payload: Vec<u8>) -> ActrResult<Bytes> {
-        let envelope = Self::envelope(method, payload)?;
+    async fn session_rpc_bytes(
+        &self,
+        method: &str,
+        payload: Vec<u8>,
+        channel: &Arc<VerifiedPeerContext>,
+    ) -> ActrResult<Bytes> {
+        let mut envelope = Self::envelope(method, payload)?;
+        envelope.metadata.push(MetadataEntry {
+            key: metadata::CHANNEL_ID.into(),
+            value: channel.channel_id.clone(),
+        });
         let deadline = RpcDeadline::from_timeout_ms(envelope.timeout_ms)?;
         self.runtime
             .gate
-            .send_request_with_type_until(
-                &self.service,
-                PayloadType::RpcReliable,
-                envelope,
-                deadline,
-            )
+            .send_request_on_verified_channel(&self.service, envelope, deadline, channel.clone())
             .await
     }
 
@@ -236,37 +294,6 @@ impl ActriumPeerSession {
         }
     }
 
-    /// A rebuilt peer transport becomes usable asynchronously. Resume waits
-    /// for that verified channel (bounded) so the request that triggered
-    /// recovery is not rejected by the handshake still being in flight.
-    async fn channel_after_reconnect(&self) -> ActrResult<Arc<VerifiedPeerContext>> {
-        let deadline = tokio::time::Instant::now() + CHANNEL_RECOVERY_TIMEOUT;
-        loop {
-            match self.runtime.verified_context(&self.service).await {
-                Ok(channel) => return Ok(channel),
-                Err(error)
-                    if Self::channel_is_recovering(&error)
-                        && tokio::time::Instant::now() < deadline =>
-                {
-                    crate::timer::sleep(
-                        crate::timer::ids::ACTRIUM_SESSION_CHANNEL_RECOVERY,
-                        CHANNEL_RECOVERY_POLL,
-                    )
-                    .await;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-    }
-
-    fn channel_is_recovering(error: &ActrError) -> bool {
-        match error {
-            ActrError::Unavailable(_) => true,
-            ActrError::PermissionDenied(message) => message.contains("no verified Actr channel"),
-            _ => false,
-        }
-    }
-
     async fn start_heartbeat(self: &Arc<Self>, interval_ms: u32) {
         let interval = Duration::from_millis(u64::from(interval_ms.max(1)));
         let weak = Arc::downgrade(self);
@@ -281,15 +308,18 @@ impl ActriumPeerSession {
                 let Some(session) = weak.upgrade() else {
                     break;
                 };
-                let request = {
+                let (request, channel) = {
                     let state = session.state.lock().await;
-                    HeartbeatRequest {
-                        session_id: state.session_id.clone(),
-                        lease_epoch: state.lease_epoch,
-                    }
+                    (
+                        HeartbeatRequest {
+                            session_id: state.session_id.clone(),
+                            lease_epoch: state.lease_epoch,
+                        },
+                        state.channel.clone(),
+                    )
                 };
                 match session
-                    .session_rpc::<_, HeartbeatOutcome>("Heartbeat", &request)
+                    .session_rpc::<_, HeartbeatOutcome>("Heartbeat", &request, &channel)
                     .await
                 {
                     Ok(outcome) => {
@@ -305,6 +335,14 @@ impl ActriumPeerSession {
                     Err(error) => {
                         let message = error.to_string();
                         tracing::warn!(error = %message, "Actrium session heartbeat failed");
+                        if message.contains("ChannelExpired") {
+                            match session.resume().await {
+                                Ok(()) => continue,
+                                Err(error) => {
+                                    tracing::warn!(error = %error, "Actrium session rollover failed");
+                                }
+                            }
+                        }
                         if message.contains("SessionExpired")
                             || message.contains("SessionEpochMismatch")
                             || message.contains("ChannelExpired")
@@ -331,7 +369,7 @@ impl ActriumPeerSession {
         kind: MessageKind,
         payload: Vec<u8>,
         timeout: Duration,
-    ) -> ActrResult<(RpcEnvelope, PendingCall)> {
+    ) -> ActrResult<(RpcEnvelope, PendingCall, Arc<VerifiedPeerContext>)> {
         let state = self.state.lock().await.clone();
         let now = now_secs();
         Self::ensure_usable(&state, now)?;
@@ -374,6 +412,7 @@ impl ActriumPeerSession {
                 ..Default::default()
             },
             pending,
+            state.channel,
         ))
     }
 
@@ -386,7 +425,7 @@ impl ActriumPeerSession {
         payload: Vec<u8>,
         timeout: Duration,
     ) -> ActrResult<Vec<u8>> {
-        let (envelope, pending) = self
+        let (envelope, pending, channel) = self
             .business_envelope(route, capability, MessageKind::Request, payload, timeout)
             .await?;
         let request_id = envelope.request_id.clone();
@@ -394,12 +433,7 @@ impl ActriumPeerSession {
         let _pending = PendingCallGuard::new(self.runtime.shared.clone(), request_id, pending);
         self.runtime
             .gate
-            .send_request_with_type_until(
-                &self.service,
-                PayloadType::RpcReliable,
-                envelope,
-                deadline,
-            )
+            .send_request_on_verified_channel(&self.service, envelope, deadline, channel)
             .await
             .map(|bytes| bytes.to_vec())
     }
@@ -407,7 +441,7 @@ impl ActriumPeerSession {
     /// Fire-and-forget tell with a session-signed request. No response proof
     /// exists for tells; the Service enforces the same Guard admission.
     pub async fn tell(&self, route: &str, capability: &str, payload: Vec<u8>) -> ActrResult<()> {
-        let (envelope, _pending) = self
+        let (envelope, _pending, _) = self
             .business_envelope(
                 route,
                 capability,
@@ -498,10 +532,20 @@ impl ActriumPeerSession {
     /// Resume the lease over a freshly authenticated channel after a
     /// reconnect. No-op when the current channel generation is unchanged.
     pub async fn resume(&self) -> ActrResult<()> {
+        Self::ensure_usable(&self.state.lock().await.clone(), now_secs())?;
+        // Wait for the replacement *outside* the lease transition. This can
+        // take the whole recovery window, and `detach` must not queue behind a
+        // background migration while it does.
+        let (_, channel) = self
+            .runtime
+            .wait_for_verified_context(&self.service, Some(self.session_transport))
+            .await?;
+        let _transition = self.lease_transition.lock().await;
+        // Revalidate now that the transition is held: the lease may have
+        // expired, or already moved onto this channel, during the wait.
         let previous = self.state.lock().await.clone();
         Self::ensure_usable(&previous, now_secs())?;
-        let channel = self.channel_after_reconnect().await?;
-        if previous.channel.channel_id == channel.channel_id {
+        if previous.channel == channel {
             return Ok(());
         }
         let mut request = ResumeRequest {
@@ -512,7 +556,7 @@ impl ActriumPeerSession {
             session_proof: Vec::new(),
         };
         request.session_proof = resume_proof(previous.secret.as_bytes(), &request);
-        let response: AttachResponse = self.session_rpc("Resume", &request).await?;
+        let response: AttachResponse = self.session_rpc("Resume", &request, &channel).await?;
         let secret = self.verify_response(&response, &resume_digest(&request), &channel)?;
         *self.state.lock().await = SessionState {
             session_id: response.session_id.clone(),
@@ -529,7 +573,11 @@ impl ActriumPeerSession {
     /// authorized by the Service's takeover policy; the proof binds the old
     /// lease to the complete new Attach request.
     pub async fn takeover(self: &Arc<Self>, session_id: &str, lease_epoch: u64) -> ActrResult<()> {
-        let channel = self.runtime.verified_context(&self.service).await?;
+        let _transition = self.lease_transition.lock().await;
+        let (_, channel) = self
+            .runtime
+            .wait_for_verified_context(&self.service, Some(self.session_transport))
+            .await?;
         let mut attach = self.attach_request(&channel);
         sign_attach_request(&mut attach, &self.actr_signing_key);
         let request_digest = attach_request_digest(&attach);
@@ -546,7 +594,7 @@ impl ActriumPeerSession {
             .to_bytes()
             .to_vec();
         let response: AttachResponse = self
-            .session_rpc("Takeover", &TakeoverPayload { takeover, attach })
+            .session_rpc("Takeover", &TakeoverPayload { takeover, attach }, &channel)
             .await?;
         let secret = self.verify_response(&response, &request_digest, &channel)?;
         *self.state.lock().await = SessionState {
@@ -569,20 +617,108 @@ impl ActriumPeerSession {
         self.start_heartbeat(interval_ms).await;
     }
 
+    /// Move the lease onto the authenticated replacement channel *before* the
+    /// old one expires, rather than waiting for a heartbeat to come back with
+    /// `ChannelExpired`.
+    ///
+    /// The heartbeat alone cannot guarantee this: with a 300-second
+    /// certificate, rotation starts around second 240, and a 180-second
+    /// heartbeat would only notice the retired channel around second 360 — by
+    /// which time the old lease has expired and `resume` refuses it, forcing a
+    /// fresh Attach. `resume` is a no-op while the channel is unchanged, so
+    /// polling inside this window costs nothing until there is a replacement
+    /// to migrate to.
+    /// One migration attempt inside the window. Waiting for the replacement
+    /// needs only the runtime and the peer identity, and neither owns the
+    /// lease, so a caller dropping the last session handle during that wait
+    /// abandons the lease instead of having this worker extend it once the
+    /// replacement authenticates. Returns false once the session is gone.
+    async fn migrate_lease_when_ready(
+        weak: &std::sync::Weak<Self>,
+        runtime: &Arc<PeerRuntime>,
+        service: &ActrId,
+        transport: ConnType,
+    ) -> bool {
+        let replacement = runtime
+            .wait_for_verified_context(service, Some(transport))
+            .await;
+        let Some(session) = weak.upgrade() else {
+            return false;
+        };
+        if replacement.is_ok() {
+            if let Err(error) = session.resume().await {
+                tracing::debug!(error = %error, "Actrium lease migration is not ready yet");
+            }
+        }
+        true
+    }
+
+    async fn start_lease_migration(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        let runtime = self.runtime.clone();
+        let service = self.service.clone();
+        let transport = self.session_transport;
+        let handle = tokio::spawn(async move {
+            loop {
+                // Hold the session only for this state read. Neither the
+                // timer wait nor the channel recovery wait below may keep it
+                // alive after the caller dropped its last handle.
+                let (expires_at, recovery_required) = {
+                    let Some(session) = weak.upgrade() else {
+                        break;
+                    };
+                    let state = session.state.lock().await;
+                    (state.expires_at_epoch_secs, state.recovery_required)
+                };
+                if recovery_required {
+                    // The heartbeat gave up on this session; the caller
+                    // re-Attaches instead of migrating a dead lease.
+                    return;
+                }
+                let now = now_secs();
+                let window_opens_at = expires_at.saturating_sub(LEASE_MIGRATION_LEAD_SECS);
+                let delay = if now >= expires_at {
+                    // Expired but not yet abandoned: the heartbeat's recovery
+                    // path owns the deadline, so just re-check shortly.
+                    LEASE_MIGRATION_POLL
+                } else if now < window_opens_at {
+                    Duration::from_secs(window_opens_at - now)
+                } else {
+                    // Inside the window: migrate as soon as the replacement
+                    // authenticates, whatever the heartbeat interval is.
+                    if !Self::migrate_lease_when_ready(&weak, &runtime, &service, transport).await {
+                        break;
+                    }
+                    LEASE_MIGRATION_POLL
+                };
+                crate::timer::sleep(crate::timer::ids::ACTRIUM_SESSION_LEASE_MIGRATION, delay)
+                    .await;
+            }
+        });
+        *self.lease_migration.lock().await = Some(handle);
+    }
+
     /// Release the lease immediately and stop the heartbeat.
     pub async fn detach(&self) -> ActrResult<()> {
-        let request = {
+        let _transition = self.lease_transition.lock().await;
+        let (request, channel) = {
             let state = self.state.lock().await;
-            DetachRequest {
-                session_id: state.session_id.clone(),
-                lease_epoch: state.lease_epoch,
-            }
+            (
+                DetachRequest {
+                    session_id: state.session_id.clone(),
+                    lease_epoch: state.lease_epoch,
+                },
+                state.channel.clone(),
+            )
         };
         let payload = serde_json::to_vec(&request)
             .map_err(|error| ActrError::Internal(format!("session encoding failed: {error}")))?;
-        self.session_rpc_bytes("Detach", payload).await?;
+        self.session_rpc_bytes("Detach", payload, &channel).await?;
         self.state.lock().await.recovery_required = true;
         if let Some(handle) = self.heartbeat.lock().await.take() {
+            handle.abort();
+        }
+        if let Some(handle) = self.lease_migration.lock().await.take() {
             handle.abort();
         }
         Ok(())
@@ -595,12 +731,34 @@ impl ActrRef {
         self.app_context().await.unregister_stream(stream_id).await
     }
 
-    /// Connect to a peer Service over the verified Actr channel and Attach.
+    /// Attach over the preferred verified Actr channel. The session keeps
+    /// its selected transport when resuming after a reconnect.
     /// Requires `Node<Attached>::with_actrium_service` before registration.
     pub async fn attach_actrium(
         &self,
         service: &ActrId,
         params: ActriumAttachParams,
+    ) -> ActrResult<Arc<ActriumPeerSession>> {
+        self.attach_actrium_on_transport(service, params, None)
+            .await
+    }
+
+    /// Attach over an authenticated WebRTC connection (direct ICE or TURN).
+    /// Resume and takeover on this session also require a verified WebRTC wire.
+    pub async fn attach_actrium_over_webrtc(
+        &self,
+        service: &ActrId,
+        params: ActriumAttachParams,
+    ) -> ActrResult<Arc<ActriumPeerSession>> {
+        self.attach_actrium_on_transport(service, params, Some(ConnType::WebRTC))
+            .await
+    }
+
+    async fn attach_actrium_on_transport(
+        &self,
+        service: &ActrId,
+        params: ActriumAttachParams,
+        required_transport: Option<ConnType>,
     ) -> ActrResult<Arc<ActriumPeerSession>> {
         let runtime = self.shared.peer_runtime.clone().ok_or_else(|| {
             ActrError::InvalidArgument(
@@ -608,7 +766,9 @@ impl ActrRef {
                     .to_string(),
             )
         })?;
-        let channel = runtime.verified_context(service).await?;
+        let (session_transport, channel) = runtime
+            .wait_for_verified_context(service, required_transport)
+            .await?;
         let actr_signing_key =
             ed25519_dalek::SigningKey::from_bytes(&self.shared.actr_signer.signing_key_bytes());
         let session = Arc::new(ActriumPeerSession {
@@ -626,11 +786,14 @@ impl ActrRef {
                 expires_at_epoch_secs: u64::MAX,
                 recovery_required: false,
             }),
+            session_transport,
+            lease_transition: Mutex::new(()),
             heartbeat: Mutex::new(None),
+            lease_migration: Mutex::new(None),
         });
         let mut attach = session.attach_request(&channel);
         sign_attach_request(&mut attach, &session.actr_signing_key);
-        let response: AttachResponse = session.session_rpc("Attach", &attach).await?;
+        let response: AttachResponse = session.session_rpc("Attach", &attach, &channel).await?;
         let secret =
             session.verify_response(&response, &attach_request_digest(&attach), &channel)?;
         *session.state.lock().await = SessionState {
@@ -644,6 +807,7 @@ impl ActrRef {
         session
             .start_heartbeat(response.lease.heartbeat_interval_ms)
             .await;
+        session.start_lease_migration().await;
         Ok(session)
     }
 }

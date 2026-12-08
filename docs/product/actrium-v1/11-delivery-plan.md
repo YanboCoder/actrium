@@ -18,7 +18,7 @@ What is really missing are product-level invariants and several key semantics:
 
 1. Service ActrId's durable identity;
 2. the formal trust chain between the Publisher domain and the package key;
-3. Realm domains and signing keys, per-instance Realm Profiles, and Actr Facility Provider delegation;
+3. Realm domains and signing keys, per-instance App Profiles, and Actr Facility Provider delegation;
 4. separation of Program/Service/Workspace;
 5. a fixed Front Native Host and a controlled Keel Guest;
 6. the create-instance transaction and the Realm-link open flow;
@@ -70,7 +70,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - test vectors for the `actr://` Realm link;
 - Publisher Profile schema;
 - Realm selection and package signature verification vectors.
-- the Realm signing key (the authority descriptor's `realm_signing_keys` member and the core `realms` relation, already defined in Actr Authority Discovery §4.3–4.4) and the Realm Profile schema;
+- the Realm signing key (the authority descriptor's `app_signing_keys` member and the core `apps` relation, already defined in Actr Authority Discovery §4.3–4.4) and the App Profile schema;
 - persistent Actr identity lifecycle ADR;
 - Front–Service session proto;
 - ActrAssurance / ApplicationAssurance / EncGraph schema;
@@ -98,7 +98,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 5. hard re-auth keeps the same ActrId;
 6. the Actr serial is never reused within a Realm;
 7. separating the current endpoint/presence from the logical ActrId;
-8. the Realm signing key, the Realm Profile it signs, and Realm issuer key discovery;
+8. the Realm signing key, the App Profile it signs, and Realm issuer key discovery;
 9. the Actr credential binds a public key, and holding the private key is proven with a transcript/SDP challenge;
 10. a one-time signaling ticket/header;
 11. Actr Facility Provider delegation and failover; one Actr Facility Provider hosts multiple Realms, and Realm creation is authorized by a Realm signing key signature;
@@ -134,7 +134,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - domain/IDNA normalizer;
 - key history/rotation store;
 - package digest pinning;
-- Service and Front selection in the signed Realm Profile.
+- Service and Front selection in the signed App Profile.
 - Guest, contract, and assets covered by the signed `[[files]]` table.
 - content-addressed cache;
 - zip safety policy;
@@ -154,7 +154,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 
 ### Exit criteria
 
-- the Realm Profile identifies the Service and Front for this instance.
+- the App Profile identifies the Service and Front for this instance.
 - a mismatched package for the same version is reliably detected;
 - an offline cache can be re-verified;
 - the Front Host cannot be replaced from within a package.
@@ -264,7 +264,7 @@ Turn this document's product semantics into a cross-repository, testable contrac
 - joining an instance's Realm via a Realm invitation and obtaining Realm membership;
 - signaling Actr Facility Provider failover;
 - P2P/TURN;
-- resolving the Realm name from the Realm link and obtaining the Realm Profile;
+- resolving the Realm name from the Realm link and obtaining the App Profile;
 - Actr/peer handshake;
 - Attach challenge;
 - exclusive lease/takeover;
@@ -348,7 +348,7 @@ The historical `.actr` URL, remote app API, and multi-Tab legacy runtime:
 | Service WASM capability is insufficient | High | Build the capability broker and ABI as a minimal closed loop first |
 | Workspace corruption from multiple writers | High | v1 exclusive writer |
 | Create instance is abused | Medium | Confirmation, idempotency, rate limiting, quotas |
-| Actr Facility Provider is over-centralized | Medium | Realm Profile delegation, multiple Actr Facility Providers, self-hosting |
+| Actr Facility Provider is over-centralized | Medium | App Profile delegation, multiple Actr Facility Providers, self-hosting |
 | Package format extension forks | Medium | Extend `.actr` directly; do not nest a second package layer |
 | Host behavior drifts across platforms | Medium | Shared schema/golden tests, fixed sandbox |
 | Version/Actr type upgrades are complex | Medium | v1 uses explicit new-Actr migration |

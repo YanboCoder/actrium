@@ -99,7 +99,7 @@ Realm 所有者即应用实例的创建者，管理该实例 Realm 的成员身�
 
 ### 4.6 Realm 与网络
 
-> 作为用户，我不需要手填信令和 TURN 地址；Actrium 根据已信任的 Realm 签名 key 签名的 Realm Profile 选择端点和短期凭据，同时让我看见当前实例的 Realm、其域名和连接状态。
+> 作为用户，我不需要手填信令和 TURN 地址；Actrium 根据已信任的 Realm 签名 key 签名的 App Profile 选择端点和短期凭据，同时让我看见当前实例的 Realm、其域名和连接状态。
 
 ### 4.7 多 Actr 隐私状态
 
@@ -127,7 +127,7 @@ UI-only 程序也使用平台提供的最小 Service，而不是再创造第二�
 ### G-03：让地址可读、可复制、可恢复
 
 - Realm 链接 `actr://<Realm 域名>/<realm_id>` 回答「哪个实例」，也就是去哪里验证和寻址；
-- 由签名 Realm Profile 选择本实例的 Service 与 Front。
+- 由签名 App Profile 选择本实例的 Service 与 Front。
 - 地址不携带秘密。
 
 ### G-04：复用 Web 的成熟安全基础设施
@@ -204,7 +204,7 @@ Actrium 接受 `publisher/program@version` 后，该精确 Actr 类型的整包�
 - 固定 Native Front Host + Keel JS Guest；
 - 本地 Service 创建、停止、启动、连接、回收站和彻底清除；
 - Workspace 绑定；
-- Realm 签名 key、按实例创建的 Realm 及其 Realm Profile、身份、信令与 TURN 短期凭据；
+- Realm 签名 key、按实例创建的 Realm 及其 App Profile、身份、信令与 TURN 短期凭据；
 - `ActrAssurance` / `ApplicationAssurance`、无根依赖图、最弱项汇聚与 `Ready` 展示；
 - 权限、配额、审计和错误页面；
 - 本地开发来源。

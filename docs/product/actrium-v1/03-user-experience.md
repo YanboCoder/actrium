@@ -44,7 +44,7 @@ The address bar shows the instance address (Realm link, see [04](04-uri-and-reso
 | Information | Source | User question |
 |---|---|---|
 | Realm name | The address itself (`actr://<Realm domain>/<realm_id>`) | Which instance is this? Who is the trust root? |
-| Program (Publisher, program name, version) | The manifest of the package the Realm Profile points to | Which Publisher published which version this instance runs? |
+| Program (Publisher, program name, version) | The manifest of the package the App Profile points to | Which Publisher published which version this instance runs? |
 | Page path | The part of the address after the RealmId | Which page of the app am I on? |
 
 ### 2.1 Security indicators
@@ -95,7 +95,7 @@ The download address is not the trust source; Actrium relies on the package sign
 
 ### 4.2 When opening a link
 
-After confirmation, verify the Realm Profile and obtain the selected Front as in [04 §3](04-uri-and-resolution.md).
+After confirmation, verify the App Profile and obtain the selected Front as in [04 §3](04-uri-and-resolution.md).
 
 ### 4.3 Local import
 
@@ -128,7 +128,7 @@ sequenceDiagram
     A->>M: Create(idempotency_key, verified_release, workspace, domain, realm_id, display_name)
     M->>M: Obtain authorization from the Realm signing key holder
     M->>M: Actr Facility Provider creates a pending Realm
-    M->>M: Sign and activate the Realm Profile that pins the verified Service package
+    M->>M: Sign and activate the App Profile that pins the verified Service package
     M->>M: Redeem the owner invite and become the Realm's owner (obtain Realm membership)
     M->>S: Persist identity within the new Realm and start the Service
     S-->>M: stable ActrId
@@ -146,8 +146,8 @@ sequenceDiagram
 Every new instance creates a new Realm. The confirmation page shows:
 
 - Realm domain: creates a local Realm by default; any trusted Realm domain can be chosen. Without a domain, no Realm is allocated (except the local Realm); a user without their own domain uses a Realm that an Actr Facility Provider allocates under its own domain;
-- `realm_id`: by default Actrium generates a fully random short string (e.g. `k7m2q9xh`, lowercase base32) containing no program name or user input; a readable name goes into `display_name`, shown to the user, appearing only locally and in the Realm Profile, never in the ActrId; the user may also explicitly choose a readable `realm_id` (e.g. `notes`), and the confirmation page warns that a readable name will be exposed in shared links;
-- Creation must be authorized by the Realm signing key holder of that Realm domain: the holder's signing service authenticates the current user under its own policy and signs the Actr management envelope and the Realm Profile; after activation it hands the one-time owner invite back to Actrium, which redeems it at once, so the creator is the Realm's only owner; the confirmation page shows that Realm domain as the trust root (delegated custody is invisible to the user);
+- `realm_id`: by default Actrium generates a fully random short string (e.g. `k7m2q9xh`, lowercase base32) containing no program name or user input; a readable name goes into `display_name`, shown to the user, appearing only locally and in the App Profile, never in the ActrId; the user may also explicitly choose a readable `realm_id` (e.g. `notes`), and the confirmation page warns that a readable name will be exposed in shared links;
+- Creation must be authorized by the Realm signing key holder of that Realm domain: the holder's signing service authenticates the current user under its own policy and signs the Actr management envelope and the App Profile; after activation it hands the one-time owner invite back to Actrium, which redeems it at once, so the creator is the Realm's only owner; the confirmation page shows that Realm domain as the trust root (delegated custody is invisible to the user);
 - When the Realm domain equals or belongs to the Actr Facility Provider ID, v1 offers no self-service creation: the user contacts that Actr Facility Provider's operator, who creates the Realm and hands the owner invite to the user out of band; the user chooses "Join with an invitation" on the identity page, and after redeeming it Actrium creates the Service and Front in that Realm; the confirmation page states that the trust root is that Actr Facility Provider. Self-service creation with an Actr Facility Provider account is a later capability;
 - If authorization is refused or the holder is unreachable, a clear error is shown, with no fallback to another Realm domain.
 
@@ -187,9 +187,9 @@ Every creation must carry a locally persisted `idempotency_key`:
 - Clicking "Create instance" again means a new creation, requiring reconfirmation;
 - Bulk creation triggered from an external source in a short time must be subject to quota and rate limits.
 
-Creation proceeds in the order "holder authorization → pending Realm → sign the Realm Profile and submit it for activation → Realm active → create Service":
+Creation proceeds in the order "holder authorization → pending Realm → sign the App Profile and submit it for activation → Realm active → create Service":
 
-- If any step before the Realm becomes active fails, no Service is created and no half-finished instance appears in the Inventory; the page states which step failed (authorization refused, Actr Facility Provider unreachable, Realm Profile publication failed) and offers a retry;
+- If any step before the Realm becomes active fails, no Service is created and no half-finished instance appears in the Inventory; the page states which step failed (authorization refused, Actr Facility Provider unreachable, App Profile publication failed) and offers a retry;
 - The default random RealmId is generated once when creation begins and persisted with it; a retry never regenerates it;
 - A retry reuses the same `idempotency_key`, continuing the same pending Realm and the same RealmId, without creating a duplicate; if the Realm was already activated but the response was lost, the retry only returns its state, and the owner invite is reissued with `reissue_owner_invite`;
 - If the user abandons it, the Actr Facility Provider automatically cleans up the pending Realm on expiry.
@@ -199,9 +199,9 @@ Creation proceeds in the order "holder authorization → pending Realm → sign 
 ### 6.1 Main flow
 
 1. Resolve the Realm link to get the Realm name;
-2. Fetch that domain's Realm signing key and Realm Profile and verify the signature;
+2. Fetch that domain's Realm signing key and App Profile and verify the signature;
 3. Fetch or reuse the selected Front archive and verify it. Check its required Service dependency against the signed Service reference.
-4. Via the Actr Facility Provider in the Realm Profile, find the Service in that Realm whose Actr type matches the signed reference.
+4. Via the Actr Facility Provider in the App Profile, find the Service in that Realm whose Actr type matches the signed reference.
 5. Complete mutual identity and challenge verification;
 6. Negotiate the Front–Service contract;
 7. Obtain the exclusive lease;
@@ -365,7 +365,7 @@ Error pages must distinguish:
 
 | Error | User meaning | Primary action |
 |---|---|---|
-| Package unavailable | The package the Realm Profile points to failed to download, or its digest/signature does not match | Retry; contact the instance admin |
+| Package unavailable | The package the App Profile points to failed to download, or its digest/signature does not match | Retry; contact the instance admin |
 | Publisher untrusted | The Publisher domain or key is not trusted | View certificate/development mode |
 | Digest conflict | Different content appears for the same version | Block running, view security report |
 | Package revoked | The version has been revoked | View reason, run isolated or delete |
@@ -445,7 +445,7 @@ Each instance has exactly one owner, its creator; the owner can transfer ownersh
 Sharing flow:
 
 1. The owner picks a role (editor or viewer) and an expiry;
-2. That instance Realm's Issuer generates a one-time Realm invitation (text `ri_…`) carrying the Realm name, optionally embedding the Realm Profile;
+2. That instance Realm's Issuer generates a one-time Realm invitation (text `ri_…`) carrying the Realm name, optionally embedding the App Profile;
 3. The invitation travels over an independent secure channel, never written into the `actr://` URI;
 4. The recipient trusts the domain (if not yet trusted) and redeems the invitation to join the Realm as a member with that role;
 5. The invitation is immediately invalidated; the owner can revoke an unused invitation before it is redeemed;

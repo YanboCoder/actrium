@@ -1,8 +1,35 @@
+import ActrBindings
 import Foundation
+import os
 import Testing
 @testable import Actrium
 
 struct RealmServiceUploadPinsTests {
+    @Test func stalledFileReadDoesNotBlockTheUploadActorOrItsDeadline() async throws {
+        let tab = UUID()
+        let io = RendererFileIO(maxPerTab: 1)
+        let blocked = BlockedUploadRead()
+        let actor = UploadActorProbe()
+        let upload = Task { try await actor.upload(try io.reserve(tabId: tab), blocked: blocked) }
+        defer { blocked.resume.signal() }
+
+        let startDeadline = ContinuousClock.now + .seconds(1)
+        while !blocked.started.withLock({ $0 }) && .now < startDeadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(blocked.started.withLock { $0 })
+        #expect(await actor.rpc() == "RPC completed")
+        #expect(!blocked.finished.withLock { $0 })
+
+        do {
+            try await upload.value
+            Issue.record("Expected the upload deadline to expire.")
+        } catch ActrBindings.ActrError.TimedOut {
+            #expect(!blocked.finished.withLock { $0 })
+        }
+        #expect(throws: RendererFileIO.Failure.busy) { try io.reserve(tabId: tab) }
+    }
+
     @Test func uploadRemembersThePeerAndOnlyAcceptsOneFile() throws {
         var uploads = RealmServiceUploadPins<String>()
         let scope = RealmServiceUploadScope()
@@ -45,6 +72,33 @@ struct RealmServiceUploadPinsTests {
         #expect(chunks.map { $0.payload.count } == [16_384, 16_384, 232])
         #expect(chunks.reduce(into: Data()) { $0.append($1.payload) } == file)
         #expect(Array(RealmServiceUploadChunks(file: Data(), chunkSize: 16_384)).isEmpty)
+    }
+}
+
+private nonisolated final class BlockedUploadRead: Sendable {
+    let started = OSAllocatedUnfairLock(initialState: false)
+    let finished = OSAllocatedUnfairLock(initialState: false)
+    let resume = DispatchSemaphore(value: 0)
+
+    func read() -> Data {
+        started.withLock { $0 = true }
+        _ = resume.wait(timeout: .now() + .seconds(4))
+        finished.withLock { $0 = true }
+        return Data([1])
+    }
+}
+
+private actor UploadActorProbe {
+    func rpc() -> String { "RPC completed" }
+
+    func upload(_ lease: RendererFileIO.Lease, blocked: BlockedUploadRead) async throws {
+        try await RealmServiceUploadDeadline.run(for: .seconds(1)) {
+            try await self.read(lease, blocked: blocked)
+        }
+    }
+
+    private func read(_ lease: RendererFileIO.Lease, blocked: BlockedUploadRead) async throws {
+        _ = try await lease.perform { blocked.read() }
     }
 }
 

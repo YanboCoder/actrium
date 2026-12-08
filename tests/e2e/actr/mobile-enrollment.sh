@@ -5,7 +5,7 @@
 mobile_invitation_file() {
     local invite_file="$RUN_DIR/keys/mobile-invite.json"
     local result="$RUN_DIR/keys/mobile-enrollment.json"
-    (umask 077; run_actr realm invite --key "$REALM_OWNER_KEY" --role editor > "$invite_file")
+    (umask 077; run_actr app invite --key "$REALM_OWNER_KEY" --role editor > "$invite_file")
     python3 - "$invite_file" "$REALM_OWNER_KEY" "$result" <<'PY'
 import json, os, sys
 invitation = json.load(open(sys.argv[1]))

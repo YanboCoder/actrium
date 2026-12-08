@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Copy, Pencil } from "lucide-react";
 import { ConfigFieldModal } from "../../components/ui/ConfigFieldModal";
-import { api, type AppProfile, type RealmInfo, type ResolvedField, type ServiceDetail } from "../../lib/api";
+import { api, type AppProfile, type AppInfo, type ResolvedField, type ServiceDetail } from "../../lib/api";
 import { copyText } from "../../lib/utils";
 
 const callers = {
@@ -168,13 +168,13 @@ function profileUrls(profile: AppProfile, service: ProfileService): string[] {
 // Fetch only the selected App's published document. Older profiles can lack an endpoint.
 function PublishedAddresses({ service, currentUrls }: { service: ProfileService; currentUrls?: string[] }) {
   const appSelectId = useId();
-  const [apps, setApps] = useState<RealmInfo[]>([]);
+  const [apps, setApps] = useState<AppInfo[]>([]);
   const [app, setApp] = useState("");
   const [error, setError] = useState("");
   const [profile, setProfile] = useState<AppProfile | null | undefined>();
   useEffect(() => {
     let active = true;
-    api.listRealms().then(r => { if (active) setApps(r.realms); }, e => { if (active) setError(e.message); });
+    api.listApps().then(r => { if (active) setApps(r.apps); }, e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -192,15 +192,15 @@ function PublishedAddresses({ service, currentUrls }: { service: ProfileService;
       <select id={appSelectId} className="max-w-full rounded border border-gray-200 px-2 py-1 text-sm" value={app}
         onChange={e => { setProfile(undefined); setError(""); setApp(e.target.value); }}>
         <option value="">Select an App</option>
-        {apps.map(a => <option key={a.realm} value={a.realm}>{a.realm}</option>)}
+        {apps.map(a => <option key={a.app_id} value={a.app_id}>{a.app_id}</option>)}
       </select>
     </div>
     {error ? <p role="alert">{error}</p> : app && (profile === undefined ? "Loading profile…" :
-      profile === null ? "No published Realm Profile." : urls.length ? <>
-        <p className="text-xs text-gray-500">Realm Profile · revision {profile.sequence}</p>
+      profile === null ? "No published App Profile." : urls.length ? <>
+        <p className="text-xs text-gray-500">App Profile · revision {profile.sequence}</p>
         {differs && <p className="text-xs text-amber-800">These App Profile addresses differ from the current AFP publication.</p>}
         {urls.map((url, i) => <Address key={i} value={url} label="published endpoint" />)}
-      </> : "This Realm Profile has no endpoint for this service.")}
+      </> : "This App Profile has no endpoint for this service.")}
   </div>;
 }
 

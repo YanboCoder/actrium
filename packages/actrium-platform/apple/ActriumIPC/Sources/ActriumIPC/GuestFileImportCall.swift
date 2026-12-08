@@ -21,13 +21,15 @@ public struct GuestFileImportCall: Codable, Sendable {
     public let source: Source
     public let accept: [String]
     public let multiple: Bool
+    public let reference: Bool?
 
-    public init(reloadKey: Int, source: Source, accept: [String], multiple: Bool) {
+    public init(reloadKey: Int, source: Source, accept: [String], multiple: Bool, reference: Bool? = nil) {
         id = UUID()
         self.reloadKey = reloadKey
         self.source = source
         self.accept = accept
         self.multiple = multiple
+        self.reference = reference
     }
 
     public var hasValidArguments: Bool {
@@ -37,6 +39,20 @@ public struct GuestFileImportCall: Codable, Sendable {
 }
 
 public struct GuestFileImportReply: Codable, Sendable {
+    public struct Reference: Codable, Sendable {
+        public let fileId: UUID
+        public let name: String
+        public let size: Int
+        public let type: String
+
+        public init(fileId: UUID, name: String, size: Int, type: String) {
+            self.fileId = fileId
+            self.name = name
+            self.size = size
+            self.type = type
+        }
+    }
+
     public struct File: Codable, Sendable {
         public let name: String
         public let data: Data
@@ -53,17 +69,72 @@ public struct GuestFileImportReply: Codable, Sendable {
 
     public let id: UUID
     public let files: [File]
+    public let references: [Reference]?
     public let error: String?
 
-    public init(id: UUID, files: [File] = [], error: String? = nil) {
+    public init(id: UUID, files: [File] = [], references: [Reference]? = nil, error: String? = nil) {
         self.id = id
         self.files = files
+        self.references = references
         self.error = error
     }
 
     public func encodedJSON() throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
+        return String(decoding: try encoder.encode(self), as: UTF8.self)
+    }
+}
+
+public struct GuestFileAccessCall: Codable, Sendable {
+    public static let requestEvent = "com.actrium.fileAccess.request"
+    public static let responseEvent = "com.actrium.fileAccess.response"
+    public static let timeoutSeconds = 30
+    public static let chunkBytes = 256 * 1024
+    public static let previewBytes = 2 * 1024 * 1024
+
+    public enum Operation: String, Codable, Sendable { case read, image, thumbnail, release }
+
+    public struct Cancellation: Codable, Sendable {
+        public static let event = "com.actrium.fileAccess.cancel"
+        public let id: UUID
+        public let reloadKey: Int
+
+        public init(id: UUID, reloadKey: Int) {
+            self.id = id
+            self.reloadKey = reloadKey
+        }
+    }
+
+    public let id: UUID
+    public let reloadKey: Int
+    public let fileId: UUID
+    public let operation: Operation
+    public let offset: Int?
+
+    public init(reloadKey: Int, fileId: UUID, operation: Operation, offset: Int? = nil) {
+        id = UUID()
+        self.reloadKey = reloadKey
+        self.fileId = fileId
+        self.operation = operation
+        self.offset = offset
+    }
+}
+
+public struct GuestFileAccessReply: Codable, Sendable {
+    public let id: UUID
+    public let data: Data?
+    public let error: String?
+
+    public init(id: UUID, data: Data? = nil, error: String? = nil) {
+        self.id = id
+        self.data = data
+        self.error = error
+    }
+
+    public func encodedJSON() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
         return String(decoding: try encoder.encode(self), as: UTF8.self)
     }
 }

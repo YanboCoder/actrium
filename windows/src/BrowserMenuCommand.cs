@@ -36,7 +36,6 @@ internal enum BrowserMenuCommand
     ZoomOut,
     ZoomReset,
     FullScreen,
-    ToggleSidebar,
     ToggleTabOverview,
     Find,
     FindNext,

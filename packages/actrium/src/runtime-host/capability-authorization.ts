@@ -306,14 +306,14 @@ function sameSubject(a: ProgramSubject, b: ProgramSubject): boolean {
  */
 export class CapabilityAuthorizer {
   private snapshot: NativeCapabilitySnapshot;
-  private readonly requestGrant: (capability: FrontCapability) => void;
+  private readonly requestGrant: (capability: FrontCapability) => void | Promise<void>;
   private readonly waiters = new Map<FrontCapability, GrantWaiter[]>();
   private readonly revocationListeners = new Map<FrontCapability, Set<() => void>>();
   private disposed = false;
 
   constructor(
     snapshot: NativeCapabilitySnapshot,
-    requestGrant: (capability: FrontCapability) => void
+    requestGrant: (capability: FrontCapability) => void | Promise<void>
   ) {
     this.snapshot = snapshot;
     this.requestGrant = requestGrant;
@@ -434,12 +434,15 @@ export class CapabilityAuthorizer {
         ...(this.waiters.get(capability) ?? []),
         waiter,
       ]);
-      try {
-        this.requestGrant(capability);
-      } catch (cause) {
+      const rejectRequest = (cause: unknown) => {
         clearTimeout(waiter.timer);
         this.removeWaiter(capability, waiter);
         reject(cause instanceof Error ? cause : new Error(String(cause)));
+      };
+      try {
+        void this.requestGrant(capability)?.catch(rejectRequest);
+      } catch (cause) {
+        rejectRequest(cause);
       }
     });
   }

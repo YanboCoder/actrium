@@ -3,6 +3,7 @@
 //! All commands implement [`crate::core::Command`]; dispatch happens in
 //! `crate::cli::run`.
 
+pub mod app;
 pub mod build;
 pub mod check;
 pub mod codegen;
@@ -52,6 +53,7 @@ pub enum SupportedLanguage {
     TypeScript,
 }
 
+pub use app::AppArgs;
 pub use build::BuildCommand;
 pub use check::CheckCommand;
 pub use completion::CompletionCommand;

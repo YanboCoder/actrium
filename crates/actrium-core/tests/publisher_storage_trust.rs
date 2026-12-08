@@ -5,11 +5,124 @@ use actr_protocol::{
     KeyStatus::{Active, Retired},
     rotation_payload,
 };
-use actrium_core::GuestLocalStorage;
+use actrium_core::{GuestLocalStorage, GuestLocalStorageDeadline, GuestLocalStorageMutation};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 use support::{accepted, key, origin, profile, public, resolved, stored, unqualified};
+
+struct NoDeadline;
+
+impl GuestLocalStorageDeadline for NoDeadline {
+    fn expired(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn template_storage_is_shared_by_publisher_and_full_template_id_only() {
+    let (root, package) = (key(61), key(62));
+    let store = GuestLocalStorage::new(":memory:".into());
+    let identity = accepted(&store, single_profile(1, "root", &root, &package));
+
+    let first = format!("{}:Publisher.Counter-v1", origin(&package, "counter"));
+    let same_template = format!("{}:Publisher.Counter-v1", origin(&package, "new-front"));
+    let other_template = format!("{}:Publisher.Counter-v2", origin(&package, "counter"));
+    let selected = resolved(&store, first.clone(), &identity);
+    let shared = resolved(&store, same_template.clone(), &identity);
+    let isolated = resolved(&store, other_template.clone(), &identity);
+
+    assert!(selected.ends_with(":Publisher.Counter-v1"));
+    let read = |origin: String, principal: String| {
+        store.read_authorized(
+            origin,
+            principal,
+            identity.clone(),
+            "theme".into(),
+            Box::new(NoDeadline),
+        )
+    };
+    store
+        .write_authorized(
+            selected.clone(),
+            first,
+            identity.clone(),
+            GuestLocalStorageMutation::Set {
+                key: "theme".into(),
+                value: "dark".into(),
+            },
+            Box::new(NoDeadline),
+        )
+        .unwrap();
+
+    assert_eq!(
+        read(shared, same_template).unwrap().as_deref(),
+        Some("dark")
+    );
+    assert_eq!(read(isolated, other_template.clone()).unwrap(), None);
+    assert!(read(selected, other_template).is_err());
+}
+
+#[test]
+fn different_publishers_keep_the_same_template_id_separate() {
+    let store = GuestLocalStorage::new(":memory:".into());
+    let (root, package) = (key(63), key(64));
+    let first = accepted(&store, single_profile(1, "root", &root, &package));
+    let first_principal = format!("{}:shared-template", origin(&package, "counter"));
+    let first_origin = resolved(&store, first_principal, &first);
+    store
+        .set_item(first_origin.clone(), "theme".into(), "dark".into())
+        .unwrap();
+
+    let (other_root, other_package) = (key(65), key(66));
+    let mut other: Value =
+        serde_json::from_str(&single_profile(1, "root", &other_root, &other_package)).unwrap();
+    let domain = "other.example";
+    other["authority"] = json!(format!("actr://{domain}"));
+    other["services"][0]["href"] = json!(format!("https://{domain}/contracts"));
+    other["publisher"]["domain"] = json!(domain);
+    actr_protocol::app_profile::sign_document(&mut other["publisher"], "root", &other_root);
+    let second = store
+        .accept_publisher_profile(other.to_string(), domain.into(), None, None)
+        .unwrap()
+        .profile
+        .storage_identity
+        .unwrap();
+    let second_principal = format!(
+        "signed:{}:{domain}/counter:shared-template",
+        public(&other_package)
+    );
+    let second_origin = resolved(&store, second_principal, &second);
+    assert_eq!(stored(&store, second_origin.clone(), "theme"), None);
+    store
+        .set_item(second_origin, "theme".into(), "light".into())
+        .unwrap();
+    assert_eq!(
+        stored(&store, first_origin, "theme").as_deref(),
+        Some("dark")
+    );
+}
+
+#[test]
+fn template_storage_starts_empty_without_copying_old_program_data() {
+    let (root, package) = (key(61), key(62));
+    let store = GuestLocalStorage::new(":memory:".into());
+    let identity = accepted(&store, single_profile(1, "root", &root, &package));
+    let legacy = origin(&package, "counter");
+    let legacy_origin = resolved(&store, legacy.clone(), &identity);
+    for old in [legacy_origin, legacy.clone()] {
+        store.set_item(old, "theme".into(), "old".into()).unwrap();
+    }
+
+    let principal = format!("{legacy}:Publisher.Counter-v1");
+    let template_origin = resolved(&store, principal, &identity);
+    assert_eq!(stored(&store, template_origin, "theme"), None);
+    assert!(
+        store
+            .authorized_signed_origin(format!("{legacy}:bad:id"), Some(identity))
+            .is_err()
+    );
+}
 
 #[test]
 fn verified_package_and_root_rotations_keep_one_storage_identity_after_restart() {
@@ -101,7 +214,7 @@ fn invalid_signatures_domains_and_expired_profiles_are_rejected() {
     );
     let mut expired: Value = serde_json::from_str(&valid).unwrap();
     expired["publisher"]["profile_expires_at"] = json!("2001-01-01T00:00:00Z");
-    actr_protocol::realm_profile::sign_document(&mut expired["publisher"], "root", &root);
+    actr_protocol::app_profile::sign_document(&mut expired["publisher"], "root", &root);
     assert!(
         store
             .accept_publisher_profile(expired.to_string(), "publisher.example".into(), None, None)

@@ -73,7 +73,7 @@ Each browser tab owns its own DOM-side client identity. The Service Worker is sh
 
 Production Issuers require an authorized Realm device key on both registration
 and renewal. Import a `RealmClientKeyFile` JSON document (for example, the output
-of `actr realm join` for this browser device) through
+of `actr app join` for this browser device) through
 `runtimeConfig.realm_client_key` at first startup. Supply it from a local file
 picker or another private provisioning flow; never embed it in a public bundle.
 The Service Worker persists it in IndexedDB, scoped to the workload, Realm and

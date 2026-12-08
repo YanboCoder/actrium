@@ -111,6 +111,7 @@ impl ControllerTestHarness {
         let deps = SharedNodeDeps {
             inbound: Arc::new(crate::wire::webrtc::rtc::inbound::InboundRouter::discard()),
             media_registry: None,
+            actr_channel_identity: None,
             buffer_config: crate::wire::webrtc::rtc::config::RtcBufferConfig::default(),
             #[cfg(feature = "test-utils")]
             driver_event_observer: None,
@@ -764,7 +765,9 @@ async fn manual_policy_clock_bounds_pc_readiness_after_connected() {
     })
     .await;
 
-    h.clock.advance(Duration::from_secs(9));
+    h.clock.advance(
+        super::controller::INITIAL_CONNECTION_ATTEMPT_TIMEOUT - Duration::from_millis(500),
+    );
     tokio::task::yield_now().await;
     assert_ne!(
         h.handle.snapshot().status,
@@ -1277,7 +1280,9 @@ async fn fresh_remote_offer_replaces_recovery_with_a_bounded_initial_attempt() {
     })
     .await;
 
-    h.clock.advance(Duration::from_secs(9));
+    h.clock.advance(
+        super::controller::INITIAL_CONNECTION_ATTEMPT_TIMEOUT - Duration::from_millis(500),
+    );
     tokio::task::yield_now().await;
     assert_eq!(h.handle.snapshot().transport_epoch, 2);
     assert_eq!(

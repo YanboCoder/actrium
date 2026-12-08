@@ -334,13 +334,13 @@ ensure_realm() {
     local realm="${REALM_NAME_PREFIX:-e2e}-${RUN_ID}@e2e.test"
     curl -fsS \
         -X POST \
-        "http://127.0.0.1:${HTTP_PORT}/admin/api/realms" \
+        "http://127.0.0.1:${HTTP_PORT}/admin/api/apps" \
         -H "Authorization: Bearer ${ADMIN_TOKEN}" \
         -H 'Content-Type: application/json' \
-        -d "{\"realm\":\"${realm}\",\"enabled\":true,\"expires_at\":0}" \
+        -d "{\"app_id\":\"${realm}\",\"enabled\":true,\"expires_at\":0}" \
         >"$create_file"
 
-    REALM="$(json_field "$create_file" '.realm.realm')"
+    REALM="$(json_field "$create_file" '.app.app_id')"
     local owner_invite
     owner_invite="$(json_field "$create_file" '.owner_invite')"
 
@@ -353,16 +353,16 @@ ensure_realm() {
     REALM_OWNER_KEY="$RUN_DIR/keys/owner.json"
     REALM_CLIENT_KEY="$RUN_DIR/keys/client.json"
     # Invites go through stdin: a command-line argument is visible in `ps`.
-    run_actr realm join - --issuer "$issuer" \
+    run_actr app join - --issuer "$issuer" \
         --output "$REALM_OWNER_KEY" --label server \
         <<<"$owner_invite" >"$RUN_DIR/join-owner.json"
     [ "$(json_field "$RUN_DIR/join-owner.json" '.role')" = "owner" ] ||
         fail "The owner invite did not make an owner"
 
-    run_actr realm invite --key "$REALM_OWNER_KEY" --role editor >"$RUN_DIR/client-invite.json"
+    run_actr app invite --key "$REALM_OWNER_KEY" --role editor >"$RUN_DIR/client-invite.json"
     local client_invite
     client_invite="$(json_field "$RUN_DIR/client-invite.json" '.invite')"
-    run_actr realm join - --issuer "$issuer" \
+    run_actr app join - --issuer "$issuer" \
         --output "$REALM_CLIENT_KEY" --label client \
         <<<"$client_invite" >"$RUN_DIR/join-client.json"
     REALM_CLIENT_MEMBER_ID="$(json_field "$RUN_DIR/join-client.json" '.member_id')"

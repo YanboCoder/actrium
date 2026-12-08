@@ -32,7 +32,7 @@
 //!
 //! Credentials are signed by the Signer with the Realm's current issuer key
 //! (the first is `issuer:<realm>`, created on first use). The keys rotate as
-//! `realm-profile.md` section 6.1 describes and are retired with the Realm.
+//! `app-profile.md` section 6.1 describes and are retired with the Realm.
 //!
 //! # Usage Example
 //!
@@ -67,6 +67,7 @@
 //! See [`platform::config::IssuerServiceConfig`] for full configuration details.
 #![deny(clippy::disallowed_macros)]
 
+pub mod app_profile;
 pub mod handlers;
 mod idempotency;
 pub mod identity;
@@ -75,7 +76,6 @@ mod membership;
 pub mod publisher_profiles;
 pub mod ratelimit;
 pub mod realm_management;
-pub mod realm_profile;
 pub mod renewal;
 pub mod signer_client_wrapper;
 mod sn;

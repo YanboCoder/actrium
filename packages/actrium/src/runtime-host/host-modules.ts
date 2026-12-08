@@ -9,6 +9,7 @@ import type {
   LocalStorageSetInput,
   FileImportPickInput,
   FileImportPickOutput,
+  FileReadInput,
   ServiceCallInput,
   ServiceEvent,
   ServiceTellInput,
@@ -57,7 +58,7 @@ export const HOST_SUPPORTED_METHODS: Readonly<Record<string, ReadonlySet<string>
   'host:local-storage': new Set(['getItem', 'setItem', 'removeItem', 'replaceItems']),
   'host:speech': new Set(['recognize', 'onInterimResult', 'stop', 'onStateChange']),
   'host:tts': new Set(['speak', 'stop']),
-  'host:file-import': new Set(['pick', 'openPreview', 'release']),
+  'host:file-import': new Set(['pick', 'openPreview', 'release', 'read', 'thumbnail']),
   'host:file-export': new Set(['save']),
 };
 
@@ -110,19 +111,26 @@ export function createHostModules(options: {
   trackServiceEventSubscription?: (cleanup: () => void) => () => void;
   writeClipboardText: (text: string) => Promise<void>;
   /** Runtime tab title update, analogous to `document.title`. */
-  setTabTitle?: (title: string) => void;
+  setTabTitle?: (title: string) => void | Promise<void>;
   localStorage?: LocalStorageCall;
   pickFiles?: (input: FileImportPickInput) => Promise<FileImportPickOutput>;
   saveFile?: HostModules['host:file-export']['save'];
-  openFilePreview?: (fileId: string) => Promise<void>;
-  releaseCachedFile?: (fileId: string) => Promise<void>;
+  openFilePreview?: (fileId: string, reference?: boolean) => Promise<void>;
+  releaseCachedFile?: (fileId: string, reference?: boolean) => Promise<void>;
+  readFile?: (input: FileReadInput) => Promise<string>;
+  fileThumbnail?: (fileId: string) => Promise<string | null>;
   recognizeSpeech?: (
     input: SpeechRecognizeInput, onInterim?: SpeechInterimHandler, onState?: SpeechStateHandler
   ) => Promise<SpeechRecognizeOutput>;
   stopSpeech?: () => Promise<void>;
   tts?: GuestTTS;
+  onVoiceUnavailable?: (message: string) => void;
 }): HostModules {
   let requestSequence = 0;
+  const voiceUnavailable = (message: string): Error => {
+    options.onVoiceUnavailable?.(message);
+    return new Error(message);
+  };
   const localStorage: LocalStorageCall = async (operation, input) => {
     await options.authorizeCapability(`host:local-storage.${operation}`);
     if (!options.localStorage) throw new Error('The host local storage module is unavailable.');
@@ -296,7 +304,7 @@ export function createHostModules(options: {
         if (!options.setTabTitle) {
           throw new Error('The host tab title module is unavailable.');
         }
-        options.setTabTitle(input.title);
+        await options.setTabTitle(input.title);
       },
     },
     'host:local-storage': {
@@ -328,7 +336,7 @@ export function createHostModules(options: {
     },
     'host:speech': {
       recognize: async (input) => {
-        if (!options.recognizeSpeech) throw new Error('Speech recognition is unavailable.');
+        if (!options.recognizeSpeech) throw voiceUnavailable('Speech recognition is unavailable.');
         if (cancelSpeechAuthorization) throw new Error('Speech recognition is already in progress.');
         const cancellation = new Error('Speech recognition was cancelled.');
         let cancel!: () => void;
@@ -359,7 +367,7 @@ export function createHostModules(options: {
     },
     'host:tts': {
       speak: async (input) => {
-        if (!options.tts) throw new Error('Text-to-speech is unavailable.');
+        if (!options.tts) throw voiceUnavailable('Text-to-speech is unavailable.');
         return options.tts.speak(input);
       },
       stop: async () => {
@@ -387,20 +395,32 @@ export function createHostModules(options: {
         if (!options.pickFiles) throw new Error('The host file picker is unavailable.');
         await options.authorizeCapability('host:file-import.pick');
         const selected = await options.pickFiles(input);
-        if (selected.files.some((file) => ('fileId' in file) !== Boolean(input.cache))) {
+        if (selected.files.some((file) => ('fileId' in file) !== Boolean(input.cache || input.reference))) {
           throw new Error('The file picker returned a different attachment representation.');
         }
         return selected;
       },
-      openPreview: async ({ fileId }) => {
+      read: async (input) => {
+        await options.authorizeCapability('host:file-import.read');
+        if (!options.readFile) throw new Error('The selected file reader is unavailable.');
+        return options.readFile(input);
+      },
+      thumbnail: async ({ fileId }) => {
+        await options.authorizeCapability('host:file-import.thumbnail');
+        if (!options.fileThumbnail) throw new Error('The selected file thumbnail is unavailable.');
+        return options.fileThumbnail(fileId);
+      },
+      openPreview: async ({ fileId, reference }) => {
         await options.authorizeCapability('host:file-import.openPreview');
         if (!options.openFilePreview) throw new Error('The attachment preview is unavailable.');
-        await options.openFilePreview(fileId);
+        if (reference === undefined) await options.openFilePreview(fileId);
+        else await options.openFilePreview(fileId, reference);
       },
-      release: async ({ fileId }) => {
+      release: async ({ fileId, reference }) => {
         await options.authorizeCapability('host:file-import.release');
         if (!options.releaseCachedFile) throw new Error('The attachment cache is unavailable.');
-        await options.releaseCachedFile(fileId);
+        if (reference === undefined) await options.releaseCachedFile(fileId);
+        else await options.releaseCachedFile(fileId, reference);
       },
     },
     'host:file-export': {

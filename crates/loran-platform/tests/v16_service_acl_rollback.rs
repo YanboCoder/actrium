@@ -1,12 +1,12 @@
 //! Exercise a Service switch and rollback after migrating a v16 ACL.
 use actr_protocol::RealmSigningKeys;
-use actr_protocol::realm_profile::{FrontUpdate, RealmProfile, sign_document};
+use actr_protocol::app_profile::{AppProfile, FrontUpdate, sign_document};
 use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::SigningKey;
 use platform::realm::acl::ActrAcl;
 use platform::realm::membership::check_key_on;
-use platform::realm::{PackageRelease, RealmError, RealmPackageReleaseRecord, RealmProfileRecord};
+use platform::realm::{AppPackageReleaseRecord, AppProfileRecord, PackageRelease, RealmError};
 use platform::storage::db::{Database, get_database, set_db_path};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -38,12 +38,12 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     sign_document(&mut member, KEY_ID, &key);
     let (keys, _) = RealmSigningKeys::accept(&member, None)?;
     let mut initial: Value = serde_json::from_slice(include_bytes!(
-        "../../../actr/protocols/examples/realm-profile.json"
+        "../../../actr/protocols/examples/app-profile.json"
     ))?;
     initial["sequence"] = 1.into();
     sign_document(&mut initial, KEY_ID, &key);
     let initial_document = initial.to_string();
-    let initial_profile = RealmProfile::verify(initial_document.as_bytes(), REALM, &keys)?;
+    let initial_profile = AppProfile::verify(initial_document.as_bytes(), REALM, &keys)?;
     let baseline_digest = hex::encode(Sha256::digest(initial_document.as_bytes()));
     sqlx::query("INSERT INTO realm (name, created_at) VALUES (?, 1)")
         .bind(REALM)
@@ -107,7 +107,7 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     switched["packages"]["ui"]["type"] = "publisher.example/echo-ui@0.1.2".into();
     sign_document(&mut switched, KEY_ID, &key);
     let switched_document = switched.to_string();
-    let switched_profile = RealmProfile::verify(switched_document.as_bytes(), REALM, &keys)?;
+    let switched_profile = AppProfile::verify(switched_document.as_bytes(), REALM, &keys)?;
     let forward = FrontUpdate {
         operation_id: "a".repeat(32),
         expected_sequence: 1,
@@ -115,18 +115,18 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     };
     let release = PackageRelease::Service(&forward);
     assert!(matches!(
-        RealmProfileRecord::store_package_release(
+        AppProfileRecord::store_package_release(
             &switched_profile, &switched_document, Some(&baseline_digest), Some(&owner), release,
         ).await,
         Err(RealmError::Conflict(message))
             if message.contains(OLD_SERVICE) && message.contains("needs approval")
     ));
     assert_eq!(
-        RealmProfileRecord::get(REALM).await?.unwrap().digest,
+        AppProfileRecord::get(REALM).await?.unwrap().digest,
         baseline_digest
     );
     assert!(
-        RealmPackageReleaseRecord::get(
+        AppPackageReleaseRecord::get(
             REALM,
             &forward,
             switched_profile.selection.as_ref().unwrap(),
@@ -145,7 +145,7 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     )];
     ActrAcl::replace_registration_policy(&mut tx, OLD_SERVICE, &rules, &owner).await?;
     tx.commit().await?;
-    RealmProfileRecord::store_package_release(
+    AppProfileRecord::store_package_release(
         &switched_profile,
         &switched_document,
         Some(&baseline_digest),
@@ -154,18 +154,18 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
     )
     .await?;
 
-    let current = RealmProfileRecord::get(REALM).await?.unwrap();
+    let current = AppProfileRecord::get(REALM).await?.unwrap();
     let mut rollback = initial;
     rollback["sequence"] = 3.into();
     sign_document(&mut rollback, KEY_ID, &key);
     let rollback_document = rollback.to_string();
-    let rollback_profile = RealmProfile::verify(rollback_document.as_bytes(), REALM, &keys)?;
+    let rollback_profile = AppProfile::verify(rollback_document.as_bytes(), REALM, &keys)?;
     let update = FrontUpdate {
         operation_id: "b".repeat(32),
         expected_sequence: 2,
         rollback: true,
     };
-    RealmProfileRecord::store_package_release(
+    AppProfileRecord::store_package_release(
         &rollback_profile,
         &rollback_document,
         Some(&current.digest),
@@ -173,10 +173,7 @@ async fn upgraded_service_needs_owner_acl_before_it_becomes_a_rollback_target() 
         PackageRelease::Service(&update),
     )
     .await?;
-    let restored = RealmProfileRecord::get(REALM)
-        .await?
-        .unwrap()
-        .verify(&keys)?;
+    let restored = AppProfileRecord::get(REALM).await?.unwrap().verify(&keys)?;
     assert_eq!(restored.sequence, 3);
     assert_eq!(restored.selection, initial_profile.selection);
     assert!(ActrAcl::can_discover(REALM, REALM, FRONT, OLD_SERVICE).await?);

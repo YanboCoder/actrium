@@ -13,14 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct Entry {
-    pub(super) actor_type: String,
+    pub(super) actr_type: String,
     pub(super) runtime: String,
 }
 
 impl From<&ActrPackageManifest> for Entry {
     fn from(manifest: &ActrPackageManifest) -> Self {
         Self {
-            actor_type: manifest.actr_type(),
+            actr_type: manifest.actr_type(),
             runtime: manifest.workload.profile.clone(),
         }
     }

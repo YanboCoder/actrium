@@ -21,13 +21,25 @@ internal static class BrowserNavigationErrorPolicy
     {
         var safeAddress = WebUtility.HtmlEncode(NormalizeAddress(address));
         var safeStatus = WebUtility.HtmlEncode(NormalizeStatus(errorStatus, UnknownStatus));
+        var details = $$"""
+            <dl>
+              <dt>Address</dt>
+              <dd><code>{{safeAddress}}</code></dd>
+              <dt>Error</dt>
+              <dd><code>{{safeStatus}}</code></dd>
+            </dl>
+            """;
+        return BuildDocument(DefaultTitle, DefaultMessage, details);
+    }
 
+    internal static string BuildDocument(string title, string message, string details)
+    {
         return $$"""
         <!doctype html>
         <html>
           <head>
             <meta charset="utf-8">
-            <title>{{WebUtility.HtmlEncode(DefaultTitle)}}</title>
+            <title>{{WebUtility.HtmlEncode(title)}}</title>
             <style>
               {{BrowserDocumentStylePolicy.RootCss}}
               html, body {
@@ -82,14 +94,9 @@ internal static class BrowserNavigationErrorPolicy
           <body>
             <main>
               <section>
-                <h1>{{WebUtility.HtmlEncode(DefaultTitle)}}</h1>
-                <p>{{WebUtility.HtmlEncode(DefaultMessage)}}</p>
-                <dl>
-                  <dt>Address</dt>
-                  <dd><code>{{safeAddress}}</code></dd>
-                  <dt>Error</dt>
-                  <dd><code>{{safeStatus}}</code></dd>
-                </dl>
+                <h1>{{WebUtility.HtmlEncode(title)}}</h1>
+                <p>{{WebUtility.HtmlEncode(message)}}</p>
+                {{details}}
               </section>
             </main>
           </body>

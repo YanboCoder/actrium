@@ -7,9 +7,9 @@
 
 - 地址栏、历史、收藏和分享里出现的都是实例地址，打开它就回到同一个实例；
 - 地址里没有秘密，知道地址不等于有权进入；
-- 程序从哪里下载由 Realm Profile 决定，不写在地址里。
+- 程序从哪里下载由 App Profile 决定，不写在地址里。
 
-包选择无效时以 `REALM_PROFILE_INVALID` 停止打开。见 [Realm Profile §4.2](../../../actr/protocols/realm-profile.zh.md#42-包选择校验)。
+包选择无效时以 `APP_PROFILE_INVALID` 停止打开。见 [App Profile §4.2](../../../actr/protocols/app-profile.zh.md#42-包选择校验)。
 
 ## 2. 链接形式
 
@@ -26,7 +26,7 @@ actr://acme.com/k7m2q9xh/today?view=week#item-3
 
 ## 3. 打开
 
-Actrium 验证已签名的 Realm Profile，从 `packages` 解析 `primary_package` 和 `front_package`，只获取并验证 Front 归档。客户端按选定的 Service 类型检查 Front 的必需依赖，在 Attach 时与通过身份验证的 Service 核对 RPC 契约。
+Actrium 验证已签名的 App Profile，从 `packages` 解析 `primary_package` 和 `front_package`，只获取并验证 Front 归档。客户端按选定的 Service 类型检查 Front 的必需依赖，在 Attach 时与通过身份验证的 Service 核对 RPC 契约。
 
 产品层面的要求：
 
@@ -78,10 +78,10 @@ Actrium 验证已签名的 Realm Profile，从 `packages` 解析 `primary_packag
 | `URI_LABEL_INVALID` | RealmId 不合法 |
 | `URI_LEGACY_FORM` | 旧格式，需要迁移工具导入 |
 | `URI_LOCAL_REALM_FOREIGN` | 本机 Realm 地址不属于本安装 |
-| `REALM_KEYS_INVALID` | 域名的 `realm_signing_keys` 缺失、签名或轮换链无效，或 `sequence` 回退 |
-| `REALM_PROFILE_UNAVAILABLE` | 取不到有效 Realm Profile |
-| `REALM_PROFILE_INVALID` | Realm Profile 签名无效或 Realm 名不符 |
-| `REALM_PROFILE_ROLLBACK` | Realm Profile 的 `sequence` 回退 |
+| `REALM_KEYS_INVALID` | 域名的 `app_signing_keys` 缺失、签名或轮换链无效，或 `sequence` 回退 |
+| `APP_PROFILE_UNAVAILABLE` | 取不到有效 App Profile |
+| `APP_PROFILE_INVALID` | App Profile 签名无效或 Realm 名不符 |
+| `APP_PROFILE_ROLLBACK` | App Profile 的 `sequence` 回退 |
 | `ACTR_FACILITY_PROVIDER_MISMATCH` | `provider.id` 与已接受的不同 |
 | `REALM_RETIRED` | Realm 已退役 |
 | `PACKAGE_DIGEST_MISMATCH` | 下载的归档与其包角色所固定的摘要不符 |

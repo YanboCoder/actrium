@@ -624,7 +624,7 @@ sha256 = "{zero_hash}"
 
     #[test]
     fn realm_verifier_accepts_a_signed_oci_archive_larger_than_64_mib() {
-        use actr_protocol::{PackageSigningKey, realm_profile::RealmPackage};
+        use actr_protocol::{PackageSigningKey, app_profile::AppProfilePackage};
         use base64::{Engine as _, engine::general_purpose::STANDARD};
 
         let folder = tempfile::tempdir().unwrap();
@@ -656,7 +656,7 @@ sha256 = "{zero_hash}"
         assert!(file.metadata().unwrap().len() > limit);
         file.rewind().unwrap();
         let (digest, _) = hash_and_copy(&mut file, std::io::sink(), limits.archive_bytes).unwrap();
-        let reference: RealmPackage = serde_json::from_value(json!({
+        let reference: AppProfilePackage = serde_json::from_value(json!({
             "type": actr_type,
             "href": "https://cdn.example/echo.actr",
             "sha256": hex::encode(digest),

@@ -572,7 +572,7 @@ Package 只声明 Actr Host contract 和 capability 要求，不以普通 Actr d
 
 ## 10. 分发与依赖组合
 
-Realm Profile 选定 Service 和 Front。Host 核对每个加载包的整包摘要、包内 `manifest.sig` 和依赖锁。见 [Realm Profile §6](realm-profile.zh.md#6-使用-realm)。
+App Profile 选定 Service 和 Front。Host 核对每个加载包的整包摘要、包内 `manifest.sig` 和依赖锁。见 [App Profile §6](app-profile.zh.md#6-使用-realm)。
 
 独立安装时，Installer 从根包的 lock file 递归获取依赖。下例以 Guest 包 `notes.actr` 为根。
 
@@ -793,7 +793,7 @@ Workload Profile 时完成静态真实性验证，但必须把可执行状态报
 
 - [Actr URI 规范](uri.zh.md)
 - [Actr Authority Discovery](authority-discovery.zh.md)
-- [Actr Realm Profile](realm-profile.zh.md)
+- [Actr App Profile](app-profile.zh.md)
 - [RFC 2119：Key words for use in RFCs to Indicate Requirement Levels](https://www.rfc-editor.org/rfc/rfc2119.html)
 - [RFC 8174：Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words](https://www.rfc-editor.org/rfc/rfc8174.html)
 - [RFC 8032：Edwards-Curve Digital Signature Algorithm](https://www.rfc-editor.org/rfc/rfc8032.html)

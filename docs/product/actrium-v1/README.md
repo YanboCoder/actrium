@@ -32,7 +32,7 @@ Its main value is not drawing fewer layers, but giving each layer exactly one re
 - Keel Guest is the only front-end code the program developer can customize.
 - Each instance has one Service, which holds state; Front only connects to it.
 - Workspace is held by the Service; Front never touches paths, keys or the underlying storage.
-- An application instance is a Realm, addressed by a Realm link `actr://<Realm domain>/<realm_id>`; where the program is downloaded from is written in the Realm Profile.
+- An application instance is a Realm, addressed by a Realm link `actr://<Realm domain>/<realm_id>`; where the program is downloaded from is written in the App Profile.
 - `ActrId` has the form `<serial>.<realm_id>@<domain>`, carries its own Realm name and contains no program type; once an `ActrId` is known it must not be load-balanced.
 - `publisher/program@version` exactly identifies an immutable program version.
 - A Realm corresponds to one application instance and governs that instance's identity, admission and network entry; a domain is only used to name Realms; signaling and TURN are shared infrastructure delegated by the Realm.
@@ -64,7 +64,7 @@ But it depends on three foundational capabilities that must be completed first:
 | D-015 | An Actr credential proves the Actr key, identity and claims; it does not prove what code the other side is actually running. How an application authorizes on that basis is up to the application; see [Application development guidance](app-development-guidance.md). |
 | D-016 | A Service manifest's `[workspace]` declares requirement, requested access, and supported Providers. The deployment or instance-creation flow determines provisioning, and the Host stores the actual binding and grant per instance. |
 | D-017 | Deletion is split into recoverable Trashed and unrecoverable Purged/Deleted; deleting the Workspace is always a separate action. |
-| D-018 | Publisher and Realm domain bootstrap always uses HTTPS 443 (i.e. `https://<domain>/.well-known/actr`); the Realm Profile comes from the HTTPS location declared by `realms`, and it pins the selected packages and the Actr Facility Provider endpoints (which may carry ports). When the Realm Profile cannot be fetched or fails verification, no Actr Facility Provider other than the Realm Profile's own may be used. |
+| D-018 | Publisher and Realm domain bootstrap always uses HTTPS 443 (i.e. `https://<domain>/.well-known/actr`); the App Profile comes from the HTTPS location declared by `apps`, and it pins the selected packages and the Actr Facility Provider endpoints (which may carry ports). When the App Profile cannot be fetched or fails verification, no Actr Facility Provider other than the App Profile's own may be used. |
 | D-019 | Application assurance is aggregated over a rootless effective-dependency graph; when the channel is valid and `Ready`, the displayed color takes the weakest of all node conclusions. Front only locates, it is not the graph root. |
 | D-020 | `ActrAssurance` is issued by a verifier, `issuer ≠ subject`. The Actr Host may evaluate the Guest and provide evidence, but must not self-sign its own final conclusion. |
 | D-021 | The top level has only green / yellow / red; when a facet is not ready, the display shows "cannot be established," not a fourth color. Unknown is not a confirmed leak, but it must never be displayed as green. |
@@ -84,7 +84,7 @@ But it depends on three foundational capabilities that must be completed first:
 | D-035 | Color can auto-recover when it has not weakened; when it weakens, blocking is maintained and risk acceptance is requested (this does not change the color); the user cannot override an invalid channel or a platform hard floor. |
 | D-036 | A trusted Verifier may package an internal Actr subgraph as a Certified Privacy Domain and provide it through an Assured Actr Edge with scope, validity and revocation; a self-signed declaration is invalid. |
 | D-037 | Audit logs are an explicit storage/audit sink and must declare fields, data class, target, reading party and retention; LLM/GPU attestation by itself cannot prove that the server keeps no separate log. |
-| D-038 | The Realm signs its Service and Front selection. `primary_package` and `front_package` name two distinct entries in `packages`. [Realm Profile §4](../../../actr/protocols/realm-profile.md#4-profile-format) |
+| D-038 | The Realm signs its Service and Front selection. `primary_package` and `front_package` name two distinct entries in `packages`. [App Profile §4](../../../actr/protocols/app-profile.md#4-profile-format) |
 
 ## 4. Document navigation
 
@@ -101,7 +101,7 @@ Recommended reading order:
 9. [Security and privacy](09-security-and-privacy.md): the threat model, permissions, sandboxing and secret management.
 10. [Requirements and acceptance criteria](10-requirements-and-acceptance.md): functional requirements, non-functional requirements and end-to-end acceptance.
 11. [Delivery plan and feasibility](11-delivery-plan.md): foundational work, phasing, risks and exit criteria.
-12. [Reference protocol and samples](12-reference-spec.md): the manifest, Publisher/Realm Profile, handshake messages and terminology.
+12. [Reference protocol and samples](12-reference-spec.md): the manifest, Publisher/App Profile, handshake messages and terminology.
 13. [Actrium privacy marks and graph aggregation](13-privacy-state-and-aggregation.md): grounding the current security model in Tab / Front / Actr Host.
 14. [Privacy primitives, remote attestation and trusted compute](14-privacy-primitives-and-attestation.md): end-to-end encryption, the WASM/CC division of labor, RATS, key release and combined CPU/GPU/NPU attestation.
 

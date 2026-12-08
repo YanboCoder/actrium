@@ -23,7 +23,7 @@ web-sys = { version = "0.3", features = ["console"] }
 futures = "0.3"
 async-trait = "0.1"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 bytes = "1.0"
 gloo-timers = { version = "0.3", features = ["futures"] }
 

@@ -178,7 +178,7 @@ Provider 域名下的 Realm 由系统管理员经 Admin API 代办创建；收�
 消息与 TURN 配额尚未实现，见架构契约第 9 节。
 
 `[realm] profile_refresh_secs`（默认 3600，限定在 60–86400）是 Loran 刷新其他域名
-`realm_signing_keys` 与 Realm Profile 的间隔（API.zh.md「Realm discovery」），每轮同时清除过期的
+`app_signing_keys` 与 Realm Profile 的间隔（API.zh.md「Realm discovery」），每轮同时清除过期的
 `pending` Realm。Realm 管理请求（API.zh.md「Realm 管理请求」）的 `create_realm` 另受：
 
 - `max_realms_per_domain`：每个 Realm 域名的 `pending` 与 `active` Realm 数，默认不限；

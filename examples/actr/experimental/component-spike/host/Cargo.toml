@@ -10,8 +10,8 @@ publish = false
 
 [dependencies]
 # Match the patched Component Model runtime used by the main workspace.
-wasmtime = { version = "=48.0.10", features = ["component-model", "runtime", "cranelift"] }
-wasmtime-wasi = "=48.0.10"
+wasmtime = { version = "=48.0.11", features = ["component-model", "runtime", "cranelift"] }
+wasmtime-wasi = "=48.0.11"
 anyhow = "1"
 
 [profile.release]

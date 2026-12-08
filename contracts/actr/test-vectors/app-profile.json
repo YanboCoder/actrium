@@ -1,0 +1,4131 @@
+{
+  "description": "Actr App Profile interoperability vectors, actr/protocols/realm-profile.md sections 4-6. Signatures generated independently with Python cryptography and public RFC 8032 section 7.1 test keys. No deployment secrets. JCS inputs use integer and exactly representable 1.5 numbers.",
+  "realm": "k7m2q9xh@acme.com",
+  "key_sets": {
+    "initial": {
+      "document": {
+        "sequence": 1,
+        "keys": [
+          {
+            "id": "rs-a",
+            "algorithm": "Ed25519",
+            "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+            "status": "active"
+          }
+        ],
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "55ntdTXVOE1J26OoRHLuG5GwdlSFCWSH3wJG2fYSw1kU8Icu80EgJ29sWmEiyzGCrY5Q5dFDJGpZfd7C6l7CDw=="
+        }
+      },
+      "jcs": "{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"rs-a\",\"public_key\":\"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\",\"status\":\"active\"}],\"sequence\":1}"
+    },
+    "retired_signer": {
+      "document": {
+        "sequence": 2,
+        "keys": [
+          {
+            "id": "rs-a",
+            "algorithm": "Ed25519",
+            "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+            "status": "retired"
+          },
+          {
+            "id": "rs-b",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active"
+          }
+        ],
+        "signature": {
+          "key_id": "rs-b",
+          "algorithm": "Ed25519",
+          "value": "ipZdNS1yFqL1ubxsCX1y20WvjS2vKht07TgJFP7DETbD2H1GW+Vp0ryqomMHpF2l5H8ipR7CTXPFW+zA8fxHCw=="
+        }
+      },
+      "jcs": "{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"rs-a\",\"public_key\":\"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\",\"status\":\"retired\"},{\"algorithm\":\"Ed25519\",\"id\":\"rs-b\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\"}],\"sequence\":2}"
+    },
+    "removed_signer": {
+      "document": {
+        "sequence": 3,
+        "keys": [
+          {
+            "id": "rs-b",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active"
+          }
+        ],
+        "signature": {
+          "key_id": "rs-b",
+          "algorithm": "Ed25519",
+          "value": "2T/vpFZCM0lubmsMeDAyMHuDEiZC6/XcUkROYXjf0SGCjh04XjzYhqTdFkLxissnZALtu1VO4ZV0BWNUkmuBDQ=="
+        }
+      },
+      "jcs": "{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"rs-b\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\"}],\"sequence\":3}"
+    }
+  },
+  "profiles": {
+    "active": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "nBbBqYoezmq2vN3ScvTb1f+uPd2z6mi54yUSmV/Clj11OSMZdfx9eXWDAvxEAKvLjkDQX8sBBK2kLS/SrDQ3Cw=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "successor": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 32,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Updated Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "kyEGyC8hlrTMZgXvdp6BdVpHPkCcc989vqAPZFTp2FZPi2d3slYh0U72PmwxwyMN5DQ07+gsA9ZSCqs3uwykDg=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Updated Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":32,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "same_sequence_changed": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Changed without a new sequence",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "ysBjn4Hz0qB2eu+YIw/+fqTiEDQytO7QD2dtuWJLgus5/EeQMTXQUYCdKt1maZLCjvohBSB+FPvDjh66t9WdBQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Changed without a new sequence\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "provider_changed": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 32,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "other.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "X/02j1MiIG6Yszbdjn5FF+9hvQs6tBIwcZaLAUpmKPx/hz+Issv7GW6oSwgrOH3tKgliR4Tal1fcS6fWLIxBAQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"other.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":32,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "retired": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 33,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "retired",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "c7AEE8qH4yWBvK1q8v5ETSod3KSDvgXkiDP9pM4xTiCBXaxSLrv/sgBsTb3ATlG7DO/FKvXbJt+/7OIMfFmmAQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"retired\",\"x-extension\":{\"enabled\":true}},\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":33,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "retired_with_selection": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 33,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "retired",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "lLhzLRvYA7cxiRK+O36QnnU2dg//VzMzivX5/LRUtBj2zGj7hv6DI1GIuwkcqw/YynZi+6HVgeNc/QqN1ktRCg=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"retired\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":33,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "retired_null_selection": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 33,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "retired",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "packages": null,
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "U/qKbgOjE2NZsa1bvTCpb+OzHRzEHWlcKeJ9mMX5PTDDeLOWEfrof721W/hoHG2fQbNbQ6HTFpHjboCUDyAvCg=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"retired\",\"x-extension\":{\"enabled\":true}},\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":null,\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":33,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "rollback": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 30,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "amWJ+6V2OGvw3Df4qYb1PZr0Zs67ONGiRPy4JmHe6Ci3kUaNck0DS3oQz21LZYsxjnhM0iTDx0TkgkCagYhbCQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":30,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "zero_sequence": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 0,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "OvJbrYYGx5+zTC733xnSW8zUvyttoekrz35kHa2RxntcR72Lg7oUsX174Xd4WEnTaGHA6NYfU5Ny6ZTXE2i4Dg=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":0,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "max_sequence": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 9007199254740991,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 4294967295,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "4Voa3kF+JUFCKYycVrXqaHNDZoFJF+HU5DueGALub9nXW7Ad/3bK7ZfRfh+f+NcnVjwRPySlcDNNx01r5mwnBA=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":4294967295,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":9007199254740991,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "issuer_rotation": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 32,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "retired"
+            },
+            {
+              "id": "0",
+              "algorithm": "Ed25519",
+              "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+              "status": "active"
+            },
+            {
+              "id": "4294967295",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "retired"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "yS4iDhYUFrFaHvg/4JFxQa/u+UHzcNoWmkWSlV7OGNBB0iukReunEW7fo2+UszUWQENLIZXELSsSBBhFriCOCQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"retired\"},{\"algorithm\":\"Ed25519\",\"id\":\"0\",\"public_key\":\"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\",\"status\":\"active\"},{\"algorithm\":\"Ed25519\",\"id\":\"4294967295\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"retired\"}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":32,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "unlisted_signer": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-unknown",
+          "algorithm": "Ed25519",
+          "value": "gqsLcKhFeobF98K8m+PO6IcdG7Bi9plzzHgEUBOBSPHwRXGNE1rcpckGDezqVRaWlx5vBLY3Zg+RzrRUJngYAg=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "invalid_issuer_id": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "4294967296",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "YitBC9Lo5zKW6g2nIjc5NdC0Ky6q6mr+rVXRjbR4gLeNKBNOY4MTv8kdK9msUxXIgvPa4DdeopXlZJOg8BJLBQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"4294967296\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "duplicate_issuer_id": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+              "status": "active"
+            },
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "retired"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "13GK9b1agpEgZhwF7o3STtpPSCasA4krT2CcDoF64gg8QYfWs3S2sDNqq5iQ3Fz421WRiqkJuqUCzcdONZJ6CQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\",\"status\":\"active\"},{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"retired\"}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "invalid_issuer_key": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "not-base64",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "hGkyOT5TIESnKQS+ZW2RxvF6UHVLxpzn3zZw0gFMpvZrVWfgIgjuaSo6rx8lY7k56mD+1fTgqeFnq/c30bEgDA=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"not-base64\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "invalid_sequence": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 9007199254740992,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "pa13p8KK6teFoMHwPdnU/EbW65mJXuVxpABEpCHVYfzgLvdOqcEj2huAoKb6sd1pvuouqHALOx/L9GJC5jSiCQ=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":9007199254740992,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "tampered_extension": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "tampered"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "nBbBqYoezmq2vN3ScvTb1f+uPd2z6mi54yUSmV/Clj11OSMZdfx9eXWDAvxEAKvLjkDQX8sBBK2kLS/SrDQ3Cw=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"tampered\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    },
+    "invalid_signature": {
+      "document": {
+        "schema": "actr.app/v1",
+        "sequence": 31,
+        "app": {
+          "name": "k7m2q9xh@acme.com",
+          "display_name": "Acme Notes",
+          "status": "active",
+          "x-extension": {
+            "enabled": true
+          },
+          "application_template_id": "notes"
+        },
+        "primary_package": "notes",
+        "front_package": "ui",
+        "packages": {
+          "notes": {
+            "href": "https://cdn.notes.example/team-notes-1.4.2.actr",
+            "sha256": "abababababababababababababababababababababababababababababababab",
+            "type": "notes.example/team-notes@1.4.2",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          "ui": {
+            "href": "https://cdn.notes.example/team-notes-front-1.4.2.actr",
+            "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "type": "notes.example/team-notes-front@1.4.2"
+          }
+        },
+        "issuer": {
+          "url": "https://identity.provider.example/realms/acme.com/k7m2q9xh",
+          "keys": [
+            {
+              "id": "7",
+              "algorithm": "Ed25519",
+              "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+              "status": "active",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "provider": {
+          "id": "provider.example",
+          "signaling": [
+            {
+              "url": "wss://signal.provider.example/ws",
+              "priority": 10,
+              "control_plane_id": "provider.example/v1",
+              "ticket_audience": "signal-a",
+              "x-extension": {
+                "enabled": true
+              }
+            }
+          ],
+          "ice": [
+            {
+              "urls": [
+                "stun:stun.provider.example:3478"
+              ],
+              "x-extension": {
+                "enabled": true
+              }
+            },
+            {
+              "urls": [
+                "turns:turn.provider.example:5349"
+              ],
+              "credential_audience": "turn-pool-1"
+            }
+          ],
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "policy": {
+          "membership": "invite-only",
+          "x-extension": {
+            "enabled": true
+          }
+        },
+        "issued_at": "2026-07-29T00:00:00Z",
+        "x-extension": {
+          "": "BMP",
+          "😀": "astral",
+          "numbers": [
+            1,
+            1.5
+          ],
+          "text": "caf\u00e9"
+        },
+        "signature": {
+          "key_id": "rs-a",
+          "algorithm": "Ed25519",
+          "value": "nRbBqYoezmq2vN3ScvTb1f+uPd2z6mi54yUSmV/Clj11OSMZdfx9eXWDAvxEAKvLjkDQX8sBBK2kLS/SrDQ3Cw=="
+        }
+      },
+      "jcs": "{\"app\":{\"application_template_id\":\"notes\",\"display_name\":\"Acme Notes\",\"name\":\"k7m2q9xh@acme.com\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}},\"front_package\":\"ui\",\"issued_at\":\"2026-07-29T00:00:00Z\",\"issuer\":{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"7\",\"public_key\":\"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=\",\"status\":\"active\",\"x-extension\":{\"enabled\":true}}],\"url\":\"https://identity.provider.example/realms/acme.com/k7m2q9xh\",\"x-extension\":{\"enabled\":true}},\"packages\":{\"notes\":{\"href\":\"https://cdn.notes.example/team-notes-1.4.2.actr\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"type\":\"notes.example/team-notes@1.4.2\",\"x-extension\":{\"enabled\":true}},\"ui\":{\"href\":\"https://cdn.notes.example/team-notes-front-1.4.2.actr\",\"sha256\":\"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\",\"type\":\"notes.example/team-notes-front@1.4.2\"}},\"policy\":{\"membership\":\"invite-only\",\"x-extension\":{\"enabled\":true}},\"primary_package\":\"notes\",\"provider\":{\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"],\"x-extension\":{\"enabled\":true}},{\"credential_audience\":\"turn-pool-1\",\"urls\":[\"turns:turn.provider.example:5349\"]}],\"id\":\"provider.example\",\"signaling\":[{\"control_plane_id\":\"provider.example/v1\",\"priority\":10,\"ticket_audience\":\"signal-a\",\"url\":\"wss://signal.provider.example/ws\",\"x-extension\":{\"enabled\":true}}],\"x-extension\":{\"enabled\":true}},\"schema\":\"actr.app/v1\",\"sequence\":31,\"x-extension\":{\"numbers\":[1,1.5],\"text\":\"caf\u00e9\",\"😀\":\"astral\",\"\":\"BMP\"}}"
+    }
+  },
+  "verification_cases": [
+    {
+      "name": "active",
+      "profile": "active",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "successor",
+      "profile": "successor",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "same_sequence_changed",
+      "profile": "same_sequence_changed",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "provider_changed",
+      "profile": "provider_changed",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "retired",
+      "profile": "retired",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "retired_with_selection",
+      "profile": "retired_with_selection",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "retired_null_selection",
+      "profile": "retired_null_selection",
+      "keys": "initial",
+      "schema_valid": false,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "rollback",
+      "profile": "rollback",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "zero_sequence",
+      "profile": "zero_sequence",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "max_sequence",
+      "profile": "max_sequence",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "issuer_rotation",
+      "profile": "issuer_rotation",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "unlisted_signer",
+      "profile": "unlisted_signer",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "invalid_issuer_id",
+      "profile": "invalid_issuer_id",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "duplicate_issuer_id",
+      "profile": "duplicate_issuer_id",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "invalid_issuer_key",
+      "profile": "invalid_issuer_key",
+      "keys": "initial",
+      "schema_valid": false,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "invalid_sequence",
+      "profile": "invalid_sequence",
+      "keys": "initial",
+      "schema_valid": false,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "tampered_extension",
+      "profile": "tampered_extension",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "invalid_signature",
+      "profile": "invalid_signature",
+      "keys": "initial",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "retired listed signing key still verifies",
+      "profile": "active",
+      "keys": "retired_signer",
+      "schema_valid": true,
+      "result": "accept"
+    },
+    {
+      "name": "removed signing key no longer verifies",
+      "profile": "active",
+      "keys": "removed_signer",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "requested Realm differs",
+      "profile": "active",
+      "keys": "initial",
+      "realm": "other@acme.com",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    },
+    {
+      "name": "local Realm has no Profile",
+      "profile": "active",
+      "keys": "initial",
+      "realm": "notes@aaaaaaaaaaaaaaaaaaaaaaaaaa.actr.alt",
+      "schema_valid": true,
+      "result": "APP_PROFILE_INVALID"
+    }
+  ],
+  "successor_cases": [
+    {
+      "name": "same document",
+      "accepted": "active",
+      "candidate": "active",
+      "result": "accept"
+    },
+    {
+      "name": "higher sequence",
+      "accepted": "active",
+      "candidate": "successor",
+      "result": "accept"
+    },
+    {
+      "name": "rollback",
+      "accepted": "active",
+      "candidate": "rollback",
+      "result": "APP_PROFILE_ROLLBACK"
+    },
+    {
+      "name": "same sequence with different signed content",
+      "accepted": "active",
+      "candidate": "same_sequence_changed",
+      "result": "APP_PROFILE_ROLLBACK"
+    },
+    {
+      "name": "provider cannot change",
+      "accepted": "active",
+      "candidate": "provider_changed",
+      "result": "ACTR_FACILITY_PROVIDER_MISMATCH"
+    },
+    {
+      "name": "retirement",
+      "accepted": "active",
+      "candidate": "retired",
+      "result": "accept"
+    },
+    {
+      "name": "retirement cannot be undone",
+      "accepted": "retired",
+      "candidate": "max_sequence",
+      "result": "REALM_RETIRED"
+    },
+    {
+      "name": "issuer rotation",
+      "accepted": "active",
+      "candidate": "issuer_rotation",
+      "result": "accept"
+    }
+  ],
+  "issuer_key_lookups": {
+    "profile": "issuer_rotation",
+    "cases": {
+      "0": "active",
+      "1": null,
+      "7": "retired",
+      "4294967295": "retired"
+    }
+  },
+  "schema_cases": [
+    {
+      "name": "missing schema",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/schema"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing sequence",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/sequence"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing app",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/app"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing issuer",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/issuer"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing provider",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/provider"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing policy",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/policy"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing issued_at",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/issued_at"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing signature",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/signature"
+      ],
+      "valid": false
+    },
+    {
+      "name": "missing package",
+      "profile": "active",
+      "set": {},
+      "remove": [
+        "/packages"
+      ],
+      "valid": false
+    },
+    {
+      "name": "wrong schema",
+      "profile": "active",
+      "set": {
+        "/schema": "actr.app/v2"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "negative sequence",
+      "profile": "active",
+      "set": {
+        "/sequence": -1
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "fractional sequence",
+      "profile": "active",
+      "set": {
+        "/sequence": 1.5
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "null active package",
+      "profile": "active",
+      "set": {
+        "/packages": null
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "bad App status",
+      "profile": "active",
+      "set": {
+        "/app/status": "pending"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "local Realm name",
+      "profile": "active",
+      "set": {
+        "/app/name": "notes@aaaaaaaaaaaaaaaaaaaaaaaaaa.actr.alt"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "uppercase Realm name",
+      "profile": "active",
+      "set": {
+        "/app/name": "notes@ACME.com"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "Realm name newline",
+      "profile": "active",
+      "set": {
+        "/app/name": "notes@acme.com\n"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "actr ID is not a Realm",
+      "profile": "active",
+      "set": {
+        "/app/name": "2af01.notes@acme.com"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "uppercase hash",
+      "profile": "active",
+      "set": {
+        "/packages/notes/sha256": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "short hash",
+      "profile": "active",
+      "set": {
+        "/packages/notes/sha256": "ab"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "insecure package URL",
+      "profile": "active",
+      "set": {
+        "/packages/notes/href": "http://cdn.example/app.actr"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "unstructured Actr type",
+      "profile": "active",
+      "set": {
+        "/packages/notes/type": "notes@1.4.2"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "empty issuer keys",
+      "profile": "active",
+      "set": {
+        "/issuer/keys": []
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "too many issuer keys",
+      "profile": "active",
+      "set": {
+        "/issuer/keys": [
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          }
+        ]
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "leading zero key ID",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/id": "07"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "key ID newline",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/id": "7\n"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "numeric key ID",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/id": 7
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "issuer algorithm",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/algorithm": "RSA"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "issuer key status",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/status": "revoked"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "uppercase provider",
+      "profile": "active",
+      "set": {
+        "/provider/id": "Provider.example"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "provider newline",
+      "profile": "active",
+      "set": {
+        "/provider/id": "provider.example\n"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "provider port",
+      "profile": "active",
+      "set": {
+        "/provider/id": "provider.example:443"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "provider empty label",
+      "profile": "active",
+      "set": {
+        "/provider/id": "provider..example"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "signaling priority negative",
+      "profile": "active",
+      "set": {
+        "/provider/signaling/0/priority": -1
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "signaling priority overflow",
+      "profile": "active",
+      "set": {
+        "/provider/signaling/0/priority": 4294967296
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "bad signing time",
+      "profile": "active",
+      "set": {
+        "/issued_at": "yesterday"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "missing signing key ID",
+      "profile": "active",
+      "set": {
+        "/signature/key_id": ""
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "signature algorithm",
+      "profile": "active",
+      "set": {
+        "/signature/algorithm": "RSA"
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "short signature",
+      "profile": "active",
+      "set": {
+        "/signature/value": "AA=="
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "empty ICE urls",
+      "profile": "active",
+      "set": {
+        "/provider/ice/0/urls": []
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "retired without package",
+      "profile": "active",
+      "set": {
+        "/app/status": "retired"
+      },
+      "remove": [
+        "/primary_package",
+        "/front_package",
+        "/packages"
+      ],
+      "valid": true
+    },
+    {
+      "name": "retired with null selection",
+      "profile": "active",
+      "set": {
+        "/app/status": "retired",
+        "/packages": null
+      },
+      "remove": [],
+      "valid": false
+    },
+    {
+      "name": "unknown members",
+      "profile": "active",
+      "set": {
+        "/future_member": {
+          "enabled": true
+        },
+        "/packages/notes/future_member": []
+      },
+      "remove": [],
+      "valid": true
+    },
+    {
+      "name": "key ID range needs protocol verifier",
+      "profile": "active",
+      "set": {
+        "/issuer/keys/0/id": "4294967296"
+      },
+      "remove": [],
+      "valid": true
+    },
+    {
+      "name": "unique key IDs need protocol verifier",
+      "profile": "active",
+      "set": {
+        "/issuer/keys": [
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          {
+            "id": "7",
+            "algorithm": "Ed25519",
+            "public_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+            "status": "active",
+            "x-extension": {
+              "enabled": true
+            }
+          }
+        ]
+      },
+      "remove": [],
+      "valid": true
+    }
+  ],
+  "endpoint_cases": [
+    {
+      "name": "package missing host ''",
+      "set": {
+        "/packages/notes/href": "https://"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host '/x'",
+      "set": {
+        "/packages/notes/href": "https:///x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host '?q=1'",
+      "set": {
+        "/packages/notes/href": "https://?q=1"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host '#fragment'",
+      "set": {
+        "/packages/notes/href": "https://#fragment"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host ':443/x'",
+      "set": {
+        "/packages/notes/href": "https://:443/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host 'user@/x'",
+      "set": {
+        "/packages/notes/href": "https://user@/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host 'user@:443/x'",
+      "set": {
+        "/packages/notes/href": "https://user@:443/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package missing host '[]/x'",
+      "set": {
+        "/packages/notes/href": "https://[]/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package malformed address '[2001:db8::xyz]/x'",
+      "set": {
+        "/packages/notes/href": "https://[2001:db8::xyz]/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package malformed address 'host.example:bad/x'",
+      "set": {
+        "/packages/notes/href": "https://host.example:bad/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package malformed address 'host.example/\\n'",
+      "set": {
+        "/packages/notes/href": "https://host.example/\n"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package malformed address 'host.example/invalid%'",
+      "set": {
+        "/packages/notes/href": "https://host.example/invalid%"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package wrong scheme",
+      "set": {
+        "/packages/notes/href": "http://host.example/x"
+      },
+      "valid": false,
+      "error_field": "package.href"
+    },
+    {
+      "name": "package valid host host.example",
+      "set": {
+        "/packages/notes/href": "https://host.example"
+      },
+      "valid": true
+    },
+    {
+      "name": "package valid host host.example:8443/x?q=1",
+      "set": {
+        "/packages/notes/href": "https://host.example:8443/x?q=1"
+      },
+      "valid": true
+    },
+    {
+      "name": "package valid host 192.0.2.1:8443/x",
+      "set": {
+        "/packages/notes/href": "https://192.0.2.1:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "package valid host [2001:db8::1]:8443/x",
+      "set": {
+        "/packages/notes/href": "https://[2001:db8::1]:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "package valid host [::ffff:192.0.2.1]/x",
+      "set": {
+        "/packages/notes/href": "https://[::ffff:192.0.2.1]/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "issuer missing host ''",
+      "set": {
+        "/issuer/url": "https://"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host '/x'",
+      "set": {
+        "/issuer/url": "https:///x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host '?q=1'",
+      "set": {
+        "/issuer/url": "https://?q=1"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host '#fragment'",
+      "set": {
+        "/issuer/url": "https://#fragment"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host ':443/x'",
+      "set": {
+        "/issuer/url": "https://:443/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host 'user@/x'",
+      "set": {
+        "/issuer/url": "https://user@/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host 'user@:443/x'",
+      "set": {
+        "/issuer/url": "https://user@:443/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer missing host '[]/x'",
+      "set": {
+        "/issuer/url": "https://[]/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer malformed address '[2001:db8::xyz]/x'",
+      "set": {
+        "/issuer/url": "https://[2001:db8::xyz]/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer malformed address 'host.example:bad/x'",
+      "set": {
+        "/issuer/url": "https://host.example:bad/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer malformed address 'host.example/\\n'",
+      "set": {
+        "/issuer/url": "https://host.example/\n"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer malformed address 'host.example/invalid%'",
+      "set": {
+        "/issuer/url": "https://host.example/invalid%"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer wrong scheme",
+      "set": {
+        "/issuer/url": "http://host.example/x"
+      },
+      "valid": false,
+      "error_field": "issuer.url"
+    },
+    {
+      "name": "issuer valid host host.example",
+      "set": {
+        "/issuer/url": "https://host.example"
+      },
+      "valid": true
+    },
+    {
+      "name": "issuer valid host host.example:8443/x?q=1",
+      "set": {
+        "/issuer/url": "https://host.example:8443/x?q=1"
+      },
+      "valid": true
+    },
+    {
+      "name": "issuer valid host 192.0.2.1:8443/x",
+      "set": {
+        "/issuer/url": "https://192.0.2.1:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "issuer valid host [2001:db8::1]:8443/x",
+      "set": {
+        "/issuer/url": "https://[2001:db8::1]:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "issuer valid host [::ffff:192.0.2.1]/x",
+      "set": {
+        "/issuer/url": "https://[::ffff:192.0.2.1]/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "signaling missing host ''",
+      "set": {
+        "/provider/signaling/0/url": "wss://"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host '/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss:///x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host '?q=1'",
+      "set": {
+        "/provider/signaling/0/url": "wss://?q=1"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host '#fragment'",
+      "set": {
+        "/provider/signaling/0/url": "wss://#fragment"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host ':443/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://:443/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host 'user@/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://user@/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host 'user@:443/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://user@:443/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling missing host '[]/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://[]/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling malformed address '[2001:db8::xyz]/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://[2001:db8::xyz]/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling malformed address 'host.example:bad/x'",
+      "set": {
+        "/provider/signaling/0/url": "wss://host.example:bad/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling malformed address 'host.example/\\n'",
+      "set": {
+        "/provider/signaling/0/url": "wss://host.example/\n"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling malformed address 'host.example/invalid%'",
+      "set": {
+        "/provider/signaling/0/url": "wss://host.example/invalid%"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling wrong scheme",
+      "set": {
+        "/provider/signaling/0/url": "ws://host.example/x"
+      },
+      "valid": false,
+      "error_field": "provider.signaling[0].url"
+    },
+    {
+      "name": "signaling valid host host.example",
+      "set": {
+        "/provider/signaling/0/url": "wss://host.example"
+      },
+      "valid": true
+    },
+    {
+      "name": "signaling valid host host.example:8443/x?q=1",
+      "set": {
+        "/provider/signaling/0/url": "wss://host.example:8443/x?q=1"
+      },
+      "valid": true
+    },
+    {
+      "name": "signaling valid host 192.0.2.1:8443/x",
+      "set": {
+        "/provider/signaling/0/url": "wss://192.0.2.1:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "signaling valid host [2001:db8::1]:8443/x",
+      "set": {
+        "/provider/signaling/0/url": "wss://[2001:db8::1]:8443/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "signaling valid host [::ffff:192.0.2.1]/x",
+      "set": {
+        "/provider/signaling/0/url": "wss://[::ffff:192.0.2.1]/x"
+      },
+      "valid": true
+    },
+    {
+      "name": "stun malformed or missing host ''",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host ':3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun::3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host '/x'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:/x"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host '//host.example:3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun://host.example:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host '?transport=tcp'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:?transport=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'user@host.example'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:user@host.example"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host '[]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host '[2001:::1]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[2001:::1]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'host.example:bad'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example:bad"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'host.example/path'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example/path"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'host.example#fragment'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example#fragment"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'host.example\\n'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example\n"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun malformed or missing host 'invalid%'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:invalid%"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stun valid host host.example",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun valid host 192.0.2.1:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:192.0.2.1:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun valid host [2001:db8::1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[2001:db8::1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun valid host [::1]",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::1]"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun valid host [::ffff:192.0.2.1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::ffff:192.0.2.1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun valid host host.example:",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example:"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stun rejects query",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example?transport=udp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host ''",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host ':3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns::3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host '/x'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:/x"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host '//host.example:3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns://host.example:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host '?transport=tcp'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:?transport=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'user@host.example'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:user@host.example"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host '[]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:[]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host '[2001:::1]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:[2001:::1]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'host.example:bad'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example:bad"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'host.example/path'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example/path"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'host.example#fragment'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example#fragment"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'host.example\\n'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example\n"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns malformed or missing host 'invalid%'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:invalid%"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "stuns valid host host.example",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns valid host 192.0.2.1:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:192.0.2.1:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns valid host [2001:db8::1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:[2001:db8::1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns valid host [::1]",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:[::1]"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns valid host [::ffff:192.0.2.1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:[::ffff:192.0.2.1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns valid host host.example:",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example:"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "stuns rejects query",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stuns:host.example?transport=udp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host ''",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host ':3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn::3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host '/x'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:/x"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host '//host.example:3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn://host.example:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host '?transport=tcp'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:?transport=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'user@host.example'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:user@host.example"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host '[]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host '[2001:::1]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[2001:::1]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'host.example:bad'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example:bad"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'host.example/path'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example/path"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'host.example#fragment'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example#fragment"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'host.example\\n'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example\n"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn malformed or missing host 'invalid%'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:invalid%"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn valid host host.example",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid host 192.0.2.1:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:192.0.2.1:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid host [2001:db8::1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[2001:db8::1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid host [::1]",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[::1]"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid host [::ffff:192.0.2.1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[::ffff:192.0.2.1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid host host.example:",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example:"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid transport host.example?transport=udp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example?transport=udp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid transport host.example:3478?transport=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example:3478?transport=tcp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid transport [2001:db8::1]:5349?transport=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:[2001:db8::1]:5349?transport=tcp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn valid transport host.example?transport=future-1",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example?transport=future-1"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turn invalid transport host.example?transport=",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example?transport="
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn invalid transport host.example?unknown=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example?unknown=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turn invalid transport host.example?transport=tcp&extra=1",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turn:host.example?transport=tcp&extra=1"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host ''",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host ':3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns::3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host '/x'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:/x"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host '//host.example:3478'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns://host.example:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host '?transport=tcp'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:?transport=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'user@host.example'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:user@host.example"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host '[]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host '[2001:::1]'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[2001:::1]"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'host.example:bad'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example:bad"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'host.example/path'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example/path"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'host.example#fragment'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example#fragment"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'host.example\\n'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example\n"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns malformed or missing host 'invalid%'",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:invalid%"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns valid host host.example",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid host 192.0.2.1:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:192.0.2.1:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid host [2001:db8::1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[2001:db8::1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid host [::1]",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[::1]"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid host [::ffff:192.0.2.1]:3478",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[::ffff:192.0.2.1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid host host.example:",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example:"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid transport host.example?transport=udp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example?transport=udp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid transport host.example:3478?transport=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example:3478?transport=tcp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid transport [2001:db8::1]:5349?transport=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:[2001:db8::1]:5349?transport=tcp"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns valid transport host.example?transport=future-1",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example?transport=future-1"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "turns invalid transport host.example?transport=",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example?transport="
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns invalid transport host.example?unknown=tcp",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example?unknown=tcp"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "turns invalid transport host.example?transport=tcp&extra=1",
+      "set": {
+        "/provider/ice/0/urls": [
+          "turns:host.example?transport=tcp&extra=1"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4:5:6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal ::2:3:4:5:6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::2:3:4:5:6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1::3:4:5:6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1::3:4:5:6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2::4:5:6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2::4:5:6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3::5:6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3::5:6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4::6:7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4::6:7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4:5::7:8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5::7:8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4:5:6::8",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6::8]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4:5:6:7::",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6:7::]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal ::",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal 1:2:3:4:5:6:192.0.2.1",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6:192.0.2.1]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE IP literal v1.example",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[v1.example]:3478"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "ICE invalid IP literal 1:2:3:4:5:6:7",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6:7]:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE invalid IP literal 1:2:3:4:5:6:7:8:9",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[1:2:3:4:5:6:7:8:9]:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE invalid IP literal ::ffff:192.0.2.999",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::ffff:192.0.2.999]:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE invalid IP literal ::ffff:192.0.2.01",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:[::ffff:192.0.2.01]:3478"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE wrong scheme",
+      "set": {
+        "/provider/ice/0/urls": [
+          "https://host.example"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[0]"
+    },
+    {
+      "name": "ICE empty URL list",
+      "set": {
+        "/provider/ice/0/urls": []
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls"
+    },
+    {
+      "name": "ICE second URL missing host",
+      "set": {
+        "/provider/ice/0/urls": [
+          "stun:host.example:3478",
+          "turn:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[0].urls[1]"
+    },
+    {
+      "name": "ICE second endpoint missing host",
+      "set": {
+        "/provider/ice/1/urls": [
+          "turns:"
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.ice[1].urls[0]"
+    },
+    {
+      "name": "second signaling endpoint missing host",
+      "set": {
+        "/provider/signaling": [
+          {
+            "url": "wss://signal.provider.example/ws",
+            "priority": 10,
+            "control_plane_id": "provider.example/v1",
+            "ticket_audience": "signal-a",
+            "x-extension": {
+              "enabled": true
+            }
+          },
+          {
+            "url": "wss://",
+            "priority": 10,
+            "control_plane_id": "provider.example/v1",
+            "ticket_audience": "signal-a",
+            "x-extension": {
+              "enabled": true
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "error_field": "provider.signaling[1].url"
+    }
+  ]
+}

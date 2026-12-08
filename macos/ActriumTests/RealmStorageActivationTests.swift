@@ -13,13 +13,13 @@ struct RealmStorageActivationTests {
         defer { preferences.removePersistentDomain(forName: suite) }
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         let initial = try PublisherStorageFixture.profile(rotated: false)
-        _ = try await RealmProfileStore.acceptPublisher(body: initial, domain: "publisher.example", preferences: preferences, database: database)
+        _ = try await AppProfileStore.acceptPublisher(body: initial, domain: "publisher.example", preferences: preferences, database: database)
         let started = AsyncStream<Void>.makeStream()
         let resume = AsyncStream<Void>.makeStream()
         let pendingSwitch = Task { @MainActor in
             started.continuation.yield(())
             for await _ in resume.stream { break }
-            try await RealmProfileStore.requirePublisherKey(
+            try await AppProfileStore.requirePublisherKey(
                 PublisherStorageFixture.key(3).publicKey.rawRepresentation,
                 domain: "publisher.example", database: database
             )

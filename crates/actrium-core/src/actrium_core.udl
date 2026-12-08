@@ -7,15 +7,19 @@ namespace actrium_core {
     [Throws=CoreError]
     void validate_actr_package_manifest(string source);
 
+    /// Return the optional Host capabilities from a validated TOML manifest.
+    [Throws=CoreError]
+    sequence<string> actr_package_optional_capabilities(string source);
+
     /// Verify one actr-package/2 archive using a trusted public key in raw 32-byte Ed25519 form.
     /// Return the manifest info and workload bytes read from that verified archive.
     [Throws=ActrPackageVerificationError]
     VerifiedActrPackageInfo verify_actr_package(bytes archive, bytes trusted_public_key);
 
     [Throws=ActrPackageVerificationError]
-    VerifiedActrPackageInfo verify_realm_front_package(bytes archive, bytes trusted_public_key, RealmProfileInfo profile);
+    VerifiedActrPackageInfo verify_realm_front_package(bytes archive, bytes trusted_public_key, AppProfileInfo profile);
     [Throws=ActrPackageVerificationError]
-    VerifiedLocalRealmFrontInfo verify_local_realm_front_package(bytes archive, bytes trusted_public_key, RealmProfileInfo profile, bytes service_archive, sequence<bytes> service_public_keys);
+    VerifiedLocalRealmFrontInfo verify_local_realm_front_package(bytes archive, bytes trusted_public_key, AppProfileInfo profile, bytes service_archive, sequence<bytes> service_public_keys);
     [Throws=CoreError]
     PublisherProfileInfo verify_realm_package_publisher(string body, string domain);
     [Throws=CoreError]
@@ -51,21 +55,21 @@ namespace actrium_core {
     [Throws=CoreError]
     PinnedAuthorityInfo pin_realm_authority(string body, string domain, string? previous_pins_json);
 
-    /// Validate a Realm Profile response for `realm_name` and extract the
+    /// Validate an App Profile response for `realm_name` and extract the
     /// package target.
     ///
     /// `body` is the raw JSON text as received; `signing_keys_json` is the
     /// `signingKeysJson` output of `accept_authority_descriptor`. Retired
     /// Realms are rejected.
     [Throws=CoreError]
-    RealmProfileInfo accept_realm_profile(string body, string realm_name, string signing_keys_json);
+    AppProfileInfo accept_app_profile(string body, string realm_name, string signing_keys_json);
     [Throws=CoreError]
-    RealmProfileAcceptance accept_realm_profile_successor(string body, string realm_name, string signing_keys_json, sequence<string> previous_documents);
+    AppProfileAcceptance accept_app_profile_successor(string body, string realm_name, string signing_keys_json, sequence<string> previous_documents);
     [Throws=CoreError]
-    RealmProfileAcceptance? recover_realm_profile_baseline(string realm_name, string signing_keys_json, sequence<string> previous_documents);
+    AppProfileAcceptance? recover_app_profile_baseline(string realm_name, string signing_keys_json, sequence<string> previous_documents);
 
     [Throws=CoreError]
-    RealmProfileUpdateInfo accept_realm_profile_update(string body, string realm_name, string signing_keys_json, string? previous_state_json, string? authority_pins_json, string? installed_profile_json);
+    AppProfileUpdateInfo accept_app_profile_update(string body, string realm_name, string signing_keys_json, string? previous_state_json, string? authority_pins_json, string? installed_profile_json);
 
     [Throws=CoreError]
     PinnedPublisherInfo pin_realm_front_publisher(string body, string domain, string? previous_pins_json);
@@ -1062,12 +1066,12 @@ dictionary RealmSigningKeyInfo {
 
 /// Validated authority descriptor for a Realm domain.
 dictionary AuthorityDiscoveryInfo {
-    /// Realms service href; Realm Profile GETs append `/<realm_id>`.
-    string realms_href;
-    /// Sequence of the accepted `realm_signing_keys` member.
+    /// Apps service href; App Profile GETs append `/<app_id>`.
+    string apps_href;
+    /// Sequence of the accepted `app_signing_keys` member.
     u64 keys_sequence;
     sequence<RealmSigningKeyInfo> signing_keys;
-    /// The accepted member serialized; pass back to `accept_realm_profile`.
+    /// The accepted member serialized; pass back to `accept_app_profile`.
     string signing_keys_json;
 };
 
@@ -1076,8 +1080,8 @@ dictionary PinnedAuthorityInfo {
     string pins_json;
 };
 
-dictionary RealmProfileUpdateInfo {
-    RealmProfileInfo? profile;
+dictionary AppProfileUpdateInfo {
+    AppProfileInfo? profile;
     string state_json;
     string service_selection_key;
     string front_selection_key;
@@ -1089,7 +1093,7 @@ dictionary PinnedPublisherInfo {
     string pins_json;
 };
 
-/// A verified Realm Profile: the package target and endpoints that feed
+/// A verified App Profile: the package target and endpoints that feed
 /// package acquisition.
 dictionary RealmDependencyInfo {
     string alias;
@@ -1110,9 +1114,10 @@ dictionary RealmPackageInfo {
     LocalRealmFront? local_path;
 };
 
-dictionary RealmProfileInfo {
+dictionary AppProfileInfo {
     /// Canonical Realm name `<realm_id>@<domain>`.
     string realm_name;
+    string application_template_id;
     string display_name;
     /// Always `active`; retired Realms are rejected.
     string status;
@@ -1143,8 +1148,8 @@ dictionary RealmAuthorityAcceptance {
     string signed_keys_json;
 };
 
-dictionary RealmProfileAcceptance {
-    RealmProfileInfo? profile;
+dictionary AppProfileAcceptance {
+    AppProfileInfo? profile;
     string body;
     string signing_key_id;
     sequence<string> baseline_documents;
@@ -1681,6 +1686,8 @@ enum GuestLocalStorageError {
     "MigrationConflict",
     "Conflict",
     "ExpiredBeforeStart",
+    "EncryptionUnavailable",
+    "DatabaseUnlockFailed",
 };
 
 dictionary GuestLocalStorageItem {
@@ -1704,6 +1711,8 @@ interface GuestLocalStorage {
     constructor(string path);
     [Name=new_split]
     constructor(string path, GuestLocalStorage publisher);
+    [Name=new_encrypted_split, Throws=GuestLocalStorageError]
+    constructor(string path, GuestLocalStorage publisher, bytes key);
     [Throws=GuestLocalStorageError]
     sequence<PublisherProfileInfo> accepted_publishers(sequence<string> domains);
     [Throws=GuestLocalStorageError]
@@ -1748,7 +1757,7 @@ enum CoreError {
     "UriLocalRealmForeign",
     "InvalidInstallationId",
     "AuthorityDescriptorInvalid",
-    "RealmProfileInvalid",
+    "AppProfileInvalid",
     "RealmRetired",
 };
 

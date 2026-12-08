@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use actr_protocol::realm_profile::RealmPackageSelection;
+use actr_protocol::app_profile::AppPackageSelection;
 use semver::{Version, VersionReq};
 
 use crate::{ActrPackageManifest, PackError, PackageFileEntry};
@@ -9,7 +9,7 @@ use crate::{ActrPackageManifest, PackError, PackageFileEntry};
 /// `locked_types` comes from that source's verified dependency lock, when present.
 /// Targets are package selections, not runtime instance or permission bindings.
 pub fn check_realm_package_dependencies(
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
     source: &str,
     manifest: &ActrPackageManifest,
     locked_types: &BTreeMap<String, String>,
@@ -64,7 +64,7 @@ pub fn check_realm_package_dependencies(
 /// An unavailable local Front's export check can run once its archive is supplied.
 /// Its incoming aliases, selected types, locks and source contracts are still checked.
 pub fn check_realm_dependencies(
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
     manifests: &BTreeMap<String, ActrPackageManifest>,
     locks: &BTreeMap<String, BTreeMap<String, String>>,
     scoped_digests: &BTreeMap<String, BTreeMap<String, String>>,
@@ -126,7 +126,7 @@ pub fn check_realm_dependencies(
 /// Complete dependencies from a verified source to a specific verified target.
 /// Other mapped edges still have their source declarations checked.
 pub fn check_realm_dependencies_to(
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
     source: &str,
     manifest: &ActrPackageManifest,
     target: &str,
@@ -193,7 +193,7 @@ fn check_verified_target(
 }
 
 fn check_egress_cycles(
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
     scoped_digests: &BTreeMap<String, BTreeMap<String, String>>,
 ) -> Result<(), PackError> {
     let mut pending: BTreeMap<_, Vec<_>> = scoped_digests
@@ -249,9 +249,9 @@ fn check_egress_cycles(
 mod tests {
     use super::*;
     use crate::{ActrDependency, PackageFileEntry};
-    use actr_protocol::realm_profile::RealmPackage;
+    use actr_protocol::app_profile::AppProfilePackage;
 
-    fn fixture() -> (RealmPackageSelection, BTreeMap<String, ActrPackageManifest>) {
+    fn fixture() -> (AppPackageSelection, BTreeMap<String, ActrPackageManifest>) {
         let manifest = |name: &str| {
             let mut manifest = ActrPackageManifest::from_toml(include_str!(
                 "../../tests/fixtures/registration-v2.toml"
@@ -282,7 +282,7 @@ mod tests {
                 required: true,
             },
         );
-        let mut selection = RealmPackageSelection {
+        let mut selection = AppPackageSelection {
             primary_package: "source".into(),
             front_package: "front".into(),
             packages: manifests
@@ -290,7 +290,7 @@ mod tests {
                 .map(|(name, manifest)| {
                     (
                         name.clone(),
-                        RealmPackage {
+                        AppProfilePackage {
                             href: format!("https://publisher.example/{name}.actr"),
                             sha256: "a".repeat(64),
                             r#type: manifest.actr_type(),

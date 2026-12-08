@@ -76,6 +76,8 @@
     arr.length === 3 && arr[0] === 2 && arr[1] === 4 && arr[2] === 6,
     'Array map values correct'
   );
+  assert(ctx.eval('[1, 2, 3].at(-1)') === 3, 'Array at selects from the end');
+  assert(ctx.eval('[].at(-1)') === undefined, 'Array at returns undefined out of bounds');
 
   // 4. inject / extract
   console.log('\n4. inject / extract');

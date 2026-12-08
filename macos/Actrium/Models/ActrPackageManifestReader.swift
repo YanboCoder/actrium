@@ -8,7 +8,7 @@ struct ActrPackageManifestInfo {
     let version: String?
     let description: String?
     let appId: String?
-    let signedStorageOrigin: String?
+    let verifiedSigningKey: Data?
     let icon: String?
     let contractName: String?
     let contractVersion: Int?
@@ -22,15 +22,22 @@ struct ActrPackageManifestInfo {
     let systemAppType: SystemTabType?
     let themeColor: String?
 
-    func storageOrigin(devDirectory: URL?) -> String? {
-        if let signedStorageOrigin { return signedStorageOrigin }
+    func storageOrigin(devDirectory: URL?, applicationTemplateId: String? = nil) -> String? {
+        if let appId, let verifiedSigningKey, let origin = Self.signedStorageOrigin(
+            appId: appId, signingKey: verifiedSigningKey, applicationTemplateId: applicationTemplateId
+        ) {
+            return origin
+        }
         return devDirectory.map { "dev:\($0.resolvingSymlinksInPath().standardizedFileURL.path)" }
     }
 
-    static func signedStorageOrigin(appId: String, signingKey: Data) -> String? {
-        // Actrium's app ID includes @version. Storage follows the program across updates.
+    static func signedStorageOrigin(
+        appId: String, signingKey: Data, applicationTemplateId: String? = nil
+    ) -> String? {
+        // The signed storage principal uses the program name without its package version.
         guard let version = appId.lastIndex(of: "@") else { return nil }
-        return "signed:\(signingKey.base64EncodedString()):\(appId[..<version])"
+        let principal = "signed:\(signingKey.base64EncodedString()):\(appId[..<version])"
+        return applicationTemplateId.map { "\(principal):\($0)" } ?? principal
     }
 }
 
@@ -76,9 +83,7 @@ enum ActrPackageManifestReader {
             version: manifest.version,
             description: manifest.description,
             appId: manifest.appId,
-            signedStorageOrigin: signingKey.flatMap { key in
-                manifest.appId.flatMap { ActrPackageManifestInfo.signedStorageOrigin(appId: $0, signingKey: key) }
-            },
+            verifiedSigningKey: signingKey,
             icon: manifest.icon,
             contractName: manifest.contractName,
             contractVersion: manifest.contractVersion,

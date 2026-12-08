@@ -16,7 +16,7 @@ actr://<installation-id>.actr.alt/h3x8p2wq       ; a local Realm, not shareable
 ```
 
 By default Actrium generates the RealmId at random (a short lowercase base32 string, without the
-program name); the readable name goes into the Realm Profile's `display_name`. The user can
+program name); the readable name goes into the App Profile's `display_name`. The user can
 explicitly switch to a readable RealmId on the create-confirmation page, as with `notes` in the
 example above.
 
@@ -99,7 +99,7 @@ member's JSON is normalized per RFC 8785 JCS and verified as a detached Ed25519 
 `sequence` must increase monotonically. The parts of the descriptor outside `publisher` are
 unsigned and play no part in Publisher trust decisions. `profile_signing_keys` and the
 optional `rotations` follow the format, acceptance, and rotation rules of
-`realm_signing_keys` (Actr Authority Discovery §4.4). A package signing key's `id` is computed
+`app_signing_keys` (Actr Authority Discovery §4.4). A package signing key's `id` is computed
 from its public key and equals the manifest `signature.key-id`; `keys` has at most 8 entries, at
 most 2 of them `active`, and a rotation publishes the new key first and signs packages with it
 only 24 hours or more later ([Actr Package](../../../actr/protocols/actr-package.zh.md) §6.8,
@@ -107,7 +107,7 @@ Chinese only).
 
 ## 3. Package download
 
-Resolve `primary_package` and `front_package` in the verified Realm Profile. A client opening an
+Resolve `primary_package` and `front_package` in the verified App Profile. A client opening an
 existing Realm fetches only the Front archive. The Service Host verifies the selected Service
 archive for deployment. For each archive fetched, use a credential-free HTTPS GET, verify the
 whole-archive SHA-256, and verify `manifest.sig` with the trusted Publisher key for the selected
@@ -289,7 +289,7 @@ Deployment settings such as Realm, signaling, and trust are supplied through `ac
 Actrium must not trust this file alone; the result of static installation analysis must agree with
 it.
 
-## 6. Realm signing key and Realm Profile
+## 6. Realm signing key and App Profile
 
 ### 6.1 Realm signing key: authority descriptor extension
 
@@ -299,7 +299,7 @@ A domain's Realm signing key is published in that domain's descriptor:
 https://acme.com/.well-known/actr
 ```
 
-Sample (the `realm_signing_keys` member and the `realms` relation are already defined in Actr
+Sample (the `app_signing_keys` member and the `apps` relation are already defined in Actr
 Authority Discovery §4.3–4.4):
 
 ```json
@@ -318,13 +318,13 @@ Authority Discovery §4.3–4.4):
       "protocol": "actr-ice-config/1"
     },
     {
-      "rel": "realms",
-      "href": "https://realms.provider.example/acme.com",
-      "protocol": "actr-realm-profile/1"
+      "rel": "apps",
+      "href": "https://apps.provider.example/acme.com",
+      "protocol": "actr-app-profile/1"
     }
   ],
   "links": ["/i/"],
-  "realm_signing_keys": {
+  "app_signing_keys": {
     "sequence": 3,
     "keys": [
       {
@@ -357,24 +357,24 @@ Authority Discovery §4.3–4.4):
 }
 ```
 
-`realm_signing_keys.keys` is the long-term trust root for every Realm under that domain;
+`app_signing_keys.keys` is the long-term trust root for every Realm under that domain;
 `rotations` holds one entry per rotation, each signed by the `from` key over the JCS form of
 `{from, to, public_key, sequence}`, where `sequence` is the member `sequence` at which that
-rotation was introduced. Removing a key from `keys` revokes every Realm Profile it signed.
-`realm_signing_keys.signature` is signed by some `active` key over the JCS-normalized result of
+rotation was introduced. Removing a key from `keys` revokes every App Profile it signed.
+`app_signing_keys.signature` is signed by some `active` key over the JCS-normalized result of
 that member with `signature` removed, covering `sequence`. The rest of the descriptor is unsigned
 and does not list a Realm inventory. The optional `links` member is retained as descriptor metadata
 (Actr Authority Discovery §4.6), but Actrium does not use it to parse or share Realm links; Realm-link
 input and sharing use `actr://` only. The signaling, ice-config, and similar entries under `services` serve that
 authority itself and have nothing to do with the Realms under that domain; accessing a Realm only
-ever uses the Actr Facility Provider named in its own Realm Profile, and no other Actr Facility Provider may be
-used when that Realm Profile is unavailable, invalid, or retired. An Actr Facility Provider's own descriptor
+ever uses the Actr Facility Provider named in its own App Profile, and no other Actr Facility Provider may be
+used when that App Profile is unavailable, invalid, or retired. An Actr Facility Provider's own descriptor
 (`https://provider.example/.well-known/actr`) separately publishes its management-request endpoint
 via a `realm-management` link (protocol `actr-realm-management/1`).
 
-### 6.2 Realm Profile
+### 6.2 App Profile
 
-In the [complete signed Echo example](../../../actr/protocols/examples/realm-profile.json), `primary_package: "echo"` selects the Service and `front_package: "ui"` selects its Front. The Realm signs the complete Profile and increases `sequence` whenever its selection changes. See [Realm Profile §4](../../../actr/protocols/realm-profile.md#4-profile-format) for the test public key and field definitions.
+In the [complete signed Echo example](../../../actr/protocols/examples/app-profile.json), `primary_package: "echo"` selects the Service and `front_package: "ui"` selects its Front. The Realm signs the complete Profile and increases `sequence` whenever its selection changes. See [App Profile §4](../../../actr/protocols/app-profile.md#4-profile-format) for the test public key and field definitions.
 
 ## 7. Service Inventory Record
 
@@ -525,10 +525,10 @@ SERVICE_IMPORT_FORBIDDEN
 REALM_KEYS_INVALID
 REALM_DOMAIN_UNTRUSTED
 REALM_SIGNING_KEY_CHANGED
-REALM_PROFILE_UNAVAILABLE
-REALM_PROFILE_INVALID
+APP_PROFILE_UNAVAILABLE
+APP_PROFILE_INVALID
 ACTR_FACILITY_PROVIDER_MISMATCH
-REALM_PROFILE_ROLLBACK
+APP_PROFILE_ROLLBACK
 REALM_RETIRED
 REALM_LOGIN_REQUIRED
 REALM_MEMBERSHIP_REVOKED

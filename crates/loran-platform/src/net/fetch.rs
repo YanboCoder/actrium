@@ -1,10 +1,10 @@
 //! Public HTTPS document fetches made by a privileged process.
 //!
-//! Authority descriptors, Realm Profiles and publisher documents are fetched
+//! Authority descriptors, App Profiles and publisher documents are fetched
 //! from URLs that other parties choose. Each hop is HTTPS only, resolves to
 //! public addresses only, is pinned to the checked address, and the response
 //! is limited to 64 KiB of JSON, so the fetch cannot be turned into an SSRF
-//! primitive (`actr/protocols/realm-profile.md` section 3).
+//! primitive (`actr/protocols/app-profile.md` section 3).
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};

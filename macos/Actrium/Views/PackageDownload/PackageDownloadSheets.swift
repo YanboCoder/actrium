@@ -149,7 +149,7 @@ struct PackageInstanceConfirmSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Create App Instance")
+                Text("Create App")
                     .font(.headline)
                 Spacer()
                 Button(action: onCancel) {
@@ -229,7 +229,7 @@ struct PackageInstanceConfirmSheet: View {
 }
 
 /// Notice shown for formal `actr://` addresses in the prototype period:
-/// Realm Profile resolution is pending (04 §3 open flow), so the address
+/// App Profile resolution is pending (04 §3 open flow), so the address
 /// cannot be opened yet; the notice says what works instead.
 struct ActrUriNoticeSheet: View {
     let notice: ActrUriNotice
@@ -265,7 +265,7 @@ struct ActrUriNoticeSheet: View {
                 if let detail = notice.detail {
                     Text(detail)
                 } else {
-                    Text("Formal instance addresses (domain \(notice.domain.isEmpty ? "unknown" : notice.domain)) require Realm Profile resolution, which the prototype does not support yet.")
+                    Text("Formal instance addresses (domain \(notice.domain.isEmpty ? "unknown" : notice.domain)) require App Profile resolution, which the prototype does not support yet.")
                     Text("During the prototype, use a package direct link (an https URL ending in .actr) or a local .actr file path.")
                         .font(.caption)
                         .foregroundColor(.secondary)

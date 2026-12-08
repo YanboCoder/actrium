@@ -7,25 +7,21 @@ internal static class BrowserLocalListDocumentPolicy
 {
     public static string BuildDocument(BrowserLocalListDocumentOptions options)
     {
-        var safeTitle = WebUtility.HtmlEncode(options.Title);
-        var emptyMessageHtml = $"<p>{WebUtility.HtmlEncode(options.EmptyMessage)}</p>";
-        var search = options.Items.Count == 0
-            ? string.Empty
-            : BuildSearchInput(options.SearchLabel, options.SearchPlaceholder);
-        var body = options.Items.Count == 0
-            ? emptyMessageHtml
-            : BuildList(options);
-        var safeEmptyFilterMessage = WebUtility.HtmlEncode(options.EmptyFilterMessage);
-        var emptyMessageJson = JsonSerializer.Serialize(emptyMessageHtml);
-        var removeAttributeJson = JsonSerializer.Serialize(options.RemoveAttributeName);
-        var removeHostMethodJson = JsonSerializer.Serialize(options.RemoveHostMethodName);
+        var title = WebUtility.HtmlEncode(options.Title);
+        var emptyMessage = WebUtility.HtmlEncode(options.EmptyMessage);
+        var removeAttribute = JsonSerializer.Serialize(options.RemoveAttributeName);
+        var removeHostMethod = JsonSerializer.Serialize(options.RemoveHostMethodName);
+        var list = string.Concat(options.Items
+            .GroupBy(item => item.Section)
+            .Select(section => BuildSection(section, options.RemoveAttributeName)));
+        var pageControls = options.PageSize is null ? "" : HistoryPageControls;
 
         return $$"""
         <!doctype html>
         <html>
           <head>
             <meta charset="utf-8">
-            <title>{{safeTitle}}</title>
+            <title>{{title}}</title>
             <style>
               {{BrowserDocumentStylePolicy.RootCss}}
               html, body {
@@ -34,176 +30,138 @@ internal static class BrowserLocalListDocumentPolicy
                 background: var(--page-background);
                 color: var(--page-foreground);
               }
-              main {
-                box-sizing: border-box;
-                max-width: 920px;
-                margin: 0 auto;
-                padding: 48px 32px;
-              }
-              h1 {
-                font-size: 28px;
-                font-weight: 600;
-                margin: 0 0 24px;
-              }
-              p {
-                color: var(--muted-foreground);
-                font-size: 15px;
-                margin: 0;
-              }
-              .list-search {
-                background: var(--input-background);
-                border: 1px solid var(--border);
-                border-radius: 4px;
-                box-sizing: border-box;
-                color: var(--page-foreground);
-                font: 15px var(--ui-font);
-                margin: 0 0 16px;
-                padding: 9px 11px;
-                width: 100%;
-              }
-              .list-search:focus {
-                border-color: var(--accent);
-                outline: 2px solid var(--accent-soft);
-              }
-              ol {
-                display: grid;
-                gap: 12px;
-                list-style: none;
-                margin: 0;
-                padding: 0;
-              }
-              li {
+              [hidden] { display: none !important; }
+              main { box-sizing: border-box; max-width: 960px; margin: 0 auto; padding: 28px 24px; }
+              header, nav, li, a { display: flex; align-items: center; gap: 12px; }
+              header { flex-wrap: wrap; justify-content: space-between; margin-bottom: 16px; }
+              h1 { font-size: 24px; margin: 0; }
+              h2 { font-size: 14px; margin: 0; padding: 12px 14px 6px; }
+              section, .empty {
                 background: var(--card-background);
                 border: 1px solid var(--border);
-                border-radius: 6px;
-                display: flex;
-                gap: 12px;
-                padding: 14px 16px;
+                border-radius: 8px;
+                margin: 0 0 12px;
               }
-              .item-content {
-                flex: 1;
-                min-width: 0;
-              }
-              a {
-                color: var(--accent);
-                display: block;
-                font-size: 15px;
-                font-weight: 600;
-                margin-bottom: 6px;
-                overflow-wrap: anywhere;
-                text-decoration: none;
-              }
-              a:hover {
-                text-decoration: underline;
-              }
-              code {
-                color: var(--muted-foreground);
-                display: block;
-                font: 12px var(--mono-font);
-                margin-bottom: 6px;
-                overflow-wrap: anywhere;
-              }
-              time {
-                color: var(--disabled-foreground);
-                font-size: 12px;
-              }
+              ol { padding: 4px 12px; margin: 0; list-style: none; }
+              li { min-height: 36px; padding: 3px 0; font-size: 14px; }
+              li + li { border-top: 1px solid var(--border); }
+              a { color: inherit; text-decoration: none; flex: 1; min-width: 0; padding: 4px; }
+              a:hover, button:hover:not(:disabled) { background: var(--hover-background); }
+              a strong, .address { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+              a strong { flex-shrink: 0; max-width: 60%; font-weight: 500; }
+              time { min-width: 68px; font-size: 12px; }
+              .address { font-size: 12px; }
+              time, .address, .empty, [data-page-number] { color: var(--muted-foreground); }
+              .empty { padding: 14px; }
               button {
-                align-self: flex-start;
-                background: var(--card-background);
-                border: 1px solid var(--border);
+                background: transparent;
+                border: 0;
                 border-radius: 4px;
-                color: var(--page-foreground);
+                color: inherit;
                 cursor: pointer;
-                font: 13px var(--ui-font);
-                padding: 5px 10px;
+                font: inherit;
+                padding: 6px 8px;
               }
-              button:hover {
-                background: var(--hover-background);
-              }
-              button:disabled {
-                color: var(--disabled-foreground);
-                cursor: default;
-              }
+              button:disabled { color: var(--disabled-foreground); cursor: default; }
             </style>
           </head>
           <body>
-            <main>
-              <h1>{{safeTitle}}</h1>
-              {{search}}
-              {{body}}
-              <p data-empty-filter hidden>{{safeEmptyFilterMessage}}</p>
+            <main data-page-size="{{options.PageSize}}" data-page-index="{{options.PageIndex}}">
+              <header><h1>{{title}}</h1>{{pageControls}}</header>
+              <div data-list>{{list}}</div>
+              <p class="empty" data-empty hidden>{{emptyMessage}}</p>
+              <p role="status" data-action-error hidden></p>
             </main>
             <script>
               (() => {
-                const emptyMessage = {{emptyMessageJson}};
-                const removeAttribute = {{removeAttributeJson}};
-                const removeHostMethod = {{removeHostMethodJson}};
-                const searchInput = document.querySelector("[data-list-search]");
-                const emptyFilterMessage = document.querySelector("[data-empty-filter]");
-                const getRows = () => Array.from(document.querySelectorAll("li[data-filter]"));
+                const list = document.querySelector("[data-list]");
+                const { pageSize: size, pageIndex } = document.querySelector("main").dataset;
+                const pageSize = Number(size);
+                const pager = document.querySelector("nav");
+                const newer = document.querySelector("[data-newer]");
+                const older = document.querySelector("[data-older]");
+                const pageNumber = document.querySelector("[data-page-number]");
+                const empty = document.querySelector("[data-empty]");
+                const error = document.querySelector("[data-action-error]");
+                const removeAttribute = {{removeAttribute}};
+                const removeHostMethod = {{removeHostMethod}};
+                let page = Number(pageIndex);
 
-                const applyFilter = () => {
-                  const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
-                  let visibleCount = 0;
-                  for (const row of getRows()) {
-                    const text = (row.getAttribute("data-filter") || "").toLowerCase();
-                    const isVisible = !query || text.includes(query);
-                    row.hidden = !isVisible;
-                    if (isVisible) {
-                      visibleCount += 1;
-                    }
-                  }
-
-                  if (emptyFilterMessage) {
-                    emptyFilterMessage.hidden = visibleCount !== 0;
-                  }
-                };
-
-                if (searchInput) {
-                  searchInput.addEventListener("input", applyFilter);
+                for (const link of list.querySelectorAll("a")) {
+                  link.querySelector(".address").textContent = link.getAttribute("href");
                 }
 
-                document.addEventListener("click", async (event) => {
-                  const target = event.target instanceof Element ? event.target : null;
-                  const button = target ? target.closest(`button[${removeAttribute}]`) : null;
-                  const hostAction = window.actriumHost ? window.actriumHost[removeHostMethod] : null;
-                  if (!button || typeof hostAction !== "function") {
-                    return;
-                  }
+                const renderPage = () => {
+                  const sections = Array.from(list.querySelectorAll("section"));
+                  const rows = Array.from(list.querySelectorAll("li"));
+                  empty.hidden = rows.length > 0;
+                  if (!pager) return;
 
-                  const address = button.getAttribute(removeAttribute);
-                  if (!address) {
-                    return;
+                  const count = Math.max(1, Math.ceil(rows.length / pageSize));
+                  page = Math.min(Math.max(0, page), count - 1);
+                  rows.forEach((row, index) => {
+                    row.hidden = Math.floor(index / pageSize) !== page;
+                  });
+                  for (const section of sections) {
+                    section.hidden = !section.querySelector("li:not([hidden])");
                   }
+                  pager.hidden = count <= 1;
+                  newer.disabled = page === 0;
+                  older.disabled = page + 1 === count;
+                  pageNumber.textContent = (page + 1) + " / " + count;
+                };
 
-                  button.disabled = true;
+                const changePage = async index => {
+                  page = index;
+                  renderPage();
                   try {
-                    const removed = await hostAction({ address });
+                    await window.actriumHost?.setHistoryPage(page);
+                  } catch (cause) {
+                    error.textContent = cause?.message || "Could not save the history page position.";
+                    error.hidden = false;
+                  }
+                };
+                newer?.addEventListener("click", () => changePage(page - 1));
+                older?.addEventListener("click", () => changePage(page + 1));
+                renderPage();
+
+                list.addEventListener("click", async event => {
+                  const target = event.target;
+                  const link = target.closest("a");
+                  if (link && window.actriumHost) {
+                    event.preventDefault();
+                    error.hidden = true;
+                    try {
+                      await window.actriumHost.openTab({ url: link.getAttribute("href") });
+                    } catch (cause) {
+                      error.textContent = cause?.message || "Could not open the item.";
+                      error.hidden = false;
+                    }
+                    return;
+                  }
+
+                  const button = target.closest("button[" + removeAttribute + "]");
+                  if (!button) return;
+
+                  const row = button.closest("li");
+                  const section = row.closest("section");
+                  const address = row.querySelector("a").getAttribute("href");
+                  const visitId = button.getAttribute(removeAttribute) || undefined;
+                  button.disabled = true;
+                  error.hidden = true;
+                  error.textContent = "Could not remove the item.";
+                  try {
+                    const removed = await window.actriumHost[removeHostMethod]({ address, visitId });
                     if (removed) {
-                      const row = button.closest("li");
-                      const list = row ? row.parentElement : null;
-                      if (row) {
-                        row.remove();
-                      }
-
-                      if (list && list.children.length === 0) {
-                        list.outerHTML = emptyMessage;
-                        if (searchInput) {
-                          searchInput.remove();
-                        }
-
-                        if (emptyFilterMessage) {
-                          emptyFilterMessage.remove();
-                        }
-                      } else {
-                        applyFilter();
-                      }
-
+                      row.remove();
+                      if (!section.querySelector("li")) section.remove();
+                      renderPage();
                       return;
                     }
-                  } catch {
+                  } catch (cause) {
+                    error.title = cause?.message || "";
                   }
-
+                  error.hidden = false;
                   button.disabled = false;
                 });
               })();
@@ -213,32 +171,51 @@ internal static class BrowserLocalListDocumentPolicy
         """;
     }
 
-    private static string BuildSearchInput(string label, string placeholder)
+    private const string HistoryPageControls = """
+        <nav aria-label="History pages" hidden>
+          <button type="button" data-newer aria-label="Newer history">Newer</button>
+          <span data-page-number aria-live="polite"></span>
+          <button type="button" data-older aria-label="Older history">Older</button>
+        </nav>
+        """;
+
+    private static string BuildSection(IGrouping<string?, BrowserLocalListDocumentItem> section, string removeAttribute)
     {
-        return
-            $"<input class=\"list-search\" data-list-search type=\"search\" aria-label=\"{WebUtility.HtmlEncode(label)}\" placeholder=\"{WebUtility.HtmlEncode(placeholder)}\">";
+        var heading = section.Key is null ? "" : $"<h2>{WebUtility.HtmlEncode(section.Key)}</h2>";
+        return $"<section>{heading}<ol>{string.Concat(section.Select(item => BuildItem(item, removeAttribute)))}</ol></section>";
     }
 
-    private static string BuildList(BrowserLocalListDocumentOptions options)
+    private static string BuildItem(BrowserLocalListDocumentItem item, string removeAttribute)
     {
-        return $"<ol>{string.Concat(options.Items.Select(item => BuildItem(item, options.RemoveAttributeName)))}</ol>";
-    }
+        if (!Uri.TryCreate(item.Address, UriKind.Absolute, out var uri))
+            return "";
 
-    private static string BuildItem(BrowserLocalListDocumentItem item, string removeAttributeName)
-    {
-        var safeTitle = WebUtility.HtmlEncode(item.Title);
-        var safeAddress = WebUtility.HtmlEncode(item.Address);
-        var safeDetail = WebUtility.HtmlEncode(item.Detail);
-        var safeFilter = WebUtility.HtmlEncode(item.FilterText);
+        string linkAddress;
+        if (uri.Scheme == "actr")
+        {
+            if (!ActrAddressInput.TryGetRestoreAddress(item.Address, out linkAddress))
+                return "";
+        }
+        else if (uri.Scheme is "http" or "https" or "file")
+        {
+            linkAddress = uri.UserInfo.Length == 0
+                ? item.Address
+                : new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri;
+        }
+        else
+        {
+            return "";
+        }
 
+        var title = WebUtility.HtmlEncode(item.Title);
+        var address = WebUtility.HtmlEncode(linkAddress);
+        var visitId = WebUtility.HtmlEncode(item.VisitId ?? "");
+        var time = item.Time is null ? "" : $"<time>{WebUtility.HtmlEncode(item.Time)}</time>";
         return $$"""
-        <li data-filter="{{safeFilter}}">
-          <div class="item-content">
-            <a href="{{safeAddress}}">{{safeTitle}}</a>
-            <code>{{safeAddress}}</code>
-            <time>{{safeDetail}}</time>
-          </div>
-          <button type="button" {{removeAttributeName}}="{{safeAddress}}">Remove</button>
+        <li>
+          {{time}}
+          <a href="{{address}}" target="_blank" rel="noopener"><strong>{{title}}</strong><span class="address"></span></a>
+          <button type="button" {{removeAttribute}}="{{visitId}}" aria-label="Remove {{title}}">Remove</button>
         </li>
         """;
     }
@@ -247,15 +224,15 @@ internal static class BrowserLocalListDocumentPolicy
 internal sealed record BrowserLocalListDocumentOptions(
     string Title,
     string EmptyMessage,
-    string SearchLabel,
-    string SearchPlaceholder,
-    string EmptyFilterMessage,
     string RemoveAttributeName,
     string RemoveHostMethodName,
-    IReadOnlyList<BrowserLocalListDocumentItem> Items);
+    IReadOnlyList<BrowserLocalListDocumentItem> Items,
+    int? PageSize = null,
+    int PageIndex = 0);
 
 internal sealed record BrowserLocalListDocumentItem(
     string Title,
     string Address,
-    string Detail,
-    string FilterText);
+    string? Section = null,
+    string? Time = null,
+    string? VisitId = null);

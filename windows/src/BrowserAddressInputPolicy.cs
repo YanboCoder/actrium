@@ -58,8 +58,9 @@ internal static class BrowserAddressInputPolicy
             return true;
         }
 
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var explicitUri)
-            && !NavigationPolicy.IsAllowedNavigationUri(explicitUri))
+        if (NavigationPolicy.HasExplicitUrlScheme(trimmed)
+            || (Uri.TryCreate(trimmed, UriKind.Absolute, out var explicitUri)
+                && !NavigationPolicy.IsAllowedNavigationUri(explicitUri)))
         {
             resolvedAddress = string.Empty;
             isSearch = false;

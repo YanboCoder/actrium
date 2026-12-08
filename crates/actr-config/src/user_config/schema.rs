@@ -224,7 +224,7 @@ pub struct NetworkConfig {
     /// Realm name `<realm_id>@<domain>` for CLI temporary actr registration
     pub realm: Option<String>,
 
-    /// Realm client key file from `actr realm join`, which signs the CLI
+    /// Realm client key file from `actr app join`, which signs the CLI
     /// actr's Issuer requests (supports `~` expansion)
     pub realm_client_key: Option<String>,
 }

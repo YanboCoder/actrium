@@ -100,19 +100,22 @@ final class RealmService: RCTEventEmitter {
         rejecter reject: @escaping RCTPromiseRejectBlock
     ) {
         let base64 = request["payloadBase64"] as? String ?? ""
+        let fileId = (request["fileId"] as? String).flatMap(UUID.init(uuidString:))
         let maxBytes = 4 * ((GuestFileImportCall.maxBytes + 2) / 3)
         guard let rawAction = request["action"] as? String,
               let action = RealmServiceCall.Upload.Action(rawValue: rawAction),
               let reloadKey = (request["reloadKey"] as? NSNumber)?.intValue, reloadKey >= 0,
               let timeoutMs = (request["timeoutMs"] as? NSNumber)?.intValue,
               (1...300_000).contains(timeoutMs), base64.utf8.count <= maxBytes,
+              request["fileId"] == nil || (fileId != nil && action == .send && request["payloadBase64"] == nil),
               let payload = Data(base64Encoded: base64) else {
             reject("invalid_service_upload", "Invalid Service upload arguments.", nil)
             return
         }
         let upload = RealmServiceCall.Upload(
             action: action, reloadKey: reloadKey, id: (request["uploadId"] as? String).flatMap(UUID.init(uuidString:)),
-            streamId: request["streamId"] as? String, chunkSize: (request["chunkSize"] as? NSNumber)?.intValue
+            streamId: request["streamId"] as? String, chunkSize: (request["chunkSize"] as? NSNumber)?.intValue,
+            fileId: fileId
         )
         performCall(tabId, call: RealmServiceCall(
             id: UUID(), route: request["route"] as? String ?? "", payload: payload,

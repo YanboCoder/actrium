@@ -43,7 +43,7 @@ pub struct RunCommand {
     #[arg(short = 'd', long = "detach")]
     pub detach: bool,
 
-    /// Join an open Realm and register a Service declared by its Realm Profile.
+    /// Join an open Realm and register a Service declared by its App Profile.
     #[arg(long, conflicts_with = "web")]
     pub open_join: bool,
 

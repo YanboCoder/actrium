@@ -41,7 +41,7 @@ struct PublisherTrustOrderingTests {
         try await revoke.value
         #expect(order == ["read", "switch", "revoke"])
         do {
-            try await RealmProfileStore.withPublisherKeys([
+            try await AppProfileStore.withPublisherKeys([
                 .init(publicKey: PublisherStorageFixture.key(3).publicKey.rawRepresentation, domain: "publisher.example")
             ], database: database) { order.append("invalid switch") }
             Issue.record("Revocation did not prevent a later switch.")
@@ -54,7 +54,7 @@ struct PublisherTrustOrderingTests {
         _ = try await database.acceptPublisherProfile(body: PublisherStorageFixture.profile(rotated: false), domain: "publisher.example")
         enum Aborted: Error { case activation }
         do {
-            try await RealmProfileStore.withPublisherKeys([
+            try await AppProfileStore.withPublisherKeys([
                 .init(publicKey: PublisherStorageFixture.key(3).publicKey.rawRepresentation, domain: "publisher.example")
             ], database: database) { throw Aborted.activation }
         } catch Aborted.activation { }

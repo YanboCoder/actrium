@@ -287,6 +287,14 @@ timer_inventory! {
         success: "a verified peer channel becomes available", interrupt: "request cancellation or the recovery deadline",
         expiry: "return the terminal channel error so the Host can Attach a fresh session", reset: "each Resume call", external: false
     },
+    ACTRIUM_SESSION_LEASE_MIGRATION => {
+        id: "actrium.front.session_lease_migration", owner: "actrium_front", category: FailureDeadline,
+        duration: "LEASE_MIGRATION_LEAD_SECS before the lease deadline, then LEASE_MIGRATION_POLL",
+        arm: "the lease approaches the earlier of its lease and credential expiry",
+        success: "Resume moves the lease onto the authenticated replacement channel before the deadline",
+        interrupt: "Detach, or a successful migration rescheduling the window",
+        expiry: "the lease expires and the heartbeat's ChannelExpired path has to re-Attach", reset: "every Attach/Resume deadline change", external: false
+    },
     RECOVERY_CLEANUP_TEARDOWN => {
         id: "lifecycle.recovery.cleanup_teardown", owner: "recovery_supervisor", category: FailureDeadline,
         duration: "remaining cleanup obligation deadline", arm: "cleanup effect starts",
@@ -517,6 +525,12 @@ timer_inventory! {
         duration: "caller readiness timeout", arm: "send waits for current ready session",
         success: "state event plus authoritative ready check", interrupt: "event stream close",
         expiry: "return no sendable session", reset: "new send wait only", external: false
+    },
+    WEBRTC_ACTR_AUTHENTICATION => {
+        id: "webrtc.actr_authentication", owner: "webrtc_session", category: FailureDeadline,
+        duration: "Actr handshake budget, then the verified credential lifetime", arm: "reliable DataChannel starts or verifies its Actr exchange",
+        success: "mutual authentication and key confirmation", interrupt: "reliable lane retirement",
+        expiry: "close the reliable lane and invalidate the secure generation", reset: "new physical session", external: false
     },
     WEBRTC_PEER_INBOUND_ADMISSION => {
         id: "webrtc.coordinator.peer_inbound_admission", owner: "webrtc_coordinator", category: FailureDeadline,

@@ -24,6 +24,10 @@ on:
         description: Target main or release-X.Y branch. Defaults to the selected workflow ref.
         required: false
         type: string
+      source_sha:
+        description: Exact release commit. Required if the target branch differs from the selected workflow ref.
+        required: false
+        type: string
       version:
         description: Stable semver (optional; auto-detected from workspace Cargo.toml if omitted).
         required: false
@@ -70,6 +74,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
+          INPUT_SOURCE_SHA: ${{ inputs.source_sha }}
           HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           target_branch="$REF_NAME"
@@ -81,6 +86,19 @@ jobs:
             exit 1
           fi
           echo "target_branch=${target_branch}" >> "$GITHUB_OUTPUT"
+
+          source_sha="$GITHUB_SHA"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_SOURCE_SHA" ]]; then
+            if [[ ! "$INPUT_SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+              echo "::error::source_sha must be a full commit SHA"
+              exit 1
+            fi
+            source_sha="$INPUT_SOURCE_SHA"
+          elif [[ "$target_branch" != "$REF_NAME" ]]; then
+            echo "::error::Select $target_branch as the workflow ref or supply source_sha"
+            exit 1
+          fi
+          echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
 
           subject="${HEAD_COMMIT_MESSAGE%%$'\n'*}"
           if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
@@ -99,7 +117,7 @@ jobs:
         if: steps.check.outputs.should_run == 'true'
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || steps.check.outputs.target_branch }}
+          ref: ${{ steps.check.outputs.source_sha }}
 
       - name: Resolve release SHA
         if: steps.check.outputs.should_run == 'true'
@@ -162,10 +180,10 @@ jobs:
       previous_tag: ${{ steps.resolve.outputs.previous_tag }}
       release_sha: ${{ needs.gate.outputs.release_sha }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.gate.outputs.target_branch }}
+          ref: ${{ needs.gate.outputs.release_sha }}
           fetch-depth: 0
 
       - name: Resolve version and flags
@@ -201,26 +219,21 @@ jobs:
       - context
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
-
-      - name: Verify release commit
-        env:
-          EXPECTED_RELEASE_SHA: ${{ needs.context.outputs.release_sha }}
-        run: |
-          actual_sha=$(git rev-parse HEAD)
-          if [[ "$actual_sha" != "$EXPECTED_RELEASE_SHA" ]]; then
-            echo "${{ needs.context.outputs.target_branch }} moved after CI Gate: expected ${EXPECTED_RELEASE_SHA}, got ${actual_sha}" >&2
-            exit 1
-          fi
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Run create-tag stage
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_RELEASE_SHA: ${{ needs.context.outputs.release_sha }}
         run: |
+          if [[ "$(git rev-parse HEAD)" != "$EXPECTED_RELEASE_SHA" ]]; then
+            echo "::error::Expected release commit $EXPECTED_RELEASE_SHA"
+            exit 1
+          fi
           args=(--stage create-tag --branch "${{ needs.context.outputs.target_branch }}" --version "${{ needs.context.outputs.version }}")
           if [[ "${{ needs.context.outputs.dry_run }}" == "true" ]]; then
             args+=(--dry-run)
@@ -238,6 +251,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: create-tag-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.*
           if-no-files-found: warn
 
@@ -253,7 +267,7 @@ jobs:
     env:
       TAG: v${{ needs.context.outputs.version }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -279,6 +293,11 @@ jobs:
             exit 0
           fi
 
+          if [[ "$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Release tag $TAG must point to the checked-out release commit"
+            exit 1
+          fi
+
           python3 scripts/actr/generate-changelog.py \
             --version "$VERSION" --to-ref HEAD --from-release-commit \
             --header .github/release-notes-header.md --output "$NOTES_FILE"
@@ -296,7 +315,7 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" --notes-file "$NOTES_FILE"
           else
-            gh release create "$TAG" "${args[@]}"
+            gh release create "$TAG" --verify-tag "${args[@]}"
           fi
 
   # ── Publish Rust ──────────────────────────────────────────────────────
@@ -305,18 +324,17 @@ jobs:
     needs:
       - context
       - create-tag
-    if: github.event_name == 'registry-publishing-disabled'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@1.99.0
@@ -368,6 +386,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-rust-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-rust.state.tsv
           if-no-files-found: warn
 
@@ -383,11 +402,11 @@ jobs:
       PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
       TEST_PYPI_API_TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -419,6 +438,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-python-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-python.state.tsv
           if-no-files-found: warn
 
@@ -432,11 +452,11 @@ jobs:
     env:
       PACKAGE_SYNC_GITHUB_TOKEN: ${{ secrets.PACKAGE_SYNC_GITHUB_TOKEN }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Download create-tag artifacts
         uses: actions/download-artifact@v4
@@ -463,6 +483,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-swift-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-swift.state.tsv
           if-no-files-found: warn
 
@@ -476,11 +497,11 @@ jobs:
     env:
       PACKAGE_SYNC_GITHUB_TOKEN: ${{ secrets.PACKAGE_SYNC_GITHUB_TOKEN }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Download create-tag artifacts
         uses: actions/download-artifact@v4
@@ -507,6 +528,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-kotlin-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-kotlin.state.tsv
           if-no-files-found: warn
 
@@ -516,15 +538,14 @@ jobs:
     needs:
       - context
       - create-tag
-    if: github.event_name == 'registry-publishing-disabled'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -563,6 +584,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-web-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-web.state.tsv
           if-no-files-found: warn
 
@@ -619,7 +641,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -662,6 +684,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
+          overwrite: true
           path: packages/actr-typescript/artifacts/${{ matrix.artifact }}
           if-no-files-found: error
 
@@ -671,13 +694,12 @@ jobs:
     needs:
       - context
       - create-tag
-    if: github.event_name == 'registry-publishing-disabled'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -711,6 +733,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-typescript-workload-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-typescript-workload.state.tsv
           if-no-files-found: warn
 
@@ -721,15 +744,14 @@ jobs:
       - context
       - build-typescript-native
       - publish-typescript-workload
-    if: github.event_name == 'registry-publishing-disabled'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -777,6 +799,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: publish-typescript-artifacts
+          overwrite: true
           path: release/reports/release-train-v${{ needs.context.outputs.version }}.publish-typescript.state.tsv
           if-no-files-found: warn
 
@@ -793,7 +816,7 @@ jobs:
     uses: ./.github/workflows/publish-actrsharp.yml
     with:
       version: ${{ needs.context.outputs.version }}
-      source_ref: ${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}
+      source_ref: ${{ needs.context.outputs.release_sha }}
       release_sha: ${{ needs.context.outputs.release_sha }}
       publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
     secrets: inherit
@@ -807,7 +830,7 @@ jobs:
     uses: ./.github/workflows/_actr-cli-release.yml
     with:
       tag: v${{ needs.context.outputs.version }}
-      source_ref: ${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}
+      source_ref: ${{ needs.context.outputs.release_sha }}
       publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
       replace_assets: true
     secrets: inherit
@@ -821,6 +844,13 @@ jobs:
       tag: v${{ needs.context.outputs.version }}
       source_sha: ${{ needs.context.outputs.release_sha }}
       publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
+    secrets:
+      MACOS_SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+      MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+      MACOS_HOST_PROFILE_BASE64: ${{ secrets.MACOS_HOST_PROFILE_BASE64 }}
+      MACOS_RENDERER_PROFILE_BASE64: ${{ secrets.MACOS_RENDERER_PROFILE_BASE64 }}
+      MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+      MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
 
   # ── Publish Loran server binaries ───────────────────────────────────────
   publish-loran:
@@ -831,7 +861,7 @@ jobs:
     uses: ./.github/workflows/_loran-release.yml
     with:
       tag: v${{ needs.context.outputs.version }}
-      source_ref: ${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}
+      source_ref: ${{ needs.context.outputs.release_sha }}
       publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
       replace_assets: true
     secrets: inherit
@@ -845,7 +875,7 @@ jobs:
     uses: ./.github/workflows/_protoc-plugins-release.yml
     with:
       tag: v${{ needs.context.outputs.version }}
-      source_ref: ${{ fromJSON(needs.context.outputs.dry_run) && needs.context.outputs.release_sha || format('v{0}', needs.context.outputs.version) }}
+      source_ref: ${{ needs.context.outputs.release_sha }}
       publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
       replace_assets: true
     secrets: inherit
@@ -873,10 +903,10 @@ jobs:
       - publish-protoc-plugins
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Download all stage artifacts
         uses: actions/download-artifact@v4
@@ -893,6 +923,12 @@ jobs:
       - name: Run report stage
         env:
           MACOS_RELEASE_JOB_RESULT: ${{ needs.context.outputs.target_branch == 'main' && needs.context.outputs.pre_release == 'false' && needs.publish-actrium-macos.result || '' }}
+          REGISTRY_PUBLISH_JOB_RESULTS: |
+            publish-rust=${{ needs.publish-rust.result }}
+            publish-web=${{ needs.publish-web.result }}
+            build-typescript-native=${{ needs.build-typescript-native.result }}
+            publish-typescript-workload=${{ needs.publish-typescript-workload.result }}
+            publish-typescript=${{ needs.publish-typescript.result }}
         run: |
           args=(--stage report --branch "${{ needs.context.outputs.target_branch }}" --version "${{ needs.context.outputs.version }}")
           if [[ "${{ needs.context.outputs.skip_python }}" == "true" ]]; then
@@ -908,6 +944,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-train-report-${{ steps.report_version.outputs.value }}
+          overwrite: true
           path: |
             release/reports/release-train-v${{ steps.report_version.outputs.value }}.state.tsv
             release/reports/release-train-v${{ steps.report_version.outputs.value }}.md
@@ -925,10 +962,10 @@ jobs:
     env:
       RELEASE_WEBHOOK_URL: ${{ secrets.WECHAT_WEBHOOK_URL }}
     steps:
-      - name: Checkout target branch
+      - name: Checkout release commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ needs.context.outputs.target_branch }}
+          ref: ${{ needs.context.outputs.release_sha }}
 
       - name: Download consolidated report
         uses: actions/download-artifact@v4

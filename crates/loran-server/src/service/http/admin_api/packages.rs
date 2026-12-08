@@ -101,7 +101,7 @@ impl PackageCatalog {
 #[derive(Serialize, sqlx::FromRow)]
 struct Release {
     id: i64,
-    actor_type: String,
+    actr_type: String,
     publisher: String,
     runtime: String,
     manifest_sha256: String,
@@ -132,7 +132,7 @@ struct SigningRequest {
     staged_sha256: Option<String>,
 }
 
-const RELEASE_PROJECTION: &str = "SELECT r.id, actor_type, publisher, runtime, manifest_sha256,
+const RELEASE_PROJECTION: &str = "SELECT r.id, actr_type, publisher, runtime, manifest_sha256,
     signing_key_id, package_sha256, signature IS NOT NULL AS has_signature, CASE
         WHEN signature IS NOT NULL AND staged_sha256 IS NULL THEN 'signed'
         WHEN approved THEN 'approved'
@@ -225,7 +225,7 @@ async fn submit(
     let mut tx = get_database().get_pool().begin().await.map_err(internal)?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO publisher_signing_request
-         (actor_type, publisher, runtime, manifest_sha256, manifest, signing_key_id)
+         (actr_type, publisher, runtime, manifest_sha256, manifest, signing_key_id)
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(manifest_sha256) DO UPDATE SET manifest_sha256 = excluded.manifest_sha256
          RETURNING id",
@@ -537,8 +537,8 @@ async fn download_signature(RoutePath(id): RoutePath<i64>) -> Result<Response, A
     ))
 }
 
-fn package_filename(actor_type: &str) -> String {
-    if let Some((program, version)) = actor_type.rsplit_once('@')
+fn package_filename(actr_type: &str) -> String {
+    if let Some((program, version)) = actr_type.rsplit_once('@')
         && let Some((_, name)) = program.rsplit_once('/')
         && [name, version].iter().all(|part| {
             !part.is_empty()
@@ -557,8 +557,8 @@ async fn download_package(
     RoutePath(id): RoutePath<i64>,
 ) -> Result<Response, ApiError> {
     let catalog = catalog(&state)?;
-    let (actor_type, digest, size): (String, String, i64) = sqlx::query_as(
-        "SELECT r.actor_type, a.package_sha256, a.package_size
+    let (actr_type, digest, size): (String, String, i64) = sqlx::query_as(
+        "SELECT r.actr_type, a.package_sha256, a.package_size
          FROM publisher_signing_request r
          JOIN publisher_signing_artifact a ON a.request_id = r.id
          WHERE r.id = ? AND r.signature IS NOT NULL AND a.package_sha256 IS NOT NULL",
@@ -594,7 +594,7 @@ async fn download_package(
         }
     };
     let mut response = attachment(
-        &package_filename(&actor_type),
+        &package_filename(&actr_type),
         "application/octet-stream",
         Body::from_stream(ReaderStream::new(file)),
     );
@@ -610,19 +610,19 @@ async fn list_published(
 ) -> Result<Json<Vec<PublishedPackage>>, ApiError> {
     let catalog = catalog(&state)?;
     let legacy = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT actor_type, runtime, published_sha256 FROM publisher_release
-         WHERE status = 'published' AND published_sha256 IS NOT NULL ORDER BY actor_type",
+        "SELECT actr_type, runtime, published_sha256 FROM publisher_release
+         WHERE status = 'published' AND published_sha256 IS NOT NULL ORDER BY actr_type",
     )
     .fetch_all(get_database().get_pool())
     .await
     .map_err(internal)?;
     let mut packages = BTreeMap::new();
-    for (actor_type, runtime, sha256) in legacy {
+    for (actr_type, runtime, sha256) in legacy {
         let href = format!("{}{RELEASES_PATH}/{sha256}", catalog.origin);
         packages.insert(
             sha256.clone(),
             PublishedPackage {
-                actor_type,
+                actr_type,
                 runtime,
                 sha256,
                 href,
@@ -635,7 +635,7 @@ async fn list_published(
         }
     }
     let mut packages: Vec<_> = packages.into_values().collect();
-    packages.sort_by(|a, b| a.actor_type.cmp(&b.actor_type));
+    packages.sort_by(|a, b| a.actr_type.cmp(&b.actr_type));
     Ok(Json(packages))
 }
 

@@ -425,7 +425,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -506,7 +506,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -586,7 +586,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -835,7 +835,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -958,7 +958,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1028,7 +1028,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1146,7 +1146,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1220,7 +1220,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1298,7 +1298,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1370,7 +1370,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1443,7 +1443,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1518,7 +1518,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1592,7 +1592,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1670,7 +1670,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1742,7 +1742,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             confirmRealmMembership: { _ in false },
@@ -1941,7 +1941,7 @@ final class RealmNavigationTests: XCTestCase {
             appRepository: apps,
             guestStorageDatabase: GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:")),
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo", !profile.waiting { await profile.wait() }
+                if url.path == "/apps/echo", !profile.waiting { await profile.wait() }
                 if url.host == "publisher.example" { XCTAssertTrue(joined) }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
@@ -2014,7 +2014,7 @@ final class RealmNavigationTests: XCTestCase {
         XCTAssertEqual(realmTab.url?.absoluteString, realmURI)
         XCTAssertEqual(realmTab.appId, appId)
         XCTAssertEqual(realmTab.unifiedScript, fixture.script)
-        // The console instance name comes from the signed Realm Profile, not
+        // The console instance name comes from the signed App Profile, not
         // the Front package's application name ("echo-front").
         XCTAssertEqual(realmTab.title, "Echo")
         XCTAssertEqual(visits.map(\.url), [instanceURL])
@@ -2083,7 +2083,7 @@ final class RealmNavigationTests: XCTestCase {
             pendingRealmInvites: PendingRealmInvites(),
             fetchRealmDocument: { url, _ in
                 if url.host == "publisher.example" { throw CancellationError() }
-                if url.path == "/realm/echo" {
+                if url.path == "/apps/echo" {
                     profileFetches += 1
                     if profileFetches > 1 { return updated }
                 }
@@ -2113,7 +2113,7 @@ final class RealmNavigationTests: XCTestCase {
             saveBrowserSession: { _, _ in }
         )
         func acceptedSequence() -> UInt64? {
-            try? RealmProfileStore.currentRealm(realmName, preferences: preferences)?.accepted.info.sequence
+            try? AppProfileStore.currentRealm(realmName, preferences: preferences)?.accepted.info.sequence
         }
 
         view.navigateCurrentTab(to: blockerLink.absoluteString)
@@ -2176,7 +2176,7 @@ final class RealmNavigationTests: XCTestCase {
             pendingRealmInvites: PendingRealmInvites(),
             fetchRealmDocument: { url, _ in
                 if url.host == "publisher.example" { throw CancellationError() }
-                if url.path == "/realm/echo" {
+                if url.path == "/apps/echo" {
                     profileFetches += 1
                     // Fetches 1-2 are the invited tab's and the first plain
                     // tab's discovery (sequence 1). The second plain tab
@@ -2202,7 +2202,7 @@ final class RealmNavigationTests: XCTestCase {
             saveBrowserSession: { _, _ in }
         )
         func acceptedSequence() -> UInt64? {
-            try? RealmProfileStore.currentRealm(realmName, preferences: preferences)?.accepted.info.sequence
+            try? AppProfileStore.currentRealm(realmName, preferences: preferences)?.accepted.info.sequence
         }
 
         view.navigateCurrentTab(to: blockerLink.absoluteString)
@@ -2260,7 +2260,7 @@ final class RealmNavigationTests: XCTestCase {
             realmTrustDirectory: realmTrustDirectory,
             pendingRealmInvites: PendingRealmInvites(),
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" {
+                if url.path == "/apps/echo" {
                     profileFetches += 1
                     if profileFetches == 1 { await profileGate.wait() }
                 }
@@ -2309,7 +2309,7 @@ final class RealmNavigationTests: XCTestCase {
         earlyOpenJoin.isInverted = true
         let fetch: @MainActor (URL, String) async throws -> Data = { url, _ in
             if url.host == "publisher.example" { throw CancellationError() }
-            if url.path == "/realm/echo" {
+            if url.path == "/apps/echo" {
                 profileRequests += 1
                 if profileRequests == 1 { await inviteProfile.wait() }
             }
@@ -2404,8 +2404,8 @@ final class RealmNavigationTests: XCTestCase {
             pendingRealmInvites: PendingRealmInvites(),
             fetchRealmDocument: { url, _ in
                 if url.host == "publisher.example" { throw CancellationError() }
-                if url.path == "/realm/echo" { await firstProfile.wait() }
-                if url.path == "/realm/other" {
+                if url.path == "/apps/echo" { await firstProfile.wait() }
+                if url.path == "/apps/other" {
                     await secondProfile.wait()
                     secondProfileReturned = true
                 }
@@ -2487,7 +2487,7 @@ final class RealmNavigationTests: XCTestCase {
             realmPreferences: try makePreferences(),
             realmTrustDirectory: realmTrustDirectory,
             fetchRealmDocument: { url, _ in
-                if url.path == "/realm/echo" { await profile.wait() }
+                if url.path == "/apps/echo" { await profile.wait() }
                 return try XCTUnwrap(documents[url.absoluteString])
             },
             joinOpenRealm: { _ in
@@ -2571,13 +2571,13 @@ final class RealmNavigationTests: XCTestCase {
             "version": 1,
             "authority": "actr://\(domain)",
             "services": [[
-                "rel": "realms", "href": "https://\(domain)/realm", "protocol": "actr-realm-profile/1"
+                "rel": "apps", "href": "https://\(domain)/apps", "protocol": "actr-app-profile/1"
             ]],
-            "realm_signing_keys": try JSONSerialization.jsonObject(with: Data(keys.utf8))
+            "app_signing_keys": try JSONSerialization.jsonObject(with: Data(keys.utf8))
         ])
         return [
             "https://\(domain)/.well-known/actr": descriptor,
-            "https://\(domain)/realm/\(realmId)": body
+            "https://\(domain)/apps/\(realmId)": body
         ]
     }
 
@@ -2619,9 +2619,14 @@ final class RealmNavigationTests: XCTestCase {
         var front = archive("echo-front", digest: "b")
         if let frontDigest { front["sha256"] = frontDigest }
         let body = try sign([
-            "schema": "actr.realm/v1",
+            "schema": "actr.app/v1",
             "sequence": sequence,
-            "realm": ["name": realmName ?? self.realmName, "display_name": "Echo", "status": "active"],
+            "app": [
+                "name": realmName ?? self.realmName,
+                "display_name": "Echo",
+                "status": "active",
+                "application_template_id": "echo"
+            ],
             "primary_package": "service",
             "front_package": "front",
             "packages": [

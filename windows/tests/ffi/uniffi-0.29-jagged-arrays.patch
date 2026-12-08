@@ -1,0 +1,18 @@
+diff --git a/bindgen/src/gen_cs/filters.rs b/bindgen/src/gen_cs/filters.rs
+--- a/bindgen/src/gen_cs/filters.rs
++++ b/bindgen/src/gen_cs/filters.rs
+@@ -119,0 +120,8 @@
++/// Generate a correct array allocation expression for potentially jagged arrays.
++pub(super) fn array_new_expr(inner_type_name: &str) -> Result<String, askama::Error> {
++    let bracket_pos = inner_type_name.find('[').unwrap_or(inner_type_name.len());
++    let base = &inner_type_name[..bracket_pos];
++    let suffix = &inner_type_name[bracket_pos..];
++    Ok(format!("new {}[length]{}", base, suffix))
++}
++
+diff --git a/bindgen/templates/SequenceTemplate.cs b/bindgen/templates/SequenceTemplate.cs
+--- a/bindgen/templates/SequenceTemplate.cs
++++ b/bindgen/templates/SequenceTemplate.cs
+@@ -16 +16 @@
+-        var result = new {{ inner_type_name }}[(length)];
++        var result = {{ inner_type_name|array_new_expr }};

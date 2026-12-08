@@ -1,5 +1,7 @@
 import ActriumCore
+import CryptoKit
 import Foundation
+import Security
 
 enum GuestStorageDatabaseError: Error { case busy, expiredBeforeStart }
 
@@ -18,9 +20,11 @@ final class GuestStorageDatabase {
     }
 
     static let shared = GuestStorageDatabase()
-    private var guestDatabase: GuestLocalStorage?
+    private let injectedDatabase: GuestLocalStorage?
+    private let guestConnection: GuestStorageConnection
     private var publisherDatabase: GuestLocalStorage?
     private let profileDirectory: URL?
+    private var resolvedProfileDirectory: URL?
     private let guestRequests = Requests(label: "com.actrium.guest-storage")
     private let publisherRequests = Requests(label: "com.actrium.publisher-trust")
     private let pendingLimit: Int
@@ -30,9 +34,12 @@ final class GuestStorageDatabase {
     var pendingOperationCount: Int { guestRequests.pending }
     var pendingPublisherTrustCount: Int { publisherTrustWaiters.count + (publisherTrustBusy ? 1 : 0) }
 
-    init(database: GuestLocalStorage? = nil, pendingLimit: Int = 128, profileDirectory: URL? = nil) {
-        guestDatabase = database
-        publisherDatabase = database
+    init(
+        database: GuestLocalStorage? = nil, pendingLimit: Int = 128, profileDirectory: URL? = nil,
+        keychain: any GuestStorageKeychain = SystemGuestStorageKeychain()
+    ) {
+        injectedDatabase = database
+        guestConnection = GuestStorageConnection(keychain: keychain)
         self.pendingLimit = pendingLimit
         self.profileDirectory = profileDirectory
     }
@@ -53,10 +60,12 @@ final class GuestStorageDatabase {
         guard requests.pending < pendingLimit else { throw GuestStorageDatabaseError.busy }
         requests.pending += 1
         defer { requests.pending -= 1 }
-        let database = try open(store)
+        let open = try opener(for: store)
         return try await withCheckedThrowingContinuation { continuation in
             requests.queue.async {
                 continuation.resume(with: Result {
+                    if let deadline, DispatchTime.now().uptimeNanoseconds >= deadline { throw GuestStorageDatabaseError.expiredBeforeStart }
+                    let database = try open()
                     if let deadline, DispatchTime.now().uptimeNanoseconds >= deadline { throw GuestStorageDatabaseError.expiredBeforeStart }
                     return try operation(database)
                 })
@@ -108,21 +117,14 @@ final class GuestStorageDatabase {
         try await run { try $0.keepStorageSeparate(origin: origin, publisherIdentity: publisherIdentity) }
     }
 
-    private func open(_ store: Store) throws -> GuestLocalStorage {
-        switch store {
-        case .guest:
-            if let guestDatabase { return guestDatabase }
-            let folder = try storageDirectory()
-            let database = GuestLocalStorage.newSplit(
-                path: folder.appendingPathComponent("guest-storage.sqlite").path,
-                publisher: publisherStore(in: folder)
-            )
-            guestDatabase = database
-            return database
-        case .publisher:
-            if let publisherDatabase { return publisherDatabase }
-            return publisherStore(in: try storageDirectory())
-        }
+    private func opener(for store: Store) throws -> @Sendable () throws -> GuestLocalStorage {
+        if let injectedDatabase { return { injectedDatabase } }
+        let folder = try storageDirectory()
+        let publisher = publisherStore(in: folder)
+        guard store == .guest else { return { publisher } }
+        let url = folder.appendingPathComponent("guest-storage-encrypted.sqlite")
+        let guestConnection = guestConnection
+        return { try guestConnection.open(at: url, publisher: publisher) }
     }
 
     private func publisherStore(in folder: URL) -> GuestLocalStorage {
@@ -133,6 +135,7 @@ final class GuestStorageDatabase {
     }
 
     private func storageDirectory() throws -> URL {
+        if let resolvedProfileDirectory { return resolvedProfileDirectory }
         let folder: URL
         if let profileDirectory {
             folder = profileDirectory
@@ -143,6 +146,62 @@ final class GuestStorageDatabase {
             folder = DatabaseManager.appDataDirectory(in: support)
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        resolvedProfileDirectory = folder
         return folder
+    }
+}
+
+/// The owning Guest queue serializes access to the cached connection.
+private nonisolated final class GuestStorageConnection: @unchecked Sendable {
+    private let keychain: any GuestStorageKeychain
+    private var database: GuestLocalStorage?
+
+    init(keychain: any GuestStorageKeychain) {
+        self.keychain = keychain
+    }
+
+    func open(at url: URL, publisher: GuestLocalStorage) throws -> GuestLocalStorage {
+        if let database { return database }
+        let account = profileAccount(for: url.deletingLastPathComponent())
+        var key = try loadKey(account: account, databaseURL: url)
+        defer { key.resetBytes(in: 0..<key.count) }
+        let store = try GuestLocalStorage.newEncryptedSplit(path: url.path, publisher: publisher, key: key)
+        database = store
+        return store
+    }
+
+    private func profileAccount(for folder: URL) -> String {
+        let path = folder.resolvingSymlinksInPath().path
+        return Data(SHA256.hash(data: Data(path.utf8))).base64EncodedString()
+    }
+
+    private func loadKey(account: String, databaseURL: URL) throws -> Data {
+        if let key = try keychain.key(for: account) { return key }
+        if try databaseIsAbsent(at: databaseURL) {
+            var key = try generateKey()
+            defer { key.resetBytes(in: 0..<key.count) }
+            if try keychain.add(key, for: account) { return key }
+        }
+        // Another Host can persist its key between our first lookup and add.
+        guard let key = try keychain.key(for: account) else { throw GuestStorageKeyError.missing }
+        return key
+    }
+
+    private func databaseIsAbsent(at url: URL) throws -> Bool {
+        do {
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            return false
+        } catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) {
+            return true
+        }
+    }
+
+    private func generateKey() throws -> Data {
+        var key = Data(count: 32)
+        let status = key.withUnsafeMutableBytes { buffer in
+            SecRandomCopyBytes(kSecRandomDefault, buffer.count, buffer.baseAddress!)
+        }
+        guard status == errSecSuccess else { throw GuestStorageKeyError.generationFailed(status) }
+        return key
     }
 }

@@ -55,7 +55,7 @@ Actrium 通过部署与授权应用准备方式、实际授权、配额等实例
 实例的 Service：每个 Realm 恰好一个，随 Realm 创建：
 
 - 有持久 `ActrId`；
-- 固定运行 Realm Profile 主包引用 `packages[primary_package]` 所指的包；
+- 固定运行 App Profile 主包引用 `packages[primary_package]` 所指的包；
 - 持有 Workspace capability；
 - 持有实例配置和访问控制；
 - 生命周期独立于 Tab；
@@ -119,7 +119,7 @@ Realm 名 = <realm_id>@<domain>                      # 联网，如 k7m2q9xh@acm
 
 - Realm 域名归域名所有者，只用作天然唯一、归属可验证的名字，不承载基础设施；本机 Realm 使用
   伪域名 `<installation-id>.actr.alt`（安装时随机生成，永不经 DNS 解析），归该 Actrium 安装；
-- 域名的 Realm 签名 key 是该域名下 Realm Profile 的长期信任根，签署每个实例的包选择。
+- 域名的 Realm 签名 key 是该域名下 App Profile 的长期信任根，签署每个实例的包选择。
 - RealmId 在域名内唯一、创建后不可修改、退役后永不复用；
 - 一个 Actr Facility Provider（信令、TURN、Issuer）承载大量 Realm；Realm 在创建时绑定一个 Actr Facility Provider，此后不可更换；
 - 联网 Realm 的成员由 Actr Facility Provider 记录：恰好一个 owner（创建者，可转让），其余为 editor 或 viewer；成员凭一次性 Realm 邀请加入，每个客户端登记一把 Realm 客户端 key。本机 Realm 没有成员。
@@ -127,7 +127,7 @@ Realm 名 = <realm_id>@<domain>                      # 联网，如 k7m2q9xh@acm
 Publisher 域名命名程序（谁发布），Realm 域名命名部署（谁运营）；同一 Program
 Release 可以运行在 `notes@acme.com`，也可以运行在 `notes@foo.org`。
 
-Realm 用 `primary_package` 和 `front_package` 从 `packages` 中选择 Service 和 Front。获授权的部署配置决定运行哪些 Actr。见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。
+Realm 用 `primary_package` 和 `front_package` 从 `packages` 中选择 Service 和 Front。获授权的部署配置决定运行哪些 Actr。见 [App Profile §4](../../../actr/protocols/app-profile.zh.md#4-app-profile-格式)。
 
 ## 3. 「Tab–Service 1:1」的精确定义
 
@@ -272,7 +272,7 @@ Actrium 本地数据库可以有纯存储用途的 `record_id`，但它不是网
 4. 在该 Realm 内创建 Service，获得持久 ActrId；
 5. 用它创建 Front 会话，地址栏显示该实例的 Realm 链接。
 
-第 3–4 步是一个以 `idempotency_key` 为幂等键的事务，严格按序执行：取得持有方授权 → Actr Facility Provider 创建 pending Realm → 签名 Realm Profile 并以 `publish_profile` 提交 → Realm 变为 active → 兑换 owner 邀请，成为 owner → 创建 Service 并取得 ActrId。Actr Facility Provider 域名下的 Realm 在 v1 由其运营者代建，Actrium 从兑换 owner 邀请开始。任一步失败都不创建 Service；pending Realm 过期由 Actr Facility Provider 自动清理；随机 RealmId 只生成一次，用同一 `idempotency_key` 重试时沿用它；Actr Facility Provider 幂等键为 `(realm, 请求方)`，继续同一个 pending Realm，不重复创建；不同请求方同名或命中已有 active Realm 或 Actr Facility Provider tombstone 时返回冲突。本机 Realm 只有本地 record 与 Service 两步。
+第 3–4 步是一个以 `idempotency_key` 为幂等键的事务，严格按序执行：取得持有方授权 → Actr Facility Provider 创建 pending Realm → 签名 App Profile 并以 `publish_profile` 提交 → Realm 变为 active → 兑换 owner 邀请，成为 owner → 创建 Service 并取得 ActrId。Actr Facility Provider 域名下的 Realm 在 v1 由其运营者代建，Actrium 从兑换 owner 邀请开始。任一步失败都不创建 Service；pending Realm 过期由 Actr Facility Provider 自动清理；随机 RealmId 只生成一次，用同一 `idempotency_key` 重试时沿用它；Actr Facility Provider 幂等键为 `(realm, 请求方)`，继续同一个 pending Realm，不重复创建；不同请求方同名或命中已有 active Realm 或 Actr Facility Provider tombstone 时返回冲突。本机 Realm 只有本地 record 与 Service 两步。
 
 新实例总是新 Realm。Service 升级为新 Program Release 时，在同一 Realm 创建新 Service，成员与应用权限延续，
 ActrId 按迁移规则变化。确认切换后，Realm 在更高 `sequence` 的签名 Profile 中发布完整包选择，主包条目指向升级后的 Service 包。

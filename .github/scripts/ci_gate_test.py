@@ -54,6 +54,7 @@ def test_macos_host_checks_are_affected_only_and_gate_failures() -> None:
     assert "if: needs.determine.outputs.macos_host == 'true'" in job
     assert "runs-on: macos-15" in job
     assert "bash macos/scripts/test-host.sh" in job
+    assert "--features guest-storage-sqlcipher --lib --test guest_storage_encryption" in job
     assert "      - macos_host\n" in gate
     assert "MACOS_HOST_RESULT: ${{ needs.macos_host.result }}" in gate
     assert '"macos_host": os.environ["MACOS_HOST_RESULT"]' in gate
@@ -513,6 +514,34 @@ def test_release_train_reuses_actrsharp_workflow() -> None:
     release_script = RELEASE_TRAIN_SCRIPT.read_text(encoding="utf-8")
     assert '"publish-actrsharp"' in release_script
     assert release_script.count("packages/actr-cabi/csharp/ActrSharp/ActrSharp.csproj") >= 2
+
+
+def test_macos_delivery_requires_stable_signing() -> None:
+    workflows = ROOT / ".github/workflows"
+    workflow = (workflows / "_actrium-macos-release.yml").read_text(encoding="utf-8")
+    snapshot = (workflows / "release-actrium-macos.yml").read_text(encoding="utf-8")
+    release = RELEASE_TRAIN_WORKFLOW.read_text(encoding="utf-8")
+    assert "SIGN_DMG: ${{ inputs.publish || inputs.signed_dry_run }}" in workflow
+    assert "if: inputs.publish || inputs.signed_dry_run" in workflow
+    assert "if: '!inputs.publish && !inputs.signed_dry_run'" in workflow
+    assert '"$SIGN_DMG" "$SIGNING_TEAM_ID"' in workflow
+    assert 'base64 --decode > "$APP_PROVISIONING_PROFILE"' in workflow
+    assert 'base64 --decode > "$RENDERER_PROVISIONING_PROFILE"' in workflow
+    verifier = (ROOT / ".github/scripts/verify_macos_dmg.sh").read_text(encoding="utf-8")
+    assert '"$profile_tool" "$bundle" "$team_id"' in verifier
+    assert '"$profile_tool" "$renderer" "$team_id"' in verifier
+    assert workflow.count('asset="macos/dist/$MACOS_DMG_ASSET"') == 2
+    assert "signed_dry_run: ${{ !inputs.publish }}" in snapshot
+    for caller in (snapshot, _job(release, "publish-actrium-macos", "publish-loran")):
+        for secret in (
+            "MACOS_SIGNING_P12_BASE64",
+            "MACOS_SIGNING_P12_PASSWORD",
+            "MACOS_HOST_PROFILE_BASE64",
+            "MACOS_RENDERER_PROFILE_BASE64",
+            "MACOS_NOTARY_APPLE_ID",
+            "MACOS_NOTARY_APP_PASSWORD",
+        ):
+            assert f"{secret}: ${{{{ secrets.{secret} }}}}" in caller
 
 
 def test_csharp_pr_gate_uses_light_fixture_and_nightly_keeps_full_matrix() -> None:
@@ -1089,7 +1118,22 @@ def test_service_readiness_waits_for_exact_registration() -> None:
         assert result.returncode == 0, result.stderr
 
 
+def test_dependency_audit_covers_all_workspace_lockfiles() -> None:
+    workflow = CI_GATE_WORKFLOW.read_text(encoding="utf-8")
+    audit_job = _job(workflow, "audit", "rust")
+    for lockfile in (
+        "Cargo.lock",
+        "loran/deploy/Cargo.lock",
+        "packages/actr-web/Cargo.lock",
+        "packages/actr-typescript/Cargo.lock",
+        "examples/actr/rust/Cargo.lock",
+        "tests/e2e/actr/Cargo.lock",
+    ):
+        assert lockfile in audit_job, f"missing lockfile in audit job: {lockfile}"
+
+
 if __name__ == "__main__":
+    test_dependency_audit_covers_all_workspace_lockfiles()
     test_gate_aggregates_webrtc_domain()
     test_macos_host_checks_are_affected_only_and_gate_failures()
     test_gate_enforces_anonymous_commit_identities()
@@ -1115,6 +1159,7 @@ if __name__ == "__main__":
     test_only_release_prepare_can_write_pull_requests()
     test_pull_request_permission_scanner_handles_supported_syntax()
     test_release_train_reuses_actrsharp_workflow()
+    test_macos_delivery_requires_stable_signing()
     test_csharp_pr_gate_uses_light_fixture_and_nightly_keeps_full_matrix()
     test_release_train_forwards_release_context()
     test_release_train_supports_generic_maintenance_branches()

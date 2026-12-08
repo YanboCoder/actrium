@@ -4,6 +4,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Actrium.Windows;
 
+internal sealed record BrowserHistoryVisit(string? Id, string Address, string Title, long VisitedAtUnixSeconds);
+
 internal sealed class BrowserHistoryStore
 {
     private const int CurrentVersion = 1;
@@ -45,7 +47,16 @@ internal sealed class BrowserHistoryStore
         try
         {
             ImportLegacySnapshotIfNeeded();
-            return CreateSnapshot(database.LoadHistoryItems(MaxPersistedItems));
+            var web = CreateSnapshot(database.LoadHistoryItems(MaxPersistedItems));
+            var apps = database.LoadAppHistoryVisits(MaxPersistedItems)
+                .GroupBy(visit => visit.Address, StringComparer.OrdinalIgnoreCase)
+                .Select(visits => new BrowserHistoryItemSnapshot(visits.First().Title, visits.Key,
+                    visits.First().VisitedAtUnixSeconds, visits.Count()));
+            return web with
+            {
+                Items = web.Items.Concat(apps).OrderByDescending(item => item.VisitedAtUnixSeconds)
+                    .Take(MaxPersistedItems).ToArray(),
+            };
         }
         catch (SqliteException)
         {
@@ -67,27 +78,26 @@ internal sealed class BrowserHistoryStore
         database.SaveHistorySnapshot(normalized);
     }
 
-    public void AddVisit(string? title, string? address, DateTimeOffset visitedAt)
+    public IReadOnlyList<BrowserHistoryVisit> LoadVisits()
+    {
+        ImportLegacySnapshotIfNeeded();
+        return database.LoadHistoryVisits(MaxPersistedItems).Concat(database.LoadAppHistoryVisits(MaxPersistedItems))
+            .OrderByDescending(visit => visit.VisitedAtUnixSeconds).Take(MaxPersistedItems).ToArray();
+    }
+
+    public bool AddVisit(string? title, string? address, DateTimeOffset visitedAt)
     {
         if (!TryCreateItem(title, address, visitedAt, out var newItem))
         {
-            return;
+            return false;
         }
 
-        var existingItem = Load().Items.FirstOrDefault(item =>
-            string.Equals(item.Address, newItem.Address, StringComparison.OrdinalIgnoreCase));
-        var persistedItem = newItem;
-        if (existingItem is not null)
-        {
-            persistedItem = newItem with
-            {
-                VisitCount = Math.Max(1, existingItem.VisitCount) + 1,
-            };
-        }
+        ImportLegacySnapshotIfNeeded();
+        if (ActrAddressInput.TryGetLocalRecordAddress(newItem.Address, out _))
+            return database.RecordAppHistoryVisit(newItem);
 
-        database.UpsertHistoryItem(persistedItem);
-        database.InsertHistoryVisit(newItem);
-        database.PruneHistoryItems(MaxPersistedItems);
+        database.RecordHistoryVisit(newItem, MaxPersistedItems);
+        return true;
     }
 
     public void Clear()
@@ -102,7 +112,20 @@ internal sealed class BrowserHistoryStore
             return false;
         }
 
-        return database.DeleteHistoryByAddress(normalizedAddress);
+        return ActrAddressInput.TryGetLocalRecordAddress(normalizedAddress, out _)
+            ? database.DeleteAppHistory(normalizedAddress)
+            : database.DeleteHistoryByAddress(normalizedAddress);
+    }
+
+    public bool RemoveVisit(string? address, string visitId)
+    {
+        if (!TryNormalizeHistoryAddress(address, out var normalizedAddress)
+            || string.IsNullOrWhiteSpace(visitId) || visitId.Length > 256)
+            return false;
+
+        return ActrAddressInput.TryGetLocalRecordAddress(normalizedAddress, out _)
+            ? database.DeleteAppHistory(normalizedAddress, visitId)
+            : database.DeleteHistoryVisit(normalizedAddress, visitId);
     }
 
     public BrowserHistorySnapshot CreateSnapshot(IReadOnlyList<BrowserHistoryItemSnapshot> items)
@@ -119,8 +142,7 @@ internal sealed class BrowserHistoryStore
         item = new BrowserHistoryItemSnapshot(string.Empty, string.Empty, 0, 0);
 
         if (!TryNormalizeHistoryAddress(address, out var normalizedAddress)
-            || !Uri.TryCreate(normalizedAddress, UriKind.Absolute, out var uri)
-            || !IsRecordableUri(uri))
+            || !Uri.TryCreate(normalizedAddress, UriKind.Absolute, out var uri))
         {
             return false;
         }
@@ -135,15 +157,25 @@ internal sealed class BrowserHistoryStore
 
     internal static bool TryNormalizeHistoryAddress(string? address, out string normalizedAddress)
     {
-        if (string.IsNullOrWhiteSpace(address)
-            || NavigationPolicy.IsInternalAddress(address)
-            || !NavigationPolicy.TryNormalizeAddress(address, out normalizedAddress)
+        normalizedAddress = string.Empty;
+        if (string.IsNullOrWhiteSpace(address) || NavigationPolicy.IsInternalHistoryAddress(address))
+            return false;
+
+        if (ActrAddressInput.TryGetLocalRecordAddress(address, out normalizedAddress))
+            return true;
+        if (ActrAddressInput.IsActrInput(address))
+            return false;
+
+        if (!NavigationPolicy.TryNormalizeAddress(address, out normalizedAddress)
             || !Uri.TryCreate(normalizedAddress, UriKind.Absolute, out var uri)
-            || !IsRecordableUri(uri))
+            || uri.Scheme is not ("http" or "https" or "file"))
         {
             normalizedAddress = string.Empty;
             return false;
         }
+
+        if (uri.UserInfo.Length != 0)
+            normalizedAddress = new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri;
 
         return true;
     }
@@ -170,13 +202,6 @@ internal sealed class BrowserHistoryStore
         }
     }
 
-    private static bool IsRecordableUri(Uri uri)
-    {
-        return uri.Scheme == Uri.UriSchemeHttp
-            || uri.Scheme == Uri.UriSchemeHttps
-            || uri.Scheme == Uri.UriSchemeFile;
-    }
-
     private static string NormalizeTitle(string? title, Uri uri)
     {
         var normalizedTitle = string.IsNullOrWhiteSpace(title)
@@ -199,6 +224,7 @@ internal sealed class BrowserHistoryStore
 
     private void ImportLegacySnapshotIfNeeded()
     {
+        database.RemoveInternalHistoryRecords();
         if (database.HasMetaFlag(LegacyMigrationKey))
         {
             return;

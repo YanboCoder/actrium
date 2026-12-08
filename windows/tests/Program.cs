@@ -1,16 +1,130 @@
 using System.Drawing;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 
 using Actrium.Windows;
 
+const string LegacyHistoryAddress = "actro://history";
+const string LegacyBookmarksAddress = "actro://bookmarks";
+
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("compresses the top tab strip before overflowing it", () =>
+    {
+        AssertEqual(1166, BrowserToolbarLayoutPolicy.TabStripWidth(1296, 96));
+        AssertEqual(0, BrowserToolbarLayoutPolicy.TabStripWidth(100, 192));
+        AssertTrue(BrowserToolbarLayoutPolicy.TabWidths([150, 150, 150], 1, 700, 96).SequenceEqual([150, 230, 150]));
+        var compact = BrowserToolbarLayoutPolicy.TabWidths([150, 150, 150], 1, 410, 96);
+        AssertEqual(410 - 2 * BrowserToolbarLayoutPolicy.TabGap(96), compact.Sum());
+        AssertTrue(compact[0] == compact[2] || Math.Abs(compact[0] - compact[2]) == 1);
+        AssertTrue(compact[1] >= 220);
+        AssertTrue(BrowserToolbarLayoutPolicy.TabWidths([150, 150, 150], 1, 120, 144).SequenceEqual([102, 330, 102]));
+        return Task.CompletedTask;
+    }),
+    ("reveals the selected tab and resolves horizontal drag insertion by midpoint", () =>
+    {
+        var slots = new[] { new Rectangle(0, 0, 100, 32), new Rectangle(104, 0, 220, 32),
+            new Rectangle(328, 0, 100, 32) };
+        AssertEqual(178, BrowserToolbarLayoutPolicy.RevealOffset(0, 250, 428, slots[2]));
+        AssertEqual(104, BrowserToolbarLayoutPolicy.RevealOffset(178, 250, 428, slots[1]));
+        AssertEqual(0, BrowserToolbarLayoutPolicy.RevealOffset(900, 250, 100, slots[0]));
+        AssertEqual(0, BrowserToolbarLayoutPolicy.DropIndex(slots, 2, 20));
+        AssertEqual(1, BrowserToolbarLayoutPolicy.DropIndex(slots, 0, 270));
+        AssertEqual(2, BrowserToolbarLayoutPolicy.DropIndex(slots, 0, 420));
+        return Task.CompletedTask;
+    }),
+    ("round trips a bounded renderer message and detects EOF", async () =>
+    {
+        const string utf8Text = "\u4F60\u597D\nACTR";
+        using var stream = new MemoryStream();
+        await ActrRendererProtocol.WriteAsync(stream, new { type = "open", text = utf8Text });
+        stream.Position = 0;
+        using var message = await ActrRendererProtocol.ReadAsync(stream);
+        AssertEqual("open", message!.RootElement.GetProperty("type").GetString());
+        AssertEqual(utf8Text, message.RootElement.GetProperty("text").GetString());
+        AssertTrue(await ActrRendererProtocol.ReadAsync(stream) is null);
+    }),
+    ("rejects an invalid renderer frame size before reading its body", async () =>
+    {
+        using var stream = new MemoryStream([0xff, 0xff, 0xff, 0x7f]);
+        try
+        {
+            using var message = await ActrRendererProtocol.ReadAsync(stream);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+        throw new InvalidOperationException("The renderer frame size was accepted.");
+    }),
+    ("restores mixed ACTR and web tabs without storing invite arguments", () =>
+    {
+        var root = Directory.CreateTempSubdirectory("actrium-session-mixed-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "session.json");
+            var store = new BrowserSessionStore(path);
+            const string clean = "actr://realm.example/echo";
+            var ids = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString("D")).ToArray();
+            store.SaveTabs([
+                new BrowserSessionTabSnapshot("Web", "https://example.com/", ids[0]),
+                new BrowserSessionTabSnapshot("Realm", clean + "?args=ri_single_use_proof", ids[1]),
+                new BrowserSessionTabSnapshot("Other web", "https://example.org/", ids[2])
+            ], 1);
+            var restored = new BrowserSessionStore(path).Load()!;
+            AssertEqual(1, restored.ActiveTabIndex);
+            AssertTrue(ids.SequenceEqual(restored.Tabs.Select(tab => tab.Id)));
+            AssertEqual(clean, restored.Tabs[1].Address);
+            AssertFalse(File.ReadAllText(Path.ChangeExtension(path, "actr.json")).Contains("ri_single_use_proof"));
+            store.SaveTabs([new BrowserSessionTabSnapshot("Only ACTR", clean, ids[1])], 0);
+            AssertEqual(clean, new BrowserSessionStore(path).Load()!.Tabs.Single().Address);
+            store.SaveTabs([new BrowserSessionTabSnapshot("Web only", "https://example.net/")], 0);
+            AssertEqual("https://example.net/", new BrowserSessionStore(path).Load()!.Tabs.Single().Address);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            root.Delete(recursive: true);
+        }
+        return Task.CompletedTask;
+    }),
     ("normalizes bare host to https", () =>
     {
         AssertTrue(NavigationPolicy.TryNormalizeAddress("example.com", out var normalized));
         AssertEqual("https://example.com/", normalized);
+        return Task.CompletedTask;
+    }),
+    ("restores a legacy library address alongside an ACTR tab", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            var store = new BrowserSessionStore(filePath);
+            var library = new BrowserSessionTabSnapshot("History", LegacyHistoryAddress, Guid.NewGuid().ToString("D"));
+            var actr = new BrowserSessionTabSnapshot("ACTR", "actr://realm.example/echo", Guid.NewGuid().ToString("D"));
+            store.SaveTabs([library, actr], 1);
+
+            // Recreate the browser rows and sidecar fingerprint written before the address changed.
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            database.SaveSessionSnapshot(BrowserStorageDatabase.DefaultSessionId, new BrowserSessionSnapshot(1, 0, [library]));
+            var sidecarPath = Path.ChangeExtension(filePath, "actr.json");
+            var sidecar = JsonNode.Parse(File.ReadAllText(sidecarPath))!;
+            sidecar["browserKey"] = Convert.ToHexString(SHA256.HashData(
+                JsonSerializer.SerializeToUtf8Bytes(new[] { new { library.Address, library.Id } })));
+            File.WriteAllText(sidecarPath, sidecar.ToJsonString());
+
+            var restored = store.Load()!;
+            AssertEqual(1, restored.ActiveTabIndex);
+            AssertEqual(library with { Address = "about:history" }, restored.Tabs[0]);
+            AssertEqual(actr, restored.Tabs[1]);
+        }
+        finally
+        {
+            File.Delete(Path.ChangeExtension(filePath, "actr.json"));
+            DeleteBrowserStoreFiles(filePath);
+        }
         return Task.CompletedTask;
     }),
     ("preserves allowed absolute url", () =>
@@ -108,16 +222,39 @@ var tests = new (string Name, Func<Task> Run)[]
     }),
     ("recognizes home address", () =>
     {
+        AssertEqual("about:blank", NavigationPolicy.HomeAddress);
+        AssertTrue(NavigationPolicy.IsHomeAddress("ABOUT:blank"));
         AssertTrue(NavigationPolicy.IsHomeAddress(" actro://HOME "));
         AssertFalse(NavigationPolicy.IsHomeAddress("https://actrium.local"));
         return Task.CompletedTask;
     }),
-    ("recognizes history address", () =>
+    ("shows a pending Realm address without revealing invites", () =>
     {
+        const string target = "actr://realm.example/echo?mode=test";
+        var pending = ActrAddressInput.GetPendingAddress(target + "&%61rgs=private-invite#details");
+        AssertEqual(target + "#details", pending);
+        AssertEqual(pending, NavigationPolicy.GetAddressBarText("https://previous.example/", pending));
+        AssertEqual("", NavigationPolicy.GetAddressBarText(NavigationPolicy.HomeAddress));
+        AssertEqual("", NavigationPolicy.GetAddressBarText("actro://home"));
+        AssertEqual("", ActrAddressInput.GetPendingAddress("ri_private-invite"));
+        AssertEqual("", ActrAddressInput.GetPendingAddress("actr://secret@realm.example/echo"));
+        AssertEqual("https://previous.example/", NavigationPolicy.GetAddressBarText("https://previous.example/"));
+        return Task.CompletedTask;
+    }),
+    ("recognizes and canonicalizes both library addresses and their legacy aliases", () =>
+    {
+        AssertEqual("about:history", NavigationPolicy.HistoryAddress);
+        AssertEqual("about:bookmarks", NavigationPolicy.BookmarksAddress);
+        AssertTrue(NavigationPolicy.IsHistoryAddress(" about:HISTORY "));
+        AssertTrue(NavigationPolicy.IsBookmarksAddress(" about:BOOKMARKS "));
         AssertTrue(NavigationPolicy.IsHistoryAddress(" actro://HISTORY "));
-        AssertTrue(NavigationPolicy.IsInternalAddress("actro://history"));
+        AssertTrue(NavigationPolicy.IsInternalAddress(LegacyHistoryAddress));
         AssertTrue(NavigationPolicy.IsBookmarksAddress(" actro://BOOKMARKS "));
-        AssertTrue(NavigationPolicy.IsInternalAddress("actro://bookmarks"));
+        AssertTrue(NavigationPolicy.IsInternalAddress(LegacyBookmarksAddress));
+        AssertTrue(NavigationPolicy.TryNormalizeAddress(LegacyHistoryAddress, out var history));
+        AssertEqual("about:history", history);
+        AssertTrue(NavigationPolicy.TryNormalizeAddress("about:BOOKMARKS", out var bookmarks));
+        AssertEqual("about:bookmarks", bookmarks);
         AssertFalse(NavigationPolicy.IsInternalAddress("https://actrium.local/history"));
         return Task.CompletedTask;
     }),
@@ -155,6 +292,10 @@ var tests = new (string Name, Func<Task> Run)[]
     {
         AssertFalse(BrowserAddressInputPolicy.TryResolveAddressInput("javascript:alert(1)", out _, out _));
         AssertFalse(BrowserAddressInputPolicy.TryResolveAddressInput("data:text/html,hello", out _, out _));
+        AssertFalse(BrowserAddressInputPolicy.TryResolveAddressInput("actro://about:history", out _, out _));
+        AssertFalse(BrowserAddressInputPolicy.TryResolveAddressInput("https://actro//about:history", out _, out _));
+        AssertTrue(BrowserAddressInputPolicy.TryResolveAddressInput("dev.example:8080", out var hostPort, out _));
+        AssertEqual("https://dev.example:8080/", hostPort);
         AssertFalse(BrowserAddressInputPolicy.TryResolveAddressInput(" ", out _, out _));
         return Task.CompletedTask;
     }),
@@ -189,34 +330,74 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertFalse(document.Contains("NameNotResolved<script>", StringComparison.Ordinal));
         return Task.CompletedTask;
     }),
-    ("builds available browser home document", () =>
+    ("renders typed ACTR failures with the shared user-facing copy", () =>
     {
-        var document = BrowserHomeDocumentPolicy.BuildDocument(
-            ActriumCoreStatus.Available(
-                "Actrium <Beta>",
-                7,
-                "ask<script>",
-                2,
-                3,
-                4));
-
-        AssertTrue(document.Contains("<title>Actrium &lt;Beta&gt;</title>", StringComparison.Ordinal));
-        AssertTrue(document.Contains("<h1>Actrium &lt;Beta&gt;</h1>", StringComparison.Ordinal));
-        AssertTrue(document.Contains("Rust core ready: C API v7, contract ask&lt;script&gt;@v2, schemas core/runtime 3/4.", StringComparison.Ordinal));
-        AssertTrue(document.Contains("window.actriumHost.getCoreStatus", StringComparison.Ordinal));
-        AssertFalse(document.Contains("Actrium <Beta>", StringComparison.Ordinal));
-        AssertFalse(document.Contains("ask<script>", StringComparison.Ordinal));
+        var failure = new ActrOpenException(ActrOpenFailure.SignatureInvalid, "Internal signature detail");
+        var code = ActrOpenFailure.Classify(new IOException("Wrapper detail", failure));
+        var document = BrowserActrErrorPolicy.BuildErrorDocument(code);
+        AssertTrue(document.Contains("Actrium blocked this application", StringComparison.Ordinal));
+        AssertTrue(document.Contains("The application package could not be verified.", StringComparison.Ordinal));
+        AssertTrue(document.Contains("PACKAGE_SIGNATURE_INVALID", StringComparison.Ordinal));
+        AssertFalse(document.Contains("Internal signature detail", StringComparison.Ordinal));
+        AssertFalse(BrowserActrErrorPolicy.BuildErrorDocument("<private error>").Contains("private error", StringComparison.Ordinal));
+        AssertEqual(ActrOpenFailure.PackageNotFound, ActrOpenFailure.Classify(new FileNotFoundException()));
+        AssertEqual(ActrOpenFailure.DownloadFailed, ActrOpenFailure.Classify(new IOException("Wrapped", new HttpRequestException())));
         return Task.CompletedTask;
     }),
-    ("builds fallback browser home document", () =>
+    ("keeps reusable ACTR addresses for retry and excludes terminal failures from session restore", () =>
     {
-        var document = BrowserHomeDocumentPolicy.BuildDocument(
-            ActriumCoreStatus.Unavailable("missing <actrium_core.dll>"));
+        const string address = "actr://realm.example/echo?mode=test";
+        AssertEqual(address, ActrOpenFailure.SafeAddress(address + "&args=ri_private"));
+        AssertEqual("", ActrOpenFailure.SafeAddress("ri_secret"));
+        AssertEqual("", ActrOpenFailure.SafeAddress("actr://user:secret@realm.example/echo"));
+        AssertTrue(ActrOpenFailure.ShouldRestoreSession(ActrOpenFailure.DownloadFailed));
+        AssertFalse(ActrOpenFailure.ShouldRestoreSession(ActrOpenFailure.InvalidLink));
+        AssertFalse(ActrOpenFailure.ShouldRestoreSession(ActrOpenFailure.RealmRetired));
+        AssertFalse(ActrOpenFailure.ShouldRestoreSession(ActrOpenFailure.InstanceNotFound));
+        AssertFalse(ActrOpenFailure.ShouldReplaceRunningApp(sameAddress: true, ActrOpenFailure.DownloadFailed));
+        AssertTrue(ActrOpenFailure.ShouldReplaceRunningApp(sameAddress: true, ActrOpenFailure.RealmRetired));
+        return Task.CompletedTask;
+    }),
+    ("labels native script dialogs with the requesting origin only", () =>
+    {
+        AssertEqual("https://example.com:8443", BrowserScriptDialogPolicy.GetTitle("https://user:password@example.com:8443/path?secret=token"));
+        AssertEqual("Local file", BrowserScriptDialogPolicy.GetTitle("file:///C:/private/fixture.html"));
+        AssertEqual("Web page", BrowserScriptDialogPolicy.GetTitle("data:text/html,secret"));
+        return Task.CompletedTask;
+    }),
+    ("builds the Start Page from favorites and recent visits", () =>
+    {
+        var page = BrowserStartPagePolicy.Create(
+            [new BrowserBookmarkItemSnapshot("Favorite <site>", "https://favorite.example/?x=1&y=2", 0)],
+            [
+                new BrowserHistoryItemSnapshot("Recently opened", "https://recent.example/", 0, 1),
+                new BrowserHistoryItemSnapshot("Local Guest", "file:///C:/fixture/Guest.actr", 0, 1),
+                new BrowserHistoryItemSnapshot("Realm Guest", "actr://realm.example/echo?args=private", 0, 1),
+                new BrowserHistoryItemSnapshot("System page", "about:history", 0, 1),
+                new BrowserHistoryItemSnapshot("Unsafe", "javascript:alert(1)", 0, 1)
+            ]);
 
-        AssertTrue(document.Contains("Rust core DLL is not loaded yet", StringComparison.Ordinal));
-        AssertTrue(document.Contains("missing &lt;actrium_core.dll&gt;", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-core-status", StringComparison.Ordinal));
-        AssertFalse(document.Contains("missing <actrium_core.dll>", StringComparison.Ordinal));
+        AssertEqual("New Tab", BrowserStartPagePolicy.Title);
+        AssertEqual("Favorite <site>", page.Favorites.Single().Title);
+        AssertEqual("https://favorite.example/?x=1&y=2", page.Favorites.Single().Address);
+        AssertEqual(3, page.Recent.Count);
+        AssertEqual("recent.example", page.Recent[0].Label);
+        AssertEqual("file:///C:/fixture/Guest.actr", page.Recent[1].Address);
+        AssertEqual("actr://realm.example/echo", page.Recent[2].Address);
+        return Task.CompletedTask;
+    }),
+    ("caps Start Page favorites and recent visits and leaves empty sections out", () =>
+    {
+        var empty = BrowserStartPagePolicy.Create([], []);
+        AssertTrue(empty.IsEmpty);
+        var paths = Enumerable.Range(0, 20).Select(i => $"https://example.org/{i}").ToArray();
+        var page = BrowserStartPagePolicy.Create(
+            paths.Select(address => new BrowserBookmarkItemSnapshot("Favorite", address, 0)).ToArray(),
+            paths.Select(address => new BrowserHistoryItemSnapshot("Recent", address, 0, 1)).ToArray());
+
+        AssertFalse(page.IsEmpty);
+        AssertEqual(16, page.Favorites.Count);
+        AssertEqual(10, page.Recent.Count);
         return Task.CompletedTask;
     }),
     ("formats browser process failures", () =>
@@ -842,8 +1023,8 @@ var tests = new (string Name, Func<Task> Run)[]
         var snapshot = store.CreateSnapshot(
             [
                 new BrowserSessionTabSnapshot("Bad", "javascript:alert(1)"),
-                new BrowserSessionTabSnapshot("History", NavigationPolicy.HistoryAddress),
-                new BrowserSessionTabSnapshot("Bookmarks", NavigationPolicy.BookmarksAddress),
+                new BrowserSessionTabSnapshot("History", LegacyHistoryAddress),
+                new BrowserSessionTabSnapshot("Bookmarks", LegacyBookmarksAddress),
                 new BrowserSessionTabSnapshot("", "https://example.com"),
             ],
             5);
@@ -851,9 +1032,9 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertEqual(2, snapshot.ActiveTabIndex);
         AssertEqual(3, snapshot.Tabs.Count);
         AssertEqual("History", snapshot.Tabs[0].Title);
-        AssertEqual(NavigationPolicy.HistoryAddress, snapshot.Tabs[0].Address);
+        AssertEqual("about:history", snapshot.Tabs[0].Address);
         AssertEqual("Bookmarks", snapshot.Tabs[1].Title);
-        AssertEqual(NavigationPolicy.BookmarksAddress, snapshot.Tabs[1].Address);
+        AssertEqual("about:bookmarks", snapshot.Tabs[1].Address);
         AssertEqual("New Tab", snapshot.Tabs[2].Title);
         AssertEqual("https://example.com/", snapshot.Tabs[2].Address);
         return Task.CompletedTask;
@@ -992,13 +1173,83 @@ var tests = new (string Name, Func<Task> Run)[]
 
         AssertTrue(document.Contains("Example &lt;Docs&gt;", StringComparison.Ordinal));
         AssertTrue(document.Contains("https://example.com/?q=&lt;x&gt;", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-list-search", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-filter=\"Example &lt;Docs&gt; https://example.com/?q=&lt;x&gt;\"", StringComparison.Ordinal));
-        AssertTrue(document.Contains("No matching bookmarks.", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-remove-bookmark=\"https://example.com/?q=&lt;x&gt;\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("target=\"_blank\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("window.actriumHost.openTab", StringComparison.Ordinal));
+        AssertFalse(document.Contains("<time", StringComparison.Ordinal));
+        AssertTrue(document.Contains("data-remove-bookmark=\"\"", StringComparison.Ordinal));
         AssertTrue(document.Contains("removeHostMethod = \"removeBookmark\"", StringComparison.Ordinal));
         AssertFalse(document.Contains("Example <Docs>", StringComparison.Ordinal));
         AssertFalse(document.Contains("q=<x>", StringComparison.Ordinal));
+        return Task.CompletedTask;
+    }),
+#if ACTRIUM_CORE_BINDINGS
+    ("stores and opens ACTR bookmarks without invite arguments", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            const string address = "actr://realm.example/k7m2q9xh";
+            const string input = address + "?args=%7B%22invite%22%3A%22test-proof%22%7D#section";
+            var store = new BrowserBookmarkStore(filePath);
+            AssertFalse(BrowserBookmarkStore.CanBookmarkAddress("ri_test-proof"));
+            AssertTrue(store.AddOrUpdate("ACTR fixture", input, DateTimeOffset.UtcNow));
+            var bookmark = store.Load().Items.Single();
+            AssertEqual(address, bookmark.Address);
+            AssertTrue(store.ContainsAddress(input));
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            AssertEqual(0, database.LoadBookmarkItems(20).Count);
+            AssertFalse(database.ExportDirtySyncBatch("test-scope", "device-a").Contains(address, StringComparison.Ordinal));
+
+            var document = BrowserBookmarksDocumentPolicy.BuildDocument([bookmark with { Address = input }]);
+            AssertTrue(document.Contains($"href=\"{address}\"", StringComparison.Ordinal));
+            AssertFalse(document.Contains("test-proof", StringComparison.Ordinal));
+            var startPage = BrowserStartPagePolicy.Create([bookmark], []);
+            AssertEqual(address, startPage.Favorites.Single().Address);
+            AssertTrue(store.RemoveAddress(address));
+            AssertFalse(store.ContainsAddress(address));
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
+        return Task.CompletedTask;
+    }),
+#endif
+    ("deletes individual history visits and preserves legacy history pages", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            var store = new BrowserHistoryStore(filePath);
+            const string legacy = "https://legacy.example/";
+            const string address = "https://example.com/docs";
+            store.Save(store.CreateSnapshot([new BrowserHistoryItemSnapshot("Legacy", legacy, 99, 4)]));
+            store.AddVisit("First visit", address, DateTimeOffset.FromUnixTimeSeconds(100));
+            store.AddVisit("Latest visit", address, DateTimeOffset.FromUnixTimeSeconds(200));
+
+            var visits = store.LoadVisits();
+            AssertEqual(3, visits.Count);
+            AssertEqual("Latest visit", visits[0].Title);
+            AssertTrue(visits[0].Id is not null && visits[1].Id is not null && visits[0].Id != visits[1].Id);
+            AssertEqual<string?>(null, visits[2].Id);
+            AssertFalse(store.RemoveVisit(legacy, visits[0].Id!));
+            AssertTrue(store.RemoveVisit(address, visits[0].Id!));
+            AssertEqual("First visit", store.LoadVisits()[0].Title);
+            AssertEqual(1, store.Load().Items[0].VisitCount);
+            AssertTrue(store.RemoveVisit(address, visits[1].Id!));
+            AssertEqual(legacy, store.LoadVisits().Single().Address);
+            AssertTrue(store.RemoveAddress(legacy));
+            AssertEqual(0, store.LoadVisits().Count);
+
+            store.AddVisit("Before clear", address, DateTimeOffset.FromUnixTimeSeconds(250));
+            store.Clear();
+            store.AddVisit("After clear", address, DateTimeOffset.FromUnixTimeSeconds(300));
+            AssertEqual("After clear", store.LoadVisits().Single().Title);
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
         return Task.CompletedTask;
     }),
     ("records browser history visits", () =>
@@ -1026,6 +1277,203 @@ var tests = new (string Name, Func<Task> Run)[]
         DeleteBrowserStoreFiles(filePath);
         return Task.CompletedTask;
     }),
+#if ACTRIUM_CORE_BINDINGS
+    ("moves existing ACTR history and bookmarks out of shared storage before sync", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            const string app = "actr://realm.example/echo";
+            const string oldDownload = "file:///C:/fixture/Previously%20Synced.actr";
+            const string web = "https://example.com/";
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            var bookmarkStore = new BrowserBookmarkStore(database, filePath);
+            AssertTrue(bookmarkStore.AddOrUpdate("Local Guest", app, DateTimeOffset.FromUnixTimeSeconds(100)));
+            var history = new BrowserHistoryItemSnapshot("Existing Guest", app, 200, 1);
+            database.UpsertHistoryItem(history);
+            database.InsertHistoryVisit(history);
+            database.SaveBookmarkSnapshot(new BrowserBookmarkSnapshot(1,
+                [new("Old copy", app, 150), new("Previously synced Guest", oldDownload, 120), new("Web", web, 50)]));
+
+            using (var connection = new SqliteConnection($"Data Source={database.DatabasePath}"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE browser_schema_meta SET key = 'windows_local_app_library_v1' WHERE key = 'windows_local_app_library_v2'";
+                command.ExecuteNonQuery();
+            }
+
+            var sync = database.ExportDirtySyncBatch("test-scope", "device-a", 500, limitPerCollection: 1);
+            AssertTrue(sync.Contains(web, StringComparison.Ordinal));
+            AssertFalse(sync.Contains(app, StringComparison.Ordinal));
+            AssertFalse(sync.Contains(oldDownload, StringComparison.Ordinal));
+            AssertEqual(0, database.LoadHistoryVisits(20).Count);
+            AssertEqual(web, database.LoadBookmarkItems(20).Single().Address);
+            var historyStore = new BrowserHistoryStore(database, filePath);
+            AssertEqual(app, historyStore.LoadVisits().Single().Address);
+            AssertEqual(1, historyStore.LoadVisits().Count);
+            AssertEqual("Local Guest", bookmarkStore.Load().Items.Single(item => item.Address == app).Title);
+            AssertTrue(bookmarkStore.RemoveAddress(oldDownload));
+            AssertFalse(bookmarkStore.ContainsAddress(oldDownload));
+            AssertTrue(bookmarkStore.AddOrUpdate("Updated Guest", app, DateTimeOffset.FromUnixTimeSeconds(999)));
+            var restored = bookmarkStore.Load().Items.Single(item => item.Address == app);
+            AssertEqual("Updated Guest", restored.Title);
+            AssertEqual(100L, restored.CreatedAtUnixSeconds);
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
+        return Task.CompletedTask;
+    }),
+#endif
+    ("ignores previously synced ACTR bookmarks when downloading after migration", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            const string old = "file:///C:/fixture/Old%20Guest.ACTR";
+            const string web = "https://example.com/download.actr";
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            var store = new BrowserBookmarkStore(database, filePath);
+            AssertEqual(0, store.Load().Items.Count);
+
+            var remoteBatch = ActriumCore.BuildBrowserStorageSyncBatchFromDirtyRowsJson("profile", "device-win", 200,
+                $$"""
+                [
+                  {"record_type":"bookmark","id":"remote-web","origin_device_id":"remote",
+                   "sync_revision":42,"sync_state":"remote","title":"Web","address":"{{web}}","created_at":100,"updated_at":200},
+                  {"record_type":"bookmark","id":"remote-old-guest","origin_device_id":"remote",
+                   "sync_revision":43,"sync_state":"remote","title":"Old Guest","address":"{{old}}","created_at":100,"updated_at":200}
+                ]
+                """);
+            var response = ActriumCore.BuildBrowserStorageSyncCycleResponseJson(remoteBatch,
+                """
+                {"version":1,"storageSchemaVersion":6,"scope":"profile","deviceId":"device-win",
+                 "syncedAtUnixSeconds":201,"records":[],"cursors":[]}
+                """);
+            using var result = JsonDocument.Parse(database.ApplySyncCycleResponse(response));
+            AssertTrue(result.RootElement.GetProperty("ackApplied").GetBoolean());
+            AssertFalse(result.RootElement.GetProperty("cursorAckDeferred").GetBoolean());
+            AssertEqual("43", QueryScalarString(database.DatabasePath,
+                "SELECT cursor FROM browser_sync_cursors WHERE scope = 'profile' AND collection = 'bookmarks'"));
+            var shared = database.LoadBookmarkItems(10);
+            AssertEqual(1, shared.Count);
+            AssertEqual(web, shared[0].Address);
+            AssertFalse(store.ContainsAddress(old));
+            AssertEqual(web, store.Load().Items.Single().Address);
+            var remoteResult = result.RootElement.GetProperty("remoteApplyResult");
+            AssertEqual(1, remoteResult.GetProperty("appliedCount").GetInt32());
+            AssertEqual(0, remoteResult.GetProperty("conflicts").GetArrayLength());
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
+        return Task.CompletedTask;
+    }),
+    ("ignores previously synced ACTR history pages and visits when downloading after migration", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            const string old = "file:///C:/fixture/Old%20Guest.ACTR";
+            const string web = "https://example.com/download.actr";
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            var store = new BrowserHistoryStore(database, filePath);
+            AssertEqual(0, store.LoadVisits().Count);
+
+            var remoteBatch = ActriumCore.BuildBrowserStorageSyncBatchFromDirtyRowsJson("profile", "device-win", 200,
+                $$"""
+                [
+                  {"record_type":"historyPage","origin_device_id":"remote","sync_revision":44,"sync_state":"remote",
+                   "title":"Web","address":"{{web}}","visit_count":1,"created_at":100,"updated_at":200,"last_visited_at":200},
+                  {"record_type":"historyPage","origin_device_id":"remote","sync_revision":45,"sync_state":"remote",
+                   "title":"Old Guest","address":"{{old}}","visit_count":1,"created_at":100,"updated_at":200,"last_visited_at":200},
+                  {"record_type":"historyVisit","id":"web-visit","origin_device_id":"remote","sync_revision":46,"sync_state":"remote",
+                   "title":"Web","address":"{{web}}","visited_at":200},
+                  {"record_type":"historyVisit","id":"old-guest-visit","origin_device_id":"remote","sync_revision":47,"sync_state":"remote",
+                   "title":"Old Guest","address":"{{old}}","visited_at":200}
+                ]
+                """);
+            var response = ActriumCore.BuildBrowserStorageSyncCycleResponseJson(remoteBatch,
+                """
+                {"version":1,"storageSchemaVersion":6,"scope":"profile","deviceId":"device-win",
+                 "syncedAtUnixSeconds":201,"records":[],"cursors":[]}
+                """);
+            using var result = JsonDocument.Parse(database.ApplySyncCycleResponse(response));
+            AssertTrue(result.RootElement.GetProperty("ackApplied").GetBoolean());
+            AssertFalse(result.RootElement.GetProperty("cursorAckDeferred").GetBoolean());
+            AssertEqual("45", QueryScalarString(database.DatabasePath,
+                "SELECT cursor FROM browser_sync_cursors WHERE scope = 'profile' AND collection = 'historyPages'"));
+            AssertEqual("47", QueryScalarString(database.DatabasePath,
+                "SELECT cursor FROM browser_sync_cursors WHERE scope = 'profile' AND collection = 'historyVisits'"));
+            AssertEqual("1", QueryScalarString(database.DatabasePath, "SELECT COUNT(*) FROM browser_history_pages"));
+            AssertEqual("1", QueryScalarString(database.DatabasePath, "SELECT COUNT(*) FROM browser_history_visits"));
+            AssertEqual(web, store.LoadVisits().Single().Address);
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
+        return Task.CompletedTask;
+    }),
+#if ACTRIUM_CORE_BINDINGS
+    ("keeps repeat ACTR visits local and removes old internal-page history", () =>
+    {
+        var filePath = CreateTempPath();
+        try
+        {
+            const string actr = "actr://realm.example/k7m2q9xh/section%2F1";
+            const string escapedActr = "actr://realm.example/k7m2q9xh/section%2f1";
+            const string fake = "https://actro//about:history";
+            const string web = "https://actro.example//about:history";
+            var database = BrowserStorageDatabase.CreateForLegacyFile(filePath);
+            var badItem = new BrowserHistoryItemSnapshot("History", fake, 300, 2);
+            database.UpsertHistoryItem(badItem);
+            database.InsertHistoryVisit(badItem);
+            database.InsertHistoryVisit(badItem);
+
+            var store = new BrowserHistoryStore(database, filePath);
+            store.AddVisit("ACTR first", escapedActr + "?args=test-proof", DateTimeOffset.FromUnixTimeSeconds(100));
+            store.AddVisit("ACTR second", actr, DateTimeOffset.FromUnixTimeSeconds(200));
+            store.AddVisit("Website", web, DateTimeOffset.FromUnixTimeSeconds(250));
+            foreach (var address in new[] { "about:history", "about:bookmarks", "about:settings", "actro://about:history", fake })
+                store.AddVisit("Internal", address, DateTimeOffset.FromUnixTimeSeconds(400));
+
+            var visits = store.LoadVisits();
+            AssertEqual(3, visits.Count);
+            AssertEqual(web, visits[0].Address);
+            AssertEqual(actr, visits[1].Address);
+            AssertEqual(actr, visits[2].Address);
+            AssertEqual(2, store.Load().Items.Single(item => item.Address == actr).VisitCount);
+            AssertEqual(web, database.LoadHistoryVisits(20).Single().Address);
+            var document = BrowserHistoryDocumentPolicy.BuildDocument(visits);
+            AssertTrue(document.Contains($"href=\"{actr}\"", StringComparison.Ordinal));
+            AssertFalse(document.Contains("test-proof", StringComparison.Ordinal));
+            const string localApp = "file:///C:/fixture/Front.actr";
+            AssertTrue(store.AddVisit("Local ACTR", localApp, DateTimeOffset.FromUnixTimeSeconds(50)));
+            var sync = database.ExportDirtySyncBatch("test-scope", "device-a", 500, limitPerCollection: 1);
+            AssertTrue(sync.Contains(web, StringComparison.Ordinal));
+            AssertFalse(sync.Contains(actr, StringComparison.Ordinal));
+            AssertFalse(sync.Contains(fake, StringComparison.Ordinal));
+            AssertFalse(sync.Contains(localApp, StringComparison.Ordinal));
+
+            AssertTrue(store.RemoveVisit(actr, visits[1].Id!));
+            AssertEqual("ACTR first", store.Load().Items.Single(item => item.Address == actr).Title);
+            AssertTrue(store.RemoveAddress(escapedActr));
+            AssertTrue(store.RemoveAddress(localApp));
+            AssertEqual(web, store.LoadVisits().Single().Address);
+            store.Clear();
+            AssertEqual(0, store.LoadVisits().Count);
+        }
+        finally
+        {
+            DeleteBrowserStoreFiles(filePath);
+        }
+        return Task.CompletedTask;
+    }),
+#endif
     ("ignores corrupt browser history files", () =>
     {
         var filePath = CreateTempPath();
@@ -3510,25 +3958,26 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertEqual("https://account.actrium.example", ActriumCore.LoadAuthAccountBaseUrl("unknown"));
         return Task.CompletedTask;
     }),
-    ("builds safe browser history document", () =>
+    ("builds safe history pages grouped by local date with 200 visits per page", () =>
     {
-        var document = BrowserHistoryDocumentPolicy.BuildDocument(
-            [
-                new BrowserHistoryItemSnapshot(
-                    "Example <Docs>",
-                    "https://example.com/?q=<x>",
-                    100,
-                    2),
-            ]);
+        var today = DateTimeOffset.Now;
+        var document = BrowserHistoryDocumentPolicy.BuildDocument([
+            new BrowserHistoryVisit("visit-1", "https://example.com/?q=<x>", "Example <Docs>", today.ToUnixTimeSeconds()),
+            .. Enumerable.Range(0, 200).Select(index => new BrowserHistoryVisit(
+                $"visit-{index + 2}", $"https://example.com/{index}", $"Older visit {index}", today.AddDays(-1).ToUnixTimeSeconds())),
+        ], pageIndex: 1);
 
         AssertTrue(document.Contains("Example &lt;Docs&gt;", StringComparison.Ordinal));
         AssertTrue(document.Contains("https://example.com/?q=&lt;x&gt;", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-list-search", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-filter=\"Example &lt;Docs&gt; https://example.com/?q=&lt;x&gt;\"", StringComparison.Ordinal));
-        AssertTrue(document.Contains("No matching history.", StringComparison.Ordinal));
-        AssertTrue(document.Contains("data-remove-history=\"https://example.com/?q=&lt;x&gt;\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("Today", StringComparison.Ordinal));
+        AssertTrue(document.Contains("Yesterday", StringComparison.Ordinal));
+        AssertTrue(document.Contains("data-page-size=\"200\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("data-page-index=\"1\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("aria-label=\"Older history\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("target=\"_blank\"", StringComparison.Ordinal));
+        AssertTrue(document.Contains("data-remove-history=\"visit-1\"", StringComparison.Ordinal));
         AssertTrue(document.Contains("removeHostMethod = \"removeHistoryEntry\"", StringComparison.Ordinal));
-        AssertTrue(document.Contains("2 visits", StringComparison.Ordinal));
+        AssertFalse(document.Contains("2 visits", StringComparison.Ordinal));
         AssertFalse(document.Contains("Example <Docs>", StringComparison.Ordinal));
         AssertFalse(document.Contains("q=<x>", StringComparison.Ordinal));
         return Task.CompletedTask;
@@ -3757,9 +4206,6 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertEqual(44, BrowserTheme.Metrics.ToolbarHeight);
         AssertEqual(40, BrowserTheme.Metrics.FindBarHeight);
         AssertEqual(32, BrowserTheme.Metrics.TabRowHeight);
-        AssertEqual(180, BrowserTheme.Metrics.SidebarMinWidth);
-        AssertEqual(240, BrowserTheme.Metrics.SidebarDefaultWidth);
-        AssertEqual(88, BrowserTheme.Metrics.CollapsedSegmentWidth);
 
         AssertEqual(44, BrowserTheme.Metrics.Scale(44, 96));
         AssertEqual(55, BrowserTheme.Metrics.Scale(44, 120));
@@ -3770,30 +4216,6 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertEqual(4, BrowserTheme.Metrics.Scale(3, 120));
         AssertEqual(2, BrowserTheme.Metrics.Scale(1, 144));
         AssertEqual(0, BrowserTheme.Metrics.Scale(0, 192));
-        return Task.CompletedTask;
-    }),
-    ("clamps sidebar width between the scaled minimum and half the window", () =>
-    {
-        AssertEqual(180, BrowserSidebarLayoutPolicy.MinWidth(96));
-        AssertEqual(225, BrowserSidebarLayoutPolicy.MinWidth(120));
-        AssertEqual(270, BrowserSidebarLayoutPolicy.MinWidth(144));
-        AssertEqual(360, BrowserSidebarLayoutPolicy.MinWidth(192));
-        AssertEqual(240, BrowserSidebarLayoutPolicy.DefaultWidth(96));
-        AssertEqual(300, BrowserSidebarLayoutPolicy.DefaultWidth(120));
-        AssertEqual(480, BrowserSidebarLayoutPolicy.DefaultWidth(192));
-
-        AssertEqual(640, BrowserSidebarLayoutPolicy.MaxWidth(1280, 96));
-        // The 50% rule never squeezes the band below the scaled minimum:
-        // on a too-narrow window the minimum wins.
-        AssertEqual(180, BrowserSidebarLayoutPolicy.MaxWidth(300, 96));
-        AssertEqual(360, BrowserSidebarLayoutPolicy.MaxWidth(500, 192));
-
-        AssertEqual(180, BrowserSidebarLayoutPolicy.ClampWidth(100, 1280, 96));
-        AssertEqual(240, BrowserSidebarLayoutPolicy.ClampWidth(240, 1280, 96));
-        AssertEqual(640, BrowserSidebarLayoutPolicy.ClampWidth(5000, 1280, 96));
-        AssertEqual(225, BrowserSidebarLayoutPolicy.ClampWidth(0, 1280, 120));
-        AssertEqual(480, BrowserSidebarLayoutPolicy.ClampWidth(700, 960, 192));
-        AssertEqual(180, BrowserSidebarLayoutPolicy.ClampWidth(240, 300, 96));
         return Task.CompletedTask;
     }),
     ("maps toolbar commands to Segoe MDL2 Assets glyphs", () =>
@@ -3836,7 +4258,6 @@ var tests = new (string Name, Func<Task> Run)[]
         {
             BrowserMenuCommand.NewTab,
             BrowserMenuCommand.ToggleTabOverview,
-            BrowserMenuCommand.ToggleSidebar,
             BrowserMenuCommand.Back,
             BrowserMenuCommand.Forward,
             BrowserMenuCommand.Reload,
@@ -3869,82 +4290,6 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertTrue(unmappedCommandThrew);
         return Task.CompletedTask;
     }),
-    ("computes two-segment toolbar geometry with a collapsed stub", () =>
-    {
-        // Expanded: the sidebar segment tracks the sidebar width.
-        var expanded = BrowserToolbarLayoutPolicy.Segments(240, false, 1280, 96);
-        AssertEqual(240, expanded.SidebarSegmentWidth);
-        AssertEqual(240, expanded.ContentSegmentLeft);
-        AssertEqual(1040, expanded.ContentSegmentWidth);
-
-        // Collapsed: the fixed 88 px stub keeps [+ new tab][overview slot]
-        // visible instead of vanishing with the sidebar.
-        var collapsed = BrowserToolbarLayoutPolicy.Segments(240, true, 1280, 96);
-        AssertEqual(88, collapsed.SidebarSegmentWidth);
-        AssertEqual(88, collapsed.ContentSegmentLeft);
-        AssertEqual(1192, collapsed.ContentSegmentWidth);
-
-        // The stub is also the expanded floor for degenerate widths.
-        AssertEqual(88, BrowserToolbarLayoutPolicy.Segments(40, false, 1280, 96).SidebarSegmentWidth);
-
-        // DPI scaling: 88 * 192 / 96 = 176; 88 * 120 / 96 = 110.
-        AssertEqual(176, BrowserToolbarLayoutPolicy.Segments(0, true, 1280, 192).SidebarSegmentWidth);
-        AssertEqual(110, BrowserToolbarLayoutPolicy.CollapsedStubWidth(120));
-        AssertEqual(88, BrowserToolbarLayoutPolicy.CollapsedStubWidth(96));
-
-        // A transient mid-layout toolbar narrower than the segment clamps
-        // instead of producing a negative content width.
-        var tiny = BrowserToolbarLayoutPolicy.Segments(240, false, 60, 96);
-        AssertEqual(60, tiny.SidebarSegmentWidth);
-        AssertEqual(0, tiny.ContentSegmentWidth);
-        AssertEqual(0, BrowserToolbarLayoutPolicy.Segments(240, true, -5, 96).SidebarSegmentWidth);
-
-        // The stub reserves room for [pad][+ new tab][gap][overview slot]
-        // at every supported DPI, so the collapsed segment never clips.
-        foreach (var dpi in new[] { 96, 120, 144, 192 })
-        {
-            AssertTrue(
-                BrowserToolbarLayoutPolicy.EdgePadding(dpi)
-                + BrowserToolbarLayoutPolicy.ButtonWidth(dpi)
-                + BrowserToolbarLayoutPolicy.ButtonGap(dpi)
-                + BrowserToolbarLayoutPolicy.OverviewSlotWidth(dpi)
-                <= BrowserToolbarLayoutPolicy.CollapsedStubWidth(dpi));
-        }
-
-        return Task.CompletedTask;
-    }),
-    ("caps the toolbar address box at its scaled maximum width", () =>
-    {
-        AssertEqual(720, BrowserToolbarLayoutPolicy.AddressMaxWidth(96));
-        AssertEqual(900, BrowserToolbarLayoutPolicy.AddressMaxWidth(120));
-        AssertEqual(1440, BrowserToolbarLayoutPolicy.AddressMaxWidth(192));
-
-        // Below the cap the box takes all leftover space; above it the box
-        // stops growing (the toolbar centers it); degenerate space clamps
-        // to zero.
-        AssertEqual(300, BrowserToolbarLayoutPolicy.AddressWidth(300, 96));
-        AssertEqual(720, BrowserToolbarLayoutPolicy.AddressWidth(720, 96));
-        AssertEqual(720, BrowserToolbarLayoutPolicy.AddressWidth(5000, 96));
-        AssertEqual(0, BrowserToolbarLayoutPolicy.AddressWidth(0, 96));
-        AssertEqual(0, BrowserToolbarLayoutPolicy.AddressWidth(-10, 96));
-        AssertEqual(900, BrowserToolbarLayoutPolicy.AddressWidth(5000, 120));
-        return Task.CompletedTask;
-    }),
-    ("collapses the sidebar below the scaled width threshold", () =>
-    {
-        AssertEqual(90, BrowserSidebarLayoutPolicy.CollapseThreshold(96));
-        AssertEqual(112, BrowserSidebarLayoutPolicy.CollapseThreshold(120));
-        AssertEqual(180, BrowserSidebarLayoutPolicy.CollapseThreshold(192));
-
-        AssertTrue(BrowserSidebarLayoutPolicy.ShouldCollapse(89, 96));
-        AssertTrue(BrowserSidebarLayoutPolicy.ShouldCollapse(0, 96));
-        AssertTrue(BrowserSidebarLayoutPolicy.ShouldCollapse(-10, 96));
-        AssertFalse(BrowserSidebarLayoutPolicy.ShouldCollapse(90, 96));
-        AssertFalse(BrowserSidebarLayoutPolicy.ShouldCollapse(240, 96));
-        AssertTrue(BrowserSidebarLayoutPolicy.ShouldCollapse(179, 192));
-        AssertFalse(BrowserSidebarLayoutPolicy.ShouldCollapse(180, 192));
-        return Task.CompletedTask;
-    }),
     ("builds shared document stylesheet with both palettes", () =>
     {
         var css = BrowserDocumentStylePolicy.RootCss;
@@ -3965,22 +4310,17 @@ var tests = new (string Name, Func<Task> Run)[]
     ("embeds shared stylesheet exactly once per generated document", () =>
     {
         var css = BrowserDocumentStylePolicy.RootCss;
-        var homeDocument = BrowserHomeDocumentPolicy.BuildDocument(
-            ActriumCoreStatus.Available("Actrium", 1, "ask", 1, 2, 3));
         var errorDocument = BrowserNavigationErrorPolicy.BuildErrorDocument(
             "https://example.com/",
             "Timeout");
         var listDocument = BrowserLocalListDocumentPolicy.BuildDocument(new BrowserLocalListDocumentOptions(
             "History",
-            "No history yet.",
-            "Search history",
-            "Search history",
-            "No matches.",
+            "No history yet",
             "data-remove-history",
             "removeHistoryEntry",
             [new BrowserLocalListDocumentItem("Example", "https://example.com/", "today", "example")]));
 
-        foreach (var document in new[] { homeDocument, errorDocument, listDocument })
+        foreach (var document in new[] { errorDocument, listDocument })
         {
             AssertEqual(1, CountOccurrences(document, css));
             AssertTrue(document.Contains("var(--page-background)", StringComparison.Ordinal));
@@ -4147,7 +4487,6 @@ var tests = new (string Name, Func<Task> Run)[]
             [(true, false, false, "NumPad0")] = BrowserMenuCommand.ZoomReset,
             [(false, false, false, "F11")] = BrowserMenuCommand.FullScreen,
             // Added with the vertical sidebar slice: Edge vertical-tabs chord.
-            [(true, true, false, "OemComma")] = BrowserMenuCommand.ToggleSidebar,
             // Added with the tab-overview slice: overview toggle chord.
             [(true, true, false, "A")] = BrowserMenuCommand.ToggleTabOverview,
             [(false, false, false, "F5")] = BrowserMenuCommand.Reload,
@@ -4362,10 +4701,11 @@ static HostBridgeDispatcher CreateDispatcher(
                 var tab = new HostTabPayload("active", "Active", request.Url ?? request.Address ?? "", true, false, false, false);
                 return Task.FromResult(tab);
             },
-            () => new HostTabsPayload("active", [new HostTabPayload("active", "Active", "actro://home", true, false, false, false)]),
-            () => new HostTabPayload("active", "Active", "actro://home", true, false, false, false),
+            () => new HostTabsPayload("active", [new HostTabPayload("active", "Active", NavigationPolicy.HomeAddress, true, false, false, false)]),
+            () => new HostTabPayload("active", "Active", NavigationPolicy.HomeAddress, true, false, false, false),
             removeBookmarkAsync ?? (_ => Task.FromResult(false)),
-            removeHistoryEntryAsync ?? (_ => Task.FromResult(false))));
+            removeHistoryEntryAsync ?? (_ => Task.FromResult(false)),
+            (_, _) => false));
 }
 
 static Task<JsonDocument> DispatchAsync(

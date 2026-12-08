@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "actr-framework"
-version = "0.10.7"
+version = "0.11.0"
 dependencies = [
  "actr-protocol",
  "anyhow",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "actr-framework-protoc-codegen"
-version = "0.10.7"
+version = "0.11.0"
 dependencies = [
  "actr-framework",
  "actr-protocol",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "actr-protocol"
-version = "0.10.7"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -1234,9 +1234,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.150"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8014e44b4736ed0538adeecded0fce2a272f22dc9578a7eb6b2d9993c74cfb9"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

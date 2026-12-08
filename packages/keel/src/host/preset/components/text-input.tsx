@@ -25,6 +25,9 @@ export interface TextInputProps {
   onBlur?: () => void;
   onSubmitEditing?: () => void;
   submitBehavior?: 'submit' | 'blurAndSubmit' | 'newline';
+  /** React Native Windows host props. */
+  submitKeyEvents?: readonly { code: string }[];
+  enableFocusRing?: boolean;
   style?: TextStyle | ViewStyle;
   multiline?: boolean;
   numberOfLines?: number;
@@ -66,6 +69,8 @@ export const TextInput = React.forwardRef<
       onBlur,
       onSubmitEditing,
       submitBehavior,
+      submitKeyEvents,
+      enableFocusRing,
       style,
       multiline,
       numberOfLines,
@@ -105,8 +110,10 @@ export const TextInput = React.forwardRef<
 
     // Wrap focus/blur/submit callbacks to not pass event objects to Guest
     // RN passes NativeSyntheticEvent which contains native references
+    const windowsProps = { submitKeyEvents, enableFocusRing };
     return (
       <RNTextInput
+        {...windowsProps}
         ref={ref}
         value={displayedValue}
         defaultValue={defaultValue}

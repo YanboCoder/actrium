@@ -136,7 +136,7 @@ fn signed_profile(
         "profile_issued_at": (now - chrono::Duration::hours(1)).to_rfc3339(),
         "profile_expires_at": (now + chrono::Duration::days(30)).to_rfc3339(),
     });
-    actr_protocol::realm_profile::sign_document(&mut document, roots[0].0, roots[0].1);
+    actr_protocol::app_profile::sign_document(&mut document, roots[0].0, roots[0].1);
     serde_json::from_value(document).unwrap()
 }
 
@@ -1282,7 +1282,7 @@ async fn register_publisher_refuses_a_package_key_outside_its_validity() {
         let mut document = serde_json::to_value(&profile).unwrap();
         document["keys"][0]["not_before"] = not_before.into();
         document["keys"][0]["not_after"] = not_after.into();
-        actr_protocol::realm_profile::sign_document(&mut document, "root-1", &root);
+        actr_protocol::app_profile::sign_document(&mut document, "root-1", &root);
         serde_json::from_value::<actr_protocol::PublisherProfile>(document).unwrap()
     };
     let at = |offset: chrono::Duration| Some((now + offset).to_rfc3339());
@@ -1345,7 +1345,7 @@ async fn register_publisher_refuses_a_package_key_that_is_not_a_curve_point() {
         .encode(not_a_point)
         .into();
     document["keys"][0]["id"] = actr_protocol::package_key_id(&not_a_point).into();
-    actr_protocol::realm_profile::sign_document(&mut document, "root-1", &root);
+    actr_protocol::app_profile::sign_document(&mut document, "root-1", &root);
     let profile: actr_protocol::PublisherProfile = serde_json::from_value(document).unwrap();
     let result = register(&manager, &profile).await;
     assert!(

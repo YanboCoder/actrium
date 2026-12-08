@@ -18,8 +18,8 @@ actr://acme.com/k7m2q9xh/today?view=week    ; 同一实例，带页面路径
 actr://acme.com/2af01.k7m2q9xh              ; Actr 2af01.k7m2q9xh@acme.com
 ```
 
-打开实例时，Actr Host 取得该 Realm 的 Realm Profile，按其中的包启动应用并连接该实例的
-Service（第 4 节）。程序从哪里下载写在 Realm Profile 里，不写在 URI 里。
+打开实例时，Actr Host 取得该 Realm 的 App Profile，按其中的包启动应用并连接该实例的
+Service（第 4 节）。程序从哪里下载写在 App Profile 里，不写在 URI 里。
 
 `actr:` URI 不是 signaling、WebSocket、WebRTC、STUN 或 TURN 的传输地址。
 
@@ -73,13 +73,13 @@ Actr Host 打开 `actr://<domain>/<realm_id>[…]`（实例）时：
 
 1. 解析并规范化 URI（第 6 节）。
 2. 本机 Realm（`domain` 以 `.actr.alt` 结尾）只使用本机记录，其中含同样的包信息，跳过
-   Realm Profile；否则按
-   [Actr Realm Profile](realm-profile.zh.md) 第 3、5 节取得并验证 `<realm_id>@<domain>` 的
-   Realm Profile。
+   App Profile；否则按
+   [Actr App Profile](app-profile.zh.md) 第 3、5 节取得并验证 `<realm_id>@<domain>` 的
+   App Profile。
 3. 在 `packages` 中解析 `primary_package` 和 `front_package`。任一引用无效即停止打开。
-4. 按 [Realm Profile §6](realm-profile.zh.md#6-使用-realm) 获取并验证 Front 归档，按已签名的 Service
+4. 按 [App Profile §6](app-profile.zh.md#6-使用-realm) 获取并验证 Front 归档，按已签名的 Service
    引用检查 Front 的必需依赖。Attach 后将余下的 path、query 和 fragment 交给选定的 Front。
-5. 经 Realm Profile 指定的 Actr Facility Provider 连接该实例的 Service：本 Realm 内 Actr 类型与 Service 包
+5. 经 App Profile 指定的 Actr Facility Provider 连接该实例的 Service：本 Realm 内 Actr 类型与 Service 包
    相同的 Actr 恰好一个；找到零个或多于一个都是错误，Actr Host 不做选择。连接需要 Realm
    membership；没有时进入加入流程（例如 Realm 邀请）。运行 Guest 前，在 Attach 时与通过身份验证的 Service 核对 RPC 契约。
 
@@ -160,7 +160,7 @@ serial 精确值（包括十进制预期值）均使用字符串，避免 JSON �
 
 - URI 会出现在日志、历史记录、剪贴板和消息中，因此不得包含秘密。
 - Realm 链接会暴露 Realm 域名与 RealmId。Actr Host **SHOULD** 默认随机生成 RealmId，
-  把可读名称放在 Realm Profile 的 `display_name` 中。
+  把可读名称放在 App Profile 的 `display_name` 中。
 - https 形式只按 `links` 声明转换，防止任意网站路径被当成 Realm 链接。
 - 显示时应突出 Realm 域名（它是信任根），并提防国际化域名的同形异义。
 

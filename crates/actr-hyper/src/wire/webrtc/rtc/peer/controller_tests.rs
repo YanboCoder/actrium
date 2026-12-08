@@ -194,6 +194,7 @@ fn spawn_harness_with_signaling_capacity(serial: u64, capacity: usize) -> Harnes
         crate::wire::webrtc::rtc::peer::controller::SharedNodeDeps {
             inbound,
             media_registry: None,
+            actr_channel_identity: None,
             buffer_config: crate::wire::webrtc::rtc::config::RtcBufferConfig::default(),
             #[cfg(feature = "test-utils")]
             driver_event_observer: None,
@@ -1163,6 +1164,7 @@ async fn lane_pump_routes_all_events_to_inbound() {
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
         tokio_util::sync::CancellationToken::new(),
+        None,
     ));
 
     // The lane becomes Open, then Closed as the script plays out.
@@ -1203,6 +1205,167 @@ async fn lane_pump_routes_all_events_to_inbound() {
     assert_eq!(got[1].payload.as_ref(), &[0x01, 0x02]);
 }
 
+/// The peer's first RTC proof with its final byte flipped, so the exchange
+/// rejects it *after* the DTLS binding has already matched and the peer
+/// identity is otherwise the expected one.
+fn corrupted_peer_proof(local: &actr_protocol::ActrId, peer: &actr_protocol::ActrId) -> Vec<u8> {
+    let super::authentication::ActrChannelCredentials::Fixture(identity) =
+        super::authentication::ActrChannelCredentials::fixture(peer)
+    else {
+        unreachable!("fixture credentials");
+    };
+    let mut session = actr_relay_security::ActrChannelSession::new_rtc(
+        &identity,
+        &local.to_string_repr(),
+        "peer-fingerprint",
+        "local-fingerprint",
+        crate::wire::relay::now_secs(),
+    )
+    .expect("peer RTC session");
+    let mut record = session
+        .start()
+        .expect("peer proof")
+        .expect("the peer initiates this RTC exchange");
+    let last = record.len() - 1;
+    record[last] ^= 0xff;
+    record
+}
+
+/// A replacement whose proof is rejected must not become ready, and must not
+/// disturb the generation currently carrying traffic. The DTLS lookup succeeds
+/// here so the exchange genuinely starts. The previous version of this test
+/// failed at that lookup instead, closing the lane before any proof was
+/// exchanged, so it also passed against the pre-fix code that emitted `Opened`
+/// as soon as the DataChannel opened.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lane_pump_withholds_opened_when_actr_authentication_fails() {
+    use super::effects::test_support::{NoopSessionOps, scripted_data_channel};
+    use webrtc::data_channel::{DataChannelEvent, RTCDataChannelMessage};
+
+    let peer = test_actr_id(1);
+    let local = test_actr_id(2);
+    // Generation 0 is the working generation; generation 1 is the replacement.
+    let gate = std::sync::Arc::new(super::session::InboundGenerationGate::with_generation(0));
+    gate.register_security(1);
+    let record = corrupted_peer_proof(&local, &peer);
+    let mut frame = actr_relay_security::RTC_AUTH_FRAME_PREFIX.to_vec();
+    frame.extend_from_slice(&record);
+    let channel = scripted_data_channel(
+        "RPC_RELIABLE",
+        vec![
+            DataChannelEvent::OnOpen,
+            DataChannelEvent::OnMessage(RTCDataChannelMessage {
+                is_string: false,
+                data: bytes::BytesMut::from(&frame[..]),
+            }),
+        ],
+    );
+    let authentication = super::authentication::RtcAuthentication::new(
+        super::authentication::ActrChannelCredentials::fixture(&local),
+        std::sync::Arc::new(NoopSessionOps),
+        peer.clone(),
+        1,
+    );
+    let (lane_tx, mut lane_rx) = mpsc::channel(4);
+    let pump = tokio::spawn(super::session::lane_pump(
+        1,
+        LaneKind::RpcReliable,
+        channel,
+        super::session::LanePlumbing {
+            peer_id: peer,
+            lane_tx,
+            inbound: std::sync::Arc::new(
+                crate::wire::webrtc::rtc::inbound::InboundRouter::discard(),
+            ),
+            inbound_generation: gate.clone(),
+            reassembly_limits: crate::transport::ReassemblyLimits::default(),
+        },
+        tokio_util::sync::CancellationToken::new(),
+        Some(authentication),
+    ));
+
+    // The first event has to be the close. An `Opened` here is exactly the
+    // pre-fix behavior, since nothing had verified the replacement yet.
+    assert!(matches!(
+        timeout(WAIT, lane_rx.recv())
+            .await
+            .expect("failed authentication closes the lane")
+            .expect("lane event"),
+        LaneEvent::Closed {
+            generation: 1,
+            lane: LaneKind::RpcReliable
+        }
+    ));
+    timeout(WAIT, pump)
+        .await
+        .expect("pump exits after failed authentication")
+        .expect("pump panicked");
+    assert!(
+        gate.security(1).verified_peer().is_none(),
+        "a rejected proof publishes no verified context"
+    );
+    assert!(
+        gate.security(0).verified_peer().is_some(),
+        "the working generation stays verified and usable"
+    );
+}
+
+/// The proof budget starts at `OnOpen`, not at the pump spawn. TURN setup takes
+/// longer than the whole budget on slow runners, and charging ICE/DTLS/SCTP to
+/// the proof closed the lane as soon as it opened, before the first frame could
+/// be answered — the CI-only `turn_credential_rotation` timeouts.
+#[tokio::test(start_paused = true)]
+async fn lane_pump_budgets_authentication_from_the_lane_opening() {
+    use super::effects::test_support::{NoopSessionOps, gated_recording_data_channel};
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+
+    let peer = test_actr_id(1);
+    let local = test_actr_id(2);
+    let gate = Arc::new(super::session::InboundGenerationGate::with_generation(0));
+    gate.register_security(1);
+    let open_gate = Arc::new(Notify::new());
+    let channel = gated_recording_data_channel("RPC_RELIABLE", open_gate.clone());
+    let authentication = super::authentication::RtcAuthentication::new(
+        super::authentication::ActrChannelCredentials::fixture(&local),
+        Arc::new(NoopSessionOps),
+        peer.clone(),
+        1,
+    );
+    let (lane_tx, mut lane_rx) = mpsc::channel(4);
+    let pump = tokio::spawn(super::session::lane_pump(
+        1,
+        LaneKind::RpcReliable,
+        channel.clone(),
+        super::session::LanePlumbing {
+            peer_id: peer,
+            lane_tx,
+            inbound: Arc::new(crate::wire::webrtc::rtc::inbound::InboundRouter::discard()),
+            inbound_generation: gate,
+            reassembly_limits: crate::transport::ReassemblyLimits::default(),
+        },
+        tokio_util::sync::CancellationToken::new(),
+        Some(authentication),
+    ));
+
+    // Let the pump arm its deadline, then spend longer than the entire proof
+    // budget on connection setup before the DataChannel opens.
+    tokio::task::yield_now().await;
+    tokio::time::advance(std::time::Duration::from_secs(30)).await;
+    open_gate.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    assert!(
+        !pump.is_finished(),
+        "a slow open must not spend the proof budget before the lane opens"
+    );
+    assert!(
+        lane_rx.try_recv().is_err(),
+        "the lane stays up while the peer's proof is still outstanding"
+    );
+    pump.abort();
+}
+
 /// A late message from a recovering/retired generation must not reach the
 /// workload just because its DataChannel pump is still draining. The gate is
 /// set to a different generation to model an atomic replacement already being
@@ -1227,6 +1390,7 @@ async fn lane_pump_rejects_message_from_non_sendable_generation() {
     let (lane_tx, mut lane_rx) = mpsc::channel(4);
     let inbound_generation =
         std::sync::Arc::new(super::session::InboundGenerationGate::with_generation(2));
+    inbound_generation.verify_for_test(1);
     let mut framed = Vec::new();
     crate::transport::encode_fragment_header(&mut framed, 7, 0, 1);
     framed.extend_from_slice(b"stale");
@@ -1253,6 +1417,7 @@ async fn lane_pump_rejects_message_from_non_sendable_generation() {
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
         tokio_util::sync::CancellationToken::new(),
+        None,
     ));
 
     assert!(matches!(
@@ -1293,6 +1458,7 @@ async fn lane_pump_releases_message_when_same_generation_becomes_sendable() {
         },
     )));
     let gate = std::sync::Arc::new(super::session::InboundGenerationGate::new());
+    gate.verify_for_test(1);
     let (lane_tx, mut lane_rx) = mpsc::channel(4);
     let mut framed = Vec::new();
     crate::transport::encode_fragment_header(&mut framed, 8, 0, 1);
@@ -1321,6 +1487,7 @@ async fn lane_pump_releases_message_when_same_generation_becomes_sendable() {
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
         cancellation,
+        None,
     ));
 
     // Let the pump consume the message and enter the admission wait before
@@ -1356,6 +1523,7 @@ async fn lane_pump_admission_deadline_is_shared_across_stale_messages() {
     let peer = test_actr_id(1);
     let inbound = std::sync::Arc::new(InboundRouter::discard());
     let gate = std::sync::Arc::new(super::session::InboundGenerationGate::new());
+    gate.verify_for_test(1);
     let (lane_tx, mut lane_rx) = mpsc::channel(4);
 
     fn stale_frame(msg_id: u32) -> RTCDataChannelMessage {
@@ -1388,6 +1556,7 @@ async fn lane_pump_admission_deadline_is_shared_across_stale_messages() {
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
         tokio_util::sync::CancellationToken::new(),
+        None,
     ));
 
     // The first stale message arms the one 10-second lane/generation window.
@@ -1454,6 +1623,7 @@ async fn session_close_explicitly_closes_owned_channels_and_cancels_pumps() {
             inbound_generation: Arc::new(super::session::InboundGenerationGate::with_generation(1)),
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
+        None,
     );
     session.register_channel(
         LaneKind::RpcSignal,
@@ -1465,6 +1635,7 @@ async fn session_close_explicitly_closes_owned_channels_and_cancels_pumps() {
             inbound_generation: Arc::new(super::session::InboundGenerationGate::with_generation(1)),
             reassembly_limits: crate::transport::ReassemblyLimits::default(),
         },
+        None,
     );
 
     // Both pumps report OnOpen.

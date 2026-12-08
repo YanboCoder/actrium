@@ -86,7 +86,7 @@ pub struct RealmMembership {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl RealmMembership {
-    /// Supply endpoints from an accepted Realm Profile, or explicitly chosen
+    /// Supply endpoints from an accepted App Profile, or explicitly chosen
     /// development configuration. This constructor does not establish domain trust.
     #[uniffi::constructor]
     pub fn new(

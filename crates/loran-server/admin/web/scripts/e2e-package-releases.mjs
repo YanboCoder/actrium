@@ -23,7 +23,7 @@ const page = await browser.newPage({ ignoreHTTPSErrors: process.env.LORAN_ADMIN_
 page.setDefaultTimeout(25_000);
 const button = (name) => page.getByRole("button", { name, exact: true });
 const field = (name) => page.getByLabel(name, { exact: true });
-const apiPath = (app, suffix = "") => "/admin/api/realms/" + encodeURIComponent(app) + suffix;
+const apiPath = (app, suffix = "") => "/admin/api/apps/" + encodeURIComponent(app) + suffix;
 const tests = [];
 let token;
 
@@ -50,7 +50,7 @@ function canonical(value) {
 }
 function signed(profile) {
   const { signature, ...document } = profile;
-  const publicKey = authority.realm_signing_keys.keys.find((key) => key.id === signature.key_id);
+  const publicKey = authority.app_signing_keys.keys.find((key) => key.id === signature.key_id);
   assert(publicKey);
   const key = createPublicKey({
     key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(publicKey.public_key, "base64")]),
@@ -72,7 +72,7 @@ function actr(args, input) {
   return JSON.parse(result.stdout);
 }
 function joinRealm(ownerInvite, key, label) {
-  return actr(["realm", "join", "--issuer", url("/issuer"), "--provider", "localhost",
+  return actr(["app", "join", "--issuer", url("/issuer"), "--provider", "localhost",
     "--output", key, "--label", label, "-"], ownerInvite);
 }
 const runtimes = [];
@@ -125,7 +125,6 @@ async function configureProbe(app, probeKey, route) {
   await writeFile(join(dir, "request.bin"), Buffer.from([10, 5, 114, 101, 97, 100, 121]), { mode: 0o600 });
 }
 async function createLocalApp(rebuild) {
-  const name = "p1-" + (rebuild ? "rebuild-" : "fixed-") + randomUUID().slice(0, 8) + "@localhost";
   const localPath = rebuild ? "echo-front.actr" : join(root, "Front files", "echo-front.actr");
   if (!rebuild) {
     await mkdir(join(root, "Front files"), { recursive: true });
@@ -133,7 +132,6 @@ async function createLocalApp(rebuild) {
   }
   await page.goto(url("/admin/apps"));
   await button("Create app").click();
-  await field("App ID").fill(name);
   for (const key of ["href", "sha256", "type"]) {
     await field("service " + key).fill(initial.packages.service[key]);
   }
@@ -160,14 +158,17 @@ async function createLocalApp(rebuild) {
   await field("Edit complete package selection").uncheck();
   await button("Verify package archives").click();
   await page.getByRole("status").filter({ hasText: "1 package archives verified" }).waitFor();
-  const created = page.waitForResponse((response) => response.url() === url("/admin/api/realms") &&
+  await field("Template name").fill(rebuild ? "Rebuildable Front" : "Fixed local Front");
+  const created = page.waitForResponse((response) => response.url() === url("/admin/api/apps") &&
     response.request().method() === "POST");
   await button("Next").click();
-  assert.equal((await created).status(), 201);
-  await button("Keep suspended for now").click();
+  const response = await created;
+  assert.equal(response.status(), 201);
+  const name = (await response.json()).app.app_id;
+  await button("Keep access paused").click();
   const appProfile = await profileOf(name);
   assert.deepEqual(selectionOf(appProfile), expected);
-  const publicProfile = signed(await http("/actr/realms/localhost/" + name.split("@")[0]));
+  const publicProfile = signed(await http("/actr/apps/localhost/" + name.split("@")[0]));
   assert.deepEqual(publicProfile, appProfile);
   await page.goto(url("/admin/apps/" + encodeURIComponent(name)));
   await page.getByText(/^\s*front\s+\(Front\)/).click();
@@ -192,24 +193,25 @@ try {
   await createLocalApp(true);
 
   const app = "p1-cutover-" + randomUUID().slice(0, 8) + "@localhost";
-  const created = await http("/admin/api/realms", "POST", {
-    realm: app, enabled: true, display_name: "P1 Service cutover", ...initial,
+  const created = await http("/admin/api/apps", "POST", {
+    app_id: app, enabled: true, display_name: "P1 Service cutover", application_template_id: "service-cutover", ...initial,
   }, 201);
   const baseline = await profileOf(app);
   const originalKey = join(root, app + ".owner");
   const owner = joinRealm(created.owner_invite, originalKey, "Echo Service owner");
   const probeKey = join(root, app + ".probe");
-  const probeInvite = actr(["realm", "invite", "--key", originalKey, "--role", "viewer", "--days", "1"]);
+  const probeInvite = actr(["app", "invite", "--key", originalKey, "--role", "viewer", "--days", "1"]);
   joinRealm(probeInvite.invite, probeKey, "Independent readiness check");
   const activeRelease = apiPath(app, "/packages");
   const unchanged = await http(activeRelease, "PUT", releaseBody(initial, baseline));
+  assert.equal(unchanged.app_id, app);
   assert.equal(unchanged.changed, false);
   assert.equal(unchanged.sequence, baseline.sequence);
   await http(activeRelease, "PUT", releaseBody(target, baseline), 409);
   assert.deepEqual(await profileOf(app), baseline);
   pass("An Admin can submit an unchanged selection, but a release requires an authorized Owner device");
 
-  const adminInvite = actr(["realm", "invite", "--key", originalKey, "--member", owner.member_id, "--days", "1"]);
+  const adminInvite = actr(["app", "invite", "--key", originalKey, "--member", owner.member_id, "--days", "1"]);
   await http(apiPath(app, "/management-client"), "POST", { invite: adminInvite.invite });
   await startEcho(app, "0.1.7", originalKey);
   await http(apiPath(app, "/member-actions"), "POST", {
@@ -284,7 +286,7 @@ try {
   const draftName = "Unsaved cutover name";
   await name.fill(draftName);
   await button("Release packages").click();
-  const modal = page.getByRole("heading", { name: "Realm packages", exact: true }).locator("xpath=ancestor::section[1]");
+  const modal = page.getByRole("heading", { name: "Release app packages", exact: true }).locator("xpath=ancestor::section[1]");
   await field("Packages JSON").fill(JSON.stringify(target.packages));
   let failedRefreshes = 0;
   const failRefresh = async (request) => {
@@ -303,17 +305,19 @@ try {
       { timeout: 310_000 },
     );
     await button("Update packages").click();
-    assert.equal((await result).status(), 200);
+    const published = await result;
+    assert.equal(published.status(), 200);
+    assert.equal((await published.json()).app_id, app);
     afterCutover = await profileOf(app);
     assert.equal(afterCutover.sequence, localProfile.sequence + 1);
     assert.deepEqual(selectionOf(afterCutover), target);
     await modal.getByRole("status").filter({ hasText: "Published Profile " + afterCutover.sequence + "." }).waitFor();
-    await modal.getByText(app + " · Profile " + afterCutover.sequence, { exact: true }).waitFor();
+    await modal.getByText("App ID " + app + " · Profile " + afterCutover.sequence, { exact: true }).waitFor();
     await modal.getByRole("alert").filter({ hasText: "Package details may be out of date." }).waitFor();
     assert(failedRefreshes > 0);
     assert(await button("Update packages").isDisabled());
     assert(await button("Rollback").isDisabled());
-    await page.getByText("Provider localhost · Sequence " + afterCutover.sequence, { exact: true }).waitFor();
+    await page.getByText("Sequence · " + afterCutover.sequence, { exact: true }).waitFor();
     pass("A successful release and its sequence survive a failed package refresh, and stale edits are blocked");
   } finally {
     await page.unroute(url(activeRelease), failRefresh);
@@ -323,7 +327,7 @@ try {
   await button("Save signed profile").click();
   await page.getByRole("heading", { name: draftName, exact: true, level: 1 }).waitFor();
   const renamed = await profileOf(app);
-  assert.equal(renamed.realm.display_name, draftName);
+  assert.equal(renamed.app.display_name, draftName);
   assert.equal(renamed.sequence, afterCutover.sequence + 1);
   assert(await button("Save signed profile").isDisabled());
   pass("Publishing packages preserves the name draft, and saving it updates the signed Profile");
@@ -353,7 +357,7 @@ try {
   const restoredLocal = await profileOf(app);
   assert.equal(restoredLocal.sequence, latest.sequence + 1);
   assert.deepEqual(selectionOf(restoredLocal), local);
-  assert.equal(restoredLocal.realm.display_name, updatedName);
+  assert.equal(restoredLocal.app.display_name, updatedName);
   await modal.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("heading", { name: updatedName, exact: true, level: 1 }).waitFor();
   assert.equal(await name.inputValue(), updatedName);

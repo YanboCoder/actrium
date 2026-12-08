@@ -65,7 +65,7 @@ final class PendingRealmInvites {
 
 /// Enroll this installation's device identity with a verified Realm.
 enum RealmJoinService {
-    typealias InviteExchange = @MainActor (RealmProfileInfo, String, String, Bool) async throws -> String
+    typealias InviteExchange = @MainActor (AppProfileInfo, String, String, Bool) async throws -> String
 
     enum Invite {
         case explicit(String)
@@ -82,21 +82,21 @@ enum RealmJoinService {
 
     struct VerifiedProfile {
         let body: Data
-        let accepted: RealmProfileStore.AcceptedRealm
-        var info: RealmProfileInfo { accepted.info }
+        let accepted: AppProfileStore.AcceptedRealm
+        var info: AppProfileInfo { accepted.info }
         let isOpen: Bool
 
         init(body: Data, realmName: String, signingKeysJSON: String, preferences: UserDefaults) throws {
             guard let text = String(data: body, encoding: .utf8) else {
-                throw RealmJoinService.joinError("The Realm Profile is not valid text.")
+                throw RealmJoinService.joinError("The App Profile is not valid text.")
             }
-            let accepted = try RealmProfileStore.acceptRealm(
+            let accepted = try AppProfileStore.acceptRealm(
                 body: text, realmName: realmName, signingKeysJSON: signingKeysJSON, preferences: preferences
             )
             try self.init(body: Data(text.utf8), accepted: accepted)
         }
 
-        init(body: Data, accepted: RealmProfileStore.AcceptedRealm) throws {
+        init(body: Data, accepted: AppProfileStore.AcceptedRealm) throws {
             self.body = body
             self.accepted = accepted
             // Read the policy from the same bytes verified by the core.
@@ -140,11 +140,11 @@ enum RealmJoinService {
         } catch {
             if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
             try checkCurrent()
-            guard let fallback = try RealmProfileStore.fallbackRealm(
+            guard let fallback = try AppProfileStore.fallbackRealm(
                 realmName, preferences: preferences
             ) else { throw error }
             try validateProfile(fallback.body)
-            AppLogger.viewModel.warning("Using the last trusted Realm Profile for \(realmName) after signing key revocation.")
+            AppLogger.viewModel.warning("Using the last trusted App Profile for \(realmName) after signing key revocation.")
             return try VerifiedProfile(body: fallback.body, accepted: fallback.accepted)
         }
     }
@@ -194,20 +194,20 @@ enum RealmJoinService {
         guard let descriptorText = String(data: descriptorBody, encoding: .utf8) else {
             throw joinError("The authority information is not valid text.")
         }
-        let descriptor = try RealmProfileStore.acceptAuthority(
+        let descriptor = try AppProfileStore.acceptAuthority(
             body: descriptorText,
             domain: domain,
             realmName: realmName,
             preferences: preferences
         )
 
-        // 3. Realm Profile: verify it with the keys accepted in step 2 and
+        // 3. App Profile: verify it with the keys accepted in step 2 and
         //    learn the membership endpoints (issuer, provider id).
-        var profilePath = descriptor.realmsHref
+        var profilePath = descriptor.appsHref
         if profilePath.hasSuffix("/") { profilePath.removeLast() }
         profilePath += "/\(realmId)"
         guard let profileURL = URL(string: profilePath) else {
-            throw joinError("The Realm Profile location is invalid.")
+            throw joinError("The App Profile location is invalid.")
         }
         let resolved = try await resolveProfile(
             at: profileURL, realmName: realmName, signingKeysJSON: descriptor.signingKeysJson,
@@ -243,7 +243,7 @@ enum RealmJoinService {
             current = try currentProfile(current, preferences: preferences)
             let alreadyMember = try await checkMembership(current)
             try checkCurrent()
-            guard RealmProfileStore.isCurrent(current.accepted, preferences: preferences) else { continue }
+            guard AppProfileStore.isCurrent(current.accepted, preferences: preferences) else { continue }
             if alreadyMember {
                 try validateProfile(current)
                 return (current, nil)
@@ -258,9 +258,9 @@ enum RealmJoinService {
     }
 
     private static func currentProfile(_ profile: VerifiedProfile, preferences: UserDefaults) throws -> VerifiedProfile {
-        if RealmProfileStore.isCurrent(profile.accepted, preferences: preferences) { return profile }
-        guard let updated = try RealmProfileStore.currentRealm(profile.info.realmName, preferences: preferences) else {
-            throw joinError("The verified Realm Profile changed before redemption.")
+        if AppProfileStore.isCurrent(profile.accepted, preferences: preferences) { return profile }
+        guard let updated = try AppProfileStore.currentRealm(profile.info.realmName, preferences: preferences) else {
+            throw joinError("The verified App Profile changed before redemption.")
         }
         return try VerifiedProfile(body: updated.body, accepted: updated.accepted)
     }
@@ -275,8 +275,8 @@ enum RealmJoinService {
         // Refresh under the same admission reservation before sending the code.
         let current = try currentProfile(admission, preferences: preferences)
         try validateProfile(current)
-        guard RealmProfileStore.isCurrent(current.accepted, preferences: preferences) else {
-            throw joinError("The verified Realm Profile changed before redemption.")
+        guard AppProfileStore.isCurrent(current.accepted, preferences: preferences) else {
+            throw joinError("The verified App Profile changed before redemption.")
         }
         let address = try address(forInvite: code)
         beforeExchange()
@@ -316,13 +316,13 @@ enum RealmJoinService {
 
     private static func inviteRealm(_ code: String) throws -> String {
         guard let invite = try? ActriumCore.decodeActrInvite(inviteText: code) else {
-            throw joinError("The Realm invite code is invalid.")
+            throw joinError("The app invite code is invalid.")
         }
         return invite.realmName
     }
 
     private static func exchangeInvite(
-        _ profile: RealmProfileInfo, code: String, label: String, allowInsecureDevelopment: Bool,
+        _ profile: AppProfileInfo, code: String, label: String, allowInsecureDevelopment: Bool,
         preferences: UserDefaults, exchange: InviteExchange?
     ) async throws -> String {
         if let exchange { return try await exchange(profile, code, label, allowInsecureDevelopment) }
@@ -355,7 +355,7 @@ enum RealmJoinService {
     // MARK: - Helpers
 
     private static func join(
-        _ profile: RealmProfileInfo,
+        _ profile: AppProfileInfo,
         inviteText: String,
         label: String,
         allowInsecureDevelopment: Bool,
@@ -374,7 +374,7 @@ enum RealmJoinService {
     }
 
     private static func membershipClient(
-        for profile: RealmProfileInfo, allowInsecureDevelopment: Bool
+        for profile: AppProfileInfo, allowInsecureDevelopment: Bool
     ) throws -> ActrBindings.RealmMembership {
         try RealmIdentityStore().membership(
             realm: profile.realmName,
@@ -384,7 +384,7 @@ enum RealmJoinService {
         )
     }
 
-    private static func confirmationKey(for profile: RealmProfileInfo, keyId: String) -> String {
+    private static func confirmationKey(for profile: AppProfileInfo, keyId: String) -> String {
         let scope = [profile.realmName, profile.providerId, profile.issuerUrl, keyId].joined(separator: "\u{0}")
         let digest = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
         return "actr.realmMembership.\(digest)"

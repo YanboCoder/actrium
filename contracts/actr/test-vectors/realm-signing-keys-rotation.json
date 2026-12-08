@@ -1,5 +1,5 @@
 {
-  "description": "Test vectors for realm_signing_keys rotation (actr/protocols/authority-discovery.md section 4.4). Keys are Ed25519 from the listed 32-byte seeds (RFC 8032). 'jcs' is the RFC 8785 form of the member without 'signature', which 'signature.value' signs. 'pinned' names the member a client accepted before (a list: members accepted in that order), or null for first accept over HTTPS. Results: accept, reject (member ignored, accepted state kept), identity_change (re-confirm trust). 'pinned_after' lists the kept keys that are not removed, and 'sequence' the accepted member sequence, after an accept.",
+  "description": "Test vectors for app_signing_keys rotation (actr/protocols/authority-discovery.md section 4.4). Keys are Ed25519 from the listed 32-byte seeds (RFC 8032). 'jcs' is the RFC 8785 form of the member without 'signature', which 'signature.value' signs. 'pinned' names the member a client accepted before (a list: members accepted in that order), or null for first accept over HTTPS. Results: accept, reject (member ignored, accepted state kept), identity_change (re-confirm trust). 'pinned_after' lists the kept keys that are not removed, and 'sequence' the accepted member sequence, after an accept.",
   "domain": "acme.example",
   "keys": {
     "rs-a": {

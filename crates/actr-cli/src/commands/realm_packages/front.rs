@@ -1,5 +1,5 @@
+use actr_protocol::app_profile::{FrontUpdate, PackageSelectionChange};
 use actr_protocol::realm_membership::{MembershipOp, MembershipRequest};
-use actr_protocol::realm_profile::{FrontUpdate, PackageSelectionChange};
 
 use super::*;
 use crate::commands::realm_members::{Member, SendError};
@@ -7,7 +7,7 @@ use crate::commands::realm_members::{Member, SendError};
 #[derive(Serialize, Deserialize)]
 struct Release {
     update: FrontUpdate,
-    selection: RealmPackageSelection,
+    selection: AppPackageSelection,
     rollback: bool,
     #[serde(default)]
     kind: Option<PackageSelectionChange>,
@@ -17,14 +17,14 @@ struct Release {
 struct Receipt {
     operation_id: String,
     sequence: u64,
-    previous_selection: RealmPackageSelection,
+    previous_selection: AppPackageSelection,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 struct Journal {
     pending: Option<Release>,
-    previous: Option<RealmPackageSelection>,
-    current: Option<RealmPackageSelection>,
+    previous: Option<AppPackageSelection>,
+    current: Option<AppPackageSelection>,
 }
 
 fn load_journal(path: &Path) -> Result<Journal> {
@@ -38,7 +38,7 @@ fn load_journal(path: &Path) -> Result<Journal> {
 pub async fn release(
     member: &Member,
     output: &Path,
-    requested: Option<RealmPackageSelection>,
+    requested: Option<AppPackageSelection>,
 ) -> Result<Value> {
     ensure!(
         member.file.realm.rsplit_once('@').map(|(_, domain)| domain)
@@ -62,7 +62,7 @@ pub(super) async fn release_with<F, Fut, S, Reply>(
     realm: &str,
     provider: &str,
     output: &Path,
-    requested: Option<RealmPackageSelection>,
+    requested: Option<AppPackageSelection>,
     get: &F,
     send: S,
 ) -> Result<Value>
@@ -88,7 +88,7 @@ async fn release_using<F, Fut, S, Reply>(
     realm: &str,
     provider: &str,
     output: &Path,
-    requested: Option<RealmPackageSelection>,
+    requested: Option<AppPackageSelection>,
     get: &F,
     get_archive: &impl AsyncFn(&str, &str, u64, File, &Path) -> Result<()>,
     send: S,
@@ -134,12 +134,9 @@ where
     cache.accept_profile(&profile, &keys, pins, &state_path)?;
     ensure!(
         profile.provider.id == provider,
-        "Realm Profile names a different Provider"
+        "App Profile names a different Provider"
     );
-    ensure!(
-        profile.realm.status == RealmStatus::Active,
-        "Realm is retired"
-    );
+    ensure!(profile.app.status == AppStatus::Active, "Realm is retired");
     let current = profile
         .selection
         .as_ref()

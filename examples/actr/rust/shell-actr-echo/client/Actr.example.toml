@@ -8,7 +8,7 @@ url = "http://localhost:8081/issuer"
 
 [deployment]
 realm = "echo@example.com"
-# Written by `actr realm join` (the start script runs it).
+# Written by `actr app join` (the start script runs it).
 realm_client_key = "realm-client.json"
 
 [discovery]

@@ -1,3 +1,4 @@
+import ActrBindings
 import Foundation
 import os
 
@@ -88,16 +89,28 @@ nonisolated struct RealmServiceUploadChunks: Sequence {
     let file: Data
     let chunkSize: Int
 
+    static func ranges(start: Int = 0, end: Int, chunkSize: Int) -> some Sequence<(UInt64, Range<Int>)> {
+        stride(from: start, to: end, by: chunkSize).lazy.enumerated().map { sequence, offset in
+            (UInt64(sequence) + 1, offset..<offset + Swift.min(chunkSize, end - offset))
+        }
+    }
+
     func makeIterator() -> AnyIterator<(sequence: UInt64, payload: Data)> {
-        var offset = file.startIndex
-        var sequence: UInt64 = 0
-        return AnyIterator {
-            guard offset < file.endIndex else { return nil }
-            let end = Swift.min(offset + chunkSize, file.endIndex)
-            let payload = file.subdata(in: offset..<end)
-            offset = end
-            sequence += 1
-            return (sequence, payload)
+        var ranges = Self.ranges(start: file.startIndex, end: file.endIndex, chunkSize: chunkSize).makeIterator()
+        return AnyIterator { ranges.next().map { ($0.0, file.subdata(in: $0.1)) } }
+    }
+}
+
+nonisolated enum RealmServiceUploadDeadline {
+    static func run(for timeout: Duration, send: @escaping @Sendable () async throws -> Void) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { tasks in
+            tasks.addTask { try await send() }
+            tasks.addTask {
+                try await Task.sleep(for: timeout)
+                throw ActrBindings.ActrError.TimedOut
+            }
+            defer { tasks.cancelAll() }
+            _ = try await tasks.next()
         }
     }
 }

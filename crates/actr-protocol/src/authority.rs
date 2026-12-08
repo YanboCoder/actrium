@@ -1,6 +1,6 @@
 //! Public authority discovery data types.
 
-use crate::realm_profile::{jcs, verify_signature};
+use crate::app_profile::{jcs, verify_signature};
 use crate::uri::{ActrUri, is_link_prefix};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -24,7 +24,7 @@ pub struct AuthorityDescriptor {
     pub links: Option<Vec<String>>,
     /// Realm signing keys for Realms named `<realm_id>@<domain>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub realm_signing_keys: Option<RealmSigningKeys>,
+    pub app_signing_keys: Option<RealmSigningKeys>,
     /// Signed Publisher Profile of this authority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub publisher: Option<PublisherProfile>,
@@ -123,7 +123,7 @@ pub enum AuthorityDescriptorError {
     MissingService(String),
     #[error("invalid Realm link prefix '{0}'")]
     InvalidLink(String),
-    #[error("invalid realm_signing_keys: {0}")]
+    #[error("invalid app_signing_keys: {0}")]
     InvalidRealmSigningKeys(String),
     #[error("invalid publisher: {0}")]
     InvalidPublisher(String),
@@ -135,8 +135,7 @@ const CORE_RELATIONS: &[&str] = &[
     "discovery",
     "ice-config",
     "contracts",
-    "realm",
-    "realms",
+    crate::app_profile::APP_PROFILE_RELATION,
     "realm-management",
 ];
 
@@ -215,7 +214,7 @@ pub enum KeyPinOutcome {
     IdentityChange(KeyPins),
 }
 
-/// A signed list of signing keys: a `realm_signing_keys` member, or the
+/// A signed list of signing keys: an `app_signing_keys` member, or the
 /// `profile_signing_keys` of a Publisher Profile.
 #[derive(Debug, Clone, Copy)]
 pub struct SignedKeyList<'a> {
@@ -250,7 +249,7 @@ fn verify_detached(public_key: &str, payload: &[u8], signature: &str) -> Result<
 
 /// The JCS payload a rotation's `from` key signs.
 pub fn rotation_payload(rotation: &KeyRotation, public_key: &str) -> String {
-    crate::realm_profile::jcs(&serde_json::json!({
+    crate::app_profile::jcs(&serde_json::json!({
         "from": rotation.from,
         "to": rotation.to,
         "public_key": public_key,
@@ -315,7 +314,7 @@ impl KeyPins {
 
         // A JCS number above 2^53 names more than one integer, so the
         // signatures would not bind the sequences.
-        let exact = crate::realm_profile::MAX_EXACT_INTEGER;
+        let exact = crate::app_profile::MAX_EXACT_INTEGER;
         if list.sequence > exact || list.rotations.iter().any(|r| r.sequence > exact) {
             return Err(format!("sequences are limited to {exact}"));
         }
@@ -451,7 +450,7 @@ fn payload_digest(payload: &str) -> String {
 }
 
 impl RealmSigningKeys {
-    /// Parse and check `member`, a `realm_signing_keys` member as received,
+    /// Parse and check `member`, an `app_signing_keys` member as received,
     /// and run [`KeyPins::accept`] on it.
     pub fn accept(
         member: &Value,
@@ -834,7 +833,7 @@ impl AuthorityDescriptor {
             }
         }
 
-        if let Some(keys) = &self.realm_signing_keys {
+        if let Some(keys) = &self.app_signing_keys {
             keys.validate()?;
         }
         if let Some(publisher) = &self.publisher {
@@ -844,17 +843,7 @@ impl AuthorityDescriptor {
     }
 
     pub fn service(&self, relation: &str) -> Option<&ServiceLink> {
-        self.services
-            .iter()
-            .find(|service| service.rel == relation)
-            .or_else(|| {
-                let alias = match relation {
-                    "realm" => "realms",
-                    "realms" => "realm",
-                    _ => return None,
-                };
-                self.services.iter().find(|service| service.rel == alias)
-            })
+        self.services.iter().find(|service| service.rel == relation)
     }
 
     pub fn require_service(
@@ -896,7 +885,7 @@ mod tests {
                     .with_protocol("actr-signaling/1"),
             ],
             links: None,
-            realm_signing_keys: None,
+            app_signing_keys: None,
             publisher: None,
         }
     }
@@ -1038,8 +1027,11 @@ mod tests {
         let uri = "actr://example.com".parse::<ActrUri>().unwrap();
         let mut descriptor = descriptor("actr://example.com");
         descriptor.services.push(
-            ServiceLink::new("realms", "https://realms.example/actr")
-                .with_protocol("actr-realm-profile/1"),
+            ServiceLink::new(
+                crate::app_profile::APP_PROFILE_RELATION,
+                "https://apps.example/actr",
+            )
+            .with_protocol(crate::app_profile::APP_PROFILE_PROTOCOL),
         );
         descriptor.services.push(
             ServiceLink::new("realm-management", "https://realms.example/actr/manage")
@@ -1058,7 +1050,7 @@ mod tests {
                 "href": "wss://signal.example/actr",
                 "x-extra": true
             }],
-            "realm_signing_keys": {
+            "app_signing_keys": {
                 "sequence": 3,
                 "keys": [{
                     "id": "rs-2026-1",
@@ -1090,7 +1082,7 @@ mod tests {
     fn validates_realm_signing_keys() {
         let uri = "actr://example.com".parse::<ActrUri>().unwrap();
         let mut descriptor = descriptor("actr://example.com");
-        descriptor.realm_signing_keys = Some(signing_keys());
+        descriptor.app_signing_keys = Some(signing_keys());
         descriptor.validate_for(&uri).unwrap();
 
         let cases: Vec<fn(&mut RealmSigningKeys)> = vec![
@@ -1112,7 +1104,7 @@ mod tests {
         for (index, mutate) in cases.into_iter().enumerate() {
             let mut keys = signing_keys();
             mutate(&mut keys);
-            descriptor.realm_signing_keys = Some(keys);
+            descriptor.app_signing_keys = Some(keys);
             assert!(
                 matches!(
                     descriptor.validate_for(&uri),
@@ -1173,13 +1165,14 @@ mod tests {
     #[test]
     fn signed_members_are_optional_on_the_wire() {
         let json = serde_json::to_value(descriptor("actr://example.com")).unwrap();
-        assert!(json.get("realm_signing_keys").is_none());
+        assert!(json.get("app_signing_keys").is_none());
         assert!(json.get("publisher").is_none());
 
         let mut with_keys = descriptor("actr://example.com");
-        with_keys.realm_signing_keys = Some(signing_keys());
+        with_keys.app_signing_keys = Some(signing_keys());
         let json = serde_json::to_value(&with_keys).unwrap();
-        assert_eq!(json["realm_signing_keys"]["keys"][0]["status"], "active");
+        assert!(json.get("realm_signing_keys").is_none());
+        assert_eq!(json["app_signing_keys"]["keys"][0]["status"], "active");
         let parsed: AuthorityDescriptor = serde_json::from_value(json).unwrap();
         assert_eq!(parsed, with_keys);
     }
@@ -1231,7 +1224,7 @@ mod tests {
             "profile_issued_at": "2026-01-01T00:00:00Z",
             "profile_expires_at": "2027-01-01T00:00:00Z",
         });
-        crate::realm_profile::sign_document(&mut document, signing_keys[0].0, signing_keys[0].1);
+        crate::app_profile::sign_document(&mut document, signing_keys[0].0, signing_keys[0].1);
         serde_json::from_value(document).unwrap()
     }
 
@@ -1264,12 +1257,12 @@ mod tests {
         // A key id listed twice.
         let mut twice = serde_json::to_value(&profile).unwrap();
         twice["keys"][0]["id"] = "root-1".into();
-        crate::realm_profile::sign_document(&mut twice, "root-1", &root);
+        crate::app_profile::sign_document(&mut twice, "root-1", &root);
         rejected(&serde_json::from_value(twice).unwrap(), now);
         // A package key id that is not derived from its public key.
         let mut renamed = serde_json::to_value(&profile).unwrap();
         renamed["keys"][0]["id"] = "package-1".into();
-        crate::realm_profile::sign_document(&mut renamed, "root-1", &root);
+        crate::app_profile::sign_document(&mut renamed, "root-1", &root);
         rejected(&serde_json::from_value(renamed).unwrap(), now);
     }
 
@@ -1310,7 +1303,7 @@ mod tests {
         if !rotations.is_null() {
             document["rotations"] = rotations;
         }
-        crate::realm_profile::sign_document(&mut document, signer.0, signer.1);
+        crate::app_profile::sign_document(&mut document, signer.0, signer.1);
         serde_json::from_value(document).unwrap()
     }
 
@@ -1400,7 +1393,7 @@ mod tests {
                 "public_key": BASE64.encode(key.verifying_key().to_bytes()),
             }],
         });
-        crate::realm_profile::sign_document(&mut member, "rs-1", &key);
+        crate::app_profile::sign_document(&mut member, "rs-1", &key);
         let mut bumped = member.clone();
         bumped["sequence"] = ((1u64 << 53) + 1).into();
         for member in [member, bumped] {
@@ -1434,7 +1427,7 @@ mod tests {
             let mut member = serde_json::json!({
                 "sequence": sequence, "keys": [key("rs-1", &old, "active")],
             });
-            crate::realm_profile::sign_document(&mut member, "rs-1", &old);
+            crate::app_profile::sign_document(&mut member, "rs-1", &old);
             match RealmSigningKeys::accept(&member, None).unwrap().1 {
                 KeyPinOutcome::Accepted(pins) => pins,
                 other => panic!("{other:?}"),
@@ -1457,7 +1450,7 @@ mod tests {
                 "signature": BASE64.encode(signature.to_bytes()),
             }],
         });
-        crate::realm_profile::sign_document(&mut member, "rs-2", &new);
+        crate::app_profile::sign_document(&mut member, "rs-2", &new);
 
         let outcome = |pins: KeyPins| RealmSigningKeys::accept(&member, Some(&pins)).unwrap().1;
         assert!(matches!(outcome(pinned(2)), KeyPinOutcome::Accepted(_)));

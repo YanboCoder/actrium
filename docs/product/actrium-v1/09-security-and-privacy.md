@@ -112,8 +112,8 @@ A trusted Actr Host can still have vulnerabilities; "trusted" means it sits insi
 | Actr impersonation | Actr credential, Actr key proof, challenge |
 | Realm invitation leak | One-time, expiring, redeemed only with a signature by a new Realm client key and consumed atomically; the issuer can revoke an unused invitation and the owner can remove anyone who got in by mistake; invitations never enter URIs |
 | Lost or stolen client | A separate Realm client key per client, revocable on its own by the member or the owner; revocation immediately refuses new Actr credentials and disconnects its signaling/TURN; an owner who lost all clients recovers through an owner invite issued by the Realm signing key holder or the Actr Facility Provider's operator |
-| Low-privilege member impersonating the Service or rewriting its connection ACL | Actrs of the instance's program (the publisher and program name of the Realm Profile's `packages[primary_package].type`, in any version) are registered only from the owner's clients; the connection ACL carried by a registration applies only to the registering Actr's own type |
-| Forging or rolling back the Realm Profile | The Realm Profile must be signed by the pinned Realm signing key; first trust goes through Web PKI or an enterprise pin; a Realm signing key change requires a valid rotation chain; `sequence` is monotonic, `provider.id` is immutable, a retired Realm is rejected; the Realm Profile never expires and the client refreshes it periodically; when the Realm Profile cannot be fetched, fails verification, or is retired, no Actr Facility Provider other than the one it specifies may be used |
+| Low-privilege member impersonating the Service or rewriting its connection ACL | Actrs of the instance's program (the publisher and program name of the App Profile's `packages[primary_package].type`, in any version) are registered only from the owner's clients; the connection ACL carried by a registration applies only to the registering Actr's own type |
+| Forging or rolling back the App Profile | The App Profile must be signed by the pinned Realm signing key; first trust goes through Web PKI or an enterprise pin; a Realm signing key change requires a valid rotation chain; `sequence` is monotonic, `provider.id` is immutable, a retired Realm is rejected; the App Profile never expires and the client refreshes it periodically; when the App Profile cannot be fetched, fails verification, or is retired, no Actr Facility Provider other than the one it specifies may be used |
 | A client impersonating the official Actrium Front | The Actr credential does not prove the peer's code; the platform offers optional platform/runtime attestation |
 | A malicious Actr self-reporting "no leak" | The subject being assessed must not self-sign the final `ActrAssurance`; the effective declaration is closed by the Actr Host |
 | A Service concealing other Actrs in the Realm | The rootless graph must discover inbound edges; a missed assessment must not be green |
@@ -278,7 +278,7 @@ If a program requires a native Service, the install page must present it at a se
 
 ## 10. Network and SSRF
 
-Every URL produced by a package, Realm Profile or user input must:
+Every URL produced by a package, App Profile or user input must:
 
 - Be parsed before validation;
 - Allow only the declared scheme;
@@ -305,7 +305,7 @@ A Publisher's package endpoint may use a CDN, but a CDN URL does not automatical
 - Session metadata is added by the Actr Host;
 - Messages are rejected once the lease expires;
 - The replay/idempotency-key window is well defined;
-- If a Service's Actr type does not match the package the Realm Profile points to, it fails outright;
+- If a Service's Actr type does not match the package the App Profile points to, it fails outright;
 - A Service being offline does not fall back to anything else.
 
 Platform boundary of fact: an Actr credential proves the Actr key, identity and claims, not that the peer actually runs that code; a client's declared Actr type, Actr Host version and package digest likewise do not constitute runtime attestation. For how applications should respond, see [App development guidance](app-development-guidance.md).
@@ -417,7 +417,7 @@ The Realm name appearing in a shared Realm link exposes the Realm domain and Rea
 - WASM import validation;
 - archive extraction property tests;
 - session replay/lease tests;
-- Tests for the Realm signing key rotation chain, Realm Profile `sequence` rollback and Realm issuer key rotation;
+- Tests for the Realm signing key rotation chain, App Profile `sequence` rollback and Realm issuer key rotation;
 - signaling/TURN credential leakage tests;
 - capability policy differential tests;
 - Multi-Tab resource isolation fault injection;

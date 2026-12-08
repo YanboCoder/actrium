@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefineConstants>ACTRIUM_CORE_BINDINGS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(CoreBindingsFile)" />
+    <Compile Include="../../../src/ActrPackageLoader.cs" />
+    <Compile Include="../../../src/ActrOpenFailure.cs" />
+    <Compile Include="../../../src/ActrRealmAddress.cs" />
+    <Compile Include="../../../src/ActrRendererProtocol.cs" />
+    <Compile Include="../../../src/ActrRendererPool.cs" />
+    <Compile Include="../../../src/ActrTabPresentation.cs" />
+    <Compile Include="../../../src/ActrTabStorage.cs" />
+    <Compile Include="../../../src/ActrTabSession.cs" />
+    <None Include="$(CoreLibraryPath)" Link="actrium_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

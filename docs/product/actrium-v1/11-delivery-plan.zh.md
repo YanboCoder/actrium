@@ -18,7 +18,7 @@
 
 1. Service ActrId 的持久身份；
 2. Publisher domain 与 package key 的正式信任链；
-3. Realm 域名与签名 key、按实例创建的 Realm Profile 与 Actr Facility Provider 委派；
+3. Realm 域名与签名 key、按实例创建的 App Profile 与 Actr Facility Provider 委派；
 4. Program/Service/Workspace 分离；
 5. 固定 Front Native Host 和受控 Keel Guest；
 6. 新建实例事务与 Realm 链接打开流程；
@@ -70,7 +70,7 @@ flowchart LR
 - `actr://` Realm 链接的测试向量；
 - Publisher Profile schema；
 - Realm 选包和包签名验证向量。
-- Realm 签名 key（authority descriptor 的 `realm_signing_keys` 成员与 core relation `realms`，已在 Actr Authority Discovery §4.3–4.4 定义）与 Realm Profile schema；
+- Realm 签名 key（authority descriptor 的 `app_signing_keys` 成员与 core relation `apps`，已在 Actr Authority Discovery §4.3–4.4 定义）与 App Profile schema；
 - persistent Actr identity lifecycle ADR；
 - Front–Service session proto；
 - ActrAssurance / ApplicationAssurance / EncGraph schema；
@@ -98,7 +98,7 @@ flowchart LR
 5. hard re-auth 保持同一 ActrId；
 6. Realm 内 Actr serial 永不复用；
 7. current endpoint/presence 与 logical ActrId 分离；
-8. Realm 签名 key、由其签名的 Realm Profile 和 Realm issuer key discovery；
+8. Realm 签名 key、由其签名的 App Profile 和 Realm issuer key discovery；
 9. Actr credential 绑定 public key，并以 transcript/SDP challenge 证明私钥持有；
 10. signaling 一次性 ticket/header；
 11. Actr Facility Provider 委派与 failover；一个 Actr Facility Provider 承载多个 Realm，Realm 创建经 Realm 签名 key 签名授权；
@@ -154,7 +154,7 @@ flowchart LR
 
 ### 退出条件
 
-- Realm Profile 指定本实例的 Service 和 Front。
+- App Profile 指定本实例的 Service 和 Front。
 - 同版本异包被稳定检测；
 - 离线缓存可重新验证；
 - package 中无法替换 Front Host。
@@ -264,7 +264,7 @@ flowchart LR
 - 经 Realm 邀请加入实例 Realm 并取得 Realm membership；
 - signaling Actr Facility Provider failover；
 - P2P/TURN；
-- 从 Realm 链接解析 Realm 名并取得 Realm Profile；
+- 从 Realm 链接解析 Realm 名并取得 App Profile；
 - Actr/peer handshake；
 - Attach challenge；
 - exclusive lease/takeover；
@@ -348,7 +348,7 @@ flowchart LR
 | Service WASM 能力不足 | 高 | capability broker 与 ABI先做最小闭环 |
 | Workspace 多写损坏 | 高 | v1 exclusive writer |
 | 新建实例被滥用 | 中 | 确认、幂等、限流、配额 |
-| Actr Facility Provider 过度中心化 | 中 | Realm Profile 委派、多 Actr Facility Provider、自托管 |
+| Actr Facility Provider 过度中心化 | 中 | App Profile 委派、多 Actr Facility Provider、自托管 |
 | 包格式扩展分叉 | 中 | 直接扩展 `.actr`，不套第二层包 |
 | 多平台 Host 行为漂移 | 中 |共享 schema/golden tests，fixed sandbox |
 | Version/Actr 类型升级复杂 | 中 | v1 显式新 Actr 迁移 |

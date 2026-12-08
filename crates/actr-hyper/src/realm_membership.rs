@@ -113,7 +113,7 @@ mod tests {
 }
 
 /// No secret fields: safe to persist as ordinary configuration after the
-/// caller accepts the Realm Profile or explicitly configures a development Realm.
+/// caller accepts the App Profile or explicitly configures a development Realm.
 #[derive(Clone, Debug)]
 pub struct MembershipEndpoint {
     pub realm: String,

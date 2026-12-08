@@ -46,6 +46,12 @@ test('cached picks return opaque metadata with the original bytes withheld', () 
   expect(() => pick.parseOutput?.({ files: [{ fileId: 'file:///private/image.png', name: 'image.png', size: 10 }] })).toThrow();
 });
 
+test('cached picks allow a 16 MiB reference with MIME metadata', () => {
+  const parse = descriptor('host:file-import', 'pick').schema?.parseOutput;
+  const file = { fileId: cachedFileId, name: 'attachment.pdf', size: 16 * 1024 * 1024, type: 'application/pdf' };
+  expect(parse?.({ files: [file] })).toEqual({ files: [file] });
+});
+
 describe('host:service contract', () => {
   test('call accepts a valid request and keeps the route opaque', () => {
     const parsed = call.schema?.parseInput?.({
@@ -390,4 +396,12 @@ test('upload send accepts a whole file and rejects the old per-chunk call', () =
   expect(parse?.(input)).toEqual(input);
   expect(() => parse?.({ streamId: input.streamId, sequence: '1', payloadBase64: 'AAEC' })).toThrow();
   expect(() => parse?.({ ...input, chunkSize: 65536 })).toThrow();
+});
+
+test('upload send accepts a scoped file reference as the only byte source', () => {
+  const parse = contract.hostModules['host:service-stream'].send.schema?.parseInput;
+  const input = { uploadId: cachedFileId, fileId: cachedFileId, streamId: 'server-stream', chunkSize: 16384 };
+  expect(parse?.(input)).toEqual(input);
+  expect(() => parse?.({ ...input, payloadBase64: '' })).toThrow();
+  expect(() => parse?.({ ...input, fileId: 'file:///tmp/private.pdf' })).toThrow();
 });

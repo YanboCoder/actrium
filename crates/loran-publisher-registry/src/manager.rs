@@ -3,7 +3,7 @@ use crate::{
     model::{Publisher, PublisherKeyHistory, PublisherStatus},
     reserved::canonical_publisher_domain,
 };
-use actr_protocol::realm_profile::jcs;
+use actr_protocol::app_profile::jcs;
 use actr_protocol::{KeyPinOutcome, KeyPins, KeyStatus, PublisherKeys, PublisherProfile};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

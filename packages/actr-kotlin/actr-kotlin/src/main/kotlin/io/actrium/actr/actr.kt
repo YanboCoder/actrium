@@ -1750,7 +1750,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_actr_checksum_func_resolve_manifest_package_actr_type() != 43162.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_actr_checksum_func_verify_realm_front() != 50518.toShort()) {
+    if (lib.uniffi_actr_checksum_func_verify_realm_front() != 34969.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_func_actrium_session_metadata_for_front() != 34589.toShort()) {
@@ -1993,7 +1993,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_actr_checksum_constructor_opusencoder_new() != 34824.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_actr_checksum_constructor_realmmembership_new() != 44088.toShort()) {
+    if (lib.uniffi_actr_checksum_constructor_realmmembership_new() != 37012.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_constructor_actrnode_new_from_front_with_membership() != 35052.toShort()) {
@@ -7235,7 +7235,7 @@ open class RealmMembership: Disposable, AutoCloseable, RealmMembershipInterface
         this.cleanable = null
     }
     /**
-     * Supply endpoints from an accepted Realm Profile, or explicitly chosen
+     * Supply endpoints from an accepted App Profile, or explicitly chosen
      * development configuration. This constructor does not establish domain trust.
      */
     constructor(`realm`: kotlin.String, `providerId`: kotlin.String, `issuer`: kotlin.String, `signer`: RealmClientSigner, `allowInsecureDevelopment`: kotlin.Boolean) :
@@ -13864,7 +13864,7 @@ public object FfiConverterSequenceTypeWebRtcPeerStateBridge: FfiConverterRustBuf
 
 
         /**
-         * Verify the Front before rendering and return the Service type from the accepted Realm Profile.
+         * Verify the Front before rendering and return the Service type from the accepted App Profile.
          */
     @Throws(ActrException::class) fun `verifyRealmFront`(`frontArchive`: kotlin.ByteArray, `trustedPublicKey`: kotlin.ByteArray, `frontType`: kotlin.String, `serviceType`: kotlin.String): ActrType {
             return FfiConverterTypeActrType.lift(

@@ -1,13 +1,13 @@
-use actr_protocol::realm_profile::RealmPackageSelection;
+use actr_protocol::app_profile::{AppPackageSelection, check_application_template_id};
 use axum::{
     Json, Router,
     extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{any, get, post, put},
 };
-use issuer::realm_profile::ProfileChange;
+use issuer::app_profile::{ConnectionDefaults, ConnectionOverrides, ProfileChange};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use loran_sdk::control::{
     AdminApiService, ConfigType, CreateRealmRequest, NonceCredential, RealmInfo, UpdateRealmRequest,
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use uuid::Uuid;
 
 mod app_members;
 mod app_profiles;
@@ -45,6 +46,8 @@ pub struct AdminApiState {
     pub(super) relay: Value,
     pub(super) access: Value,
     pub(super) provider: Option<String>,
+    pub(super) connection_defaults: Option<ConnectionDefaults>,
+    pub(super) app_domain: String,
     pub(super) package_verifier: tokio::sync::OnceCell<Option<std::ffi::OsString>>,
     pub(super) package_uploads: Option<Arc<package_upload::PackageUploads>>,
     pub(super) package_catalog: Option<Arc<packages::PackageCatalog>>,
@@ -249,6 +252,8 @@ async fn get_admin_capabilities(State(state): State<Arc<AdminApiState>>) -> impl
             "max_members_per_realm": state.service.platform_member_limit(),
             "superv_managed": !state.realm_writes_enabled,
             "provider_id":state.provider,
+            "connection_defaults":state.connection_defaults,
+            "wss_relay_url":state.relay["config"]["public_url"],
             "owner_device_registration":state.app_management.is_some(),
             "package_verifier_available":package_verifier_available,
         })),
@@ -256,11 +261,11 @@ async fn get_admin_capabilities(State(state): State<Arc<AdminApiState>>) -> impl
         .into_response()
 }
 
-async fn list_realms(State(state): State<Arc<AdminApiState>>) -> impl IntoResponse {
+async fn list_apps(State(state): State<Arc<AdminApiState>>) -> impl IntoResponse {
     match state.service.list_realms_direct().await {
         Ok(resp) => {
             let names: Vec<(String, Option<String>)> = match sqlx::query_as(
-                "SELECT realm, json_extract(document, '$.realm.display_name') FROM realm_profile",
+                "SELECT realm, json_extract(document, '$.app.display_name') FROM realm_profile",
             )
             .fetch_all(platform::storage::db::get_database().get_pool())
             .await
@@ -273,11 +278,11 @@ async fn list_realms(State(state): State<Arc<AdminApiState>>) -> impl IntoRespon
                 }
             };
             let names: std::collections::HashMap<_, _> = names.into_iter().collect();
-            let realms: Vec<Value> = resp
+            let apps: Vec<Value> = resp
                 .realms
                 .iter()
                 .map(|realm| {
-                    let mut row = realm_info_to_json(realm);
+                    let mut row = app_info_to_json(realm);
                     row["display_name"] = json!(names.get(&realm.realm));
                     row
                 })
@@ -286,7 +291,7 @@ async fn list_realms(State(state): State<Arc<AdminApiState>>) -> impl IntoRespon
                 StatusCode::OK,
                 Json(json!({
                     "success": true,
-                    "realms": realms,
+                    "apps": apps,
                     "total_count": resp.total_count,
                 })),
             )
@@ -297,50 +302,65 @@ async fn list_realms(State(state): State<Arc<AdminApiState>>) -> impl IntoRespon
 }
 
 #[derive(Deserialize)]
-struct CreateRealmBody {
-    realm: String,
+#[serde(deny_unknown_fields)]
+struct CreateAppBody {
+    app_id: Option<String>,
     policy: Option<platform::realm::RealmPolicy>,
     #[serde(default = "default_true")]
     enabled: bool,
     #[serde(default)]
     expires_at: u64,
-    /// Package and display name of the first Realm Profile; the package is
+    /// Package and display name of the first App Profile; the package is
     /// required for Realms under the Provider domain.
     #[serde(
         flatten,
-        deserialize_with = "RealmPackageSelection::deserialize_optional"
+        deserialize_with = "AppPackageSelection::deserialize_optional"
     )]
-    selection: Option<RealmPackageSelection>,
+    selection: Option<AppPackageSelection>,
     template_id: Option<String>,
+    /// Template ID from a caller's catalog when it supplies the package selection.
+    application_template_id: Option<String>,
     #[serde(default)]
     display_name: Option<String>,
+    #[serde(default)]
+    connection_overrides: ConnectionOverrides,
 }
 
 fn default_true() -> bool {
     true
 }
 
-async fn create_realm(
+async fn create_app(
     State(state): State<Arc<AdminApiState>>,
-    Json(body): Json<CreateRealmBody>,
+    Json(body): Json<CreateAppBody>,
 ) -> impl IntoResponse {
     if !state.realm_writes_enabled {
         return realm_writes_disabled_response();
     }
 
-    let selection = match body.template_id.as_deref() {
+    let (selection, application_template_id) = match body.template_id.as_deref() {
         Some(id) => {
             match application_templates::find(platform::storage::db::get_database().get_pool(), id)
                 .await
             {
-                Ok(template) => body.selection.or(Some(template.selection)),
+                Ok(template) => (
+                    body.selection.or(Some(template.selection)),
+                    Some(template.id),
+                ),
                 Err(error) => return error.into_response(),
             }
         }
-        None => body.selection,
+        None => (body.selection, body.application_template_id),
     };
+    if let Some(id) = &application_template_id
+        && let Err(message) = check_application_template_id(id)
+    {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": message }))).into_response();
+    }
     let req = CreateRealmRequest {
-        realm: body.realm,
+        realm: body
+            .app_id
+            .unwrap_or_else(|| format!("app-{}@{}", Uuid::new_v4().simple(), state.app_domain)),
         enabled: body.enabled,
         credential: dummy_credential(),
         expires_at: body.expires_at,
@@ -350,6 +370,8 @@ async fn create_realm(
         policy: body.policy,
         selection,
         display_name: body.display_name,
+        application_template_id,
+        connection_overrides: body.connection_overrides,
         ..Default::default()
     };
     match state
@@ -370,7 +392,7 @@ async fn create_realm(
                 Json(json!({
                     "success": resp.success,
                     "error_message": resp.error_message,
-                    "realm": resp.realm.as_ref().map(realm_info_to_json),
+                    "app": resp.realm.as_ref().map(app_info_to_json),
                     "owner_invite": owner_invite.as_ref().map(|invite| &invite.invite),
                     "owner_invite_expires_at": owner_invite
                         .as_ref()
@@ -474,23 +496,23 @@ async fn confirm_publisher_identity(
 }
 
 /// A new owner invite for an active Realm under the Provider domain or
-/// without a Realm Profile (owner recovery); earlier unused owner invites
+/// without an App Profile (owner recovery); earlier unused owner invites
 /// stop working.
-async fn issue_owner_invite(
+async fn issue_app_owner_invite(
     State(state): State<Arc<AdminApiState>>,
-    Path(realm): Path<String>,
+    Path(app_id): Path<String>,
 ) -> impl IntoResponse {
     if !state.realm_writes_enabled {
         return realm_writes_disabled_response();
     }
 
-    match state.service.issue_owner_invite_direct(&realm).await {
+    match state.service.issue_owner_invite_direct(&app_id).await {
         Ok(invite) => (
             StatusCode::OK,
             [(header::CACHE_CONTROL, "no-store")],
             Json(json!({
                 "success": true,
-                "realm": realm,
+                "app_id": app_id,
                 "owner_invite": invite.invite,
                 "expires_at": platform::realm::membership::rfc3339(invite.expires_at),
             })),
@@ -506,7 +528,7 @@ async fn issue_owner_invite(
 }
 
 /// Members, clients and open invites of a Realm, read-only.
-async fn list_realm_members(
+async fn list_app_members(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
 ) -> impl IntoResponse {
@@ -538,7 +560,7 @@ async fn rotate_realm_issuer_key(
     }
 }
 
-async fn get_realm(
+async fn get_app(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
 ) -> impl IntoResponse {
@@ -554,7 +576,7 @@ async fn get_realm(
                 Json(json!({
                     "success": resp.success,
                     "error_message": resp.error_message,
-                    "realm": resp.realm.as_ref().map(realm_info_to_json),
+                    "app": resp.realm.as_ref().map(app_info_to_json),
                 })),
             )
                 .into_response()
@@ -567,12 +589,12 @@ async fn get_realm(
 /// never changes.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct UpdateRealmBody {
+struct UpdateAppBody {
     enabled: Option<bool>,
     expires_at: Option<u64>,
 }
 
-async fn set_realm_policy(
+async fn set_app_join_policy(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
     Json(policy): Json<platform::realm::RealmPolicy>,
@@ -582,16 +604,16 @@ async fn set_realm_policy(
     }
     match state.service.set_realm_policy_direct(&realm, policy).await {
         Ok(info) => {
-            Json(json!({ "success": true, "realm": realm_info_to_json(&info) })).into_response()
+            Json(json!({ "success": true, "app": app_info_to_json(&info) })).into_response()
         }
         Err(status) => grpc_status_to_response(status),
     }
 }
 
-async fn update_realm(
+async fn update_app(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
-    Json(body): Json<UpdateRealmBody>,
+    Json(body): Json<UpdateAppBody>,
 ) -> impl IntoResponse {
     if !state.realm_writes_enabled {
         return realm_writes_disabled_response();
@@ -616,7 +638,7 @@ async fn update_realm(
                 Json(json!({
                     "success": resp.success,
                     "error_message": resp.error_message,
-                    "realm": resp.realm.as_ref().map(realm_info_to_json),
+                    "app": resp.realm.as_ref().map(app_info_to_json),
                 })),
             )
                 .into_response()
@@ -625,7 +647,7 @@ async fn update_realm(
     }
 }
 
-async fn retire_realm(
+async fn retire_app(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
 ) -> impl IntoResponse {
@@ -645,7 +667,7 @@ async fn retire_realm(
                 Json(json!({
                     "success": resp.success,
                     "error_message": resp.error_message,
-                    "realm": resp.realm.as_ref().map(realm_info_to_json),
+                    "app": resp.realm.as_ref().map(app_info_to_json),
                 })),
             )
                 .into_response()
@@ -654,13 +676,13 @@ async fn retire_realm(
     }
 }
 
-/// The accepted Realm Profile, as signed.
-async fn get_realm_profile(
+/// The accepted App Profile, as signed.
+async fn get_app_profile(
     State(state): State<Arc<AdminApiState>>,
     Path(realm): Path<String>,
     Query(options): Query<std::collections::HashMap<String, String>>,
 ) -> impl IntoResponse {
-    match state.service.get_realm_profile_direct(&realm).await {
+    match state.service.get_app_profile_direct(&realm).await {
         Ok(Some(document)) => {
             let profile: Value = serde_json::from_str(&document).unwrap_or(Value::Null);
             (
@@ -676,7 +698,7 @@ async fn get_realm_profile(
             StatusCode::NOT_FOUND,
             Json(json!({
                 "success": false,
-                "error_message": format!("Realm {realm} has no Realm Profile"),
+                "error_message": format!("Realm {realm} has no App Profile"),
             })),
         )
             .into_response(),
@@ -1127,71 +1149,85 @@ async fn serve_spa() -> impl IntoResponse {
 
 // ── Router builder ─────────────────────────────────────────────
 
+fn app_routes() -> Router<Arc<AdminApiState>> {
+    Router::new()
+        .route("/admin/api/apps", get(list_apps).post(create_app))
+        .route("/admin/api/apps/{app_id}", get(get_app).put(update_app))
+        .route(
+            "/admin/api/apps/check-selection",
+            post(app_profiles::check_selection),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/packages",
+            get(package_release::current).put(package_release::submit),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/admission",
+            put(set_app_join_policy),
+        )
+        .route("/admin/api/apps/{app_id}/retire", post(retire_app))
+        .route("/admin/api/apps/{app_id}/profile", get(get_app_profile))
+        .route(
+            "/admin/api/apps/{app_id}/owner-invite",
+            post(issue_app_owner_invite),
+        )
+        .route("/admin/api/apps/{app_id}/members", get(list_app_members))
+        .route(
+            "/admin/api/apps/{app_id}/management-client",
+            get(app_members::status).post(app_members::attach),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/signed-management",
+            post(app_profiles::submit_signed),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/member-actions",
+            post(app_members::action),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/owner-device/join",
+            post(app_members::join_owner_device),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/owner-device/status/{key_id}",
+            get(app_members::owner_device_status),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/owner-device/invites",
+            post(app_members::issue_owner_device).delete(app_members::ack_owner_device),
+        )
+        .route(
+            "/admin/api/apps/{app_id}/operations/{id}/reveal",
+            post(app_members::reveal).delete(app_members::dismiss),
+        )
+}
+
 pub fn build_admin_api_router(
     state: Arc<AdminApiState>,
     publisher_registry_router: Option<Router>,
 ) -> Router {
+    let not_found = any(|| async { StatusCode::NOT_FOUND });
+    let api_fallback = Router::new()
+        .route("/admin/api", not_found.clone())
+        .route("/admin/api/", not_found.clone())
+        .route("/admin/api/{*path}", not_found)
+        .layer(middleware::from_fn(admin_security_headers));
     let authed_api = Router::new()
+        .merge(app_routes())
         .merge(application_templates::routes())
         .merge(package_upload::routes())
         .merge(packages::routes())
+        .merge(api_fallback)
         .route("/admin/api/capabilities", get(get_admin_capabilities))
         .route("/admin/api/node", get(get_node_info))
         .route("/admin/api/node/services", get(get_node_services))
         .route("/admin/api/node/shutdown", post(shutdown_node))
         .route("/admin/api/node/reload", post(reload_node))
         .route("/admin/api/node/restart", post(restart_node))
-        .route("/admin/api/realms", get(list_realms))
-        .route("/admin/api/realms", post(create_realm))
-        .route("/admin/api/realms/{realm}", get(get_realm))
-        .route("/admin/api/realms/{realm}", put(update_realm))
-        .route(
-            "/admin/api/realms/{realm}/packages",
-            get(package_release::current).put(package_release::submit),
-        )
-        .route("/admin/api/realms/{realm}/admission", put(set_realm_policy))
+        // Issuer key rotation works on the Realm's network identity.
         .route(
             "/admin/api/realms/{realm}/issuer-key/rotate",
             post(rotate_realm_issuer_key),
-        )
-        .route("/admin/api/realms/{realm}/retire", post(retire_realm))
-        .route("/admin/api/realms/{realm}/profile", get(get_realm_profile))
-        .route(
-            "/admin/api/realms/{realm}/owner-invite",
-            post(issue_owner_invite),
-        )
-        .route("/admin/api/realms/{realm}/members", get(list_realm_members))
-        .route(
-            "/admin/api/realms/{realm}/management-client",
-            get(app_members::status).post(app_members::attach),
-        )
-        .route(
-            "/admin/api/realms/{realm}/signed-management",
-            post(app_profiles::submit_signed),
-        )
-        .route(
-            "/admin/api/apps/check-selection",
-            post(app_profiles::check_selection),
-        )
-        .route(
-            "/admin/api/realms/{realm}/member-actions",
-            post(app_members::action),
-        )
-        .route(
-            "/admin/api/realms/{realm}/owner-device/join",
-            post(app_members::join_owner_device),
-        )
-        .route(
-            "/admin/api/realms/{realm}/owner-device/status/{key_id}",
-            get(app_members::owner_device_status),
-        )
-        .route(
-            "/admin/api/realms/{realm}/owner-device/invites",
-            post(app_members::issue_owner_device).delete(app_members::ack_owner_device),
-        )
-        .route(
-            "/admin/api/realms/{realm}/operations/{id}/reveal",
-            post(app_members::reveal).delete(app_members::dismiss),
         )
         .route(
             "/admin/api/identity/realm-domains/{domain}",
@@ -1304,11 +1340,11 @@ fn log_login_attempt(source_ip: std::net::IpAddr, success: bool) {
     let _ = emit_with_callsite(record, file!(), line!(), module_path!());
 }
 
-/// ADM-09: Attach hardening response headers to every Admin UI response.
+/// ADM-09: Attach hardening headers to the Admin SPA and API not-found responses.
 ///
 /// tower-http's `set-header` feature is not enabled in this build, so we add the
 /// static headers through a small axum middleware instead of `SetResponseHeaderLayer`
-/// (no new dependency). Applied to the `/admin` SPA tree.
+/// (no new dependency).
 async fn admin_security_headers(request: axum::extract::Request, next: Next) -> Response {
     use axum::http::HeaderValue;
 
@@ -1351,9 +1387,9 @@ fn realm_writes_disabled_error() -> (StatusCode, Json<Value>) {
     )
 }
 
-fn realm_info_to_json(info: &RealmInfo) -> Value {
+fn app_info_to_json(info: &RealmInfo) -> Value {
     json!({
-        "realm": info.realm,
+        "app_id": info.realm,
         "enabled": info.enabled,
         "created_at": info.created_at,
         "updated_at": info.updated_at,

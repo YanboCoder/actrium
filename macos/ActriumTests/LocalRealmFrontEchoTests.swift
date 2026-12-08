@@ -7,7 +7,7 @@ import XCTest
 
 final class LocalRealmFrontEchoTests: XCTestCase {
     @MainActor
-    func testAuthorizedRebuildReloadsFromRealmProfile() async throws {
+    func testAuthorizedRebuildReloadsFromAppProfile() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["ACTRIUM_REALM_FRONT_ECHO_DIR"],
               let address = env["ACTRIUM_REALM_FRONT_ECHO_URI"] else {

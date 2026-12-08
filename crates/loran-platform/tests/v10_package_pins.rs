@@ -1,10 +1,10 @@
 //! Exercise a v10 database upgrade and subsequent signed Profile publications.
 use actr_protocol::RealmSigningKeys;
-use actr_protocol::realm_profile::{RealmProfile, sign_document};
+use actr_protocol::app_profile::{AppProfile, sign_document};
 use anyhow::{Context, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::SigningKey;
-use platform::realm::{RealmError, RealmProfileRecord};
+use platform::realm::{AppProfileRecord, RealmError};
 use platform::storage::db::{Database, set_db_path};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -15,14 +15,14 @@ const KEY_ID: &str = "realm-test";
 async fn publish(keys: &RealmSigningKeys, key: &SigningKey, mut document: Value) -> Result<()> {
     sign_document(&mut document, KEY_ID, key);
     let document = serde_json::to_string(&document)?;
-    let accepted = RealmProfileRecord::get(REALM)
+    let accepted = AppProfileRecord::get(REALM)
         .await?
         .context("stored Profile")?;
-    let candidate = RealmProfile::verify(document.as_bytes(), REALM, keys)?;
+    let candidate = AppProfile::verify(document.as_bytes(), REALM, keys)?;
     accepted
         .verify_for_update(keys)?
         .check_successor(&candidate)?;
-    RealmProfileRecord::store(&candidate, &document, Some(&accepted.digest), None, None).await?;
+    AppProfileRecord::store(&candidate, &document, Some(&accepted.digest), None, None).await?;
     Ok(())
 }
 
@@ -47,7 +47,7 @@ async fn upgrading_v10_preserves_the_digest_when_a_package_version_returns() -> 
     sign_document(&mut member, KEY_ID, &key);
     let (keys, _) = RealmSigningKeys::accept(&member, None)?;
     let original: Value = serde_json::from_slice(include_bytes!(
-        "../../../actr/protocols/examples/realm-profile.json"
+        "../../../actr/protocols/examples/app-profile.json"
     ))?;
     let mut legacy = original.clone();
     let fields = legacy.as_object_mut().unwrap();
@@ -71,7 +71,7 @@ async fn upgrading_v10_preserves_the_digest_when_a_package_version_returns() -> 
     let upgraded = Database::new(dir.path()).await?;
     upgraded.get_pool().close().await;
     set_db_path(dir.path()).await?;
-    let stored = RealmProfileRecord::get(REALM).await?.unwrap();
+    let stored = AppProfileRecord::get(REALM).await?.unwrap();
     assert_eq!(stored.document, signed_bytes);
 
     let mut next = original.clone();
@@ -92,7 +92,7 @@ async fn upgrading_v10_preserves_the_digest_when_a_package_version_returns() -> 
         ),
         "{error}"
     );
-    assert_eq!(RealmProfileRecord::get(REALM).await?.unwrap().sequence, 2);
+    assert_eq!(AppProfileRecord::get(REALM).await?.unwrap().sequence, 2);
     publish(&keys, &key, returning).await?;
     Ok(())
 }

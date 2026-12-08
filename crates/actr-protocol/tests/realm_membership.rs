@@ -1,11 +1,11 @@
 //! `contracts/actr/test-vectors/realm-membership.json`
 //! (`actr/protocols/realm-membership.md`).
 
+use actr_protocol::app_profile::jcs;
 use actr_protocol::realm_membership::{
     ClientProof, MembershipRequest, ProofOp, RealmInvite, client_key_id, decode_public_key,
     invite_id, invite_secret_hash,
 };
-use actr_protocol::realm_profile::jcs;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{DateTime, Utc};
@@ -78,6 +78,37 @@ fn requests_verify() {
             request.verify(&signer).unwrap();
         }
     }
+}
+
+#[test]
+fn requests_require_app_as_the_identifier() {
+    let vectors = vectors();
+    let request = &vectors["requests"]["join"]["request"];
+    let schema: Value = serde_json::from_str(include_str!(
+        "../../../contracts/actr/realm-membership.schema.json"
+    ))
+    .unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+
+    assert!(validator.is_valid(request));
+    assert!(MembershipRequest::parse(request.to_string().as_bytes()).is_ok());
+
+    for field in ["realm", "app_id"] {
+        let mut wrong = request.clone();
+        let fields = wrong.as_object_mut().unwrap();
+        let app = fields.remove("app").unwrap();
+        fields.insert(field.into(), app);
+        assert!(!validator.is_valid(&wrong), "{field}");
+        assert!(
+            MembershipRequest::parse(wrong.to_string().as_bytes()).is_err(),
+            "{field}"
+        );
+    }
+
+    let mut mixed = request.clone();
+    mixed["realm"] = request["app"].clone();
+    assert!(!validator.is_valid(&mixed));
+    assert!(MembershipRequest::parse(mixed.to_string().as_bytes()).is_err());
 }
 
 #[test]

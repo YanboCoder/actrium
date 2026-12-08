@@ -69,8 +69,7 @@ pub(crate) fn member_role(role: &str) -> Result<MemberRole, IncomingGuardError> 
 }
 
 /// Project the transport-authenticated peer context into the session
-/// protocol's channel view. The context is produced by the verified relay
-/// handshake, never reconstructed from caller-declared metadata.
+/// protocol's channel view. The transport handshake supplies the context.
 ///
 /// Hyper does not retain a separate transport negotiation digest; the policy
 /// binding captured by the same verification fills that slot so complete

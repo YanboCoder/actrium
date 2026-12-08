@@ -11,7 +11,7 @@ exclude = ["examples/*"]
 resolver = "2"
 
 [workspace.package]
-version = "0.10.7"
+version = "0.11.0"
 edition = "2024"
 license = "Apache-2.0"
 authors = ["kookyleo"]
@@ -38,7 +38,7 @@ tokio = { version = "1", default-features = false, features = [
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 
 # IndexedDB
 indexed_db_futures = "0.5"

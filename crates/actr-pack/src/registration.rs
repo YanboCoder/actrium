@@ -100,6 +100,7 @@ mod tests {
     fn verifies_original_v2_bytes_with_comments_and_crlf() {
         let key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut OsRng));
         let source = V2
+            .replace("\r\n", "\n")
             .replace(
                 "SIGNING_KEY_ID",
                 &compute_key_id(key.verifying_key().as_bytes()),

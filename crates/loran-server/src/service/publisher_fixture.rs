@@ -81,7 +81,7 @@ impl PublicDocumentFetcher for PublisherDocument {
             "profile_issued_at": (now - chrono::Duration::minutes(1)).to_rfc3339(),
             "profile_expires_at": (now + chrono::Duration::days(1)).to_rfc3339(),
         });
-        actr_protocol::realm_profile::sign_document(&mut profile, "fixture-root", &self.root);
+        actr_protocol::app_profile::sign_document(&mut profile, "fixture-root", &self.root);
         serde_json::to_vec(&json!({
             "version": 1,
             "authority": format!("actr://{DOMAIN}"),

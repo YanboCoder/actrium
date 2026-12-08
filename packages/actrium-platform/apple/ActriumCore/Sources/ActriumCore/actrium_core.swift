@@ -662,6 +662,16 @@ public convenience init(path: String) {
     }
 
 
+public static func newEncryptedSplit(path: String, publisher: GuestLocalStorage, key: Data)throws  -> GuestLocalStorage  {
+    return try  FfiConverterTypeGuestLocalStorage_lift(try rustCallWithError(FfiConverterTypeGuestLocalStorageError_lift) {
+    uniffi_actrium_core_fn_constructor_guestlocalstorage_new_encrypted_split(
+        FfiConverterString.lower(path),
+        FfiConverterTypeGuestLocalStorage_lower(publisher),
+        FfiConverterData.lower(key),$0
+    )
+})
+}
+
 public static func newSplit(path: String, publisher: GuestLocalStorage) -> GuestLocalStorage  {
     return try!  FfiConverterTypeGuestLocalStorage_lift(try! rustCall() {
     uniffi_actrium_core_fn_constructor_guestlocalstorage_new_split(
@@ -2077,6 +2087,418 @@ public func FfiConverterTypeActrUriInfo_lower(_ value: ActrUriInfo) -> RustBuffe
 }
 
 
+public struct AppProfileAcceptance {
+    public var profile: AppProfileInfo?
+    public var body: String
+    public var signingKeyId: String
+    public var baselineDocuments: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(profile: AppProfileInfo?, body: String, signingKeyId: String, baselineDocuments: [String]) {
+        self.profile = profile
+        self.body = body
+        self.signingKeyId = signingKeyId
+        self.baselineDocuments = baselineDocuments
+    }
+}
+
+#if compiler(>=6)
+extension AppProfileAcceptance: Sendable {}
+#endif
+
+
+extension AppProfileAcceptance: Equatable, Hashable {
+    public static func ==(lhs: AppProfileAcceptance, rhs: AppProfileAcceptance) -> Bool {
+        if lhs.profile != rhs.profile {
+            return false
+        }
+        if lhs.body != rhs.body {
+            return false
+        }
+        if lhs.signingKeyId != rhs.signingKeyId {
+            return false
+        }
+        if lhs.baselineDocuments != rhs.baselineDocuments {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(profile)
+        hasher.combine(body)
+        hasher.combine(signingKeyId)
+        hasher.combine(baselineDocuments)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppProfileAcceptance: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppProfileAcceptance {
+        return
+            try AppProfileAcceptance(
+                profile: FfiConverterOptionTypeAppProfileInfo.read(from: &buf),
+                body: FfiConverterString.read(from: &buf),
+                signingKeyId: FfiConverterString.read(from: &buf),
+                baselineDocuments: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AppProfileAcceptance, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeAppProfileInfo.write(value.profile, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+        FfiConverterString.write(value.signingKeyId, into: &buf)
+        FfiConverterSequenceString.write(value.baselineDocuments, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileAcceptance_lift(_ buf: RustBuffer) throws -> AppProfileAcceptance {
+    return try FfiConverterTypeAppProfileAcceptance.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileAcceptance_lower(_ value: AppProfileAcceptance) -> RustBuffer {
+    return FfiConverterTypeAppProfileAcceptance.lower(value)
+}
+
+
+public struct AppProfileInfo {
+    /**
+     * Canonical Realm name `<realm_id>@<domain>`.
+     */
+    public var realmName: String
+    public var applicationTemplateId: String
+    public var displayName: String
+    /**
+     * Always `active`; retired Realms are rejected.
+     */
+    public var status: String
+    public var sequence: UInt64
+    public var primaryPackage: String
+    public var frontPackage: String
+    public var packages: [RealmPackageInfo]
+    /**
+     * HTTPS download URL of the signed `.actr` package.
+     */
+    public var packageHref: String
+    /**
+     * Lowercase hex SHA-256 the package must match.
+     */
+    public var packageSha256: String
+    /**
+     * Actr type `publisher/program@version`.
+     */
+    public var packageType: String
+    /**
+     * Service package: deployed and verified by the Service Host.
+     */
+    public var serviceHref: String
+    public var serviceSha256: String
+    public var serviceType: String
+    /**
+     * Serial number of the signed Service Actr in realm_name.
+     * Issuer endpoint that serves Actr credentials.
+     */
+    public var issuerUrl: String
+    /**
+     * Actr Facility Provider ID; a membership client binds to it.
+     */
+    public var providerId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Canonical Realm name `<realm_id>@<domain>`.
+         */realmName: String, applicationTemplateId: String, displayName: String,
+        /**
+         * Always `active`; retired Realms are rejected.
+         */status: String, sequence: UInt64, primaryPackage: String, frontPackage: String, packages: [RealmPackageInfo],
+        /**
+         * HTTPS download URL of the signed `.actr` package.
+         */packageHref: String,
+        /**
+         * Lowercase hex SHA-256 the package must match.
+         */packageSha256: String,
+        /**
+         * Actr type `publisher/program@version`.
+         */packageType: String,
+        /**
+         * Service package: deployed and verified by the Service Host.
+         */serviceHref: String, serviceSha256: String, serviceType: String,
+        /**
+         * Serial number of the signed Service Actr in realm_name.
+         * Issuer endpoint that serves Actr credentials.
+         */issuerUrl: String,
+        /**
+         * Actr Facility Provider ID; a membership client binds to it.
+         */providerId: String) {
+        self.realmName = realmName
+        self.applicationTemplateId = applicationTemplateId
+        self.displayName = displayName
+        self.status = status
+        self.sequence = sequence
+        self.primaryPackage = primaryPackage
+        self.frontPackage = frontPackage
+        self.packages = packages
+        self.packageHref = packageHref
+        self.packageSha256 = packageSha256
+        self.packageType = packageType
+        self.serviceHref = serviceHref
+        self.serviceSha256 = serviceSha256
+        self.serviceType = serviceType
+        self.issuerUrl = issuerUrl
+        self.providerId = providerId
+    }
+}
+
+#if compiler(>=6)
+extension AppProfileInfo: Sendable {}
+#endif
+
+
+extension AppProfileInfo: Equatable, Hashable {
+    public static func ==(lhs: AppProfileInfo, rhs: AppProfileInfo) -> Bool {
+        if lhs.realmName != rhs.realmName {
+            return false
+        }
+        if lhs.applicationTemplateId != rhs.applicationTemplateId {
+            return false
+        }
+        if lhs.displayName != rhs.displayName {
+            return false
+        }
+        if lhs.status != rhs.status {
+            return false
+        }
+        if lhs.sequence != rhs.sequence {
+            return false
+        }
+        if lhs.primaryPackage != rhs.primaryPackage {
+            return false
+        }
+        if lhs.frontPackage != rhs.frontPackage {
+            return false
+        }
+        if lhs.packages != rhs.packages {
+            return false
+        }
+        if lhs.packageHref != rhs.packageHref {
+            return false
+        }
+        if lhs.packageSha256 != rhs.packageSha256 {
+            return false
+        }
+        if lhs.packageType != rhs.packageType {
+            return false
+        }
+        if lhs.serviceHref != rhs.serviceHref {
+            return false
+        }
+        if lhs.serviceSha256 != rhs.serviceSha256 {
+            return false
+        }
+        if lhs.serviceType != rhs.serviceType {
+            return false
+        }
+        if lhs.issuerUrl != rhs.issuerUrl {
+            return false
+        }
+        if lhs.providerId != rhs.providerId {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(realmName)
+        hasher.combine(applicationTemplateId)
+        hasher.combine(displayName)
+        hasher.combine(status)
+        hasher.combine(sequence)
+        hasher.combine(primaryPackage)
+        hasher.combine(frontPackage)
+        hasher.combine(packages)
+        hasher.combine(packageHref)
+        hasher.combine(packageSha256)
+        hasher.combine(packageType)
+        hasher.combine(serviceHref)
+        hasher.combine(serviceSha256)
+        hasher.combine(serviceType)
+        hasher.combine(issuerUrl)
+        hasher.combine(providerId)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppProfileInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppProfileInfo {
+        return
+            try AppProfileInfo(
+                realmName: FfiConverterString.read(from: &buf),
+                applicationTemplateId: FfiConverterString.read(from: &buf),
+                displayName: FfiConverterString.read(from: &buf),
+                status: FfiConverterString.read(from: &buf),
+                sequence: FfiConverterUInt64.read(from: &buf),
+                primaryPackage: FfiConverterString.read(from: &buf),
+                frontPackage: FfiConverterString.read(from: &buf),
+                packages: FfiConverterSequenceTypeRealmPackageInfo.read(from: &buf),
+                packageHref: FfiConverterString.read(from: &buf),
+                packageSha256: FfiConverterString.read(from: &buf),
+                packageType: FfiConverterString.read(from: &buf),
+                serviceHref: FfiConverterString.read(from: &buf),
+                serviceSha256: FfiConverterString.read(from: &buf),
+                serviceType: FfiConverterString.read(from: &buf),
+                issuerUrl: FfiConverterString.read(from: &buf),
+                providerId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AppProfileInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.realmName, into: &buf)
+        FfiConverterString.write(value.applicationTemplateId, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterString.write(value.status, into: &buf)
+        FfiConverterUInt64.write(value.sequence, into: &buf)
+        FfiConverterString.write(value.primaryPackage, into: &buf)
+        FfiConverterString.write(value.frontPackage, into: &buf)
+        FfiConverterSequenceTypeRealmPackageInfo.write(value.packages, into: &buf)
+        FfiConverterString.write(value.packageHref, into: &buf)
+        FfiConverterString.write(value.packageSha256, into: &buf)
+        FfiConverterString.write(value.packageType, into: &buf)
+        FfiConverterString.write(value.serviceHref, into: &buf)
+        FfiConverterString.write(value.serviceSha256, into: &buf)
+        FfiConverterString.write(value.serviceType, into: &buf)
+        FfiConverterString.write(value.issuerUrl, into: &buf)
+        FfiConverterString.write(value.providerId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileInfo_lift(_ buf: RustBuffer) throws -> AppProfileInfo {
+    return try FfiConverterTypeAppProfileInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileInfo_lower(_ value: AppProfileInfo) -> RustBuffer {
+    return FfiConverterTypeAppProfileInfo.lower(value)
+}
+
+
+public struct AppProfileUpdateInfo {
+    public var profile: AppProfileInfo?
+    public var stateJson: String
+    public var serviceSelectionKey: String
+    public var frontSelectionKey: String
+    public var signingKeyId: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(profile: AppProfileInfo?, stateJson: String, serviceSelectionKey: String, frontSelectionKey: String, signingKeyId: String) {
+        self.profile = profile
+        self.stateJson = stateJson
+        self.serviceSelectionKey = serviceSelectionKey
+        self.frontSelectionKey = frontSelectionKey
+        self.signingKeyId = signingKeyId
+    }
+}
+
+#if compiler(>=6)
+extension AppProfileUpdateInfo: Sendable {}
+#endif
+
+
+extension AppProfileUpdateInfo: Equatable, Hashable {
+    public static func ==(lhs: AppProfileUpdateInfo, rhs: AppProfileUpdateInfo) -> Bool {
+        if lhs.profile != rhs.profile {
+            return false
+        }
+        if lhs.stateJson != rhs.stateJson {
+            return false
+        }
+        if lhs.serviceSelectionKey != rhs.serviceSelectionKey {
+            return false
+        }
+        if lhs.frontSelectionKey != rhs.frontSelectionKey {
+            return false
+        }
+        if lhs.signingKeyId != rhs.signingKeyId {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(profile)
+        hasher.combine(stateJson)
+        hasher.combine(serviceSelectionKey)
+        hasher.combine(frontSelectionKey)
+        hasher.combine(signingKeyId)
+    }
+}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAppProfileUpdateInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AppProfileUpdateInfo {
+        return
+            try AppProfileUpdateInfo(
+                profile: FfiConverterOptionTypeAppProfileInfo.read(from: &buf),
+                stateJson: FfiConverterString.read(from: &buf),
+                serviceSelectionKey: FfiConverterString.read(from: &buf),
+                frontSelectionKey: FfiConverterString.read(from: &buf),
+                signingKeyId: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AppProfileUpdateInfo, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeAppProfileInfo.write(value.profile, into: &buf)
+        FfiConverterString.write(value.stateJson, into: &buf)
+        FfiConverterString.write(value.serviceSelectionKey, into: &buf)
+        FfiConverterString.write(value.frontSelectionKey, into: &buf)
+        FfiConverterString.write(value.signingKeyId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileUpdateInfo_lift(_ buf: RustBuffer) throws -> AppProfileUpdateInfo {
+    return try FfiConverterTypeAppProfileUpdateInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAppProfileUpdateInfo_lower(_ value: AppProfileUpdateInfo) -> RustBuffer {
+    return FfiConverterTypeAppProfileUpdateInfo.lower(value)
+}
+
+
 public struct AppSourceTypeInfo {
     public var kind: String
     public var displayName: String
@@ -2426,16 +2848,16 @@ public func FfiConverterTypeAsrSegmentInfo_lower(_ value: AsrSegmentInfo) -> Rus
  */
 public struct AuthorityDiscoveryInfo {
     /**
-     * Realms service href; Realm Profile GETs append `/<realm_id>`.
+     * Apps service href; App Profile GETs append `/<app_id>`.
      */
-    public var realmsHref: String
+    public var appsHref: String
     /**
-     * Sequence of the accepted `realm_signing_keys` member.
+     * Sequence of the accepted `app_signing_keys` member.
      */
     public var keysSequence: UInt64
     public var signingKeys: [RealmSigningKeyInfo]
     /**
-     * The accepted member serialized; pass back to `accept_realm_profile`.
+     * The accepted member serialized; pass back to `accept_app_profile`.
      */
     public var signingKeysJson: String
 
@@ -2443,15 +2865,15 @@ public struct AuthorityDiscoveryInfo {
     // declare one manually.
     public init(
         /**
-         * Realms service href; Realm Profile GETs append `/<realm_id>`.
-         */realmsHref: String,
+         * Apps service href; App Profile GETs append `/<app_id>`.
+         */appsHref: String,
         /**
-         * Sequence of the accepted `realm_signing_keys` member.
+         * Sequence of the accepted `app_signing_keys` member.
          */keysSequence: UInt64, signingKeys: [RealmSigningKeyInfo],
         /**
-         * The accepted member serialized; pass back to `accept_realm_profile`.
+         * The accepted member serialized; pass back to `accept_app_profile`.
          */signingKeysJson: String) {
-        self.realmsHref = realmsHref
+        self.appsHref = appsHref
         self.keysSequence = keysSequence
         self.signingKeys = signingKeys
         self.signingKeysJson = signingKeysJson
@@ -2465,7 +2887,7 @@ extension AuthorityDiscoveryInfo: Sendable {}
 
 extension AuthorityDiscoveryInfo: Equatable, Hashable {
     public static func ==(lhs: AuthorityDiscoveryInfo, rhs: AuthorityDiscoveryInfo) -> Bool {
-        if lhs.realmsHref != rhs.realmsHref {
+        if lhs.appsHref != rhs.appsHref {
             return false
         }
         if lhs.keysSequence != rhs.keysSequence {
@@ -2481,7 +2903,7 @@ extension AuthorityDiscoveryInfo: Equatable, Hashable {
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(realmsHref)
+        hasher.combine(appsHref)
         hasher.combine(keysSequence)
         hasher.combine(signingKeys)
         hasher.combine(signingKeysJson)
@@ -2497,7 +2919,7 @@ public struct FfiConverterTypeAuthorityDiscoveryInfo: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AuthorityDiscoveryInfo {
         return
             try AuthorityDiscoveryInfo(
-                realmsHref: FfiConverterString.read(from: &buf),
+                appsHref: FfiConverterString.read(from: &buf),
                 keysSequence: FfiConverterUInt64.read(from: &buf),
                 signingKeys: FfiConverterSequenceTypeRealmSigningKeyInfo.read(from: &buf),
                 signingKeysJson: FfiConverterString.read(from: &buf)
@@ -2505,7 +2927,7 @@ public struct FfiConverterTypeAuthorityDiscoveryInfo: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: AuthorityDiscoveryInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.realmsHref, into: &buf)
+        FfiConverterString.write(value.appsHref, into: &buf)
         FfiConverterUInt64.write(value.keysSequence, into: &buf)
         FfiConverterSequenceTypeRealmSigningKeyInfo.write(value.signingKeys, into: &buf)
         FfiConverterString.write(value.signingKeysJson, into: &buf)
@@ -5777,7 +6199,7 @@ public func FfiConverterTypeRealmAuthorityAcceptance_lower(_ value: RealmAuthori
 
 
 /**
- * A verified Realm Profile: the package target and endpoints that feed
+ * A verified App Profile: the package target and endpoints that feed
  * package acquisition.
  */
 public struct RealmDependencyInfo {
@@ -5949,410 +6371,6 @@ public func FfiConverterTypeRealmPackageInfo_lift(_ buf: RustBuffer) throws -> R
 #endif
 public func FfiConverterTypeRealmPackageInfo_lower(_ value: RealmPackageInfo) -> RustBuffer {
     return FfiConverterTypeRealmPackageInfo.lower(value)
-}
-
-
-public struct RealmProfileAcceptance {
-    public var profile: RealmProfileInfo?
-    public var body: String
-    public var signingKeyId: String
-    public var baselineDocuments: [String]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(profile: RealmProfileInfo?, body: String, signingKeyId: String, baselineDocuments: [String]) {
-        self.profile = profile
-        self.body = body
-        self.signingKeyId = signingKeyId
-        self.baselineDocuments = baselineDocuments
-    }
-}
-
-#if compiler(>=6)
-extension RealmProfileAcceptance: Sendable {}
-#endif
-
-
-extension RealmProfileAcceptance: Equatable, Hashable {
-    public static func ==(lhs: RealmProfileAcceptance, rhs: RealmProfileAcceptance) -> Bool {
-        if lhs.profile != rhs.profile {
-            return false
-        }
-        if lhs.body != rhs.body {
-            return false
-        }
-        if lhs.signingKeyId != rhs.signingKeyId {
-            return false
-        }
-        if lhs.baselineDocuments != rhs.baselineDocuments {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(profile)
-        hasher.combine(body)
-        hasher.combine(signingKeyId)
-        hasher.combine(baselineDocuments)
-    }
-}
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRealmProfileAcceptance: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RealmProfileAcceptance {
-        return
-            try RealmProfileAcceptance(
-                profile: FfiConverterOptionTypeRealmProfileInfo.read(from: &buf),
-                body: FfiConverterString.read(from: &buf),
-                signingKeyId: FfiConverterString.read(from: &buf),
-                baselineDocuments: FfiConverterSequenceString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: RealmProfileAcceptance, into buf: inout [UInt8]) {
-        FfiConverterOptionTypeRealmProfileInfo.write(value.profile, into: &buf)
-        FfiConverterString.write(value.body, into: &buf)
-        FfiConverterString.write(value.signingKeyId, into: &buf)
-        FfiConverterSequenceString.write(value.baselineDocuments, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileAcceptance_lift(_ buf: RustBuffer) throws -> RealmProfileAcceptance {
-    return try FfiConverterTypeRealmProfileAcceptance.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileAcceptance_lower(_ value: RealmProfileAcceptance) -> RustBuffer {
-    return FfiConverterTypeRealmProfileAcceptance.lower(value)
-}
-
-
-public struct RealmProfileInfo {
-    /**
-     * Canonical Realm name `<realm_id>@<domain>`.
-     */
-    public var realmName: String
-    public var displayName: String
-    /**
-     * Always `active`; retired Realms are rejected.
-     */
-    public var status: String
-    public var sequence: UInt64
-    public var primaryPackage: String
-    public var frontPackage: String
-    public var packages: [RealmPackageInfo]
-    /**
-     * HTTPS download URL of the signed `.actr` package.
-     */
-    public var packageHref: String
-    /**
-     * Lowercase hex SHA-256 the package must match.
-     */
-    public var packageSha256: String
-    /**
-     * Actr type `publisher/program@version`.
-     */
-    public var packageType: String
-    /**
-     * Service package: deployed and verified by the Service Host.
-     */
-    public var serviceHref: String
-    public var serviceSha256: String
-    public var serviceType: String
-    /**
-     * Serial number of the signed Service Actr in realm_name.
-     * Issuer endpoint that serves Actr credentials.
-     */
-    public var issuerUrl: String
-    /**
-     * Actr Facility Provider ID; a membership client binds to it.
-     */
-    public var providerId: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Canonical Realm name `<realm_id>@<domain>`.
-         */realmName: String, displayName: String,
-        /**
-         * Always `active`; retired Realms are rejected.
-         */status: String, sequence: UInt64, primaryPackage: String, frontPackage: String, packages: [RealmPackageInfo],
-        /**
-         * HTTPS download URL of the signed `.actr` package.
-         */packageHref: String,
-        /**
-         * Lowercase hex SHA-256 the package must match.
-         */packageSha256: String,
-        /**
-         * Actr type `publisher/program@version`.
-         */packageType: String,
-        /**
-         * Service package: deployed and verified by the Service Host.
-         */serviceHref: String, serviceSha256: String, serviceType: String,
-        /**
-         * Serial number of the signed Service Actr in realm_name.
-         * Issuer endpoint that serves Actr credentials.
-         */issuerUrl: String,
-        /**
-         * Actr Facility Provider ID; a membership client binds to it.
-         */providerId: String) {
-        self.realmName = realmName
-        self.displayName = displayName
-        self.status = status
-        self.sequence = sequence
-        self.primaryPackage = primaryPackage
-        self.frontPackage = frontPackage
-        self.packages = packages
-        self.packageHref = packageHref
-        self.packageSha256 = packageSha256
-        self.packageType = packageType
-        self.serviceHref = serviceHref
-        self.serviceSha256 = serviceSha256
-        self.serviceType = serviceType
-        self.issuerUrl = issuerUrl
-        self.providerId = providerId
-    }
-}
-
-#if compiler(>=6)
-extension RealmProfileInfo: Sendable {}
-#endif
-
-
-extension RealmProfileInfo: Equatable, Hashable {
-    public static func ==(lhs: RealmProfileInfo, rhs: RealmProfileInfo) -> Bool {
-        if lhs.realmName != rhs.realmName {
-            return false
-        }
-        if lhs.displayName != rhs.displayName {
-            return false
-        }
-        if lhs.status != rhs.status {
-            return false
-        }
-        if lhs.sequence != rhs.sequence {
-            return false
-        }
-        if lhs.primaryPackage != rhs.primaryPackage {
-            return false
-        }
-        if lhs.frontPackage != rhs.frontPackage {
-            return false
-        }
-        if lhs.packages != rhs.packages {
-            return false
-        }
-        if lhs.packageHref != rhs.packageHref {
-            return false
-        }
-        if lhs.packageSha256 != rhs.packageSha256 {
-            return false
-        }
-        if lhs.packageType != rhs.packageType {
-            return false
-        }
-        if lhs.serviceHref != rhs.serviceHref {
-            return false
-        }
-        if lhs.serviceSha256 != rhs.serviceSha256 {
-            return false
-        }
-        if lhs.serviceType != rhs.serviceType {
-            return false
-        }
-        if lhs.issuerUrl != rhs.issuerUrl {
-            return false
-        }
-        if lhs.providerId != rhs.providerId {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(realmName)
-        hasher.combine(displayName)
-        hasher.combine(status)
-        hasher.combine(sequence)
-        hasher.combine(primaryPackage)
-        hasher.combine(frontPackage)
-        hasher.combine(packages)
-        hasher.combine(packageHref)
-        hasher.combine(packageSha256)
-        hasher.combine(packageType)
-        hasher.combine(serviceHref)
-        hasher.combine(serviceSha256)
-        hasher.combine(serviceType)
-        hasher.combine(issuerUrl)
-        hasher.combine(providerId)
-    }
-}
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRealmProfileInfo: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RealmProfileInfo {
-        return
-            try RealmProfileInfo(
-                realmName: FfiConverterString.read(from: &buf),
-                displayName: FfiConverterString.read(from: &buf),
-                status: FfiConverterString.read(from: &buf),
-                sequence: FfiConverterUInt64.read(from: &buf),
-                primaryPackage: FfiConverterString.read(from: &buf),
-                frontPackage: FfiConverterString.read(from: &buf),
-                packages: FfiConverterSequenceTypeRealmPackageInfo.read(from: &buf),
-                packageHref: FfiConverterString.read(from: &buf),
-                packageSha256: FfiConverterString.read(from: &buf),
-                packageType: FfiConverterString.read(from: &buf),
-                serviceHref: FfiConverterString.read(from: &buf),
-                serviceSha256: FfiConverterString.read(from: &buf),
-                serviceType: FfiConverterString.read(from: &buf),
-                issuerUrl: FfiConverterString.read(from: &buf),
-                providerId: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: RealmProfileInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.realmName, into: &buf)
-        FfiConverterString.write(value.displayName, into: &buf)
-        FfiConverterString.write(value.status, into: &buf)
-        FfiConverterUInt64.write(value.sequence, into: &buf)
-        FfiConverterString.write(value.primaryPackage, into: &buf)
-        FfiConverterString.write(value.frontPackage, into: &buf)
-        FfiConverterSequenceTypeRealmPackageInfo.write(value.packages, into: &buf)
-        FfiConverterString.write(value.packageHref, into: &buf)
-        FfiConverterString.write(value.packageSha256, into: &buf)
-        FfiConverterString.write(value.packageType, into: &buf)
-        FfiConverterString.write(value.serviceHref, into: &buf)
-        FfiConverterString.write(value.serviceSha256, into: &buf)
-        FfiConverterString.write(value.serviceType, into: &buf)
-        FfiConverterString.write(value.issuerUrl, into: &buf)
-        FfiConverterString.write(value.providerId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileInfo_lift(_ buf: RustBuffer) throws -> RealmProfileInfo {
-    return try FfiConverterTypeRealmProfileInfo.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileInfo_lower(_ value: RealmProfileInfo) -> RustBuffer {
-    return FfiConverterTypeRealmProfileInfo.lower(value)
-}
-
-
-public struct RealmProfileUpdateInfo {
-    public var profile: RealmProfileInfo?
-    public var stateJson: String
-    public var serviceSelectionKey: String
-    public var frontSelectionKey: String
-    public var signingKeyId: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(profile: RealmProfileInfo?, stateJson: String, serviceSelectionKey: String, frontSelectionKey: String, signingKeyId: String) {
-        self.profile = profile
-        self.stateJson = stateJson
-        self.serviceSelectionKey = serviceSelectionKey
-        self.frontSelectionKey = frontSelectionKey
-        self.signingKeyId = signingKeyId
-    }
-}
-
-#if compiler(>=6)
-extension RealmProfileUpdateInfo: Sendable {}
-#endif
-
-
-extension RealmProfileUpdateInfo: Equatable, Hashable {
-    public static func ==(lhs: RealmProfileUpdateInfo, rhs: RealmProfileUpdateInfo) -> Bool {
-        if lhs.profile != rhs.profile {
-            return false
-        }
-        if lhs.stateJson != rhs.stateJson {
-            return false
-        }
-        if lhs.serviceSelectionKey != rhs.serviceSelectionKey {
-            return false
-        }
-        if lhs.frontSelectionKey != rhs.frontSelectionKey {
-            return false
-        }
-        if lhs.signingKeyId != rhs.signingKeyId {
-            return false
-        }
-        return true
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(profile)
-        hasher.combine(stateJson)
-        hasher.combine(serviceSelectionKey)
-        hasher.combine(frontSelectionKey)
-        hasher.combine(signingKeyId)
-    }
-}
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeRealmProfileUpdateInfo: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RealmProfileUpdateInfo {
-        return
-            try RealmProfileUpdateInfo(
-                profile: FfiConverterOptionTypeRealmProfileInfo.read(from: &buf),
-                stateJson: FfiConverterString.read(from: &buf),
-                serviceSelectionKey: FfiConverterString.read(from: &buf),
-                frontSelectionKey: FfiConverterString.read(from: &buf),
-                signingKeyId: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: RealmProfileUpdateInfo, into buf: inout [UInt8]) {
-        FfiConverterOptionTypeRealmProfileInfo.write(value.profile, into: &buf)
-        FfiConverterString.write(value.stateJson, into: &buf)
-        FfiConverterString.write(value.serviceSelectionKey, into: &buf)
-        FfiConverterString.write(value.frontSelectionKey, into: &buf)
-        FfiConverterString.write(value.signingKeyId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileUpdateInfo_lift(_ buf: RustBuffer) throws -> RealmProfileUpdateInfo {
-    return try FfiConverterTypeRealmProfileUpdateInfo.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeRealmProfileUpdateInfo_lower(_ value: RealmProfileUpdateInfo) -> RustBuffer {
-    return FfiConverterTypeRealmProfileUpdateInfo.lower(value)
 }
 
 
@@ -8074,7 +8092,7 @@ public enum CoreError: Swift.Error {
 
     case AuthorityDescriptorInvalid(message: String)
 
-    case RealmProfileInvalid(message: String)
+    case AppProfileInvalid(message: String)
 
     case RealmRetired(message: String)
 
@@ -8150,7 +8168,7 @@ public struct FfiConverterTypeCoreError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
 
-        case 15: return .RealmProfileInvalid(
+        case 15: return .AppProfileInvalid(
             message: try FfiConverterString.read(from: &buf)
         )
 
@@ -8197,7 +8215,7 @@ public struct FfiConverterTypeCoreError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(13))
         case .AuthorityDescriptorInvalid(_ /* message is ignored*/):
             writeInt(&buf, Int32(14))
-        case .RealmProfileInvalid(_ /* message is ignored*/):
+        case .AppProfileInvalid(_ /* message is ignored*/):
             writeInt(&buf, Int32(15))
         case .RealmRetired(_ /* message is ignored*/):
             writeInt(&buf, Int32(16))
@@ -8262,6 +8280,10 @@ public enum GuestLocalStorageError: Swift.Error {
 
     case ExpiredBeforeStart(message: String)
 
+    case EncryptionUnavailable(message: String)
+
+    case DatabaseUnlockFailed(message: String)
+
 }
 
 
@@ -8318,6 +8340,14 @@ public struct FfiConverterTypeGuestLocalStorageError: FfiConverterRustBuffer {
             message: try FfiConverterString.read(from: &buf)
         )
 
+        case 11: return .EncryptionUnavailable(
+            message: try FfiConverterString.read(from: &buf)
+        )
+
+        case 12: return .DatabaseUnlockFailed(
+            message: try FfiConverterString.read(from: &buf)
+        )
+
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8349,6 +8379,10 @@ public struct FfiConverterTypeGuestLocalStorageError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(9))
         case .ExpiredBeforeStart(_ /* message is ignored*/):
             writeInt(&buf, Int32(10))
+        case .EncryptionUnavailable(_ /* message is ignored*/):
+            writeInt(&buf, Int32(11))
+        case .DatabaseUnlockFailed(_ /* message is ignored*/):
+            writeInt(&buf, Int32(12))
 
 
         }
@@ -8712,6 +8746,54 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAppProfileAcceptance: FfiConverterRustBuffer {
+    typealias SwiftType = AppProfileAcceptance?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAppProfileAcceptance.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAppProfileAcceptance.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAppProfileInfo: FfiConverterRustBuffer {
+    typealias SwiftType = AppProfileInfo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAppProfileInfo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAppProfileInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCoreInstalledAppInfo: FfiConverterRustBuffer {
     typealias SwiftType = CoreInstalledAppInfo?
 
@@ -8776,54 +8858,6 @@ fileprivate struct FfiConverterOptionTypePackageIntegrityPlanInfo: FfiConverterR
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePackageIntegrityPlanInfo.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeRealmProfileAcceptance: FfiConverterRustBuffer {
-    typealias SwiftType = RealmProfileAcceptance?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeRealmProfileAcceptance.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeRealmProfileAcceptance.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeRealmProfileInfo: FfiConverterRustBuffer {
-    typealias SwiftType = RealmProfileInfo?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeRealmProfileInfo.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeRealmProfileInfo.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -9301,6 +9335,45 @@ fileprivate struct FfiConverterSequenceTypeRuntimeTabInfo: FfiConverterRustBuffe
     }
 }
 /**
+ * Validate an App Profile response for `realm_name` and extract the
+ * package target.
+ *
+ * `body` is the raw JSON text as received; `signing_keys_json` is the
+ * `signingKeysJson` output of `accept_authority_descriptor`. Retired
+ * Realms are rejected.
+ */
+public func acceptAppProfile(body: String, realmName: String, signingKeysJson: String)throws  -> AppProfileInfo  {
+    return try  FfiConverterTypeAppProfileInfo_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+    uniffi_actrium_core_fn_func_accept_app_profile(
+        FfiConverterString.lower(body),
+        FfiConverterString.lower(realmName),
+        FfiConverterString.lower(signingKeysJson),$0
+    )
+})
+}
+public func acceptAppProfileSuccessor(body: String, realmName: String, signingKeysJson: String, previousDocuments: [String])throws  -> AppProfileAcceptance  {
+    return try  FfiConverterTypeAppProfileAcceptance_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+    uniffi_actrium_core_fn_func_accept_app_profile_successor(
+        FfiConverterString.lower(body),
+        FfiConverterString.lower(realmName),
+        FfiConverterString.lower(signingKeysJson),
+        FfiConverterSequenceString.lower(previousDocuments),$0
+    )
+})
+}
+public func acceptAppProfileUpdate(body: String, realmName: String, signingKeysJson: String, previousStateJson: String?, authorityPinsJson: String?, installedProfileJson: String?)throws  -> AppProfileUpdateInfo  {
+    return try  FfiConverterTypeAppProfileUpdateInfo_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+    uniffi_actrium_core_fn_func_accept_app_profile_update(
+        FfiConverterString.lower(body),
+        FfiConverterString.lower(realmName),
+        FfiConverterString.lower(signingKeysJson),
+        FfiConverterOptionString.lower(previousStateJson),
+        FfiConverterOptionString.lower(authorityPinsJson),
+        FfiConverterOptionString.lower(installedProfileJson),$0
+    )
+})
+}
+/**
  * Validate an authority descriptor response for `domain` and extract
  * the trusted realm signing keys plus the realms service href.
  *
@@ -9344,45 +9417,6 @@ public func acceptRealmPackagePublisher(body: String, domain: String, previousPi
         FfiConverterString.lower(body),
         FfiConverterString.lower(domain),
         FfiConverterOptionString.lower(previousPinsJson),$0
-    )
-})
-}
-/**
- * Validate a Realm Profile response for `realm_name` and extract the
- * package target.
- *
- * `body` is the raw JSON text as received; `signing_keys_json` is the
- * `signingKeysJson` output of `accept_authority_descriptor`. Retired
- * Realms are rejected.
- */
-public func acceptRealmProfile(body: String, realmName: String, signingKeysJson: String)throws  -> RealmProfileInfo  {
-    return try  FfiConverterTypeRealmProfileInfo_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-    uniffi_actrium_core_fn_func_accept_realm_profile(
-        FfiConverterString.lower(body),
-        FfiConverterString.lower(realmName),
-        FfiConverterString.lower(signingKeysJson),$0
-    )
-})
-}
-public func acceptRealmProfileSuccessor(body: String, realmName: String, signingKeysJson: String, previousDocuments: [String])throws  -> RealmProfileAcceptance  {
-    return try  FfiConverterTypeRealmProfileAcceptance_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-    uniffi_actrium_core_fn_func_accept_realm_profile_successor(
-        FfiConverterString.lower(body),
-        FfiConverterString.lower(realmName),
-        FfiConverterString.lower(signingKeysJson),
-        FfiConverterSequenceString.lower(previousDocuments),$0
-    )
-})
-}
-public func acceptRealmProfileUpdate(body: String, realmName: String, signingKeysJson: String, previousStateJson: String?, authorityPinsJson: String?, installedProfileJson: String?)throws  -> RealmProfileUpdateInfo  {
-    return try  FfiConverterTypeRealmProfileUpdateInfo_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-    uniffi_actrium_core_fn_func_accept_realm_profile_update(
-        FfiConverterString.lower(body),
-        FfiConverterString.lower(realmName),
-        FfiConverterString.lower(signingKeysJson),
-        FfiConverterOptionString.lower(previousStateJson),
-        FfiConverterOptionString.lower(authorityPinsJson),
-        FfiConverterOptionString.lower(installedProfileJson),$0
     )
 })
 }
@@ -11360,9 +11394,9 @@ public func postProcessZhAsrSegments(text: String, segments: [AsrSegmentInfo]) -
     )
 })
 }
-public func recoverRealmProfileBaseline(realmName: String, signingKeysJson: String, previousDocuments: [String])throws  -> RealmProfileAcceptance?  {
-    return try  FfiConverterOptionTypeRealmProfileAcceptance.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-    uniffi_actrium_core_fn_func_recover_realm_profile_baseline(
+public func recoverAppProfileBaseline(realmName: String, signingKeysJson: String, previousDocuments: [String])throws  -> AppProfileAcceptance?  {
+    return try  FfiConverterOptionTypeAppProfileAcceptance.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+    uniffi_actrium_core_fn_func_recover_app_profile_baseline(
         FfiConverterString.lower(realmName),
         FfiConverterString.lower(signingKeysJson),
         FfiConverterSequenceString.lower(previousDocuments),$0
@@ -11894,23 +11928,23 @@ public func verifyActrPackage(archive: Data, trustedPublicKey: Data)throws  -> V
     )
 })
 }
-public func verifyLocalRealmFrontPackage(archive: Data, trustedPublicKey: Data, profile: RealmProfileInfo, serviceArchive: Data, servicePublicKeys: [Data])throws  -> VerifiedLocalRealmFrontInfo  {
+public func verifyLocalRealmFrontPackage(archive: Data, trustedPublicKey: Data, profile: AppProfileInfo, serviceArchive: Data, servicePublicKeys: [Data])throws  -> VerifiedLocalRealmFrontInfo  {
     return try  FfiConverterTypeVerifiedLocalRealmFrontInfo_lift(try rustCallWithError(FfiConverterTypeActrPackageVerificationError_lift) {
     uniffi_actrium_core_fn_func_verify_local_realm_front_package(
         FfiConverterData.lower(archive),
         FfiConverterData.lower(trustedPublicKey),
-        FfiConverterTypeRealmProfileInfo_lower(profile),
+        FfiConverterTypeAppProfileInfo_lower(profile),
         FfiConverterData.lower(serviceArchive),
         FfiConverterSequenceData.lower(servicePublicKeys),$0
     )
 })
 }
-public func verifyRealmFrontPackage(archive: Data, trustedPublicKey: Data, profile: RealmProfileInfo)throws  -> VerifiedActrPackageInfo  {
+public func verifyRealmFrontPackage(archive: Data, trustedPublicKey: Data, profile: AppProfileInfo)throws  -> VerifiedActrPackageInfo  {
     return try  FfiConverterTypeVerifiedActrPackageInfo_lift(try rustCallWithError(FfiConverterTypeActrPackageVerificationError_lift) {
     uniffi_actrium_core_fn_func_verify_realm_front_package(
         FfiConverterData.lower(archive),
         FfiConverterData.lower(trustedPublicKey),
-        FfiConverterTypeRealmProfileInfo_lower(profile),$0
+        FfiConverterTypeAppProfileInfo_lower(profile),$0
     )
 })
 }
@@ -11938,6 +11972,15 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_actrium_core_checksum_func_accept_app_profile() != 37022) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_actrium_core_checksum_func_accept_app_profile_successor() != 33720) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_actrium_core_checksum_func_accept_app_profile_update() != 15561) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_actrium_core_checksum_func_accept_authority_descriptor() != 22442) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11948,15 +11991,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_accept_realm_package_publisher() != 23909) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_actrium_core_checksum_func_accept_realm_profile() != 6481) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_actrium_core_checksum_func_accept_realm_profile_successor() != 18494) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_actrium_core_checksum_func_accept_realm_profile_update() != 40113) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_active_tab_from_row() != 51323) {
@@ -12535,7 +12569,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_actrium_core_checksum_func_post_process_zh_asr_segments() != 19640) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_actrium_core_checksum_func_recover_realm_profile_baseline() != 29223) {
+    if (uniffi_actrium_core_checksum_func_recover_app_profile_baseline() != 13085) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_relative_path_from() != 43173) {
@@ -12742,10 +12776,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_actrium_core_checksum_func_verify_actr_package() != 49733) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_actrium_core_checksum_func_verify_local_realm_front_package() != 36653) {
+    if (uniffi_actrium_core_checksum_func_verify_local_realm_front_package() != 21073) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_actrium_core_checksum_func_verify_realm_front_package() != 30025) {
+    if (uniffi_actrium_core_checksum_func_verify_realm_front_package() != 63892) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_verify_realm_package_publisher() != 59675) {
@@ -12791,6 +12825,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_constructor_guestlocalstorage_new() != 18051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_actrium_core_checksum_constructor_guestlocalstorage_new_encrypted_split() != 31397) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_constructor_guestlocalstorage_new_split() != 32500) {

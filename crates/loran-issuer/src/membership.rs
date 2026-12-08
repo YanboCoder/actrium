@@ -19,12 +19,12 @@ use axum::{
 use chrono::Utc;
 use platform::realm::membership::{self, Code, MembershipError, Signer};
 use platform::realm::{
-    MembershipMode, Realm, RealmError, RealmPackageReleaseRecord, RealmProfileRecord,
+    AppPackageReleaseRecord, AppProfileRecord, MembershipMode, Realm, RealmError,
 };
 use serde_json::{Value, json};
 
+use crate::app_profile::{ProfileChange, ProfileError};
 use crate::handlers::{IssuerState, expected_provider_id};
-use crate::realm_profile::{ProfileChange, ProfileError};
 
 fn fail<T>(code: Code, message: impl Into<String>) -> Result<T, MembershipError> {
     Err(MembershipError::new(code, message))
@@ -232,7 +232,7 @@ async fn join(
 }
 
 /// `update_realm`: the owner updates or retires a Realm under this Actr Facility
-/// Provider's domain, whose Realm Profile Loran signs. The ownership is
+/// Provider's domain, whose App Profile Loran signs. The ownership is
 /// checked again where the signed Profile is stored.
 async fn update_realm(
     state: &IssuerState,
@@ -274,7 +274,7 @@ async fn update_realm(
             );
         }
         let realm = &signer.realm;
-        if let Some(receipt) = RealmPackageReleaseRecord::get(realm, update, selection).await? {
+        if let Some(receipt) = AppPackageReleaseRecord::get(realm, update, selection).await? {
             return Ok(receipt.reply(realm, update)?);
         }
         let issued = profiles
@@ -293,7 +293,7 @@ async fn update_realm(
             match error {
                 ProfileError::Realm(RealmError::Conflict(message)) => {
                     if let Some(receipt) =
-                        RealmPackageReleaseRecord::get(realm, update, selection).await?
+                        AppPackageReleaseRecord::get(realm, update, selection).await?
                     {
                         return Ok(receipt.reply(realm, update)?);
                     }
@@ -304,7 +304,7 @@ async fn update_realm(
                 error => return fail(Code::Unavailable, error.to_string()),
             }
         }
-        let Some(receipt) = RealmPackageReleaseRecord::get(realm, update, selection).await? else {
+        let Some(receipt) = AppPackageReleaseRecord::get(realm, update, selection).await? else {
             return fail(Code::Unavailable, "package release receipt missing");
         };
         platform::recording::info!(
@@ -359,7 +359,7 @@ async fn update_realm(
             }
             error => MembershipError::new(Code::Unavailable, error.to_string()),
         })?;
-    let sequence = RealmProfileRecord::get(&signer.realm)
+    let sequence = AppProfileRecord::get(&signer.realm)
         .await?
         .map_or(0, |record| record.sequence);
     Ok(json!({ "realm": signer.realm, "sequence": sequence }))

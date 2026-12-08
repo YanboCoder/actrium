@@ -11,7 +11,7 @@ credential.
 
 ## 1. Scope and model
 
-Realms and Realm Profiles are defined in [Actr Realm Profile](realm-profile.md).
+Realms and App Profiles are defined in [Actr App Profile](app-profile.md).
 This document applies only to Realms under DNS domains; a local Realm has no
 members and no invites.
 
@@ -58,7 +58,7 @@ An invite is a JSON object:
   "schema": "actr.realm-invite/v1",
   "realm": "k7m2q9xh@acme.com",
   "secret": "<base64url, 43 characters>",
-  "profile": { "...": "optional embedded Realm Profile" }
+  "profile": { "...": "optional embedded App Profile" }
 }
 ```
 
@@ -68,9 +68,9 @@ JSON's UTF-8 bytes, suitable for a message, an email, a QR code or a file.
 - Invites travel only out of band. An invite **MUST NOT** appear in an
   `actr://` URI, in the https form of a Realm link, or in a query or
   fragment.
-- An embedded `profile` is verified per Realm Profile section 5, exactly like
-  one fetched over HTTPS, and its `realm.name` **MUST** equal `realm`; the Actr
-  Host still **SHOULD** refresh it from the `realms` location.
+- An embedded `profile` is verified per App Profile section 5, exactly like
+  one fetched over HTTPS, and its `app.name` **MUST** equal `realm`; the Actr
+  Host still **SHOULD** refresh it from the `apps` location.
 - Whoever holds an invite can redeem it, so the recipient **SHOULD** redeem it
   promptly; the issuer can revoke it before then.
 
@@ -78,13 +78,14 @@ JSON's UTF-8 bytes, suitable for a message, an email, a QR code or a file.
 
 An Actr Host sends membership requests as HTTPS `POST <issuer.url>/membership`
 (protocol `actr-realm-membership/1`), with `issuer.url` taken from the Realm's
-accepted Realm Profile. The body is the Actr management envelope of
-[Actr Realm Profile](realm-profile.md) section 8: `op`, `realm`,
-`provider_id`, `nonce`, `issued_at`, `expires_at` and the operation's fields,
-signed with a Realm client key whose `key_id` is `signature.key_id`. The
-envelope's canonicalization, validity window (at most five minutes),
-`provider_id` binding and nonce rules are unchanged; membership requests carry
-no `requester`.
+accepted App Profile. The signed JSON contains `op`, `app`, `provider_id`,
+`nonce`, `issued_at`, `expires_at` and the operation's fields. The required
+`app` is the application's full Realm name (`<realm_id>@<domain>`). The
+issuer **MUST** reject a request containing a top-level `realm` field.
+`signature.key_id` identifies the Realm client key that signed the request.
+The canonicalization, maximum five-minute validity window, `provider_id`
+binding and nonce rules follow [Actr App Profile](app-profile.md) section 8.
+Membership requests carry no `requester`.
 
 | `op` | Fields | Who may send it | Effect |
 | --- | --- | --- | --- |
@@ -97,9 +98,9 @@ no `requester`.
 | `set_role` | `member_id`, `role` (`editor`/`viewer`) | The owner (not for itself) | Changes only the role |
 | `transfer_owner` | `member_id`, optional `previous_owner_role` (default `editor`) | The owner | Atomically hands ownership to another active member that has at least one unrevoked client key; the previous owner takes the given role |
 | `leave` | none | A member other than the owner | Removes itself, with the effect of `remove_member` |
-| `update_realm` | optional complete selection (`primary_package`, `front_package` and `packages`), `display_name`, or `status: "retired"` | Owner of a Realm under the AFP domain | The AFP validates and signs a higher-sequence Profile and returns `{realm, sequence}` (Realm Profile Sections 7.2 and 7.4). |
+| `update_realm` | optional complete selection (`primary_package`, `front_package` and `packages`), `display_name`, or `status: "retired"` | Owner of a Realm under the AFP domain | The AFP validates and signs a higher-sequence Profile and returns `{realm, sequence}` (App Profile Sections 7.2 and 7.4). |
 
-After a selection update, the caller verifies the signed Profile and compares both selectors and the complete map with its request. See [Realm Profile Section 7.2](realm-profile.md#72-updates).
+After a selection update, the caller verifies the signed Profile and compares both selectors and the complete map with its request. See [App Profile Section 7.2](app-profile.md#72-updates).
 
 In a `join` request, `signature.key_id` **MUST** equal the `key_id` computed
 from `public_key`; the signature is the proof of possession. For every other
@@ -185,7 +186,7 @@ new owner invite invalidates the Realm's earlier unused owner invites.
 - **Other Realms.** When the Realm signing key holder first activates a Realm
   with `publish_profile`, the response carries an `owner_invite` (text form)
   once; afterwards the holder issues new ones with `reissue_owner_invite`
-  (Realm Profile section 8) to recover when the owner has lost all its
+  (App Profile section 8) to recover when the owner has lost all its
   clients.
 - **Realms under the Actr Facility Provider's domain.** In version 1 only the Actr Facility
   Provider's operator creates them and receives the owner invite at creation,
@@ -334,7 +335,7 @@ v2 reissue clears any previous legacy target atomically with its response.
   refuse to load a key file that other local users can read.
 - The holder of the Realm signing key and the operator can recover ownership
   through owner invites, so they sit inside the Realm's trust boundary, which
-  is consistent with their existing power to sign Realm Profiles or suspend the
+  is consistent with their existing power to sign App Profiles or suspend the
   Realm (the Actr Facility Provider also holds the Realm issuer key).
 - Owner recovery revokes all of the owner's previous client keys and the unused
   invites they issued, so a stolen owner key cannot keep fighting the
@@ -355,7 +356,7 @@ v2 reissue clears any previous legacy target atomically with its response.
 
 ## 9. References
 
-- [Actr Realm Profile](realm-profile.md)
+- [Actr App Profile](app-profile.md)
 - [Actr URI](uri.md)
 - [RFC 3339: Date and Time on the Internet: Timestamps](https://www.rfc-editor.org/rfc/rfc3339.html)
 - [RFC 4648: The Base16, Base32, and Base64 Data Encodings](https://www.rfc-editor.org/rfc/rfc4648.html)

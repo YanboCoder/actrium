@@ -419,7 +419,7 @@ impl ServiceManager {
             .map(super::publisher_fixture::configure)
             .transpose()?;
 
-        // As Actr Facility Provider for its own domain, Loran signs Realm Profiles and
+        // As Actr Facility Provider for its own domain, Loran signs App Profiles and
         // refreshes those of other domains in the background.
         let realm_profiles = crate::service::http::build_realm_profiles(&self.config).await?;
         if let Some(profiles) = &realm_profiles {
@@ -458,7 +458,7 @@ impl ServiceManager {
         // Public authority bootstrap is an instance-level concern. It stays
         // separate from the individual signaling, identity, and package roles
         // even when Loran serves them from the same process.
-        // `update_realm` membership requests sign Realm Profiles too.
+        // `update_realm` membership requests sign App Profiles too.
         let membership_profiles = realm_profiles.clone();
         app = app.merge(
             crate::service::http::build_authority_router(&self.config, realm_profiles).await?,

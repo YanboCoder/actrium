@@ -83,9 +83,7 @@ pub struct MockState {
     pub disconnection_count: Arc<AtomicU32>,
     pub received_messages: Mutex<Vec<SignalingEnvelope>>,
     pub relay_enrollment_unavailable: AtomicBool,
-    /// When enabled, relay enrollment also mints an Actr channel certificate
-    /// so peers establish verified ActrChannelSessions instead of legacy.
-    pub actr_certificates_enabled: AtomicBool,
+    actr_channel_certificate_ttl: AtomicU64,
 }
 
 impl MockState {
@@ -122,8 +120,18 @@ impl MockState {
             disconnection_count: Arc::new(AtomicU32::new(0)),
             received_messages: Mutex::new(Vec::new()),
             relay_enrollment_unavailable: AtomicBool::new(false),
-            actr_certificates_enabled: AtomicBool::new(false),
+            actr_channel_certificate_ttl: AtomicU64::new(actr_relay_security::CERTIFICATE_TTL),
         }
+    }
+
+    pub fn actr_channel_certificate_ttl(&self) -> u64 {
+        self.actr_channel_certificate_ttl
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn set_actr_channel_certificate_ttl(&self, seconds: u64) {
+        self.actr_channel_certificate_ttl
+            .store(seconds, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn issuer_signing_key(&self) -> &SigningKey {

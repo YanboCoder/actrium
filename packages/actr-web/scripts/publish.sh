@@ -69,6 +69,7 @@ PACKAGES=(
 
 cd "$WEB_ROOT"
 
+package_versions=()
 for package in "${PACKAGES[@]}"; do
   path="${package%%:*}"
   expected_name="${package##*:}"
@@ -84,6 +85,7 @@ for package in "${PACKAGES[@]}"; do
     echo "Expected $expected_name version $expected_version, got $actual_version" >&2
     exit 1
   fi
+  package_versions+=("$actual_version")
 done
 
 if [ "$skip_build" -eq 0 ]; then
@@ -101,9 +103,31 @@ if [ "$dry_run" -eq 1 ]; then
   publish_args+=(--dry-run)
 fi
 
-for package in "${PACKAGES[@]}"; do
+for index in "${!PACKAGES[@]}"; do
+  package="${PACKAGES[$index]}"
   path="${package%%:*}"
   expected_name="${package##*:}"
+  if [ "$dry_run" -eq 0 ]; then
+    spec="${expected_name}@${package_versions[$index]}"
+    if npm view "$spec" version --json --prefer-online >"$pack_dir/view.json" 2>"$pack_dir/view.err"; then
+      echo "$spec already exists; skipping"
+      continue
+    fi
+    # Only a missing version permits an upload. Fail on other registry errors.
+    if ! node -e '
+      const fs = require("node:fs");
+      try {
+        const result = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+        if (result.error?.code === "E404") process.exit(0);
+      } catch {}
+      process.exit(1);
+    ' "$pack_dir/view.json"; then
+      echo "Could not check registry visibility for $spec" >&2
+      cat "$pack_dir/view.err" >&2
+      exit 1
+    fi
+  fi
+
   echo "Packing $expected_name from $path"
   pack_output="$(cd "$path" && pnpm pack --pack-destination "$pack_dir" --json)"
   tarball="$(node -e '

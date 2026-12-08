@@ -21,7 +21,7 @@ fn test_template_context() {
 }
 
 #[test]
-fn rust_app_template_uses_the_workspace_upstream_overrides() {
+fn rust_app_template_has_no_workspace_overrides() {
     let temp_dir = TempDir::new().unwrap();
     let template = ProjectTemplate::new(ProjectTemplateName::Echo, SupportedLanguage::Rust);
     let context = TemplateContext::new("demo", "ws://localhost:8080", "acme", "echo", false);
@@ -30,21 +30,10 @@ fn rust_app_template_uses_the_workspace_upstream_overrides() {
     let generated: toml::Value =
         toml::from_str(&std::fs::read_to_string(temp_dir.path().join("Cargo.toml")).unwrap())
             .unwrap();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
-    let workspace: toml::Value = toml::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
-    assert!(generated.get("workspace").is_some());
-    let overrides = &generated["patch"]["crates-io"];
-    assert!(overrides.get("sqlx").is_none());
-    let dependencies = &workspace["workspace"]["dependencies"];
-    for (package, dependency) in [
-        ("webrtc", "webrtc"),
-        ("rtc", "rtc"),
-        ("rtc-turn", "rtc"),
-        ("rtc-rtp", "rtc-rtp"),
-    ] {
-        assert_eq!(overrides[package]["git"], dependencies[dependency]["git"]);
-        assert_eq!(overrides[package]["rev"], dependencies[dependency]["rev"]);
-    }
+    // Published RTC crates need no consumer overrides, so the app can join an
+    // existing workspace like the service template.
+    assert!(generated.get("workspace").is_none());
+    assert!(generated.get("patch").is_none());
 }
 
 #[test]

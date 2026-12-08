@@ -306,13 +306,13 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
     let mut roots = serde_json::json!({ "sequence": 1, "keys": [{
         "id": "root", "algorithm": "Ed25519", "status": "active", "public_key": root_public,
     }] });
-    actr_protocol::realm_profile::sign_document(&mut roots, "root", &root);
+    actr_protocol::app_profile::sign_document(&mut roots, "root", &root);
     let roots: actr_protocol::RealmSigningKeys = serde_json::from_value(roots).unwrap();
     let public =
         |bytes: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);
     let mut document = serde_json::json!({
-        "schema": "actr.realm/v1", "sequence": 1,
-        "realm": { "name": TEST_REALM, "display_name": "Keys", "status": "active" },
+        "schema": "actr.app/v1", "sequence": 1,
+        "app": { "name": TEST_REALM, "display_name": "Keys", "status": "active", "application_template_id": "keys" },
         "primary_package": "service",
             "front_package": "ui",
             "packages": {
@@ -326,12 +326,12 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
         "provider": { "id": "provider.example", "signaling": [], "ice": [] },
         "policy": { "membership": "invite-only" }, "issued_at": chrono::Utc::now().to_rfc3339(),
     });
-    actr_protocol::realm_profile::sign_document(&mut document, "root", &root);
+    actr_protocol::app_profile::sign_document(&mut document, "root", &root);
     let document = serde_json::to_string(&document).unwrap();
     let profile =
-        actr_protocol::realm_profile::RealmProfile::verify(document.as_bytes(), TEST_REALM, &roots)
+        actr_protocol::app_profile::AppProfile::verify(document.as_bytes(), TEST_REALM, &roots)
             .unwrap();
-    platform::realm::RealmProfileRecord::store(&profile, &document, None, None, None)
+    platform::realm::AppProfileRecord::store(&profile, &document, None, None, None)
         .await
         .unwrap();
     let next = platform::realm::RealmIssuerKey::list(TEST_REALM)
@@ -340,7 +340,7 @@ async fn credentials_are_signed_with_the_realm_issuer_key() {
         .into_iter()
         .find(|key| key.key_id == next_id)
         .unwrap();
-    let switch_at = next.published_at.unwrap() + issuer::realm_profile::PREPUBLISH_SECS;
+    let switch_at = next.published_at.unwrap() + issuer::app_profile::PREPUBLISH_SECS;
     next.switch(switch_at, switch_at + 3900)
         .await
         .expect("switch keys");
@@ -475,7 +475,7 @@ async fn an_issuer_key_that_loses_a_race_is_retired() {
         let (key_id, public) = signer.ensure_named_key(&name).await.expect("new key");
         keys.push(next_key(name, key_id, public));
     }
-    issuer::realm_profile::list_issuer_key(&signer, &keys[0])
+    issuer::app_profile::list_issuer_key(&signer, &keys[0])
         .await
         .expect("the first next key is listed");
     signer
@@ -484,7 +484,7 @@ async fn an_issuer_key_that_loses_a_race_is_retired() {
         .expect("listed key signs");
 
     assert!(
-        issuer::realm_profile::list_issuer_key(&signer, &keys[1])
+        issuer::app_profile::list_issuer_key(&signer, &keys[1])
             .await
             .is_err()
     );
@@ -493,7 +493,7 @@ async fn an_issuer_key_that_loses_a_race_is_retired() {
     // Two rotations in the same millisecond get the same Signer key; the
     // loser must not retire the key the winner listed.
     assert!(
-        issuer::realm_profile::list_issuer_key(&signer, &keys[0])
+        issuer::app_profile::list_issuer_key(&signer, &keys[0])
             .await
             .is_err()
     );
@@ -511,7 +511,7 @@ async fn an_issuer_key_that_loses_a_race_is_retired() {
         .await
         .expect("drop the listed next key");
     assert!(
-        issuer::realm_profile::list_issuer_key(&signer, &keys[2])
+        issuer::app_profile::list_issuer_key(&signer, &keys[2])
             .await
             .is_err()
     );

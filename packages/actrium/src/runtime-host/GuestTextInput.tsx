@@ -9,6 +9,7 @@ type InputInstance = React.ComponentRef<typeof TextInput>;
 type GuestTextInputProps = PresetProps & { submitOnEnter?: boolean };
 
 const plainEnter = { key: 'Enter', shiftKey: false, altKey: false, ctrlKey: false, metaKey: false };
+const windowsSubmitKeys = [{ code: 'Enter' }];
 
 const nativePropNames = [
   'placeholder', 'placeholderTextColor', 'style', 'numberOfLines', 'maxLength',
@@ -62,8 +63,19 @@ const SubmitOnEnterInput = React.forwardRef<InputInstance, PresetProps>((props, 
 
 export const GuestTextInput = React.forwardRef<InputInstance, GuestTextInputProps>(
   ({ submitOnEnter, ...props }, ref) => {
-    if (Platform.OS === 'macos' && submitOnEnter === true && props.multiline === true) {
-      return <SubmitOnEnterInput {...props} ref={ref} />;
+    const platform: string = Platform.OS;
+    if (submitOnEnter === true && props.multiline === true) {
+      if (platform === 'macos') return <SubmitOnEnterInput {...props} ref={ref} />;
+      if (platform === 'windows') {
+        return (
+          <TextInput
+            {...props}
+            ref={ref}
+            enableFocusRing={false}
+            submitKeyEvents={props.editable === false ? undefined : windowsSubmitKeys}
+          />
+        );
+      }
     }
     return <TextInput {...props} ref={ref} />;
   }

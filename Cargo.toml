@@ -63,7 +63,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.10.7"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"
@@ -76,20 +76,22 @@ collapsible_else_if = "allow"
 
 [workspace.dependencies]
 # === Internal Dependencies ===
-actr-protocol = { path = "crates/actr-protocol", version = "0.10.7" }
+actr-protocol = { path = "crates/actr-protocol", version = "0.11.0" }
 proto-fingerprint = "0.1.0"
-actr-service-compat = { path = "crates/actr-service-compat", version = "0.10.7" }
-actr-config = { path = "crates/actr-config", version = "0.10.7" }
-actr-framework = { path = "crates/actr-framework", version = "0.10.7" }
-actr-framework-protoc-codegen = { path = "tools/actr/protoc-gen/rust", version = "0.10.7" }
-actr-runtime = { path = "crates/actr-runtime", version = "0.10.7" }
-actr-runtime-mailbox = { path = "crates/actr-runtime-mailbox", version = "0.10.7" }
-actr-hyper = { path = "crates/actr-hyper", version = "0.10.7" }
-actr-platform-traits = { path = "crates/actr-platform-traits", version = "0.10.7" }
-actr-platform-native = { path = "crates/actr-platform-native", version = "0.10.7" }
-actr-pack = { path = "crates/actr-pack", version = "0.10.7" }
-actr-hlc = { path = "crates/actr-hlc", version = "0.5.9" }
-actr-mock-loran = { path = "crates/actr-mock-loran", version = "0.10.7" }
+actr-service-compat = { path = "crates/actr-service-compat", version = "0.11.0" }
+actr-config = { path = "crates/actr-config", version = "0.11.0" }
+actr-framework = { path = "crates/actr-framework", version = "0.11.0" }
+actr-framework-protoc-codegen = { path = "tools/actr/protoc-gen/rust", version = "0.11.0" }
+actr-runtime = { path = "crates/actr-runtime", version = "0.11.0" }
+actr-runtime-mailbox = { path = "crates/actr-runtime-mailbox", version = "0.11.0" }
+actr-hyper = { path = "crates/actr-hyper", version = "0.11.0" }
+actr-platform-traits = { path = "crates/actr-platform-traits", version = "0.11.0" }
+actr-platform-native = { path = "crates/actr-platform-native", version = "0.11.0" }
+actr-pack = { path = "crates/actr-pack", version = "0.11.0" }
+actr-hlc = { path = "crates/actr-hlc", version = "0.11.0" }
+actr-mock-loran = { path = "crates/actr-mock-loran", version = "0.11.0" }
+actrium-core = { path = "crates/actrium-core", version = "0.11.0" }
+actrium-runtime = { path = "crates/actrium-runtime", version = "0.11.0" }
 
 # === Async Runtime ===
 tokio = { version = "1.48", features = ["full"] }
@@ -102,7 +104,7 @@ prost-types = "0.14"
 prost-build = "0.14"
 bytes = "1.10"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 base64 = "0.22"
 toml = "1.0.6"
 
@@ -128,11 +130,10 @@ opentelemetry-appender-tracing = "0.32.0"
 tracing-opentelemetry = "0.33.0"
 
 # === WebRTC ===
-# Keep the RTC crates on the same upstream source and submodule revision.
-# TODO(#359): Switch to registry releases once they contain the required fixes.
-webrtc = { version = "=0.21.1", git = "https://github.com/webrtc-rs/webrtc", rev = "8ea6e2a69b0c4c97f38b0e81e5a77e1c066f3757", default-features = false, features = ["runtime-tokio", "crypto-ring"] }
-rtc = { version = "=0.21.1", git = "https://github.com/webrtc-rs/webrtc", rev = "8ea6e2a69b0c4c97f38b0e81e5a77e1c066f3757", default-features = false, features = ["crypto-ring"] }
-rtc-rtp = { version = "=0.21.1", git = "https://github.com/webrtc-rs/webrtc", rev = "8ea6e2a69b0c4c97f38b0e81e5a77e1c066f3757" }
+# Keep WebRTC and its RTC types on the same published release.
+webrtc = { version = "=0.21.3", default-features = false, features = ["runtime-tokio", "crypto-ring"] }
+rtc = { version = "=0.21.3", default-features = false, features = ["crypto-ring"] }
+rtc-rtp = { version = "=0.21.3" }
 
 # === Loran server dependencies ===
 # Keep STUN, TURN, and webrtc-util on the same released upstream version.
@@ -169,13 +170,13 @@ rand = "0.8"
 
 # === Storage ===
 # Preserve cached statements and checked u64/usize SQLite conversions.
-rusqlite = { version = "0.41.1", default-features = false, features = ["bundled", "cache", "fallible_uint", "serde_json"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint", "serde_json"] }
 
 # === WASM Runtime ===
-# Pinned to 48.0.10 for Component Model host execution (Rust >= 1.95).
-# This includes the Windows WASI filesystem fix for RUSTSEC-2026-0587,
-# the fixes for RUSTSEC-2026-0566 through RUSTSEC-2026-0573, and the earlier
-# 48.x sandbox and host-panic fixes.
+# Pinned to 48.0.11 for Component Model host execution (Rust >= 1.95).
+# This includes the fixes for RUSTSEC-2026-0633 through RUSTSEC-2026-0643 and
+# RUSTSEC-2026-0646 through RUSTSEC-2026-0648, as well as the earlier 48.x
+# WASI filesystem, sandbox, and host-panic fixes.
 #
 # The `async` feature powers the host-side wasmtime fibers we rely on
 # (`instantiate_async` / `call_async`); `component-model-async` stays enabled
@@ -192,14 +193,14 @@ rusqlite = { version = "0.41.1", default-features = false, features = ["bundled"
 # `default-features = false` keeps the feature set minimal: 48's default
 # additions (gc-*, wat, profiling, parallel-compilation, pooling-allocator,
 # wit-parser, ...) are not pulled in and are not needed.
-wasmtime = { version = "=48.0.10", default-features = false, features = [
+wasmtime = { version = "=48.0.11", default-features = false, features = [
     "runtime",
     "cranelift",
     "component-model",
     "component-model-async",
     "async",
 ] }
-wasmtime-wasi = "=48.0.10"
+wasmtime-wasi = "=48.0.11"
 
 # === Networking ===
 tokio-tungstenite = { version = "0.28.0", features = [

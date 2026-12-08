@@ -4,8 +4,8 @@ This scenario validates the local package runtime flow end-to-end:
 
 1. Start the in-tree `loran` test fixture from the scenario config.
 2. Use the Admin API to create a dedicated realm and capture its owner invite;
-   the server host joins as the owner (`actr realm join`), invites the client
-   host as an editor (`actr realm invite --role editor`), and the client host
+   the server host joins as the owner (`actr app join`), invites the client
+   host as an editor (`actr app invite --role editor`), and the client host
    joins with its own Realm client key. Each host signs its Issuer requests
    with its key (`deployment.realm_client_key`).
 3. Seed the service publisher's public package key into the disposable SQLite database. The test-only server supplies a signed Publisher Profile for `e2e.actrium.example` through the Issuer's document-fetch interface, then runs normal signature, pin and Registry acceptance checks. Production binaries have no fixture override and always fetch public HTTPS documents. The client package remains a development identity, verified by its configured public key.
@@ -13,7 +13,7 @@ This scenario validates the local package runtime flow end-to-end:
 5. Build and verify the signed server package.
 6. Build a local client guest package and run the client host.
 7. Assert the client receives the echoed reply.
-8. Remove the client's member (`actr realm remove-member`) and assert the same
+8. Remove the client's member (`actr app remove-member`) and assert the same
    client host is refused a credential (`client_revoked`).
 
 Formal Realm scenarios also repeat the Echo after a Service Host restart, then

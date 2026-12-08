@@ -11,7 +11,7 @@ struct PublisherLegacyPinsTests {
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         let initial = try await database.acceptPublisherProfile(body: fixture.body, domain: fixture.domain)
         try fixture.writeInvalidFile()
-        let accepted = try await RealmProfileStore.acceptPublisher(
+        let accepted = try await AppProfileStore.acceptPublisher(
             body: fixture.body, domain: fixture.domain, preferences: fixture.preferences,
             database: database, fallbackPins: { try fixture.read() }
         )
@@ -25,7 +25,7 @@ struct PublisherLegacyPinsTests {
         let database = GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:"))
         try fixture.writeInvalidFile()
         do {
-            _ = try await RealmProfileStore.acceptPublisher(
+            _ = try await AppProfileStore.acceptPublisher(
                 body: fixture.body, domain: fixture.domain, preferences: fixture.preferences,
                 database: database, fallbackPins: { try fixture.read() }
             )
@@ -38,9 +38,9 @@ struct PublisherLegacyPinsTests {
     @Test func existingPreferencePinsDoNotNeedTheLegacyFile() async throws {
         let fixture = try LegacyFixture()
         defer { fixture.remove() }
-        _ = try RealmProfileStore.acceptPublisher(body: fixture.body, domain: fixture.domain, preferences: fixture.preferences)
+        _ = try AppProfileStore.acceptPublisher(body: fixture.body, domain: fixture.domain, preferences: fixture.preferences)
         try fixture.writeInvalidFile()
-        let accepted = try await RealmProfileStore.acceptPublisher(
+        let accepted = try await AppProfileStore.acceptPublisher(
             body: fixture.body, domain: fixture.domain, preferences: fixture.preferences,
             database: GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:")),
             fallbackPins: { try fixture.read() }
@@ -54,7 +54,7 @@ struct PublisherLegacyPinsTests {
         defer { fixture.remove() }
         let pins = try ActriumCore.acceptRealmPackagePublisher(body: fixture.body, domain: fixture.domain, previousPinsJson: nil).pinsJson
         try RealmFrontTrustStore.save(pins, .publisher, name: fixture.domain, directory: fixture.directory)
-        let accepted = try await RealmProfileStore.acceptPublisher(
+        let accepted = try await AppProfileStore.acceptPublisher(
             body: fixture.body, domain: fixture.domain, preferences: fixture.preferences,
             database: GuestStorageDatabase(database: GuestLocalStorage(path: ":memory:")), fallbackPins: { try fixture.read() }
         )

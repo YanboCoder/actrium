@@ -328,7 +328,6 @@ scaffold_service_guest() {
         "$TMP_SERVICE_DIR"
 
     append_workspace_patch "$TMP_SERVICE_DIR/Cargo.toml"
-    python3 "$REPO_ROOT/scripts/actr/apply-upstream-patches.py" "$TMP_SERVICE_DIR/Cargo.toml"
     cp "$PROVISIONED_PUBLIC_KEY" "$SERVICE_PUBLIC_KEY"
     write_project_keychain_config "$TMP_SERVICE_DIR" "$SERVICE_KEYCHAIN"
 
@@ -599,8 +598,8 @@ run_client_and_assert() {
 # host can no longer obtain an Actr credential.
 assert_removed_member_refused() {
     section "🚫 Removing the client's member"
-    run_actr realm remove-member --key "$REALM_OWNER_KEY" "$REALM_CLIENT_MEMBER_ID" >/dev/null
-    run_actr realm members --key "$REALM_OWNER_KEY" >"$RUN_DIR/members.json"
+    run_actr app remove-member --key "$REALM_OWNER_KEY" "$REALM_CLIENT_MEMBER_ID" >/dev/null
+    run_actr app members --key "$REALM_OWNER_KEY" >"$RUN_DIR/members.json"
     [ "$(jq -r --arg id "$REALM_CLIENT_MEMBER_ID" \
         '.members[] | select(.member_id == $id) | .status' "$RUN_DIR/members.json")" = "removed" ] ||
         fail "The client's member is not listed as removed"

@@ -27,7 +27,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if INTPTR_MAX >= INT64_MAX
+/* MSVC uses the existing 32-bit limbs because it lacks a 128-bit integer type. */
+#if INTPTR_MAX >= INT64_MAX && (!defined(_MSC_VER) || defined(__SIZEOF_INT128__))
 #define LIMB_LOG2_BITS 6
 #else
 #define LIMB_LOG2_BITS 5

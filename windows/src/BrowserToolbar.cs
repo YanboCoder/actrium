@@ -5,38 +5,29 @@ using System.Windows.Forms;
 namespace Actrium.Windows;
 
 /// <summary>
-/// Two-segment toolbar mirroring the macOS structure with Chrome-ordered
-/// details. The sidebar segment (above the vertical tab sidebar) right-aligns
-/// [+ new tab][tab overview] and shrinks to a fixed
-/// stub while the sidebar is collapsed; the content segment orders
-/// [sidebar toggle][back][forward][reload-stop][address box][ellipsis menu]
-/// like Chrome/Edge, with the bookmark star inside the address box's right
-/// edge. Geometry comes from BrowserToolbarLayoutPolicy, glyphs from
-/// BrowserGlyphs; there is no Home button (home stays a menu command plus
-/// Alt+Home) and no status column (statuses live in the MainForm overlay).
+/// Compact browser header. Navigation and the address field occupy the
+/// selected tab, with window-level actions at the right of the strip.
 /// </summary>
 internal sealed class BrowserToolbar : UserControl
 {
     private readonly BrowserThemedButton newTabButton;
     private readonly BrowserThemedButton overviewButton;
-    private readonly BrowserThemedButton sidebarToggleButton;
     private readonly BrowserThemedButton backButton;
     private readonly BrowserThemedButton forwardButton;
     private readonly BrowserThemedButton reloadStopButton;
     private readonly BrowserThemedButton bookmarkButton;
+    private readonly BrowserThemedButton closeTabButton;
     private readonly BrowserThemedButton menuButton;
     private readonly BrowserThemedBorderPanel addressPanel;
     private readonly TextBox addressBox;
     private readonly ToolTip toolTip;
     private BrowserTheme theme = BrowserTheme.Light;
-    private int sidebarWidth;
-    private bool sidebarCollapsed;
     private bool isBookmarked;
     private bool isOverviewActive;
 
     public event EventHandler? NewTabRequested;
     public event EventHandler? OverviewToggleRequested;
-    public event EventHandler? SidebarToggleRequested;
+    public event EventHandler? CloseActiveTabRequested;
     public event EventHandler? BackRequested;
     public event EventHandler? ForwardRequested;
     // One button serves reload and stop (Chrome behavior): the shell's
@@ -47,6 +38,8 @@ internal sealed class BrowserToolbar : UserControl
     public event EventHandler? MenuRequested;
     public event EventHandler<BrowserAddressRequestedEventArgs>? AddressRequested;
 
+    public BrowserTabStrip TabStrip { get; } = new();
+
     public BrowserToolbar()
     {
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -55,33 +48,40 @@ internal sealed class BrowserToolbar : UserControl
         toolTip = new ToolTip();
         newTabButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.NewTab), "toolbar.tooltip.newTab");
         overviewButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.ToggleTabOverview), "toolbar.tooltip.tabOverview");
-        sidebarToggleButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.ToggleSidebar), "toolbar.tooltip.toggleSidebar");
         backButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.Back), "toolbar.tooltip.back");
         forwardButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.Forward), "toolbar.tooltip.forward");
         reloadStopButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.Reload), "toolbar.tooltip.reload");
         bookmarkButton = CreateGlyphButton(BrowserGlyphs.Get(BrowserMenuCommand.BookmarkPage), "toolbar.tooltip.bookmark");
+        closeTabButton = CreateGlyphButton(BrowserGlyphs.Stop, "toolbar.tooltip.closeTab");
         menuButton = CreateGlyphButton(BrowserGlyphs.AppMenu, "toolbar.tooltip.menu");
 
         addressBox = new TextBox
         {
             BorderStyle = BorderStyle.None,
+            AccessibleName = BrowserStrings.Get("toolbar.address"),
+            PlaceholderText = BrowserStrings.Get("toolbar.addressPlaceholder"),
         };
-        // The bookmark star lives inside the address box's right edge
-        // (Chrome placement), so it rides on the input surface, not the bar.
-        addressPanel = new BrowserThemedBorderPanel(addressBox, bookmarkButton);
+        addressPanel = new BrowserThemedBorderPanel(addressBox, drawBorder: false);
 
+        Controls.Add(TabStrip);
         Controls.Add(newTabButton);
         Controls.Add(overviewButton);
-        Controls.Add(sidebarToggleButton);
-        Controls.Add(backButton);
-        Controls.Add(forwardButton);
-        Controls.Add(reloadStopButton);
-        Controls.Add(addressPanel);
         Controls.Add(menuButton);
+        TabStrip.Controls.AddRange([backButton, forwardButton, addressPanel, reloadStopButton, bookmarkButton, closeTabButton]);
+        TabStrip.ActiveBoundsChanged += (_, _) => LayoutActiveTab();
+        TabStrip.MouseMove += (_, _) => LayoutActiveTab();
+        foreach (var control in new Control[] { TabStrip, addressBox, addressPanel, backButton,
+            forwardButton, reloadStopButton, bookmarkButton, closeTabButton })
+        {
+            control.MouseEnter += (_, _) => LayoutActiveTab();
+            control.MouseLeave += (_, _) => LayoutActiveTab();
+            if (control != TabStrip)
+                control.MouseWheel += (_, args) => TabStrip.ScrollByWheel(args.Delta);
+        }
 
         newTabButton.Click += (_, _) => NewTabRequested?.Invoke(this, EventArgs.Empty);
         overviewButton.Click += (_, _) => OverviewToggleRequested?.Invoke(this, EventArgs.Empty);
-        sidebarToggleButton.Click += (_, _) => SidebarToggleRequested?.Invoke(this, EventArgs.Empty);
+        closeTabButton.Click += (_, _) => CloseActiveTabRequested?.Invoke(this, EventArgs.Empty);
         backButton.Click += (_, _) => BackRequested?.Invoke(this, EventArgs.Empty);
         forwardButton.Click += (_, _) => ForwardRequested?.Invoke(this, EventArgs.Empty);
         reloadStopButton.Click += (_, _) => ReloadRequested?.Invoke(this, EventArgs.Empty);
@@ -89,7 +89,6 @@ internal sealed class BrowserToolbar : UserControl
         menuButton.Click += (_, _) => MenuRequested?.Invoke(this, EventArgs.Empty);
         addressBox.KeyDown += OnAddressKeyDown;
 
-        sidebarWidth = BrowserSidebarLayoutPolicy.DefaultWidth(DeviceDpi);
         ApplyTheme(BrowserTheme.Light);
         SetNavigationState(canGoBack: false, canGoForward: false, isLoading: false);
         SetBookmarkState(canBookmark: false, isBookmarked: false);
@@ -109,40 +108,28 @@ internal sealed class BrowserToolbar : UserControl
         var glyphFont = GetGlyphFont(dpi);
         foreach (var button in new[]
         {
-            newTabButton, overviewButton, sidebarToggleButton, backButton,
-            forwardButton, reloadStopButton, bookmarkButton, menuButton,
+            newTabButton, overviewButton, backButton, forwardButton,
+            reloadStopButton, bookmarkButton, closeTabButton, menuButton,
         })
         {
             button.Font = glyphFont;
             button.ApplyTheme(theme);
         }
 
-        // The star sits on the input surface: resting on InputBackground,
-        // filled with the shared accent while the page is bookmarked.
-        bookmarkButton.RestingBackground = theme.InputBackground;
+        foreach (var button in new[] { backButton, forwardButton, reloadStopButton, bookmarkButton, closeTabButton })
+            button.RestingBackground = theme.TabActiveBackground;
         UpdateBookmarkButton();
         UpdateOverviewButton();
 
         addressBox.Font = BrowserThemeManager.Instance.GetUiFont(dpi);
         addressPanel.ApplyTheme(theme);
-        PerformSegmentLayout();
+        TabStrip.ApplyTheme(theme);
+        LayoutHeader();
     }
 
-    /// <summary>
-    /// Aligns the sidebar segment with the live sidebar geometry; the shell
-    /// calls this whenever the splitter moves, the sidebar collapses or
-    /// expands, or the DPI changes.
-    /// </summary>
-    public void SetSidebarLayout(int sidebarWidthPixels, bool collapsed)
+    public void SetAddress(string address, bool replaceInput = false)
     {
-        sidebarWidth = sidebarWidthPixels;
-        sidebarCollapsed = collapsed;
-        PerformSegmentLayout();
-    }
-
-    public void SetAddress(string address)
-    {
-        if (!addressBox.Focused)
+        if (replaceInput || !addressBox.Focused)
         {
             addressBox.Text = address;
         }
@@ -150,8 +137,7 @@ internal sealed class BrowserToolbar : UserControl
 
     /// <summary>
     /// Loading indication is the reload-to-stop button flip (glyph and
-    /// tooltip); the sidebar row marker carries per-tab state. There is no
-    /// "Loading" status string anymore.
+    /// tooltip); the tab strip also reflects per-tab loading state.
     /// </summary>
     public void SetNavigationState(bool canGoBack, bool canGoForward, bool isLoading)
     {
@@ -185,6 +171,7 @@ internal sealed class BrowserToolbar : UserControl
 
     public void FocusAddress()
     {
+        TabStrip.RevealActiveTab();
         addressBox.Focus();
         addressBox.SelectAll();
     }
@@ -204,7 +191,7 @@ internal sealed class BrowserToolbar : UserControl
     protected override void OnResize(EventArgs args)
     {
         base.OnResize(args);
-        PerformSegmentLayout();
+        LayoutHeader();
     }
 
     protected override void Dispose(bool disposing)
@@ -217,61 +204,54 @@ internal sealed class BrowserToolbar : UserControl
         base.Dispose(disposing);
     }
 
-    /// <summary>
-    /// Positions both segments from the pure layout policy: sidebar segment
-    /// buttons right-aligned against the reserved overview slot, content
-    /// segment Chrome-ordered with the address box centered in the leftover
-    /// space up to its width cap.
-    /// </summary>
-    private void PerformSegmentLayout()
+    private void LayoutHeader()
     {
         var dpi = DeviceDpi;
-        var segments = BrowserToolbarLayoutPolicy.Segments(
-            sidebarWidth,
-            sidebarCollapsed,
-            ClientSize.Width,
-            dpi);
         var buttonWidth = BrowserToolbarLayoutPolicy.ButtonWidth(dpi);
         var buttonGap = BrowserToolbarLayoutPolicy.ButtonGap(dpi);
         var edgePadding = BrowserToolbarLayoutPolicy.EdgePadding(dpi);
         var buttonHeight = BrowserTheme.Metrics.Scale(BrowserTheme.Metrics.InputHeight, dpi);
         var top = Math.Max(0, (ClientSize.Height - buttonHeight) / 2);
 
-        // Sidebar segment: [+ new tab][tab overview], right-aligned; the
-        // overview button fills the slot the layout policy reserved for it.
-        var overviewSlotLeft = segments.SidebarSegmentWidth
-            - edgePadding
-            - BrowserToolbarLayoutPolicy.OverviewSlotWidth(dpi);
-        overviewButton.SetBounds(
-            overviewSlotLeft,
-            top,
-            BrowserToolbarLayoutPolicy.OverviewSlotWidth(dpi),
-            buttonHeight);
-        newTabButton.SetBounds(
-            overviewSlotLeft - buttonGap - buttonWidth,
-            top,
-            buttonWidth,
-            buttonHeight);
-
-        // Content segment: nav cluster, then the address box, then the menu.
-        var x = segments.ContentSegmentLeft + edgePadding;
-        foreach (var button in new[] { sidebarToggleButton, backButton, forwardButton, reloadStopButton })
+        var stripWidth = BrowserToolbarLayoutPolicy.TabStripWidth(ClientSize.Width, dpi);
+        TabStrip.SetBounds(edgePadding, 0, stripWidth, ClientSize.Height);
+        var x = edgePadding + stripWidth + buttonGap;
+        foreach (var button in new[] { newTabButton, overviewButton, menuButton })
         {
             button.SetBounds(x, top, buttonWidth, buttonHeight);
             x += buttonWidth + buttonGap;
         }
+        LayoutActiveTab();
+    }
 
-        var menuLeft = ClientSize.Width - edgePadding - buttonWidth;
-        menuButton.SetBounds(menuLeft, top, buttonWidth, buttonHeight);
+    private void LayoutActiveTab()
+    {
+        var bounds = TabStrip.ActiveBounds;
+        var visible = bounds.IntersectsWith(TabStrip.ClientRectangle);
+        var hovered = visible && bounds.Contains(TabStrip.PointToClient(MousePosition));
+        var showActions = hovered || reloadStopButton.Focused || bookmarkButton.Focused || closeTabButton.Focused;
+        backButton.Visible = forwardButton.Visible = addressPanel.Visible = visible;
+        reloadStopButton.Visible = bookmarkButton.Visible = closeTabButton.Visible = visible && showActions;
+        if (!visible)
+            return;
 
-        var addressAreaLeft = x + buttonGap;
-        var availableWidth = Math.Max(0, menuLeft - buttonGap - addressAreaLeft);
-        var addressWidth = BrowserToolbarLayoutPolicy.AddressWidth(availableWidth, dpi);
-        addressPanel.SetBounds(
-            addressAreaLeft + ((availableWidth - addressWidth) / 2),
-            top,
-            addressWidth,
-            buttonHeight);
+        var dpi = DeviceDpi;
+        var buttonWidth = BrowserTheme.Metrics.Scale(22, dpi);
+        var inset = BrowserTheme.Metrics.Scale(6, dpi);
+        var height = bounds.Height - BrowserTheme.Metrics.Scale(6, dpi);
+        var top = bounds.Top + (bounds.Height - height) / 2;
+        backButton.SetBounds(bounds.Left + inset, top, buttonWidth, height);
+        forwardButton.SetBounds(backButton.Right, top, buttonWidth, height);
+        var right = bounds.Right - inset;
+        if (showActions)
+        {
+            closeTabButton.SetBounds(right - buttonWidth, top, buttonWidth, height);
+            bookmarkButton.SetBounds(closeTabButton.Left - buttonWidth, top, buttonWidth, height);
+            reloadStopButton.SetBounds(bookmarkButton.Left - buttonWidth, top, buttonWidth, height);
+            right = reloadStopButton.Left;
+        }
+        var left = bounds.Left + BrowserTheme.Metrics.Scale(74, dpi);
+        addressPanel.SetBounds(left, top, Math.Max(0, right - left), height);
     }
 
     private void UpdateOverviewButton()
@@ -286,9 +266,9 @@ internal sealed class BrowserToolbar : UserControl
             ? BrowserGlyphs.BookmarkStarFilled
             : BrowserGlyphs.BookmarkStar).ToString();
         bookmarkButton.EnabledForeground = isBookmarked ? theme.Accent : null;
-        toolTip.SetToolTip(
-            bookmarkButton,
-            BrowserStrings.Get(isBookmarked ? "toolbar.tooltip.removeBookmark" : "toolbar.tooltip.bookmark"));
+        var label = BrowserStrings.Get(isBookmarked ? "toolbar.tooltip.removeBookmark" : "toolbar.tooltip.bookmark");
+        bookmarkButton.AccessibleName = label;
+        toolTip.SetToolTip(bookmarkButton, label);
     }
 
     private BrowserThemedButton CreateGlyphButton(char glyph, string tooltipKey)
@@ -296,6 +276,7 @@ internal sealed class BrowserToolbar : UserControl
         var button = new BrowserThemedButton
         {
             Text = glyph.ToString(),
+            AccessibleName = BrowserStrings.Get(tooltipKey),
         };
         toolTip.SetToolTip(button, BrowserStrings.Get(tooltipKey));
         return button;
@@ -498,12 +479,14 @@ internal sealed class BrowserThemedBorderPanel : Panel
 {
     private readonly TextBox innerBox;
     private readonly Control? trailingControl;
+    private readonly bool drawBorder;
     private BrowserTheme theme = BrowserTheme.Light;
 
-    public BrowserThemedBorderPanel(TextBox innerBox, Control? trailingControl = null)
+    public BrowserThemedBorderPanel(TextBox innerBox, Control? trailingControl = null, bool drawBorder = true)
     {
         this.innerBox = innerBox;
         this.trailingControl = trailingControl;
+        this.drawBorder = drawBorder;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
         Controls.Add(innerBox);
         if (trailingControl is not null)
@@ -520,8 +503,8 @@ internal sealed class BrowserThemedBorderPanel : Panel
     public void ApplyTheme(BrowserTheme theme)
     {
         this.theme = theme;
-        BackColor = theme.InputBackground;
-        innerBox.BackColor = theme.InputBackground;
+        BackColor = drawBorder ? theme.InputBackground : theme.TabActiveBackground;
+        innerBox.BackColor = BackColor;
         innerBox.ForeColor = theme.InputForeground;
         LayoutInnerBox();
         Invalidate();
@@ -530,6 +513,9 @@ internal sealed class BrowserThemedBorderPanel : Panel
     protected override void OnPaint(PaintEventArgs args)
     {
         base.OnPaint(args);
+        if (!drawBorder)
+            return;
+
         var borderColor = innerBox.Focused ? theme.Accent : theme.Border;
         var thickness = BrowserTheme.Metrics.Scale(BrowserTheme.Metrics.BorderThickness, DeviceDpi);
         using var pen = new Pen(borderColor, thickness);

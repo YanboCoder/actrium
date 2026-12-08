@@ -1,12 +1,12 @@
-//! Accepted Realm Profiles (`actr/protocols/realm-profile.md`).
+//! Accepted App Profiles (`actr/protocols/app-profile.md`).
 //!
-//! Each Realm keeps its latest accepted Realm Profile verbatim, so the served
+//! Each Realm keeps its latest accepted App Profile verbatim, so the served
 //! bytes are the signed bytes. A retired Profile stays as served proof that
 //! the Realm is gone.
 
-use actr_protocol::realm_profile::{
-    FrontUpdate, PackageSelectionChange, RealmPackage, RealmPackageSelection, RealmProfile,
-    RealmProfileError, RealmStatus,
+use actr_protocol::app_profile::{
+    APP_PROFILE_SCHEMA, AppPackageSelection, AppProfile, AppProfileError, AppProfilePackage,
+    AppStatus, FrontUpdate, PackageSelectionChange,
 };
 use actr_protocol::{ActrId, RealmSigningKeys};
 use chrono::Utc;
@@ -18,7 +18,7 @@ use super::model::{Realm, retire_in};
 use crate::storage::db::get_database;
 
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub struct RealmProfileRecord {
+pub struct AppProfileRecord {
     pub realm: String,
     pub sequence: i64,
     pub digest: String,
@@ -27,7 +27,7 @@ pub struct RealmProfileRecord {
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub struct RealmPackageReleaseRecord {
+pub struct AppPackageReleaseRecord {
     pub sequence: i64,
     previous_document: String,
     document: String,
@@ -62,11 +62,11 @@ enum ProfileWrite<'a> {
     Release(PackageRelease<'a>),
 }
 
-impl RealmPackageReleaseRecord {
+impl AppPackageReleaseRecord {
     pub async fn get(
         realm: &str,
         update: &FrontUpdate,
-        selection: &RealmPackageSelection,
+        selection: &AppPackageSelection,
     ) -> Result<Option<Self>, RealmError> {
         update.check().map_err(RealmError::Conflict)?;
         let receipt = sqlx::query_as::<_, Self>(
@@ -90,8 +90,8 @@ impl RealmPackageReleaseRecord {
 
     pub async fn rollback_selection(
         realm: &str,
-        current: &RealmPackageSelection,
-    ) -> Result<Option<RealmPackageSelection>, RealmError> {
+        current: &AppPackageSelection,
+    ) -> Result<Option<AppPackageSelection>, RealmError> {
         let mut connection = get_database().get_pool().acquire().await?;
         Self::rollback_selection_on(&mut connection, realm, current).await
     }
@@ -99,8 +99,8 @@ impl RealmPackageReleaseRecord {
     async fn rollback_selection_on(
         connection: &mut sqlx::SqliteConnection,
         realm: &str,
-        current: &RealmPackageSelection,
-    ) -> Result<Option<RealmPackageSelection>, RealmError> {
+        current: &AppPackageSelection,
+    ) -> Result<Option<AppPackageSelection>, RealmError> {
         let latest = sqlx::query_as::<_, Self>(
             "SELECT sequence, previous_document, document, rollback FROM realm_package_release
              WHERE realm = ? ORDER BY sequence DESC LIMIT 1",
@@ -135,18 +135,18 @@ impl RealmPackageReleaseRecord {
     }
 }
 
-fn read_selection(document: &str) -> Result<RealmPackageSelection, RealmError> {
+fn read_selection(document: &str) -> Result<AppPackageSelection, RealmError> {
     serde_json::from_str(document)
         .map_err(|e| RealmError::DatabaseError(format!("invalid stored package selection: {e}")))
 }
 
 enum StoredSelection {
-    Complete(RealmPackageSelection),
-    Legacy(RealmPackage),
+    Complete(AppPackageSelection),
+    Legacy(AppProfilePackage),
 }
 
 impl StoredSelection {
-    fn primary(&self) -> Result<&RealmPackage, RealmError> {
+    fn primary(&self) -> Result<&AppProfilePackage, RealmError> {
         match self {
             Self::Complete(selection) => selection
                 .selected()
@@ -162,9 +162,9 @@ fn read_stored_selection(document: &str) -> Result<StoredSelection, RealmError> 
     struct StoredPackages {
         #[serde(
             flatten,
-            deserialize_with = "RealmPackageSelection::deserialize_optional"
+            deserialize_with = "AppPackageSelection::deserialize_optional"
         )]
-        selection: Option<RealmPackageSelection>,
+        selection: Option<AppPackageSelection>,
         package: Option<serde_json::Value>,
     }
 
@@ -186,8 +186,8 @@ fn read_stored_selection(document: &str) -> Result<StoredSelection, RealmError> 
 async fn record_service_switch(
     tx: &mut sqlx::SqliteConnection,
     realm: &str,
-    previous: &RealmPackage,
-    next: &RealmPackage,
+    previous: &AppProfilePackage,
+    next: &AppProfilePackage,
     check_rollback_policy: bool,
 ) -> Result<(), RealmError> {
     if previous.same_program(next).map_err(RealmError::Conflict)? {
@@ -237,7 +237,7 @@ async fn record_service_switch(
     Ok(())
 }
 
-impl RealmProfileRecord {
+impl AppProfileRecord {
     pub async fn get(realm: &str) -> Result<Option<Self>, RealmError> {
         Ok(sqlx::query_as::<_, Self>(
             "SELECT realm, sequence, digest, document, accepted_at
@@ -248,21 +248,33 @@ impl RealmProfileRecord {
         .await?)
     }
 
+    /// Return the signed document published by the current App Profile protocol.
+    pub async fn get_document(realm: &str) -> Result<Option<String>, RealmError> {
+        Ok(sqlx::query_scalar(
+            "SELECT document FROM realm_profile
+             WHERE realm = ? AND json_extract(document, '$.schema') = ?",
+        )
+        .bind(realm)
+        .bind(APP_PROFILE_SCHEMA)
+        .fetch_optional(get_database().get_pool())
+        .await?)
+    }
+
     /// Verify the stored document again under the domain's `keys`.
-    pub fn verify(&self, keys: &RealmSigningKeys) -> Result<RealmProfile, RealmProfileError> {
-        RealmProfile::verify(self.document.as_bytes(), &self.realm, keys)
+    pub fn verify(&self, keys: &RealmSigningKeys) -> Result<AppProfile, AppProfileError> {
+        AppProfile::verify(self.document.as_bytes(), &self.realm, keys)
     }
 
     pub fn verify_for_update(
         &self,
         keys: &RealmSigningKeys,
-    ) -> Result<RealmProfile, RealmProfileError> {
-        RealmProfile::verify_stored_baseline(self.document.as_bytes(), &self.realm, keys)
+    ) -> Result<AppProfile, AppProfileError> {
+        AppProfile::verify_stored_baseline(self.document.as_bytes(), &self.realm, keys)
     }
 
     /// Store `profile`, verified from `document`, as the accepted Realm
     /// Profile of its Realm. The caller has checked it against the previous
-    /// one with [`RealmProfile::check_successor`]; `previous_digest` is that
+    /// one with [`AppProfile::check_successor`]; `previous_digest` is that
     /// record's digest, or `None` when the Realm had none, and the store
     /// fails with [`RealmError::Conflict`] if another write came first.
     ///
@@ -277,7 +289,7 @@ impl RealmProfileRecord {
     /// ownership change or revocation that committed while the Profile was
     /// signed stops the store.
     pub async fn store(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: Option<&str>,
         owner_invite_by: Option<&str>,
@@ -298,7 +310,7 @@ impl RealmProfileRecord {
     /// against the accepted record the refresh read. Returns the digest of
     /// the Profile that was written.
     pub async fn store_fetched(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: &str,
     ) -> Result<String, RealmError> {
@@ -342,7 +354,7 @@ impl RealmProfileRecord {
     /// ledger in the commit transaction. A transition during the signing RPC
     /// must not republish removed keys or overwrite a newer key status.
     pub async fn store_issued(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: Option<&str>,
         owner: Option<&Signer>,
@@ -359,12 +371,12 @@ impl RealmProfileRecord {
     }
 
     pub async fn store_front_update(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: Option<&str>,
         owner: Option<&Signer>,
         update: &FrontUpdate,
-    ) -> Result<RealmPackageReleaseRecord, RealmError> {
+    ) -> Result<AppPackageReleaseRecord, RealmError> {
         Self::store_package_release(
             profile,
             document,
@@ -376,14 +388,14 @@ impl RealmProfileRecord {
     }
 
     pub async fn store_package_release(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: Option<&str>,
         owner: Option<&Signer>,
         release: PackageRelease<'_>,
-    ) -> Result<RealmPackageReleaseRecord, RealmError> {
+    ) -> Result<AppPackageReleaseRecord, RealmError> {
         let update = release.update();
-        let realm = &profile.realm.name;
+        let realm = &profile.app.name;
         let selection = profile.selection.as_ref().ok_or_else(|| {
             RealmError::Conflict("a package release needs an active selection".into())
         })?;
@@ -403,20 +415,20 @@ impl RealmProfileRecord {
             Err(error @ RealmError::Conflict(_)) => error,
             Err(error) => return Err(error),
         };
-        RealmPackageReleaseRecord::get(realm, update, selection)
+        AppPackageReleaseRecord::get(realm, update, selection)
             .await?
             .ok_or(error)
     }
 
     async fn store_inner(
-        profile: &RealmProfile,
+        profile: &AppProfile,
         document: &str,
         previous_digest: Option<&str>,
         owner_invite_by: Option<&str>,
         owner: Option<&Signer>,
         write: ProfileWrite<'_>,
     ) -> Result<(Realm, bool, Option<IssuedInvite>), RealmError> {
-        let name = profile.realm.name.as_str();
+        let name = profile.app.name.as_str();
         let now = Utc::now().timestamp();
         let mut tx = get_database()
             .get_pool()
@@ -436,7 +448,7 @@ impl RealmProfileRecord {
             let update = release.update();
             update.check().map_err(RealmError::Conflict)?;
             if current.status != super::model::RealmStatus::Active
-                || profile.realm.status != RealmStatus::Active
+                || profile.app.status != AppStatus::Active
                 || profile.sequence != update.expected_sequence + 1
             {
                 return Err(RealmError::Conflict(
@@ -467,7 +479,7 @@ impl RealmProfileRecord {
                 ));
             }
             if update.rollback
-                && RealmPackageReleaseRecord::rollback_selection_on(&mut tx, name, &old)
+                && AppPackageReleaseRecord::rollback_selection_on(&mut tx, name, &old)
                     .await?
                     .as_ref()
                     != Some(new)
@@ -514,7 +526,7 @@ impl RealmProfileRecord {
             .fetch_optional(&mut *tx)
             .await?;
             let previous = previous
-                .ok_or_else(|| RealmError::Conflict("Realm Profile baseline changed".into()))?;
+                .ok_or_else(|| RealmError::Conflict("App Profile baseline changed".into()))?;
             let previous = read_stored_selection(&previous)?;
             let old = previous.primary()?;
             let new = selection.selected().map_err(RealmError::Conflict)?.0;
@@ -555,13 +567,13 @@ impl RealmProfileRecord {
                 })
             {
                 return Err(RealmError::Conflict(
-                    "issuer keys changed while signing the Realm Profile".into(),
+                    "issuer keys changed while signing the App Profile".into(),
                 ));
             }
         }
 
         if current.status == super::model::RealmStatus::Pending
-            && profile.realm.status == RealmStatus::Active
+            && profile.app.status == AppStatus::Active
         {
             if current.policy != profile.policy {
                 return Err(RealmError::Conflict(
@@ -639,15 +651,15 @@ impl RealmProfileRecord {
         };
         if written == 0 {
             return Err(RealmError::Conflict(format!(
-                "the Realm Profile of {name} changed concurrently"
+                "the App Profile of {name} changed concurrently"
             )));
         }
 
         let mut activated = false;
         let mut owner_invite = None;
-        match profile.realm.status {
-            RealmStatus::Retired => retire_in(&mut tx, name, now).await?,
-            RealmStatus::Active => {
+        match profile.app.status {
+            AppStatus::Retired => retire_in(&mut tx, name, now).await?,
+            AppStatus::Active => {
                 Realm::store_policy(&mut tx, name, profile.policy).await?;
                 super::issuer_key::RealmIssuerKey::mark_published(&mut tx, profile, now).await?;
                 activated = sqlx::query(
@@ -687,7 +699,7 @@ mod tests {
     use crate::realm::domain::verify_member;
     use crate::util::test_utils::utils::setup_test_db;
     use actr_protocol::KeyStatus;
-    use actr_protocol::realm_profile::jcs;
+    use actr_protocol::app_profile::jcs;
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD as BASE64;
     use ed25519_dalek::{Signer, SigningKey};
@@ -698,9 +710,9 @@ mod tests {
 
     fn document(sequence: u64, status: &str, key: &SigningKey) -> String {
         let mut profile = json!({
-            "schema": "actr.realm/v1",
+            "schema": "actr.app/v1",
             "sequence": sequence,
-            "realm": { "name": NAME, "display_name": "Notes", "status": status },
+            "app": { "name": NAME, "display_name": "Notes", "status": status, "application_template_id": "notes" },
             "issuer": { "url": "https://provider.example/issuer", "keys": [{
                 "id": "7", "algorithm": "Ed25519", "status": "active",
                 "public_key": BASE64.encode([2u8; 32]),
@@ -728,7 +740,7 @@ mod tests {
     #[tokio::test]
     #[serial]
     async fn front_release_is_conditional_and_rollback_preserves_service() -> anyhow::Result<()> {
-        use actr_protocol::realm_profile::sign_document;
+        use actr_protocol::app_profile::sign_document;
 
         setup_test_db().await?;
         let key = SigningKey::from_bytes(&[1; 32]);
@@ -742,9 +754,9 @@ mod tests {
         .await?;
 
         let first = document(1, "active", &key);
-        let initial = RealmProfile::verify(first.as_bytes(), NAME, &keys)?;
-        RealmProfileRecord::store(&initial, &first, None, None, None).await?;
-        let original = RealmProfileRecord::get(NAME).await?.unwrap();
+        let initial = AppProfile::verify(first.as_bytes(), NAME, &keys)?;
+        AppProfileRecord::store(&initial, &first, None, None, None).await?;
+        let original = AppProfileRecord::get(NAME).await?.unwrap();
 
         let operation = FrontUpdate {
             expected_sequence: 1,
@@ -760,10 +772,10 @@ mod tests {
         unguarded["packages"]["service"]["type"] = json!("acme.com/new-notes@1.0.0");
         sign_document(&mut unguarded, "rs-1", &key);
         let unguarded = unguarded.to_string();
-        let switched = RealmProfile::verify(unguarded.as_bytes(), NAME, &keys)?;
+        let switched = AppProfile::verify(unguarded.as_bytes(), NAME, &keys)?;
         initial.check_successor(&switched)?;
         assert!(matches!(
-            RealmProfileRecord::store(&switched, &unguarded, Some(&original.digest), None, None)
+            AppProfileRecord::store(&switched, &unguarded, Some(&original.digest), None, None)
                 .await,
             Err(RealmError::Conflict(message)) if message.contains("Use a package release")
         ));
@@ -771,9 +783,9 @@ mod tests {
         let mut changed_service = second.clone();
         changed_service["packages"]["service"]["type"] = json!("acme.com/notes@2.0.0");
         sign_document(&mut changed_service, "rs-1", &key);
-        let changed = RealmProfile::verify(changed_service.to_string().as_bytes(), NAME, &keys)?;
+        let changed = AppProfile::verify(changed_service.to_string().as_bytes(), NAME, &keys)?;
         assert!(
-            RealmProfileRecord::store_front_update(
+            AppProfileRecord::store_front_update(
                 &changed,
                 &changed_service.to_string(),
                 Some(&original.digest),
@@ -783,11 +795,11 @@ mod tests {
             .await
             .is_err()
         );
-        assert_eq!(RealmProfileRecord::get(NAME).await?.unwrap().sequence, 1);
+        assert_eq!(AppProfileRecord::get(NAME).await?.unwrap().sequence, 1);
 
         sign_document(&mut second, "rs-1", &key);
-        let candidate = RealmProfile::verify(second.to_string().as_bytes(), NAME, &keys)?;
-        let receipt = RealmProfileRecord::store_front_update(
+        let candidate = AppProfile::verify(second.to_string().as_bytes(), NAME, &keys)?;
+        let receipt = AppProfileRecord::store_front_update(
             &candidate,
             &second.to_string(),
             Some(&original.digest),
@@ -796,7 +808,7 @@ mod tests {
         )
         .await?;
         assert_eq!(receipt.sequence, 2);
-        let retry = RealmProfileRecord::store_front_update(
+        let retry = AppProfileRecord::store_front_update(
             &candidate,
             &second.to_string(),
             Some(&original.digest),
@@ -809,18 +821,18 @@ mod tests {
             receipt.reply(NAME, &operation)?
         );
 
-        let prior: RealmPackageSelection = read_selection(&first)?;
+        let prior: AppPackageSelection = read_selection(&first)?;
         let mut old: Value = serde_json::from_str(&first)?;
         old["sequence"] = json!(3);
         sign_document(&mut old, "rs-1", &key);
-        let rollback = RealmProfile::verify(old.to_string().as_bytes(), NAME, &keys)?;
-        let current = RealmProfileRecord::get(NAME).await?.unwrap();
+        let rollback = AppProfile::verify(old.to_string().as_bytes(), NAME, &keys)?;
+        let current = AppProfileRecord::get(NAME).await?.unwrap();
         let operation = FrontUpdate {
             expected_sequence: 2,
             operation_id: "b".repeat(32),
             rollback: true,
         };
-        RealmProfileRecord::store_front_update(
+        AppProfileRecord::store_front_update(
             &rollback,
             &old.to_string(),
             Some(&current.digest),
@@ -828,10 +840,7 @@ mod tests {
             &operation,
         )
         .await?;
-        let restored = RealmProfileRecord::get(NAME)
-            .await?
-            .unwrap()
-            .verify(&keys)?;
+        let restored = AppProfileRecord::get(NAME).await?.unwrap().verify(&keys)?;
         assert_eq!(restored.sequence, 3);
         assert_eq!(restored.selection, Some(prior));
         Ok(())
@@ -841,7 +850,7 @@ mod tests {
     #[serial]
     async fn service_switch_and_rollback_check_existing_actr_owners() -> anyhow::Result<()> {
         use super::super::acl::ActrAcl;
-        use actr_protocol::realm_profile::sign_document;
+        use actr_protocol::app_profile::sign_document;
 
         setup_test_db().await?;
         let key = SigningKey::from_bytes(&[1; 32]);
@@ -881,8 +890,8 @@ mod tests {
         .await?;
 
         let first = document(1, "active", &key);
-        let initial = RealmProfile::verify(first.as_bytes(), NAME, &keys)?;
-        RealmProfileRecord::store(&initial, &first, None, None, None).await?;
+        let initial = AppProfile::verify(first.as_bytes(), NAME, &keys)?;
+        AppProfileRecord::store(&initial, &first, None, None, None).await?;
         let mut candidate: Value = serde_json::from_str(&first)?;
         candidate["packages"]["service"]["type"] = "acme.com/notes-next@1.0.0".into();
         candidate["packages"]["ui"]["type"] = "acme.com/ui@1.1.0".into();
@@ -928,8 +937,8 @@ mod tests {
             target["sequence"] = json!(expected_sequence + 1);
             sign_document(&mut target, "rs-1", &key);
             let target = target.to_string();
-            let profile = RealmProfile::verify(target.as_bytes(), NAME, &keys)?;
-            let previous = RealmProfileRecord::get(NAME).await?.unwrap();
+            let profile = AppProfile::verify(target.as_bytes(), NAME, &keys)?;
+            let previous = AppProfileRecord::get(NAME).await?.unwrap();
             let update = FrontUpdate {
                 operation_id: format!("{serial:032x}"),
                 expected_sequence,
@@ -937,13 +946,13 @@ mod tests {
             };
             let release = PackageRelease::Service(&update);
             assert!(matches!(
-                RealmProfileRecord::store_package_release(
+                AppProfileRecord::store_package_release(
                     &profile, &target, Some(&previous.digest), None, release,
                 ).await,
                 Err(RealmError::Conflict(message)) if message.contains("belongs to a non-owner")
             ));
             assert_eq!(
-                RealmProfileRecord::get(NAME).await?.unwrap().digest,
+                AppProfileRecord::get(NAME).await?.unwrap().digest,
                 previous.digest
             );
 
@@ -956,14 +965,14 @@ mod tests {
             .await?;
             if expected_sequence == 1 {
                 assert!(matches!(
-                    RealmProfileRecord::store_package_release(
+                    AppProfileRecord::store_package_release(
                         &profile, &target, Some(&previous.digest), None, release,
                     ).await,
                     Err(RealmError::Conflict(message))
                         if message.contains(actr_type) && message.contains("needs approval from the current Realm owner")
                 ));
                 assert_eq!(
-                    RealmProfileRecord::get(NAME).await?.unwrap().digest,
+                    AppProfileRecord::get(NAME).await?.unwrap().digest,
                     previous.digest
                 );
                 let rules = [ActrAcl::new(
@@ -977,7 +986,7 @@ mod tests {
                 ActrAcl::replace_registration_policy(&mut tx, actr_type, &rules, &owner).await?;
                 tx.commit().await?;
             }
-            RealmProfileRecord::store_package_release(
+            AppProfileRecord::store_package_release(
                 &profile,
                 &target,
                 Some(&previous.digest),
@@ -987,10 +996,7 @@ mod tests {
             .await?;
         }
 
-        let restored = RealmProfileRecord::get(NAME)
-            .await?
-            .unwrap()
-            .verify(&keys)?;
+        let restored = AppProfileRecord::get(NAME).await?.unwrap().verify(&keys)?;
         assert_eq!(restored.sequence, 3);
         assert_eq!(restored.selection, initial.selection);
         Ok(())
@@ -1020,33 +1026,33 @@ mod tests {
         .await?;
 
         let first = document(1, "active", &key);
-        let profile = RealmProfile::verify(first.as_bytes(), NAME, &keys)?;
+        let profile = AppProfile::verify(first.as_bytes(), NAME, &keys)?;
         let (realm, activated, invite) =
-            RealmProfileRecord::store(&profile, &first, None, Some("holder"), None).await?;
+            AppProfileRecord::store(&profile, &first, None, Some("holder"), None).await?;
         assert_eq!(realm.status, Lifecycle::Active);
         assert!(activated);
         assert!(invite.unwrap().invite.starts_with("ri_"));
         // A second write that missed the first one conflicts.
         assert!(matches!(
-            RealmProfileRecord::store(&profile, &first, None, None, None).await,
+            AppProfileRecord::store(&profile, &first, None, None, None).await,
             Err(RealmError::Conflict(_))
         ));
 
-        let stored = RealmProfileRecord::get(NAME).await?.unwrap();
+        let stored = AppProfileRecord::get(NAME).await?.unwrap();
         assert_eq!(stored.document, first);
         let accepted = stored.verify(&keys)?;
 
         let retired = document(2, "retired", &key);
-        let profile = RealmProfile::verify(retired.as_bytes(), NAME, &keys)?;
+        let profile = AppProfile::verify(retired.as_bytes(), NAME, &keys)?;
         accepted.check_successor(&profile)?;
         assert!(matches!(
-            RealmProfileRecord::store(&profile, &retired, Some("stale"), None, None).await,
+            AppProfileRecord::store(&profile, &retired, Some("stale"), None, None).await,
             Err(RealmError::Conflict(_))
         ));
         let (realm, _, _) =
-            RealmProfileRecord::store(&profile, &retired, Some(&stored.digest), None, None).await?;
+            AppProfileRecord::store(&profile, &retired, Some(&stored.digest), None, None).await?;
         assert_eq!(realm.status, Lifecycle::Retired);
-        assert_eq!(RealmProfileRecord::get(NAME).await?.unwrap().sequence, 2);
+        assert_eq!(AppProfileRecord::get(NAME).await?.unwrap().sequence, 2);
         let acl: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM actr_acl")
             .fetch_one(pool)
             .await?;
@@ -1054,14 +1060,14 @@ mod tests {
 
         // The retired Profile is final.
         let later = document(3, "active", &key);
-        let profile = RealmProfile::verify(later.as_bytes(), NAME, &keys)?;
+        let profile = AppProfile::verify(later.as_bytes(), NAME, &keys)?;
         assert!(matches!(
-            RealmProfileRecord::store(&profile, &later, None, None, None).await,
+            AppProfileRecord::store(&profile, &later, None, None, None).await,
             Err(RealmError::Retired)
         ));
         let stored: Value =
-            serde_json::from_str(&RealmProfileRecord::get(NAME).await?.unwrap().document)?;
-        assert_eq!(stored["realm"]["status"], "retired");
+            serde_json::from_str(&AppProfileRecord::get(NAME).await?.unwrap().document)?;
+        assert_eq!(stored["app"]["status"], "retired");
         Ok(())
     }
 }

@@ -20,12 +20,12 @@ pub struct RealmConfig {
     /// Maximum pending Realms per Realm domain. Unset means 10.
     #[serde(default)]
     pub max_pending_per_domain: Option<u32>,
-    /// Seconds a pending Realm waits for its first Realm Profile before it
+    /// Seconds a pending Realm waits for its first App Profile before it
     /// is removed. Unset means 3600; values are kept within 60..=86400.
     #[serde(default)]
     pub pending_ttl_secs: Option<u64>,
     /// Seconds between refreshes of other domains' Realm signing keys and
-    /// Realm Profiles. Unset means 3600; values are kept within 60..=86400.
+    /// App Profiles. Unset means 3600; values are kept within 60..=86400.
     #[serde(default)]
     pub profile_refresh_secs: Option<u64>,
     /// Maximum number of publishers `register_publisher` requests may

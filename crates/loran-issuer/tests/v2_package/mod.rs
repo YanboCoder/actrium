@@ -709,10 +709,10 @@ async fn reissue_accepts_a_migrated_single_package_profile() {
 
     // Model the accepted document retained by the v10 migration for this Actr.
     let mut legacy: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../actr/protocols/examples/realm-profile.json"
+        "../../../../actr/protocols/examples/app-profile.json"
     ))
     .unwrap();
-    legacy["realm"]["name"] = realm.into();
+    legacy["app"]["name"] = realm.into();
     let fields = legacy.as_object_mut().unwrap();
     fields.remove("primary_package");
     fields.remove("front_package");
@@ -725,7 +725,7 @@ async fn reissue_accepts_a_migrated_single_package_profile() {
             "type":registration.actr_type.to_string_repr()
         }),
     );
-    actr_protocol::realm_profile::sign_document(&mut legacy, "realm-test", &key);
+    actr_protocol::app_profile::sign_document(&mut legacy, "realm-test", &key);
     sqlx::query(
         "INSERT INTO realm_profile (realm, sequence, digest, document, accepted_at)
          VALUES (?, 1, 'migrated-profile', ?, 1)",

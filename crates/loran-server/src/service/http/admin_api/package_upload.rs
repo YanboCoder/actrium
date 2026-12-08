@@ -50,7 +50,7 @@ use pending::PendingSegments;
 
 #[derive(Serialize)]
 pub(super) struct PublishedPackage {
-    pub(super) actor_type: String,
+    pub(super) actr_type: String,
     pub(super) runtime: String,
     pub(super) sha256: String,
     pub(super) href: String,
@@ -219,7 +219,7 @@ impl PackageUploads {
                 entries
                     .into_iter()
                     .map(|(sha256, entry)| PublishedPackage {
-                        actor_type: entry.actor_type,
+                        actr_type: entry.actr_type,
                         runtime: entry.runtime,
                         href: uploads.artifact_href(&sha256),
                         sha256,

@@ -93,10 +93,16 @@ const LANE_CAPACITY: usize = 64;
 const ROLE_NEGOTIATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 const CONTROLLER_INLINE_OPERATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// One complete initial role/build/SDP/ICE/readiness attempt. It expires just
-/// before `RtcWireHandle`'s 10-second wait so the caller observes a terminal
+/// before `RtcWireHandle`'s 16-second wait so the caller observes a terminal
 /// attempt and WirePool can start its configured retry with a fresh PC.
-const INITIAL_CONNECTION_ATTEMPT_TIMEOUT: std::time::Duration =
-    std::time::Duration::from_millis(9_500);
+///
+/// Readiness includes the Actr channel proof: the reliable lane only reports
+/// `Opened` once the exchange verifies. Over TURN the ICE/DTLS/SCTP stages can
+/// take most of the old 9.5-second budget — CI showed the lane opening 8.2
+/// seconds in — which left the proof about a second and terminated every
+/// attempt as `NegotiationFailed` before it could finish.
+pub(crate) const INITIAL_CONNECTION_ATTEMPT_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_millis(15_000);
 
 #[derive(Clone, Copy)]
 struct ControllerLifecycleFloors {
@@ -271,6 +277,8 @@ pub(crate) struct SharedNodeDeps {
     pub(crate) inbound: std::sync::Arc<crate::wire::webrtc::rtc::inbound::InboundRouter>,
     /// The node media-frame registry (Stage 6); `None` drops media dispatch.
     pub(crate) media_registry: Option<Arc<crate::inbound::MediaFrameRegistry>>,
+    pub(crate) actr_channel_identity:
+        Option<crate::wire::webrtc::rtc::peer::authentication::ActrChannelCredentials>,
     /// Validated receive/reassembly/resource limits shared with every Session.
     pub(crate) buffer_config: crate::wire::webrtc::rtc::config::RtcBufferConfig,
     /// Test-only observation of raw Handler facts before Controller reduction.
@@ -472,7 +480,7 @@ impl RtcPeerController {
 
         let controller = Self {
             state,
-            inbound_generation,
+            inbound_generation: inbound_generation.clone(),
             effect_port: effect_port.clone(),
             lanes: lanes.clone(),
             inbound: deps.inbound.clone(),
@@ -518,6 +526,7 @@ impl RtcPeerController {
             event_mailbox.clone(),
             lanes,
             effect_port,
+            inbound_generation,
             deps.buffer_config.max_inbound_message_bytes,
         );
         (handle, lane_tx, event_mailbox, task)

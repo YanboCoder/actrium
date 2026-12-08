@@ -110,7 +110,7 @@ function ReviewDialog({ release, onClose, onApproved }: {
   return (
     <ManagementDialog title="Review release" busy={busy} onClose={onClose}>
       <div className="space-y-4">
-        <p className="break-all font-mono text-sm text-gray-900">{release.actor_type}</p>
+        <p className="break-all font-mono text-sm text-gray-900">{release.actr_type}</p>
         <dl className="space-y-2 text-sm">
           <div><dt className="font-medium">Publisher</dt><dd>{release.publisher}</dd></div>
           <div><dt className="font-medium">Workload profile</dt><dd><code>{release.runtime}</code></dd></div>
@@ -185,7 +185,7 @@ export function Packages() {
           <ManagementTable label="Publisher Releases" columns={["Candidate package", "Publisher", "Status", "Actions"]}>
             {releases.map((item) => (
               <tr className={managementRow} key={item.id}>
-                <td className={managementCell}><span className="font-medium text-gray-900">{item.actor_type}</span></td>
+                <td className={managementCell}><span className="font-medium text-gray-900">{item.actr_type}</span></td>
                 <td className={managementCell}>{item.publisher}</td>
                 <td className={managementCell}><ManagementStatus tone={item.status === "signed" ? "success" : item.status === "approved" ? "info" : "neutral"}>{releaseStatus[item.status]}</ManagementStatus></td>
                 <td className={managementCell}>

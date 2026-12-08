@@ -301,6 +301,8 @@ describe('capability model data', () => {
       'host:file-import.pick',
       'host:file-import.openPreview',
       'host:file-import.release',
+      'host:file-import.read',
+      'host:file-import.thumbnail',
       'host:file-export.save',
       'host:local-storage.getItem',
       'host:local-storage.setItem',

@@ -1,9 +1,16 @@
+import ActriumCore
 import Foundation
 import XCTest
 @testable import Actrium
 
 @MainActor
 final class ActrOpenRecoveryTests: XCTestCase {
+    func testGuestStorageEncryptionErrorsUseTheStorageFailureTab() {
+        XCTAssertEqual(ActrOpenFailure(GuestStorageKeyError.missing), .storageFailed)
+        XCTAssertEqual(ActrOpenFailure(GuestLocalStorageError.DatabaseUnlockFailed(message: "Wrong key")), .storageFailed)
+        XCTAssertEqual(ActrOpenFailure(GuestLocalStorageError.EncryptionUnavailable(message: "Unavailable")), .storageFailed)
+    }
+
     func testMissingInstanceFromHistoryUsesItsOwnErrorTab() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = MockActrServiceInstanceStore(storeURL: root.appendingPathComponent("instances.json"))
@@ -88,7 +95,7 @@ final class ActrOpenRecoveryTests: XCTestCase {
             window.tabs[0].realmProfileSigner = ("echo@realm.example", index == 2 ? "kept" : "revoked")
         }
         NotificationCenter.default.post(
-            name: RealmProfileStore.didUpdateAuthorityKeys,
+            name: AppProfileStore.didUpdateAuthorityKeys,
             object: preferences,
             userInfo: ["domain": "realm.example", "signingKeyIds": ["kept"]]
         )

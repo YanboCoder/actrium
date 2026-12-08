@@ -2,6 +2,12 @@
   "description": "Existing runtime identifiers and explicit historical/protocol-rejection references; remove allowances as references are retired.",
   "pending_cutover": "https://github.com/Actrium/actrium/pull/288",
   "references": {
+    ".github/scripts/verify_macos_dmg.sh": {
+      "io.actrium.actro": 1
+    },
+    "macos/scripts/macos_distribution_profile.py": {
+      "group.io.actrium.actro": 1
+    },
     "android/android/app/Actr.toml": {
       "actro": 2
     },
@@ -521,8 +527,8 @@
       "%LOCALAPPDATA%\\Actrium\\Actro\\Windows": 1,
       "actro.host.": 2,
       "actro:": 1,
-      "actro://bookmarks": 2,
-      "actro://history": 2,
+      "actro://bookmarks": 1,
+      "actro://history": 1,
       "actro://home": 1,
       "actro_browser.db": 4
     },
@@ -561,10 +567,9 @@
       "actro.host.response": 1,
       "actro.host.selectTab": 1
     },
-    "windows/src/MainForm.cs": {
-      "actro://home": 1
-    },
     "windows/src/NavigationPolicy.cs": {
+      "actro": 1,
+      "actro:": 1,
       "actro://bookmarks": 1,
       "actro://history": 1,
       "actro://home": 1
@@ -590,10 +595,13 @@
       "actro://BOOKMARKS": 2,
       "actro://HISTORY": 2,
       "actro://HOME": 2,
+      "actro://about:history": 2,
       "actro://bookmarks": 1,
       "actro://history": 1,
-      "actro://home": 4,
-      "configureActroBrowserSyncRoot": 2
+      "actro://home": 3,
+      "configureActroBrowserSyncRoot": 2,
+      "https://actro.example//about:history": 1,
+      "https://actro//about:history": 2
     },
     "crates/actr-protocol/src/uri.rs": {
       "actro://acme.com": 1

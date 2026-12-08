@@ -1,4 +1,4 @@
-//! Accepted `realm_signing_keys` of Realm domains (the key pin).
+//! Accepted `app_signing_keys` of Realm domains (the key pin).
 //!
 //! Each member runs the acceptance procedure of
 //! `actr/protocols/authority-discovery.md` section 4.4 against the domain's
@@ -7,7 +7,7 @@
 //! not chain to a pinned key is an identity change and is rejected until the
 //! operator confirms the new keys ([`RealmDomain::confirm_identity`]).
 
-use actr_protocol::realm_profile::jcs;
+use actr_protocol::app_profile::jcs;
 use actr_protocol::uri::ActrUri;
 use actr_protocol::{AuthorityDescriptor, KeyPinOutcome, KeyPins, RealmSigningKeys};
 use chrono::Utc;
@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use super::error::RealmError;
 use crate::storage::db::get_database;
 
-/// A Realm domain's accepted `realm_signing_keys` member.
+/// A Realm domain's accepted `app_signing_keys` member.
 #[derive(Debug, Clone)]
 pub struct RealmDomain {
     pub domain: String,
@@ -38,7 +38,7 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-/// Check a `realm_signing_keys` member and its self-signature: an `active`
+/// Check an `app_signing_keys` member and its self-signature: an `active`
 /// listed key signs the RFC 8785 JCS form of the member without `signature`,
 /// and every rotation between listed keys verifies.
 pub fn verify_member(member: &Value) -> Result<RealmSigningKeys, RealmError> {
@@ -47,7 +47,7 @@ pub fn verify_member(member: &Value) -> Result<RealmSigningKeys, RealmError> {
         .map_err(|error| invalid(error.to_string()))
 }
 
-/// The `realm_signing_keys` member of `domain`'s authority descriptor, as
+/// The `app_signing_keys` member of `domain`'s authority descriptor, as
 /// served. The descriptor must be valid for `actr://<domain>`.
 pub fn member_from_descriptor(domain: &str, document: &[u8]) -> Result<Value, RealmError> {
     let mut value: Value = serde_json::from_slice(document)
@@ -59,9 +59,9 @@ pub fn member_from_descriptor(domain: &str, document: &[u8]) -> Result<Value, Re
         .validate_for(&authority)
         .map_err(|error| invalid(error.to_string()))?;
     value
-        .get_mut("realm_signing_keys")
+        .get_mut("app_signing_keys")
         .map(Value::take)
-        .ok_or_else(|| invalid(format!("{domain} publishes no realm_signing_keys")))
+        .ok_or_else(|| invalid(format!("{domain} publishes no app_signing_keys")))
 }
 
 /// The accepted member restricted to the keys `pins` still lists, so a key
@@ -111,7 +111,7 @@ impl RealmDomain {
             KeyPinOutcome::Accepted(pins) => pins,
             KeyPinOutcome::IdentityChange(_) => {
                 return Err(invalid(format!(
-                    "{domain} realm_signing_keys is not signed by a key chained to a pinned \
+                    "{domain} app_signing_keys is not signed by a key chained to a pinned \
                      key: an identity change"
                 )));
             }
@@ -176,7 +176,7 @@ impl RealmDomain {
             Ok((_, KeyPinOutcome::Accepted(_)))
         ) {
             return Err(RealmError::Conflict(format!(
-                "{domain} realm_signing_keys is accepted under the pinned keys; nothing to confirm"
+                "{domain} app_signing_keys is accepted under the pinned keys; nothing to confirm"
             )));
         }
         let pins = match RealmSigningKeys::accept(member, None)
@@ -187,7 +187,7 @@ impl RealmDomain {
         };
         if pins.digest != digest {
             return Err(RealmError::Conflict(format!(
-                "{domain} realm_signing_keys changed since it was reviewed"
+                "{domain} app_signing_keys changed since it was reviewed"
             )));
         }
         let pins_json =
@@ -276,23 +276,26 @@ pub(crate) mod tests {
     fn reads_member_from_a_valid_descriptor_only() {
         let key = SigningKey::from_bytes(&[1; 32]);
         let member = signed_member(1, &[("rs-1", &key, KeyStatus::Active)]);
-        let descriptor = |authority: &str, member: Option<&Value>| {
+        let descriptor = |authority: &str, member_name: Option<&str>| {
             let mut value = serde_json::json!({
                 "version": 1,
                 "authority": authority,
                 "services": [{ "rel": "identity", "href": "https://acme.com/id" }],
             });
-            if let Some(member) = member {
-                value["realm_signing_keys"] = member.clone();
+            if let Some(member_name) = member_name {
+                value[member_name] = member.clone();
             }
             serde_json::to_vec(&value).unwrap()
         };
-        let found =
-            member_from_descriptor("acme.com", &descriptor("actr://acme.com", Some(&member)))
-                .unwrap();
+        let found = member_from_descriptor(
+            "acme.com",
+            &descriptor("actr://acme.com", Some("app_signing_keys")),
+        )
+        .unwrap();
         assert_eq!(found, member);
         for document in [
-            descriptor("actr://other.com", Some(&member)),
+            descriptor("actr://other.com", Some("app_signing_keys")),
+            descriptor("actr://acme.com", Some("realm_signing_keys")),
             descriptor("actr://acme.com", None),
             b"not json".to_vec(),
         ] {

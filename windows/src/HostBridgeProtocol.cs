@@ -16,6 +16,7 @@ internal sealed class HostBridgeDispatcher
     public const string GetActiveTabMethod = "actro.host.getActiveTab";
     public const string RemoveBookmarkMethod = "actro.host.removeBookmark";
     public const string RemoveHistoryEntryMethod = "actro.host.removeHistoryEntry";
+    public const string SetHistoryPageMethod = "actrium.host.setHistoryPage";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -87,6 +88,9 @@ internal sealed class HostBridgeDispatcher
                     request.Id,
                     await actions.RemoveHistoryEntryAsync(
                         DeserializeParams(request.Params, new HostRemoveHistoryEntryRequest()))),
+                SetHistoryPageMethod => SerializeSuccess(
+                    request.Id,
+                    actions.SetHistoryPage(ownerTabId, DeserializeParams(request.Params, new HostHistoryPageRequest()).Index)),
                 _ => SerializeError(request.Id, "unknown_method", "Unsupported Actrium host bridge method."),
             };
         }
@@ -227,7 +231,13 @@ internal sealed record HostBridgeActions(
     Func<HostTabsPayload> GetTabs,
     Func<HostTabPayload?> GetActiveTab,
     Func<HostRemoveBookmarkRequest, Task<bool>> RemoveBookmarkAsync,
-    Func<HostRemoveHistoryEntryRequest, Task<bool>> RemoveHistoryEntryAsync);
+    Func<HostRemoveHistoryEntryRequest, Task<bool>> RemoveHistoryEntryAsync,
+    Func<Guid, int, bool> SetHistoryPage);
+
+internal sealed record HostHistoryPageRequest
+{
+    public int Index { get; init; } = -1;
+}
 
 internal sealed record HostOpenTabRequest
 {
@@ -273,6 +283,8 @@ internal sealed record HostRemoveHistoryEntryRequest
     public string? Url { get; init; }
 
     public string? Address { get; init; }
+
+    public string? VisitId { get; init; }
 }
 
 internal sealed record HostOpenTabPayload(string TabId, HostTabPayload Tab);

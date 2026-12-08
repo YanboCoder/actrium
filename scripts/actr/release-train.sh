@@ -25,6 +25,8 @@ readonly FOUNDATION_CRATES=(
   "actr-runtime"
   "actr-platform-traits"
   "actr-pack"
+  "actrium-core"
+  "actrium-runtime"
   # Optional native test-utils dependencies still need registry versions at publish time.
   "loran-proto"
   "loran-signer"
@@ -237,6 +239,7 @@ generate_report() {
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -267,7 +270,16 @@ if state_path.exists():
             }
         )
 
-if any(row["kind"] == "macos_dmg" and row["status"] == "failure" for row in rows):
+failed_registry_jobs = [
+    job_result
+    for job_result in os.environ.get("REGISTRY_PUBLISH_JOB_RESULTS", "").splitlines()
+    if job_result.partition("=")[2] in {"failure", "cancelled"}
+]
+if failed_registry_jobs:
+    overall_status = "failure"
+    failure_reason = failure_reason or "Registry release jobs failed: " + ", ".join(failed_registry_jobs)
+
+if any(row["kind"] in {"macos_dmg", "crate", "npm"} and row["status"] == "failure" for row in rows):
     overall_status = "failure"
 
 payload = {
@@ -847,6 +859,14 @@ PY
   current_sha=$(git rev-parse HEAD)
   [[ "$current_sha" == "$RELEASE_SHA" ]] ||
     fail "Release context SHA ${RELEASE_SHA} does not match current HEAD ${current_sha}"
+
+  if [[ "$DRY_RUN" == false && "$STAGE" != "create-tag" ]]; then
+    local tag_sha
+    tag_sha=$(git rev-parse --verify --quiet "refs/tags/${FINAL_TAG}^{commit}") ||
+      fail "Release tag ${FINAL_TAG} is missing"
+    [[ "$tag_sha" == "$RELEASE_SHA" ]] ||
+      fail "Release tag ${FINAL_TAG} points to ${tag_sha}, expected ${RELEASE_SHA}"
+  fi
 }
 
 prepare_paths() {
@@ -878,19 +898,32 @@ prepare_worktree() {
     WORKTREE_PATH=$(mktemp -d "${TMPDIR:-/tmp}/actr-release-train.XXXXXX")
     git -C "$ORIGINAL_REPO_ROOT" worktree add --detach "$WORKTREE_PATH" "$current_head" >/dev/null
     WORK_REPO_ROOT="$WORKTREE_PATH"
-  elif [[ "$PREPARE_ONLY" == true ]]; then
-    :
-  else
-    local current_branch current_head origin_target
-    current_branch=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse --abbrev-ref HEAD)
-    [[ "$current_branch" == "$RELEASE_BRANCH" ]] || fail "Publish execution must start from the local ${RELEASE_BRANCH} branch"
-
-    current_head=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse HEAD)
-    origin_target=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse "origin/${RELEASE_BRANCH}")
-    [[ "$current_head" == "$origin_target" ]] || fail "Local ${RELEASE_BRANCH} must match origin/${RELEASE_BRANCH} before publishing"
+  elif [[ "$PREPARE_ONLY" == false ]]; then
+    case "$STAGE" in
+      all)
+        local current_branch
+        current_branch=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse --abbrev-ref HEAD)
+        [[ "$current_branch" == "$RELEASE_BRANCH" ]] || fail "Publish execution must start from the local ${RELEASE_BRANCH} branch"
+        require_release_branch_tip
+        ;;
+      create-tag)
+        # An existing tag is checked against HEAD by ensure_release_tag_available.
+        if ! git -C "$ORIGINAL_REPO_ROOT" show-ref --verify --quiet "refs/tags/${FINAL_TAG_PREFIX}${VERSION}"; then
+          require_release_branch_tip
+        fi
+        ;;
+    esac
   fi
 
   cd "$WORK_REPO_ROOT"
+}
+
+require_release_branch_tip() {
+  local current_head origin_target
+  current_head=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse HEAD)
+  origin_target=$(git -C "$ORIGINAL_REPO_ROOT" rev-parse "refs/remotes/origin/${RELEASE_BRANCH}")
+  [[ "$current_head" == "$origin_target" ]] ||
+    fail "Release commit ${current_head} must match origin/${RELEASE_BRANCH} (${origin_target}) before creating a tag"
 }
 
 append_state() {
@@ -989,7 +1022,7 @@ ensure_release_tag_available() {
   # Check local tag first.
   if git rev-parse -q --verify "refs/tags/${FINAL_TAG}" >/dev/null 2>&1; then
     local tag_sha
-    tag_sha=$(git rev-parse "refs/tags/${FINAL_TAG}")
+    tag_sha=$(git rev-parse "refs/tags/${FINAL_TAG}^{commit}")
     if [[ -n "$current_sha" && "$tag_sha" == "$current_sha" ]]; then
       log_info "Final release tag ${FINAL_TAG} already exists on current HEAD; skipping tag creation"
       TAG_ALREADY_EXISTS=true
@@ -1059,8 +1092,10 @@ repo = Path(sys.argv[1])
 version = sys.argv[2]
 skip_python = sys.argv[3] == "true"
 
+rust_examples = repo / "examples/actr/rust/Cargo.toml"
 package_files = [
     repo / "Cargo.toml",
+    rust_examples,
     repo / "crates/actr-relay-security/Cargo.toml",
     repo / "crates/loran-relay-protocol/Cargo.toml",
     repo / "crates/loran-relay/Cargo.toml",
@@ -1129,6 +1164,7 @@ dependency_version_names = {
 }
 
 workspace_dependency_names = {
+    "actr",
     "actr-protocol",
     "actr-service-compat",
     "actr-config",
@@ -1139,8 +1175,11 @@ workspace_dependency_names = {
     "actr-platform-traits",
     "actr-pack",
     "actr-hyper",
+    "actr-hlc",
     "actr-platform-native",
     "actr-mock-loran",
+    "actrium-core",
+    "actrium-runtime",
 }
 
 def replace_first_version(lines: list[str]) -> list[str]:
@@ -1164,6 +1203,9 @@ for path in package_files:
             stripped = line.strip()
             if stripped.startswith("[") and stripped.endswith("]"):
                 current_section = stripped
+                continue
+
+            if path == rust_examples and current_section != "[workspace.dependencies]":
                 continue
 
             if current_section == "[package]" and stripped.startswith("version = ") and not package_done:
@@ -1871,6 +1913,10 @@ publish_package_sync_repo() {
 
 stage_release_version_files() {
   git add Cargo.toml Cargo.lock \
+    examples/actr/rust/Cargo.toml \
+    examples/actr/rust/Cargo.lock \
+    examples/actr/audio-capture/rust-receiver/Cargo.lock \
+    crates/actr-hyper/tests/dynclib_actr_fixture/Cargo.lock \
     crates/actr-relay-security/Cargo.toml \
     crates/loran-relay-protocol/Cargo.toml \
     crates/loran-relay/Cargo.toml \
@@ -2513,6 +2559,9 @@ run_release_train() {
     cargo update --workspace
     cargo update --workspace --manifest-path packages/actr-web/Cargo.toml
     cargo update --manifest-path packages/actr-typescript/Cargo.toml -p actr-protocol -p actr-framework -p actr-config -p actr-hyper
+    cargo update --workspace --manifest-path examples/actr/rust/Cargo.toml
+    cargo update --workspace --manifest-path examples/actr/audio-capture/rust-receiver/Cargo.toml
+    cargo update --workspace --manifest-path crates/actr-hyper/tests/dynclib_actr_fixture/Cargo.toml
     run_validation_suite
     commit_release_prepare
     return

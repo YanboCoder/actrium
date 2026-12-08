@@ -331,8 +331,11 @@ export interface ScrollRequest {
 /**
  * Image Source
  */
+export type FileImageSource = { fileId: string; variant: 'image' | 'thumbnail' };
+
 export type ImageSource =
   | { uri: string; width?: number; height?: number; headers?: Record<string, string> }
+  | FileImageSource
   | number; // require('./image.png')
 
 /**

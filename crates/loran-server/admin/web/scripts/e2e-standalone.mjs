@@ -1,7 +1,6 @@
 // Run against a disposable loopback AFP with authority and local Relay disabled,
 // relay.public_url set, and no actr verifier. Uses the same browser variables as e2e-apps.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
@@ -49,23 +48,26 @@ try {
   });
   assert.equal(verification.status(), 503);
   await advanced.uncheck();
-  const app = "standalone-e2e-" + randomUUID().slice(0, 8) + "@localhost";
-  await page.getByLabel("App ID", { exact: true }).fill(app);
+  assert.equal(await page.getByLabel("App ID", { exact: true }).count(), 0);
+  const creation = page.waitForResponse((r) => r.url() === url("/admin/api/apps") && r.request().method() === "POST");
   await button("Next").click();
-  await button("I have saved the invite, resume app").click();
+  const created = await creation;
+  assert.equal(created.status(), 201);
+  const app = (await created.json()).app.app_id;
+  await button("I have saved the invite, enable app access").click();
   console.log("PASS missing verifier disables only package verification");
 
   await button(app).click();
-  await page.getByText("This app has no signed Realm Profile.", { exact: true }).waitFor();
+  await page.getByText("This app has no signed App Profile.", { exact: true }).waitFor();
   await button("Recover Owner").click();
   await button("Recover Owner", page.getByRole("dialog", { name: "Recover Owner" })).click();
   await page.locator(".fixed code").filter({ hasText: /^ri_/ }).waitFor();
   await button("Close", page.locator(".fixed")).click();
   await button("Retire app").click();
   await button("Retire app", page.getByRole("dialog", { name: "Retire app" })).click();
-  await page.getByText("Status · Retired", { exact: true }).waitFor();
-  const retired = await get("/admin/api/realms/" + encodeURIComponent(app));
-  assert.equal((await retired.json()).realm.status, "retired");
+  await page.getByText("Access · Retired", { exact: true }).waitFor();
+  const retired = await get("/admin/api/apps/" + encodeURIComponent(app));
+  assert.equal((await retired.json()).app.status, "retired");
   console.log("PASS unsigned App can recover Owner and retire from its details");
 
   const discovery = await (await get("/relay/config")).json();

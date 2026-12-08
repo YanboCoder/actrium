@@ -1,9 +1,9 @@
 use crate::error::Result as AdminResult;
 use crate::metrics::collect_system_metrics;
 use crate::realm::realm_to_proto;
-use actr_protocol::realm_profile::{FrontUpdate, PackageSelectionChange, RealmPackageSelection};
+use actr_protocol::app_profile::{AppPackageSelection, FrontUpdate, PackageSelectionChange};
 use chrono::Utc;
-use issuer::realm_profile::{ProfileChange, ProfileError, RealmProfiles};
+use issuer::app_profile::{AppProfiles, ProfileChange, ProfileError};
 use loran_proto::NodeAdminService;
 use loran_proto::{
     ConfigOverrideEntry as ProtoConfigOverrideEntry, ConfigType, CreateRealmRequest,
@@ -21,9 +21,7 @@ use platform::config::config_store::{ConfigOverride, ConfigOverrideStore};
 use platform::config::registry;
 use platform::config::resolver::{self, ResolvedField};
 use platform::realm::membership::{self, BY_OPERATOR, IssuedInvite};
-use platform::realm::{
-    Realm, RealmError, RealmPackageReleaseRecord, RealmProfileRecord, RealmStatus,
-};
+use platform::realm::{AppPackageReleaseRecord, AppProfileRecord, Realm, RealmError, RealmStatus};
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -44,10 +42,10 @@ mod admission_policy_tests;
 pub type CreatedRealm = (CreateRealmResponse, Option<IssuedInvite>);
 
 #[derive(Serialize)]
-pub struct RealmPackageState {
+pub struct AppPackageState {
     pub sequence: u64,
-    pub selection: RealmPackageSelection,
-    pub previous_selection: Option<RealmPackageSelection>,
+    pub selection: AppPackageSelection,
+    pub previous_selection: Option<AppPackageSelection>,
 }
 type MetricsFuture = Pin<Box<dyn Future<Output = AdminResult<SystemMetrics>> + Send>>;
 type MetricsProvider = Arc<dyn Fn() -> MetricsFuture + Send + Sync>;
@@ -98,9 +96,9 @@ pub struct AdminApiService {
     /// Shared issuer (present when Issuer is enabled on this node). The same
     /// Arc backs the public /issuer router, so rotation here affects live traffic.
     aid_issuer: Option<Arc<issuer::AIdIssuer>>,
-    /// Signs Realm Profiles when this Loran is the Actr Facility Provider for its own
+    /// Signs App Profiles when this Loran is the Actr Facility Provider for its own
     /// domain.
-    realm_profiles: Option<Arc<RealmProfiles>>,
+    app_profiles: Option<Arc<AppProfiles>>,
 }
 
 impl AdminApiService {
@@ -128,7 +126,7 @@ impl AdminApiService {
             toml_content: None,
             config_path: None,
             aid_issuer: None,
-            realm_profiles: None,
+            app_profiles: None,
         })
     }
 
@@ -204,20 +202,20 @@ impl AdminApiService {
     }
 
     /// Get the override store reference.
-    /// Attach the Realm Profile signer of this Actr Facility Provider.
-    pub fn with_realm_profiles(mut self, profiles: Arc<RealmProfiles>) -> Self {
-        self.realm_profiles = Some(profiles);
+    /// Attach the App Profile signer of this Actr Facility Provider.
+    pub fn with_app_profiles(mut self, profiles: Arc<AppProfiles>) -> Self {
+        self.app_profiles = Some(profiles);
         self
     }
 
-    /// Realm Profiles of `realm`'s domain are signed here.
-    fn signs_profiles_for(&self, realm: &str) -> Option<&Arc<RealmProfiles>> {
-        self.realm_profiles
+    /// App Profiles of `realm`'s domain are signed here.
+    fn signs_profiles_for(&self, realm: &str) -> Option<&Arc<AppProfiles>> {
+        self.app_profiles
             .as_ref()
             .filter(|profiles| profiles.holds_key_for(realm))
     }
 
-    fn realm_package_signer(&self, realm: &str) -> GrpcResult<&RealmProfiles> {
+    fn realm_package_signer(&self, realm: &str) -> GrpcResult<&AppProfiles> {
         self.signs_profiles_for(realm)
             .map(Arc::as_ref)
             .ok_or_else(|| {
@@ -227,7 +225,7 @@ impl AdminApiService {
             })
     }
 
-    pub async fn realm_package_state(&self, realm: &str) -> GrpcResult<RealmPackageState> {
+    pub async fn realm_package_state(&self, realm: &str) -> GrpcResult<AppPackageState> {
         let profiles = self.realm_package_signer(realm)?;
         if !self.load_realm(realm).await?.is_active() {
             return Err(Status::failed_precondition(
@@ -237,7 +235,7 @@ impl AdminApiService {
         let keys = profiles
             .signing_keys()
             .ok_or_else(|| Status::unavailable("Realm signing key is not ready"))?;
-        let record = RealmProfileRecord::get(realm)
+        let record = AppProfileRecord::get(realm)
             .await
             .map_err(|error| Status::internal(error.to_string()))?
             .ok_or_else(|| Status::failed_precondition("Realm has no signed Profile"))?;
@@ -247,10 +245,10 @@ impl AdminApiService {
         let selection = profile.selection.ok_or_else(|| {
             Status::failed_precondition("Realm has no complete package selection")
         })?;
-        let previous_selection = RealmPackageReleaseRecord::rollback_selection(realm, &selection)
+        let previous_selection = AppPackageReleaseRecord::rollback_selection(realm, &selection)
             .await
             .map_err(|error| Status::internal(error.to_string()))?;
-        Ok(RealmPackageState {
+        Ok(AppPackageState {
             sequence: profile.sequence,
             selection,
             previous_selection,
@@ -262,10 +260,10 @@ impl AdminApiService {
         &self,
         realm: &str,
         update: &FrontUpdate,
-        selection: &RealmPackageSelection,
+        selection: &AppPackageSelection,
     ) -> GrpcResult<Option<JsonValue>> {
         self.realm_package_signer(realm)?;
-        RealmPackageReleaseRecord::get(realm, update, selection)
+        AppPackageReleaseRecord::get(realm, update, selection)
             .await
             .map_err(|error| Status::aborted(error.to_string()))?
             .map(|receipt| {
@@ -280,7 +278,7 @@ impl AdminApiService {
     pub async fn publish_packages(
         &self,
         realm: &str,
-        selection: RealmPackageSelection,
+        selection: AppPackageSelection,
         update: FrontUpdate,
         kind: PackageSelectionChange,
     ) -> GrpcResult<JsonValue> {
@@ -835,7 +833,7 @@ impl AdminApiService {
             .as_ref()
             .is_some_and(|cfg| cfg.superv_managed())
             && self
-                .realm_profiles
+                .app_profiles
                 .as_ref()
                 .is_none_or(|profiles| profiles.holds_key_for(realm))
     }
@@ -886,7 +884,7 @@ impl AdminApiService {
                 "only active Realms accept admission changes",
             ));
         }
-        let updated = match &self.realm_profiles {
+        let updated = match &self.app_profiles {
             Some(profiles) => profiles
                 .issue(
                     name,
@@ -933,9 +931,17 @@ impl AdminApiService {
             Some(profiles) => {
                 if profile.selection.is_none() {
                     return failed(format!(
-                        "Realms under {} need primary_package, front_package and packages for their Realm Profile",
+                        "Realms under {} need primary_package, front_package and packages for their App Profile",
                         profiles.provider_id()
                     ));
+                }
+                if profile.application_template_id.is_none() {
+                    return failed(
+                        "An App Profile requires template_id or application_template_id".into(),
+                    );
+                }
+                if let Err(error) = profile.connection_overrides.validate() {
+                    return failed(error);
                 }
                 if profiles.signing_keys().is_none() {
                     return Err(Status::unavailable("Realm signing key is not ready"));
@@ -943,18 +949,24 @@ impl AdminApiService {
             }
             // Other domains' key holders create their Realms with Realm
             // management requests.
-            None if self.realm_profiles.is_some() => {
+            None if self.app_profiles.is_some() => {
                 return failed(format!(
                     "this Actr Facility Provider creates Realms only under {}",
-                    self.realm_profiles
+                    self.app_profiles
                         .as_ref()
                         .map(|profiles| profiles.provider_id())
                         .unwrap_or_default()
                 ));
             }
-            None if profile.selection.is_some() || profile.display_name.is_some() => {
+            None if !profile.connection_overrides.is_empty() => {
+                return failed("connection overrides require a Loran-signed App Profile".into());
+            }
+            None if profile.selection.is_some()
+                || profile.display_name.is_some()
+                || profile.application_template_id.is_some() =>
+            {
                 return failed(
-                    "package selection and display_name belong to a Loran-signed Realm Profile, \
+                    "package selection, display_name and application_template_id belong to a Loran-signed App Profile, \
                      which only Realms under the Provider domain have"
                         .to_string(),
                 );
@@ -996,12 +1008,12 @@ impl AdminApiService {
                             realm.name
                         );
                     }
-                    return failed(format!("Realm Profile not signed: {err}"));
+                    return failed(format!("App Profile not signed: {err}"));
                 }
             };
         }
         // A Realm created active gets its issuer key now; the others got it
-        // with their first Realm Profile draft. Issuance creates a missing one.
+        // with their first App Profile draft. Issuance creates a missing one.
         if signer.is_none()
             && let Some(issuer) = &self.aid_issuer
             && let Err(err) = issuer.realm_key(&realm.name).await
@@ -1039,12 +1051,12 @@ impl AdminApiService {
         platform::recording::info!("Create managed realm request received: realm={}", req.realm);
 
         // As Actr Facility Provider, Loran creates Realms only under its Provider
-        // domain, with a Realm Profile package that this request lacks.
-        if self.realm_profiles.is_some() && Realm::get(&req.realm).await.ok().flatten().is_none() {
+        // domain, with an App Profile package that this request lacks.
+        if self.app_profiles.is_some() && Realm::get(&req.realm).await.ok().flatten().is_none() {
             return Ok(CreateRealmResponse {
                 success: false,
                 error_message: Some(
-                    "a new Realm needs a Realm Profile: create Realms under the Provider \
+                    "a new Realm needs an App Profile: create Realms under the Provider \
                      domain through the admin API; other domains use Realm management requests"
                         .to_string(),
                 ),
@@ -1095,9 +1107,8 @@ impl AdminApiService {
 
     /// Create a realm and return its owner invite once.
     ///
-    /// `profile` carries the package and display name of the first Realm
-    /// Profile, required and allowed only for Realms under the Provider
-    /// domain. As Actr Facility Provider, Loran creates no Realm elsewhere.
+    /// `profile` supplies the package selection and optional metadata for
+    /// the first Realm Profile of a Realm under the Provider domain.
     pub async fn create_realm_with_invite_direct(
         &self,
         req: CreateRealmRequest,
@@ -1173,7 +1184,7 @@ impl AdminApiService {
 
     /// Retire a realm by name. The retired record stays as a tombstone.
     ///
-    /// Under the Provider domain Loran signs the retired Realm Profile. A
+    /// Under the Provider domain Loran signs the retired App Profile. A
     /// Realm with a Profile signed by another domain's key holder retires
     /// only when that holder publishes a retired Profile; the operator can
     /// suspend it instead.
@@ -1193,10 +1204,10 @@ impl AdminApiService {
                     ProfileError::Realm(err) => err,
                     err => RealmError::ValidationError(err.to_string()),
                 }),
-            None => match RealmProfileRecord::get(realm).await {
+            None => match AppProfileRecord::get(realm).await {
                 Ok(Some(_)) => Err(RealmError::ValidationError(
                     "only the Realm signing key holder retires this Realm, by publishing a \
-                     retired Realm Profile; suspend it instead"
+                     retired App Profile; suspend it instead"
                         .to_string(),
                 )),
                 Ok(None) => Realm::retire(realm).await,
@@ -1222,12 +1233,12 @@ impl AdminApiService {
 
     /// Issue a new owner invite for an active Realm (owner recovery),
     /// revoking its unused owner invites. Only for Realms under the Provider
-    /// domain and Realms without a Realm Profile; the Realm signing key
+    /// domain and Realms without an App Profile; the Realm signing key
     /// holder recovers the others (`FailedPrecondition`).
     pub async fn issue_owner_invite_direct(&self, realm: &str) -> GrpcResult<IssuedInvite> {
-        let has_profile = RealmProfileRecord::get(realm)
+        let has_profile = AppProfileRecord::get(realm)
             .await
-            .map_err(|e| Status::internal(format!("Failed to load Realm Profile: {e}")))?
+            .map_err(|e| Status::internal(format!("Failed to load App Profile: {e}")))?
             .is_some();
         if has_profile && self.signs_profiles_for(realm).is_none() {
             return Err(Status::failed_precondition(
@@ -1251,10 +1262,10 @@ impl AdminApiService {
             .map_err(|err| Status::internal(format!("Failed to list members: {err}")))
     }
 
-    /// Start rotating `realm`'s issuer key (`realm-profile.md` section 6.1);
+    /// Start rotating `realm`'s issuer key (`app-profile.md` section 6.1);
     /// returns the new key id. Only when this Loran is an Actr Facility Provider.
     pub async fn rotate_realm_issuer_key_direct(&self, realm: &str) -> GrpcResult<u32> {
-        let Some(profiles) = &self.realm_profiles else {
+        let Some(profiles) = &self.app_profiles else {
             return Err(Status::failed_precondition(
                 "this Loran is not an Actr Facility Provider",
             ));
@@ -1272,12 +1283,11 @@ impl AdminApiService {
             })
     }
 
-    /// The accepted Realm Profile document of `realm`, as signed.
-    pub async fn get_realm_profile_direct(&self, realm: &str) -> GrpcResult<Option<String>> {
-        RealmProfileRecord::get(realm)
+    /// The accepted App Profile document of `realm`, as signed.
+    pub async fn get_app_profile_direct(&self, realm: &str) -> GrpcResult<Option<String>> {
+        AppProfileRecord::get_document(realm)
             .await
-            .map(|record| record.map(|record| record.document))
-            .map_err(|e| Status::internal(format!("Failed to load Realm Profile: {e}")))
+            .map_err(|e| Status::internal(format!("Failed to load App Profile: {e}")))
     }
 
     /// Get a config value.

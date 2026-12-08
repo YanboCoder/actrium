@@ -309,7 +309,7 @@ fn verify_descriptor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actr_protocol::realm_profile::sign_document;
+    use actr_protocol::app_profile::sign_document;
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD as BASE64;
     use ed25519_dalek::SigningKey;

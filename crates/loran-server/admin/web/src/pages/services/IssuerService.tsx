@@ -150,7 +150,7 @@ export function IssuerService() {
               </li>
               <li>
                 <strong className="text-gray-600">Key rotation.</strong> The first issuer key is provisioned in
-                Signer. The signed Realm Profile publishes a <code>next</code> key before Issuer switches to it.
+                Signer. The signed App Profile publishes a <code>next</code> key before Issuer switches to it.
                 The old key can still verify credentials during their validity and clock-skew allowance.
               </li>
             </ul>

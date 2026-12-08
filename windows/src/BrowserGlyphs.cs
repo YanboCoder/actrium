@@ -21,7 +21,6 @@ internal static class BrowserGlyphs
     // MDL2 glyph names the whitelist is verified against.
     public const char NewTab = '\uE710';             // Add
     public const char TabOverview = '\uE8A9';        // ViewAll
-    public const char ToggleSidebar = '\uE8A0';      // OpenPane
     public const char Back = '\uE72B';               // Back
     public const char Forward = '\uE72A';            // Forward
     public const char Reload = '\uE72C';             // Refresh
@@ -44,7 +43,6 @@ internal static class BrowserGlyphs
         {
             [BrowserMenuCommand.NewTab] = NewTab,
             [BrowserMenuCommand.ToggleTabOverview] = TabOverview,
-            [BrowserMenuCommand.ToggleSidebar] = ToggleSidebar,
             [BrowserMenuCommand.Back] = Back,
             [BrowserMenuCommand.Forward] = Forward,
             [BrowserMenuCommand.Reload] = Reload,
@@ -57,7 +55,6 @@ internal static class BrowserGlyphs
     [
         NewTab,
         TabOverview,
-        ToggleSidebar,
         Back,
         Forward,
         Reload,

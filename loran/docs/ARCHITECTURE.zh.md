@@ -73,7 +73,7 @@ Workspace 不属于 Loran。一个 Service 至多绑定一个 Workspace，同一
 
 1. 调用方提交经 Realm 签名 key 持有方授权的 `create_realm` 请求（Actr 管理信封）。
 2. Loran 按 authority-discovery 获取 `https://<domain>/.well-known/actr` 中的
-   `realm_signing_keys` 并验签，创建 `pending` Realm，在 Issuer Signer 生成 Realm
+   `app_signing_keys` 并验签，创建 `pending` Realm，在 Issuer Signer 生成 Realm
    issuer key，返回待签 Realm Profile payload。
 3. 调用方签名 Realm Profile，以 `publish_profile` 提交；Loran 验证 Realm Profile 指向自己
    后转为 `active`，在响应中一次性返回 owner 邀请，此后才签发 Actr credential。

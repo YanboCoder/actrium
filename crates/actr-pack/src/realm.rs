@@ -1,10 +1,10 @@
-//! Verify the Service and Front chosen by a signed Realm Profile.
+//! Verify the Service and Front chosen by a signed App Profile.
 mod dependencies;
 pub use dependencies::{
     check_realm_dependencies, check_realm_dependencies_to, check_realm_package_dependencies,
 };
 
-use actr_protocol::realm_profile::RealmPackage;
+use actr_protocol::app_profile::AppProfilePackage;
 use actr_protocol::{ActrType, PackageSigningKey};
 use semver::{Version, VersionReq};
 #[cfg(not(target_arch = "wasm32"))]
@@ -27,7 +27,7 @@ use crate::{PackError, PackageFileEntry, oci::CONTAINER_PROFILE, util::sha256_he
 
 /// `keys` must come from the accepted Publisher Profile for `reference.type`.
 pub fn verify_realm_archive(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     bytes: &[u8],
     keys: &[PackageSigningKey],
     limit: usize,
@@ -79,7 +79,7 @@ impl VerifiedRealmArchive {
 /// Verify a non-container Realm archive without buffering it in memory.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn verify_realm_archive_file(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     source: impl Read,
     keys: &[PackageSigningKey],
     limit: usize,
@@ -108,7 +108,7 @@ pub fn verify_realm_archive_file(
 }
 
 fn verify_realm_signature(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     verified: &InspectedActrPackage,
     keys: &[PackageSigningKey],
 ) -> Result<(), PackError> {
@@ -124,7 +124,7 @@ fn verify_realm_signature(
 /// Verify a downloadable OCI package from a bounded disk snapshot.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn verify_realm_oci_archive(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     source: impl std::io::Read,
     keys: &[PackageSigningKey],
     limits: OciLimits,
@@ -145,7 +145,7 @@ pub fn verify_realm_oci_archive(
 }
 
 fn trusted_key(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     manifest: &ActrPackageManifest,
     keys: &[PackageSigningKey],
 ) -> Result<ed25519_dalek::VerifyingKey, PackError> {
@@ -169,7 +169,7 @@ fn trusted_key(
 }
 
 fn verify_archive_actr(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     manifest: &ActrPackageManifest,
 ) -> Result<(), PackError> {
     let actual = manifest.actr_type();

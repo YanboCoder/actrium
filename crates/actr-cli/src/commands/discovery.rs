@@ -116,7 +116,7 @@ pub struct DiscoveryCommand {
     #[arg(long, value_name = "REALM")]
     pub realm: Option<String>,
 
-    /// Standalone mode: Realm client key file from `actr realm join`
+    /// Standalone mode: Realm client key file from `actr app join`
     #[arg(long, value_name = "FILE")]
     pub realm_client_key: Option<PathBuf>,
 }

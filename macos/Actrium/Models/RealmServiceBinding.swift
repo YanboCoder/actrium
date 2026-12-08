@@ -323,7 +323,9 @@ final class RealmServiceBindings {
         }
     }
 
-    func call(_ request: RealmServiceCall, tabId: UUID, uploadScope: RealmServiceUploadScope? = nil) async throws -> Data {
+    func call(
+        _ request: RealmServiceCall, tabId: UUID, uploadScope: RealmServiceUploadScope? = nil, file: RendererUploadFile? = nil
+    ) async throws -> Data {
         guard let binding = bindings[tabId] else {
             throw RealmServiceError(message: "The tab has no Realm Service.")
         }
@@ -331,7 +333,7 @@ final class RealmServiceBindings {
             guard let uploadScope, let binding = binding as? RealmServiceBinding else {
                 throw RealmServiceError(message: "The renderer upload scope is unavailable.")
             }
-            return try await binding.callUpload(request, upload, scope: uploadScope)
+            return try await binding.callUpload(request, upload, scope: uploadScope, file: file)
         }
         return try await binding.call(request)
     }
@@ -703,7 +705,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         let stunURLs: [String]
         let turnURLs: [String]
 
-        init(profile: RealmProfileInfo, verifiedProfileBody: Data) throws {
+        init(profile: AppProfileInfo, verifiedProfileBody: Data) throws {
             let provider = try JSONDecoder().decode(ProfileDocument.self, from: verifiedProfileBody).provider
             guard let signaling = provider.signaling.sorted(by: { $0.priority < $1.priority }).first,
                   URL(string: signaling.url)?.scheme?.lowercased() == "wss" else {
@@ -755,7 +757,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     private let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("actrium-front-" + UUID().uuidString, isDirectory: true)
     nonisolated let connection: Connection
-    private let profile: RealmProfileInfo
+    private let profile: AppProfileInfo
     private let front: Data
     private let metadata: ActriumSessionMetadata
     private let frontType: String
@@ -794,7 +796,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     private var stopped = false
 
     init(
-        profile: RealmProfileInfo,
+        profile: AppProfileInfo,
         verifiedProfileBody: Data,
         front: Data,
         metadata: ActriumSessionMetadata,
@@ -836,7 +838,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
 
     private init(
         connection: Connection,
-        profile: RealmProfileInfo,
+        profile: AppProfileInfo,
         front: Data,
         metadata: ActriumSessionMetadata,
         frontType: String,
@@ -937,7 +939,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     }
 
     func callUpload(
-        _ request: RealmServiceCall, _ upload: RealmServiceCall.Upload, scope: RealmServiceUploadScope
+        _ request: RealmServiceCall, _ upload: RealmServiceCall.Upload, scope: RealmServiceUploadScope, file: RendererUploadFile?
     ) async throws -> Data {
         guard uploadsAllowed, scope.isCurrent, !stopped, localFrontHandoff == nil,
               (1...300_000).contains(request.timeoutMs) else {
@@ -955,12 +957,13 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         if upload.action == .send {
             guard let streamId = upload.streamId, RealmServiceEventSubscription.isValidStreamID(streamId),
                   let chunkSize = upload.chunkSize, (1...65_535).contains(chunkSize),
-                  request.payload.count <= GuestFileImportCall.maxBytes else {
+                  upload.fileId == file?.reference.fileId,
+                  file == nil ? request.payload.count <= GuestFileImportCall.maxBytes : request.payload.isEmpty else {
                 throw RealmServiceError(message: "Invalid Service upload file.")
             }
             let pin = try uploads.acquire(id, scope: scope, sending: true)
             defer { uploads.release(id) }
-            try await writeUpload(request, id: id, streamId: streamId, chunkSize: chunkSize, pin: pin)
+            try await writeUpload(request, id: id, streamId: streamId, chunkSize: chunkSize, pin: pin, file: file)
             return Data()
         }
         try validateUploadRPC(request)
@@ -1010,28 +1013,24 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
 
     private func writeUpload(
         _ request: RealmServiceCall, id: UUID, streamId: String, chunkSize: Int,
-        pin: (peer: RuntimeConnection, route: String)
+        pin: (peer: RuntimeConnection, route: String), file: RendererUploadFile?
     ) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { tasks in
-            tasks.addTask {
-                try await self.writeUploadChunks(
-                    request, id: id, streamId: streamId, chunkSize: chunkSize, pin: pin
-                )
-            }
-            tasks.addTask {
-                try await Task.sleep(for: .milliseconds(request.timeoutMs))
-                throw ActrBindings.ActrError.TimedOut
-            }
-            defer { tasks.cancelAll() }
-            _ = try await tasks.next()
+        try await RealmServiceUploadDeadline.run(for: .milliseconds(request.timeoutMs)) {
+            try await self.writeUploadChunks(
+                request, id: id, streamId: streamId, chunkSize: chunkSize, pin: pin, file: file
+            )
         }
     }
 
     private func writeUploadChunks(
         _ request: RealmServiceCall, id: UUID, streamId: String, chunkSize: Int,
-        pin: (peer: RuntimeConnection, route: String)
+        pin: (peer: RuntimeConnection, route: String), file: RendererUploadFile?
     ) async throws {
-        for (sequence, payload) in RealmServiceUploadChunks(file: request.payload, chunkSize: chunkSize) {
+        let size = file?.reference.size ?? request.payload.count
+        for (sequence, range) in RealmServiceUploadChunks.ranges(end: size, chunkSize: chunkSize) {
+            try Task.checkCancellation()
+            guard uploads.isActive(id) else { throw CancellationError() }
+            let payload = try await file?.read(offset: range.lowerBound, count: range.count) ?? request.payload.subdata(in: range)
             try Task.checkCancellation()
             guard uploads.isActive(id) else { throw CancellationError() }
             let chunk = ActrBindings.DataChunk(
@@ -1106,7 +1105,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     }
 
     static func discoverySnapshot(
-        in profile: RealmProfileInfo, publish: @escaping DiscoveryPublisher,
+        in profile: AppProfileInfo, publish: @escaping DiscoveryPublisher,
         connect: () async throws -> DiscoveryConnection
     ) async throws -> DiscoveryResult {
         let targets = try discoveryTargets(in: profile)
@@ -1137,19 +1136,19 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     }
 
     static func discoverDependencies(
-        in profile: RealmProfileInfo, publish: @escaping DiscoveryPublisher = { _, _ in }, lookup: @escaping DiscoveryLookup
+        in profile: AppProfileInfo, publish: @escaping DiscoveryPublisher = { _, _ in }, lookup: @escaping DiscoveryLookup
     ) async throws -> [RealmDiscoveryDependency] {
         try await discoverDependencies(discoveryTargets(in: profile), publish: publish, validate: {}, lookup: lookup)
     }
 
-    private static func discoveryTargets(in profile: RealmProfileInfo) throws -> [DiscoveryTarget] {
+    private static func discoveryTargets(in profile: AppProfileInfo) throws -> [DiscoveryTarget] {
         guard let service = profile.packages.first(where: { $0.reference == profile.primaryPackage }) else {
-            throw RealmServiceError(message: "The verified Realm Profile is missing its primary package.")
+            throw RealmServiceError(message: "The verified App Profile is missing its primary package.")
         }
         let groups = Dictionary(grouping: service.dependencies, by: \.targetPackage)
         return try groups.map { reference, dependencies in
             guard let package = profile.packages.first(where: { $0.reference == reference }) else {
-                throw RealmServiceError(message: "The verified Realm Profile is missing dependency package \(reference).")
+                throw RealmServiceError(message: "The verified App Profile is missing dependency package \(reference).")
             }
             return DiscoveryTarget(actrType: package.actrType, aliases: dependencies.map(\.alias))
         }
@@ -1238,7 +1237,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
 
     private func findService(using reference: ActrRefWrapper) async throws -> ActrBindings.ActrId {
         // Every Front, downloaded or local, must discover the unique Service
-        // selected by the verified Realm Profile rather than an arbitrary peer.
+        // selected by the verified App Profile rather than an arbitrary peer.
         try await reference.discoverService(serviceType: serviceType)
     }
 

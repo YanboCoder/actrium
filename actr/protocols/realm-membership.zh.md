@@ -9,7 +9,7 @@
 
 ## 1. 范围与模型
 
-Realm 与 Realm Profile 见 [Actr Realm Profile](realm-profile.zh.md)。本文只适用于 DNS 域名下的
+Realm 与 App Profile 见 [Actr App Profile](app-profile.zh.md)。本文只适用于 DNS 域名下的
 Realm；本机 Realm 没有成员与邀请。
 
 - **成员**：Actr Facility Provider 为某个 Realm 记录的一方，有 `member_id` 与一个角色。
@@ -43,7 +43,7 @@ v1 不定义 Actr Facility Provider 账号、多个 owner 或域名级 SSO。
   "schema": "actr.realm-invite/v1",
   "realm": "k7m2q9xh@acme.com",
   "secret": "<base64url，43 字符>",
-  "profile": { "...": "可选，内嵌的 Realm Profile" }
+  "profile": { "...": "可选，内嵌的 App Profile" }
 }
 ```
 
@@ -51,17 +51,19 @@ v1 不定义 Actr Facility Provider 账号、多个 owner 或域名级 SSO。
 
 - 邀请只经带外渠道交付。它 **MUST NOT** 出现在 `actr://` URI、Realm 链接的 https 形式、query 或
   fragment 中。
-- 内嵌的 `profile` 按 Realm Profile 第 5 节验证，与经 HTTPS 取得的相同，其 `realm.name` **MUST** 等于
-  `realm`；Actr Host 仍 **SHOULD** 从 `realms` 位置刷新。
+- 内嵌的 `profile` 按 App Profile 第 5 节验证，与经 HTTPS 取得的相同，其 `app.name` **MUST** 等于
+  `realm`；Actr Host 仍 **SHOULD** 从 `apps` 位置刷新。
 - 持有邀请即可兑换，接收方 **SHOULD** 尽快兑换；签发方可在兑换前撤销。
 
 ## 4. Membership 请求
 
 Actr Host 以 HTTPS `POST <issuer.url>/membership` 发送 membership 请求（protocol
-`actr-realm-membership/1`），`issuer.url` 取自该 Realm 已接受的 Realm Profile。请求体是
-[Actr Realm Profile](realm-profile.zh.md) 第 8 节的 Actr 管理信封：`op`、`realm`、`provider_id`、`nonce`、
-`issued_at`、`expires_at` 与各操作的字段，签名 key 是 Realm 客户端 key，`signature.key_id` 为其 `key_id`。
-信封的规范化、有效期（不超过五分钟）、`provider_id` 绑定与 nonce 规则不变；membership 请求不带 `requester`。
+`actr-realm-membership/1`），`issuer.url` 取自该 Realm 已接受的 App Profile。签名 JSON 包含
+`op`、`app`、`provider_id`、`nonce`、`issued_at`、`expires_at` 和各操作的字段。必填的
+`app` 是应用的完整 Realm 名称（`<realm_id>@<domain>`）。Issuer **MUST** 拒绝带有顶层
+`realm` 字段的请求。`signature.key_id` 标识签名使用的 Realm 客户端 key。规范化、最长五分钟的
+有效期、`provider_id` 绑定和 nonce 规则见 [Actr App Profile](app-profile.zh.md) 第 8 节。
+Membership 请求不带 `requester`。
 
 | `op` | 字段 | 谁可以发 | 效果 |
 | --- | --- | --- | --- |
@@ -74,9 +76,9 @@ Actr Host 以 HTTPS `POST <issuer.url>/membership` 发送 membership 请求（pr
 | `set_role` | `member_id`、`role`（`editor`/`viewer`） | owner（不能是自己） | 只改角色 |
 | `transfer_owner` | `member_id`、可选 `previous_owner_role`（缺省 `editor`） | owner | 原子地把 owner 交给另一 active 且至少有一把未撤销客户端 key 的成员，原 owner 改为指定角色 |
 | `leave` | 无 | 非 owner 成员 | 移除自己，效果同 `remove_member` |
-| `update_realm` | 按需提交完整包选择（`primary_package`、`front_package` 和 `packages`）、`display_name` 或 `status: "retired"` | owner，仅限 AFP 域名下的 Realm | AFP 校验并签署更高 sequence 的 Profile，返回 `{realm, sequence}`（Realm Profile §7.2、§7.4）。 |
+| `update_realm` | 按需提交完整包选择（`primary_package`、`front_package` 和 `packages`）、`display_name` 或 `status: "retired"` | owner，仅限 AFP 域名下的 Realm | AFP 校验并签署更高 sequence 的 Profile，返回 `{realm, sequence}`（App Profile §7.2、§7.4）。 |
 
-提交包选择后，调用方验证 AFP 签发的 Profile，并核对两个引用和完整包表。见 [Realm Profile §7.2](realm-profile.zh.md#72-更新)。
+提交包选择后，调用方验证 AFP 签发的 Profile，并核对两个引用和完整包表。见 [App Profile §7.2](app-profile.zh.md#72-更新)。
 
 `join` 请求中 `signature.key_id` **MUST** 等于由 `public_key` 算出的 `key_id`，签名即持有证明。其他请求的签名
 key **MUST** 是该 Realm 已登记、未撤销、属于 `active` 成员的 Realm 客户端 key。
@@ -137,7 +139,7 @@ Actr Facility Provider 以 JSON `{"error": "<code>", "message": "<text>"}` 返�
 owner 邀请是 `role = owner` 的邀请，有效期 7 天。签发新的 owner 邀请时，该 Realm 此前未用的 owner 邀请失效。
 
 - **其他域名的 Realm。** Realm 签名 key 持有方首次以 `publish_profile` 激活 Realm 时，响应一次性携带
-  `owner_invite`（文本形式）；此后以 `reissue_owner_invite`（Realm Profile 第 8 节）签发新的，用于 owner 丢失
+  `owner_invite`（文本形式）；此后以 `reissue_owner_invite`（App Profile 第 8 节）签发新的，用于 owner 丢失
   全部客户端时的恢复。
 - **Actr Facility Provider 域名下的 Realm。** v1 只由 Actr Facility Provider 运营者创建，创建时得到 owner 邀请，经带外渠道交给
   用户；恢复同样由运营者签发。签发接口不属于本协议。此后 owner 以 `update_realm` 更新或退役该 Realm。
@@ -225,7 +227,7 @@ v2 的执行要求来自已签 Workload/Host Profile。Host 检查载荷 hash、
   owner 在 `list_members` 中能看到每个成员及其客户端，可移除误入者。工具 **SHOULD NOT** 让邀请出现在
   其他本机用户可见之处，例如命令行参数。
 - Realm 客户端 key 的私钥只在该客户端保存。Actr Host **SHOULD** 拒绝加载本机其他用户可读的 key 文件。
-- owner 邀请的持有方与运营者能恢复 owner，因此它们处于 Realm 的信任边界内，这与它们本就能签发 Realm Profile、
+- owner 邀请的持有方与运营者能恢复 owner，因此它们处于 Realm 的信任边界内，这与它们本就能签发 App Profile、
   停用 Realm（Actr Facility Provider 还持有 Realm issuer key）一致。
 - owner 恢复撤销 owner 原有的全部客户端 key 与它们签发的未用邀请，被盗的 owner key 因此无法与恢复者反复争夺。
   被盗期间对方可能已邀请成员或转让 owner；恢复后 owner **SHOULD** 在 `list_members` 中核对并移除。
@@ -240,7 +242,7 @@ v2 的执行要求来自已签 Workload/Host Profile。Host 检查载荷 hash、
 
 ## 9. 参考资料
 
-- [Actr Realm Profile](realm-profile.zh.md)
+- [Actr App Profile](app-profile.zh.md)
 - [Actr URI](uri.zh.md)
 - [RFC 3339：Date and Time on the Internet: Timestamps](https://www.rfc-editor.org/rfc/rfc3339.html)
 - [RFC 4648：The Base16, Base32, and Base64 Data Encodings](https://www.rfc-editor.org/rfc/rfc4648.html)

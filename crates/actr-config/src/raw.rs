@@ -219,7 +219,7 @@ pub struct RawDeploymentConfig {
     #[serde(default)]
     pub realm: Option<String>,
 
-    /// Realm client key file from `actr realm join`, which signs the
+    /// Realm client key file from `actr app join`, which signs the
     /// Issuer requests; relative to the config file's directory.
     #[serde(default)]
     pub realm_client_key: Option<PathBuf>,

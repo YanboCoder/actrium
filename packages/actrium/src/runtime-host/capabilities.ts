@@ -133,6 +133,12 @@ export const FRONT_CAPABILITY_SPECS = {
   'host:file-import.openPreview': {
     module: 'host:file-import', hostModule: 'host:file-import', hostMethod: 'openPreview',
   },
+  'host:file-import.read': {
+    module: 'host:file-import', hostModule: 'host:file-import', hostMethod: 'read',
+  },
+  'host:file-import.thumbnail': {
+    module: 'host:file-import', hostModule: 'host:file-import', hostMethod: 'thumbnail',
+  },
   'host:file-import.release': {
     module: 'host:file-import', hostModule: 'host:file-import', hostMethod: 'release',
   },

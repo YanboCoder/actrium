@@ -4,45 +4,38 @@ internal static class BrowserHistoryDocumentPolicy
 {
     public const string Title = "History";
 
+    private const int PageSize = 200;
     private const long MinDisplayUnixSeconds = 0;
     private const long MaxDisplayUnixSeconds = 253402300799;
 
-    public static string BuildDocument(IReadOnlyList<BrowserHistoryItemSnapshot> items)
+    public static string BuildDocument(IReadOnlyList<BrowserHistoryVisit> visits, int pageIndex = 0)
     {
+        var today = DateTime.Today;
         return BrowserLocalListDocumentPolicy.BuildDocument(
             new BrowserLocalListDocumentOptions(
                 Title,
-                "No history yet.",
-                "Search history",
-                "Search history",
-                "No matching history.",
+                "No history yet",
                 "data-remove-history",
                 "removeHistoryEntry",
-                items
-                    .OrderByDescending(item => item.VisitedAtUnixSeconds)
-                    .Select(BuildHistoryItem)
-                    .ToList()));
+                visits
+                    .OrderByDescending(visit => visit.VisitedAtUnixSeconds)
+                    .Select(visit => BuildHistoryItem(visit, today))
+                    .ToList(),
+                PageSize,
+                pageIndex));
     }
 
-    private static BrowserLocalListDocumentItem BuildHistoryItem(BrowserHistoryItemSnapshot item)
+    private static BrowserLocalListDocumentItem BuildHistoryItem(BrowserHistoryVisit visit, DateTime today)
     {
+        var time = DateTimeOffset.FromUnixTimeSeconds(
+            Math.Clamp(visit.VisitedAtUnixSeconds, MinDisplayUnixSeconds, MaxDisplayUnixSeconds)).LocalDateTime;
+        var day = time.ToLongDateString();
+        if (time.Date == today)
+            day = $"Today – {day}";
+        else if (time.Date == today.AddDays(-1))
+            day = $"Yesterday – {day}";
+
         return new BrowserLocalListDocumentItem(
-            item.Title,
-            item.Address,
-            $"{FormatVisitTime(item.VisitedAtUnixSeconds)}{FormatVisitCount(item.VisitCount)}",
-            $"{item.Title} {item.Address}");
-    }
-
-    private static string FormatVisitTime(long visitedAtUnixSeconds)
-    {
-        return DateTimeOffset
-            .FromUnixTimeSeconds(Math.Clamp(visitedAtUnixSeconds, MinDisplayUnixSeconds, MaxDisplayUnixSeconds))
-            .ToLocalTime()
-            .ToString("yyyy-MM-dd HH:mm");
-    }
-
-    private static string FormatVisitCount(int visitCount)
-    {
-        return visitCount > 1 ? $" - {visitCount} visits" : string.Empty;
+            visit.Title, visit.Address, day, time.ToShortTimeString(), visit.Id);
     }
 }

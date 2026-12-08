@@ -62,7 +62,7 @@ function ActrNode({
 function ServiceDependencies({ snapshot, pendingAliases, discovering }: GraphContent) {
   const { dependencies } = snapshot;
   if (dependencies.length === 0) {
-    return <Text style={styles.graphNote}>No Service dependencies listed in the Realm Profile.</Text>;
+    return <Text style={styles.graphNote}>No Service dependencies listed in the App Profile.</Text>;
   }
 
   return (
@@ -72,7 +72,7 @@ function ServiceDependencies({ snapshot, pendingAliases, discovering }: GraphCon
         <View key={dependency.alias} style={styles.branch}>
           <View
             accessible
-            accessibilityLabel={`Realm Profile dependency from Service ACTR to ${dependency.alias}`}
+            accessibilityLabel={`App Profile dependency from Service ACTR to ${dependency.alias}`}
             style={styles.branchConnector}
           >
             <View style={[styles.branchStem, index === dependencies.length - 1 && styles.branchStemEnd]} />
@@ -94,7 +94,7 @@ function ServiceDependencies({ snapshot, pendingAliases, discovering }: GraphCon
           </View>
         </View>
       ))}
-      <Text style={styles.graphNote}>Dependencies from Realm Profile · Instance IDs from Front discovery</Text>
+      <Text style={styles.graphNote}>Dependencies from App Profile · Instance IDs from Front discovery</Text>
     </View>
   );
 }
@@ -106,7 +106,7 @@ function DependencyGraph(graph: GraphContent) {
     <View style={styles.graph}>
       <ActrNode label="Front ACTR" type={snapshot.frontType} id={snapshot.frontId} missing={missing} />
       <View style={styles.edgeSlot}>
-        <View accessible accessibilityLabel="Realm Profile dependency from Front ACTR to Service ACTR" style={styles.edge}>
+        <View accessible accessibilityLabel="App Profile dependency from Front ACTR to Service ACTR" style={styles.edge}>
           <View style={styles.edgeLine} />
           <View style={styles.arrowhead} />
         </View>
@@ -260,7 +260,7 @@ function DiscoveryView({
         </Pressable>
       </View>
       {state.status === 'loading' && (
-        <Text style={styles.message}>{source ? 'Loading Realm Profile…' : 'Loading open Realm tabs…'}</Text>
+        <Text style={styles.message}>{source ? 'Loading App Profile…' : 'Loading open Realm tabs…'}</Text>
       )}
       {error && <Text accessibilityRole="alert" style={styles.message}>{error}</Text>}
       {state.status === 'ready' && (state.content.kind === 'graph'

@@ -5,12 +5,10 @@
 mod invitations;
 mod owner_device;
 use super::{AdminApiState, realm_writes_disabled_response};
+use actr_protocol::app_profile::{AppPackageSelection, FrontUpdate, PackageSelectionChange, jcs};
 use actr_protocol::realm_membership::{
     MembershipOp, MembershipRequest, RealmInvite, Role, body_sha256, client_key_id, invite_id,
     invite_secret_hash,
-};
-use actr_protocol::realm_profile::{
-    FrontUpdate, PackageSelectionChange, RealmPackageSelection, jcs,
 };
 use axum::{
     Json, Router,
@@ -24,8 +22,8 @@ use chrono::Utc;
 use invitations::{Operation, StoredOperation};
 use issuer::{
     AIdIssuer,
+    app_profile::AppProfiles,
     handlers::IssuerState,
-    realm_profile::RealmProfiles,
     signer_client_wrapper::{SignerClientWrapper, create_signer_client},
 };
 pub(super) use owner_device::{
@@ -138,7 +136,7 @@ impl PackageReleaseOwner<'_> {
     pub(super) async fn publish(
         &self,
         realm: &str,
-        selection: RealmPackageSelection,
+        selection: AppPackageSelection,
         operation: FrontUpdate,
         kind: PackageSelectionChange,
         peer: ConnectInfo<SocketAddr>,
@@ -161,7 +159,7 @@ impl AppManagement {
     pub(crate) async fn configured(
         config: &LoranConfig,
         issuer: Option<Arc<AIdIssuer>>,
-        profiles: Option<Arc<RealmProfiles>>,
+        profiles: Option<Arc<AppProfiles>>,
     ) -> anyhow::Result<Option<Self>> {
         let Some((issuer, signer_config)) = issuer.zip(
             config
@@ -513,7 +511,7 @@ pub(super) enum Action {
     },
     UpdateApp {
         display_name: Option<String>,
-        selection: Option<RealmPackageSelection>,
+        selection: Option<AppPackageSelection>,
     },
 }
 

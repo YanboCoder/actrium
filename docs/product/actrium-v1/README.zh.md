@@ -32,7 +32,7 @@ Tab
 - Keel Guest 是程序开发者唯一可定制的前台代码。
 - 每个实例有一个 Service，持有状态；Front 只连它。
 - Workspace 由 Service 持有，Front 不碰路径、密钥或底层存储。
-- 应用实例就是 Realm，地址是 Realm 链接 `actr://<Realm 域名>/<realm_id>`；程序从哪里下载写在 Realm Profile 里。
+- 应用实例就是 Realm，地址是 Realm 链接 `actr://<Realm 域名>/<realm_id>`；程序从哪里下载写在 App Profile 里。
 - `ActrId` 形如 `<serial>.<realm_id>@<domain>`，自带 Realm 名，不含程序类型；已知 `ActrId` 时不得再负载均衡。
 - `publisher/program@version` 精确标识不可变的程序版本。
 - Realm 对应一个应用实例，管该实例的身份、准入与网络入口；域名只用来给 Realm 命名；信令和 TURN 是 Realm 委派的共享基础设施。
@@ -64,7 +64,7 @@ Tab
 | D-015 | Actr credential 证明 Actr key、身份和 claims，不证明对端实际运行的代码。应用如何据此授权属于应用写法，见[应用开发建议](app-development-guidance.zh.md)。 |
 | D-016 | Service manifest 的 `[workspace]` 声明必需性、申请的访问级别和支持的 Provider。部署或实例创建流程决定准备方式，Host 按实例保存实际绑定和授权。 |
 | D-017 | 删除分为可恢复的 Trashed 与不可恢复的 Purged/Deleted；删除 Workspace 始终是独立动作。 |
-| D-018 | Publisher 与 Realm 域名的 bootstrap 固定使用 HTTPS 443（即 `https://<domain>/.well-known/actr`）；Realm Profile 来自 `realms` 声明的 HTTPS 位置（可带端口），其中固定选用的包与 Actr Facility Provider 端点（可带端口）。取不到或验不过 Realm Profile 时不得使用 Realm Profile 以外的任何 Actr Facility Provider。 |
+| D-018 | Publisher 与 Realm 域名的 bootstrap 固定使用 HTTPS 443（即 `https://<domain>/.well-known/actr`）；App Profile 来自 `apps` 声明的 HTTPS 位置（可带端口），其中固定选用的包与 Actr Facility Provider 端点（可带端口）。取不到或验不过 App Profile 时不得使用 App Profile 以外的任何 Actr Facility Provider。 |
 | D-019 | 应用保障按无根有效依赖图汇聚；通道有效且 `Ready` 时，展示颜色取全部节点结论的最弱项。Front 只定位，不是图根。 |
 | D-020 | `ActrAssurance` 由验证者签发，`issuer ≠ subject`。Actr Host 可评 Guest、可提供证据，不得自签自己的最终结论。 |
 | D-021 | 顶层只分绿 / 黄 / 红；切面未就绪时显示无法建立，不是第四色。未知不是已确认泄漏，但绝不能显示为绿。 |
@@ -84,7 +84,7 @@ Tab
 | D-035 | 颜色未减弱可自动恢复；变弱则保持阻断并请求风险接受（不改颜色）；通道无效或触碰平台硬底线时用户不能覆盖。 |
 | D-036 | 受信 Verifier 可以把内部 Actr 子图封装为 Certified Privacy Domain，并通过 Assured Actr Edge 提供有 scope、有效期和撤销的 aggregate；自签声明无效。 |
 | D-037 | 审计日志是显式 storage/audit sink，必须声明字段、数据类别、目标、读取主体和 retention；LLM/GPU Attestation 本身不能证明 Server 没有另行留存日志。 |
-| D-038 | Realm 签署本实例的选包配置。`primary_package` 和 `front_package` 分别指向 `packages` 中不同的 Service 和 Front 条目。见 [Realm Profile §4](../../../actr/protocols/realm-profile.zh.md#4-realm-profile-格式)。 |
+| D-038 | Realm 签署本实例的选包配置。`primary_package` 和 `front_package` 分别指向 `packages` 中不同的 Service 和 Front 条目。见 [App Profile §4](../../../actr/protocols/app-profile.zh.md#4-app-profile-格式)。 |
 
 ## 4. 文档导航
 
@@ -101,7 +101,7 @@ Tab
 9. [安全与隐私](09-security-and-privacy.md)：威胁模型、权限、沙箱和秘密管理。
 10. [需求与验收标准](10-requirements-and-acceptance.md)：功能需求、非功能需求和端到端验收。
 11. [交付计划与可行性](11-delivery-plan.md)：基础改造、分期、风险与退出条件。
-12. [参考协议与样例](12-reference-spec.md)：Manifest、Publisher/Realm Profile、握手消息和术语。
+12. [参考协议与样例](12-reference-spec.md)：Manifest、Publisher/App Profile、握手消息和术语。
 13. [Actrium 隐私标记与图汇聚](13-privacy-state-and-aggregation.md)：把现行安全模型落到 Tab / Front / Actr Host。
 14. [隐私原语、远程证明与可信算力](14-privacy-primitives-and-attestation.md)：全过程加密、WASM/CC 分工、RATS、密钥释放与 CPU/GPU/NPU 组合证明。
 

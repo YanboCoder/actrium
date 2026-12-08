@@ -101,7 +101,7 @@ wait_actr_registered() {
 
 # A Realm client key file for $REALM. mock-loran has no membership endpoint
 # and accepts any client proof, so the key is made locally instead of with
-# `actr realm join`.
+# `actr app join`.
 write_realm_client_key() {
   local signing_key="$RUN_ROOT/realm-signing-key.json"
   REALM_CLIENT_KEY="$RUN_ROOT/realm-client.json"
@@ -445,7 +445,6 @@ actr-runtime = { path = "$REPO_ROOT/crates/actr-runtime" }
 actr-runtime-mailbox = { path = "$REPO_ROOT/crates/actr-runtime-mailbox" }
 actr-service-compat = { path = "$REPO_ROOT/crates/actr-service-compat" }
 EOF_CARGO
-  python3 "$REPO_ROOT/scripts/actr/apply-upstream-patches.py" "$RELAY/Cargo.toml"
 
   cat >"$RELAY/build.rs" <<'EOF_BUILD'
 fn main() {
@@ -803,7 +802,6 @@ actr-runtime = { path = "$REPO_ROOT/crates/actr-runtime" }
 actr-runtime-mailbox = { path = "$REPO_ROOT/crates/actr-runtime-mailbox" }
 actr-service-compat = { path = "$REPO_ROOT/crates/actr-service-compat" }
 EOF_CARGO
-  python3 "$REPO_ROOT/scripts/actr/apply-upstream-patches.py" "$CLIENT/Cargo.toml"
 
   cat >"$CLIENT/manifest.toml" <<'EOF_MANIFEST'
 edition = 1

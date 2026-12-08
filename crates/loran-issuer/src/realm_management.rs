@@ -1,4 +1,4 @@
-//! Realm management requests (`actr/protocols/realm-profile.md` section 8)
+//! Realm management requests (`actr/protocols/app-profile.md` section 8)
 //! for Realms of other domains: `create_realm`, `publish_profile`,
 //! `reissue_owner_invite` and `draft_profile`, each an Actr management
 //! envelope signed by an `active` Realm signing key of the Realm's domain.
@@ -10,8 +10,8 @@
 //! Realms under the Provider domain are created by the operator and managed
 //! by their owner with membership requests (`update_realm`).
 
+use actr_protocol::app_profile::{AppProfile, AppStatus as ProfileStatus};
 use actr_protocol::realm_management::{ManagementOp, ManagementRequest};
-use actr_protocol::realm_profile::{RealmProfile, RealmStatus as ProfileStatus};
 use actr_protocol::uri::ActrUri;
 use actr_protocol::{AuthorityDescriptor, PublisherProfile};
 use axum::http::StatusCode;
@@ -23,13 +23,13 @@ use platform::realm::domain::member_from_descriptor;
 use platform::realm::management::use_nonce;
 use platform::realm::membership::{self, BY_HOLDER};
 use platform::realm::{
-    Realm, RealmDomain, RealmError, RealmPackageReleaseRecord, RealmProfileRecord, RealmStatus,
+    AppPackageReleaseRecord, AppProfileRecord, Realm, RealmDomain, RealmError, RealmStatus,
 };
 use serde_json::{Value, json};
 use std::future::Future;
 use std::sync::Arc;
 
-use crate::realm_profile::{ProfileError, RealmProfiles};
+use crate::app_profile::{AppProfiles, ProfileError};
 
 /// Longest accepted nonce.
 const MAX_NONCE_LEN: usize = 128;
@@ -110,7 +110,7 @@ impl From<ProfileError> for ManagementError {
 /// gets the Realm domain's authority descriptor; the caller rate-limits and
 /// caches it, since it runs before any signature is checked.
 pub async fn handle<F, Fut>(
-    profiles: &RealmProfiles,
+    profiles: &AppProfiles,
     config: &RealmConfig,
     document: &[u8],
     fetch: F,
@@ -188,11 +188,11 @@ where
     }
 }
 
-/// `draft_profile`: the next unsigned Realm Profile, with this Actr Facility
+/// `draft_profile`: the next unsigned App Profile, with this Actr Facility
 /// Provider's current Issuer keys and endpoints and the rest taken from the
-/// accepted Realm Profile.
+/// accepted App Profile.
 async fn draft_profile(
-    profiles: &RealmProfiles,
+    profiles: &AppProfiles,
     request: &ManagementRequest,
     keys: &actr_protocol::RealmSigningKeys,
 ) -> Result<Value, ManagementError> {
@@ -205,17 +205,18 @@ async fn draft_profile(
             "Realm {name} is not active"
         )));
     }
-    let accepted = RealmProfileRecord::get(name)
+    let accepted = AppProfileRecord::get(name)
         .await?
         .and_then(|record| record.verify(keys).ok())
         .ok_or_else(|| {
-            ManagementError::Conflict(format!("Realm {name} has no accepted Realm Profile"))
+            ManagementError::Conflict(format!("Realm {name} has no accepted App Profile"))
         })?;
     let mut draft = profiles
         .draft(
             name,
             accepted.sequence + 1,
-            &accepted.realm.display_name,
+            &accepted.app.display_name,
+            Some(&accepted.app.application_template_id),
             accepted.selection.clone(),
             false,
         )
@@ -301,7 +302,7 @@ pub(crate) fn publisher_from_descriptor(
         .ok_or_else(|| format!("{domain} publishes no publisher member"))
 }
 
-/// The domain of a normalized Realm name that has a Realm Profile.
+/// The domain of a normalized Realm name that has an App Profile.
 fn realm_domain(name: &str) -> Result<String, ManagementError> {
     let uri = actr_protocol::uri::parse_realm_name(name)
         .map_err(|error| ManagementError::Invalid(format!("realm: {error}")))?;
@@ -318,7 +319,7 @@ fn realm_id(name: &str) -> &str {
 }
 
 async fn create_realm(
-    profiles: &RealmProfiles,
+    profiles: &AppProfiles,
     config: &RealmConfig,
     request: &ManagementRequest,
 ) -> Result<Value, ManagementError> {
@@ -375,7 +376,7 @@ async fn create_realm(
     };
 
     let draft = profiles
-        .draft(name, 1, realm_id(name), Some(selection), false)
+        .draft(name, 1, realm_id(name), None, Some(selection), false)
         .await?;
     Ok(json!({
         "realm": name,
@@ -386,7 +387,7 @@ async fn create_realm(
 }
 
 async fn publish_profile(
-    profiles: &RealmProfiles,
+    profiles: &AppProfiles,
     request: &ManagementRequest,
     keys: &actr_protocol::RealmSigningKeys,
 ) -> Result<Value, ManagementError> {
@@ -403,7 +404,7 @@ async fn publish_profile(
         return Err(RealmError::Retired.into());
     }
 
-    let profile = RealmProfile::verify(document.as_bytes(), name, keys)
+    let profile = AppProfile::verify(document.as_bytes(), name, keys)
         .map_err(|error| ManagementError::Invalid(error.to_string()))?;
     if profile.provider.id != profiles.provider_id() {
         return Err(ManagementError::Invalid(format!(
@@ -415,27 +416,27 @@ async fn publish_profile(
         let selection = profile.selection.as_ref().ok_or_else(|| {
             ManagementError::Invalid("publish_front_profile needs an active selection".into())
         })?;
-        if let Some(receipt) = RealmPackageReleaseRecord::get(name, update, selection).await? {
+        if let Some(receipt) = AppPackageReleaseRecord::get(name, update, selection).await? {
             return Ok(receipt.reply(name, update)?);
         }
     }
-    if profile.realm.status == ProfileStatus::Active {
-        // An active Realm Profile names exactly this Actr Facility Provider's Issuer,
+    if profile.app.status == ProfileStatus::Active {
+        // An active App Profile names exactly this Actr Facility Provider's Issuer,
         // the Realm's issuer key and this Actr Facility Provider's endpoints.
         let expected = profiles
-            .draft(name, profile.sequence, "", None, false)
+            .draft(name, profile.sequence, "", None, None, false)
             .await?;
         let named = |member: &str, value: Value| expected[member] == value;
         if !named("issuer", json!(profile.issuer)) || !named("provider", json!(profile.provider)) {
             return Err(ManagementError::Invalid(
-                "the Realm Profile must name this Actr Facility Provider's issuer and endpoints"
+                "the App Profile must name this Actr Facility Provider's issuer and endpoints"
                     .to_string(),
             ));
         }
     }
 
     // A Profile the domain's current keys no longer verify is no baseline.
-    let record = RealmProfileRecord::get(name).await?;
+    let record = AppProfileRecord::get(name).await?;
     let previous = record
         .as_ref()
         .and_then(|record| record.verify_for_update(keys).ok());
@@ -446,7 +447,7 @@ async fn publish_profile(
         // Only a higher sequence is accepted; a repeated publish conflicts.
         if profile.sequence == previous.sequence {
             return Err(ManagementError::Conflict(format!(
-                "Realm Profile sequence {} is already accepted",
+                "App Profile sequence {} is already accepted",
                 profile.sequence
             )));
         }
@@ -457,7 +458,7 @@ async fn publish_profile(
         let previous = previous.as_ref().ok_or_else(|| {
             ManagementError::Conflict("Front update needs an accepted Profile baseline".into())
         })?;
-        if profile.realm.display_name != previous.realm.display_name
+        if profile.app.display_name != previous.app.display_name
             || profile.policy != previous.policy
         {
             return Err(ManagementError::Invalid(
@@ -465,8 +466,7 @@ async fn publish_profile(
             ));
         }
         let receipt =
-            RealmProfileRecord::store_front_update(&profile, &document, digest, None, update)
-                .await?;
+            AppProfileRecord::store_front_update(&profile, &document, digest, None, update).await?;
         platform::recording::info!(
             "Realm {name}: Front operation {} accepted at sequence {}",
             update.operation_id,
@@ -475,7 +475,7 @@ async fn publish_profile(
         return Ok(receipt.reply(name, update)?);
     }
     let (stored, _, owner_invite) =
-        RealmProfileRecord::store(&profile, &document, digest, Some(BY_HOLDER), None).await?;
+        AppProfileRecord::store(&profile, &document, digest, Some(BY_HOLDER), None).await?;
     let mut reply = json!({
         "realm": name,
         "status": stored.status.to_string(),

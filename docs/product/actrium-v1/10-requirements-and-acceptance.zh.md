@@ -48,7 +48,7 @@
 | FR-PKG-013 | Publisher bootstrap 必须固定 HTTPS 443；Publisher Profile 必须有规范化签名、序号/时效和回滚保护。 |
 | FR-PKG-014 | 发布工具必须分别签署归档，发布后回读核对整包摘要和清单签名。 |
 | FR-PKG-015 | `primary_package` 和 `front_package` 必须分别指向 `packages` 中不同的 Service 和 Front 条目。 |
-| FR-PKG-016 | 选择字段及归档引用必须通过 Realm Profile §4.2 的结构、数量、大小和一致性校验。 |
+| FR-PKG-016 | 选择字段及归档引用必须通过 App Profile §4.2 的结构、数量、大小和一致性校验。 |
 | FR-PKG-017 | 接收方必须拒绝重复 JSON 键，保存已签名的 Profile，并用完整 JCS payload 验签和比较相同 `sequence` 的内容。 |
 | FR-PKG-018 | 生效的 Profile 必须包含两个引用及包表。已退役的 Profile 可整体省略包选择。 |
 | FR-PKG-019 | 所选包必须满足依赖版本、精确锁，以及 Front 为必需 Service 声明的 RPC 契约。 |
@@ -99,7 +99,7 @@
 | ID | 需求 |
 |---|---|
 | FR-NET-001 | Actrium 必须内置 signaling client 和本机 Realm 支持，不写死唯一全球服务器。 |
-| FR-NET-002 | 域名的 Realm 签名 key（authority descriptor 的 `realm_signing_keys` 成员，已在 Actr Authority Discovery §4.4 定义）必须通过 HTTPS 获取；Realm Profile 必须由已信任的 Realm 签名 key 签名，其有效性不取决于获取位置。 |
+| FR-NET-002 | 域名的 Realm 签名 key（authority descriptor 的 `app_signing_keys` 成员，已在 Actr Authority Discovery §4.4 定义）必须通过 HTTPS 获取；App Profile 必须由已信任的 Realm 签名 key 签名，其有效性不取决于获取位置。 |
 | FR-NET-003 | 一个 Realm 必须可委派多个 signaling/TURN endpoint。 |
 | FR-NET-004 | v1 Front 与 Service 必须处于同一 Realm，即同一应用实例的 Realm；类型发现只在本 Realm 内进行。 |
 | FR-NET-005 | Actr credential 必须绑定 ActrId、Actr key、Actr 类型、Realm 和有效期。 |
@@ -107,15 +107,15 @@
 | FR-NET-007 | signaling credential 不得放入长期 URL query。 |
 | FR-NET-008 | TURN 必须使用短期、限 audience、可轮换 credential。 |
 | FR-NET-009 | Actr Realm 与 TURN auth realm 必须使用不同类型/命名。 |
-| FR-NET-010 | endpoint 可以使用非标准端口，但必须来自可信 Realm Profile 或 Publisher Profile。 |
+| FR-NET-010 | endpoint 可以使用非标准端口，但必须来自可信 App Profile 或 Publisher Profile。 |
 | FR-NET-011 | Service offline 必须是可区分状态，不能退化为同类型发现。 |
 | FR-NET-012 | v1 的多个 signaling endpoint 只能作为同一 Realm 控制面的 failover，不支持隐式跨控制面 federation。 |
 | FR-NET-013 | 本机 Realm 的 ActrId 必须使用本机伪域名 `<installation-id>.actr.alt`，禁止复制为跨设备链接。 |
-| FR-NET-015 | Realm 域名 bootstrap（`https://<domain>/.well-known/actr`）必须固定 HTTPS 443，并以 Realm 签名 key 轮换链与 Realm Profile 序号防回滚（Realm Profile 不设过期时间）。 |
+| FR-NET-015 | Realm 域名 bootstrap（`https://<domain>/.well-known/actr`）必须固定 HTTPS 443，并以 Realm 签名 key 轮换链与 App Profile 序号防回滚（App Profile 不设过期时间）。 |
 | FR-NET-016 | Actrium 必须提供域名信任、经 Realm 邀请加入实例 Realm、添加客户端、重新认证、客户端撤销、成员管理（仅 owner）、离开、owner 恢复和 Realm 签名 key 变化处置流程。 |
 | FR-NET-017 | 新建实例必须在所选域名下新建一个 Realm；RealmId 在域名内唯一、创建后不可修改、退役后不复用。 |
 | FR-NET-018 | Service 升级时，须在更高 `sequence` 的签名 Profile 中发布含新主包的完整包选择，并在同一 Realm 创建 Service。迁移到其他 Realm 必须产生新 ActrId。 |
-| FR-NET-019 | 取不到、验不过或已退役的 Realm Profile 时，Actrium 不得使用 Realm Profile 以外的任何 Actr Facility Provider（包括 authority descriptor `services` 中的服务）与该 Realm 通信。 |
+| FR-NET-019 | 取不到、验不过或已退役的 App Profile 时，Actrium 不得使用 App Profile 以外的任何 Actr Facility Provider（包括 authority descriptor `services` 中的服务）与该 Realm 通信。 |
 | FR-NET-020 | 新建实例所选的 Realm 域名必须已受信，或在新建确认页完成首次信任；没有域名不分配 Realm（本机 Realm 除外）；创建须经该 Realm 域名的 Realm 签名 key 持有方授权：其他 Realm 域名由持有方的签名服务签署 Actr 管理信封，确认页显示信任根为该 Realm 域名；Realm 域名等于或属于 Actr Facility Provider ID 时，v1 只由该 Actr Facility Provider 的运营者创建，用户以其交付的 owner 邀请加入，确认页显示其为信任根。 |
 | FR-NET-021 | 每个联网 Realm 必须恰好一个 owner（创建者或经转让得到者）；owner 转让必须原子完成，原 owner 默认改为 editor；owner 离开前必须先转让，且不能撤销自己最后一个客户端；多 owner 不属于 v1。 |
 | FR-NET-022 | 每个客户端必须在每个 Realm 登记独立的 Realm 客户端 key；注册、重签与续期 Actr credential 都必须以该 key 签名证明持有，Issuer 只对已登记、未撤销、属于 active 成员的 key 签发；不得使用 Realm 共享注册 secret。 |
@@ -269,7 +269,7 @@
 
 | ID | 需求 |
 |---|---|
-| NFR-MNT-001 | URI、manifest、Realm Profile 和 session protocol 必须版本化。 |
+| NFR-MNT-001 | URI、manifest、App Profile 和 session protocol 必须版本化。 |
 | NFR-MNT-002 | 各平台共享同一规范化与验证测试向量。 |
 | NFR-MNT-003 | Host capability 和 Safe Component schema 必须由单一源生成类型/测试。 |
 | NFR-MNT-004 | 所有状态机必须有可恢复 transition 和稳定 error code。 |
@@ -296,7 +296,7 @@
 
 ### AC-004：Service 类型不匹配
 
-**Given** 对端 Service 的 credential 中的 Actr 类型与 Realm Profile 固定的 Service 包类型不同<br>
+**Given** 对端 Service 的 credential 中的 Actr 类型与 App Profile 固定的 Service 包类型不同<br>
 **When** Attach 握手<br>
 **Then** 在任何 Guest 执行前以 `SERVICE_ACTR_TYPE_MISMATCH` 失败，不创建替代实例。
 
@@ -338,7 +338,7 @@
 
 ### AC-011：signaling endpoint 故障切换
 
-**Given** signaling A 故障、Realm Profile 声明 signaling B<br>
+**Given** signaling A 故障、App Profile 声明 signaling B<br>
 **When** Actr 重连<br>
 **Then** 使用 B 且 ActrId 不变；未声明 endpoint 不被尝试。
 
@@ -390,10 +390,10 @@
 **When** 当前设备打开或尝试分享<br>
 **Then** 以 `URI_LOCAL_REALM_FOREIGN` 拒绝连接，并禁用分享；不得把它解释为某个 DNS 域名下的 Realm。
 
-### AC-021：Realm Profile 回滚
+### AC-021：App Profile 回滚
 
-**Given** 本地已固定 Realm 签名 key 轮换链，并接受 sequence 31 的 Realm Profile<br>
-**When** endpoint 返回仍有效但 sequence 30 的 Realm Profile，或由未经旧 Realm 签名 key 授权的新 key 签名的 Realm Profile<br>
+**Given** 本地已固定 Realm 签名 key 轮换链，并接受 sequence 31 的 App Profile<br>
+**When** endpoint 返回仍有效但 sequence 30 的 App Profile，或由未经旧 Realm 签名 key 授权的新 key 签名的 App Profile<br>
 **Then** 以稳定安全错误拒绝，不切换 Issuer/signaling endpoint。
 
 ### AC-022：邀请不是 URL 权限
@@ -574,23 +574,23 @@
 
 **Given** 用户已信任域名 `team.example`<br>
 **When** 选择 `notes.example/team-notes@1.4.2`，以 `team.example` 为 Realm 域名新建实例并确认<br>
-**Then** 在 `team.example` 下新建一个 Realm（如 `k7m2q9xh@team.example`），其 Realm Profile 指定所选 Service 和 Front 包，地址栏显示 `actr://team.example/k7m2q9xh`；再次新建得到另一个 Realm，而不是复用前者。
+**Then** 在 `team.example` 下新建一个 Realm（如 `k7m2q9xh@team.example`），其 App Profile 指定所选 Service 和 Front 包，地址栏显示 `actr://team.example/k7m2q9xh`；再次新建得到另一个 Realm，而不是复用前者。
 
 ### AC-052：Realm 与 Actr Facility Provider 绑定
 
-**Given** 已接受某 Realm 的 Realm Profile，随后收到一份 Realm 签名 key 签名有效、`sequence` 更高但 `provider.id` 不同的 Realm Profile<br>
+**Given** 已接受某 Realm 的 App Profile，随后收到一份 Realm 签名 key 签名有效、`sequence` 更高但 `provider.id` 不同的 App Profile<br>
 **When** Service 与 Front 重连<br>
-**Then** 拒绝该 Realm Profile 并报 `ACTR_FACILITY_PROVIDER_MISMATCH`，不连接新 Actr Facility Provider；同一 Actr Facility Provider 内轮换 Realm issuer key 的更高 `sequence` Realm Profile 正常生效，Realm 名与 ActrId 不变。
+**Then** 拒绝该 App Profile 并报 `ACTR_FACILITY_PROVIDER_MISMATCH`，不连接新 Actr Facility Provider；同一 Actr Facility Provider 内轮换 Realm issuer key 的更高 `sequence` App Profile 正常生效，Realm 名与 ActrId 不变。
 
 ### AC-053：已退役 Realm
 
-**Given** 域名所有者发布了 `status = retired` 的 Realm Profile<br>
+**Given** 域名所有者发布了 `status = retired` 的 App Profile<br>
 **When** 打开该 Realm 的 Realm 链接<br>
 **Then** 以稳定错误拒绝连接；同一 RealmId 不能被重新用于新 Realm。
 
-### AC-054：Realm Profile 不可用不回退
+### AC-054：App Profile 不可用不回退
 
-**Given** 实例 Realm 的 Realm Profile 无法获取或签名验证失败，而该域名的 authority descriptor 在 `services` 中声明了 signaling 等服务<br>
+**Given** 实例 Realm 的 App Profile 无法获取或签名验证失败，而该域名的 authority descriptor 在 `services` 中声明了 signaling 等服务<br>
 **When** 用户打开该实例的 Realm 链接<br>
 **Then** 显示 Realm 不可达或安全错误，不连接这些服务或任何其他 Actr Facility Provider，也不创建替代实例。
 

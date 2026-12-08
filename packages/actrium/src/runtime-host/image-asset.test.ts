@@ -1,5 +1,47 @@
 import { describe, expect, test } from 'bun:test';
-import { isAllowedImageSource, pickGuestImageProps } from './image-asset';
+import { createFilePreviewRequests, isAllowedImageSource, pickGuestImageProps } from './image-asset';
+
+describe('file preview requests', () => {
+  test('a slow first preview cannot replace or reopen the latest preview', async () => {
+    const requests = createFilePreviewRequests();
+    const older = deferredPreview();
+    const newer = deferredPreview();
+    const shown: string[] = [];
+    const a = requests.open('a', () => older.promise, (uri) => shown.push(uri));
+    const b = requests.open('b', () => newer.promise, (uri) => shown.push(uri));
+    newer.resolve('newer');
+    await b;
+    expect(shown).toEqual(['newer']);
+    requests.invalidate();
+    older.resolve('older');
+    await a;
+    expect(shown).toEqual(['newer']);
+  });
+
+  test('closing cancels the pending display, and releasing another file leaves it pending', async () => {
+    const requests = createFilePreviewRequests();
+    const pending = deferredPreview();
+    const shown: string[] = [];
+    const first = requests.open('b', () => pending.promise, (uri) => shown.push(uri));
+    requests.invalidate();
+    pending.resolve('dismissed');
+    await first;
+    expect(shown).toEqual([]);
+
+    const next = deferredPreview();
+    const second = requests.open('b', () => next.promise, (uri) => shown.push(uri));
+    requests.invalidate('a');
+    next.resolve('visible');
+    await second;
+    expect(shown).toEqual(['visible']);
+  });
+});
+
+function deferredPreview() {
+  let resolve!: (uri: string) => void;
+  const promise = new Promise<string>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
 
 describe('isAllowedImageSource', () => {
   test('allows package asset ids', () => {

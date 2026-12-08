@@ -21,7 +21,9 @@ export const V1_RUNTIME_IMPORTS = ['react', 'react/jsx-runtime', 'react/jsx-dev-
 
 /** Named Guest SDK exports available without adding a component capability. */
 const V1_SDK_UTILITIES = new Set([
+  'File',
   'StyleSheet',
+  'createFilePicker',
   'createUtf8Decoder',
   'createUtf8Encoder',
   'decodeBase64',

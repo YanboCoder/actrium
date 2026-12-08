@@ -24,16 +24,15 @@ internal static class BrowserStrings
 
             // Tabs
             ["tab.defaultTitle"] = "New Tab",
+            ["tab.list"] = "Tabs",
 
-            // Vertical tab sidebar
-            ["sidebar.newTab"] = "New tab",
-            ["sidebar.loadingTitleFormat"] = "{0} ...",
+            ["tab.loadingTitleFormat"] = "{0} ...",
 
             // Toolbar (glyph buttons carry tooltips, not captions; the
             // reload/stop pair flips with the loading state and the
             // bookmark star with the bookmarked state)
             ["toolbar.tooltip.newTab"] = "New tab (Ctrl+T)",
-            ["toolbar.tooltip.toggleSidebar"] = "Show or hide sidebar (Ctrl+Shift+,)",
+            ["toolbar.tooltip.closeTab"] = "Close tab (Ctrl+W)",
             ["toolbar.tooltip.back"] = "Go back (Alt+Left)",
             ["toolbar.tooltip.forward"] = "Go forward (Alt+Right)",
             ["toolbar.tooltip.reload"] = "Reload (Ctrl+R)",
@@ -42,6 +41,8 @@ internal static class BrowserStrings
             ["toolbar.tooltip.removeBookmark"] = "Remove bookmark (Ctrl+D)",
             ["toolbar.tooltip.tabOverview"] = "Tab overview (Ctrl+Shift+A)",
             ["toolbar.tooltip.menu"] = "Menu (Alt+E)",
+            ["toolbar.address"] = "Address",
+            ["toolbar.addressPlaceholder"] = "Search or enter website name",
 
             // Tab overview surface
             ["overview.newTab"] = "New tab",
@@ -51,6 +52,7 @@ internal static class BrowserStrings
             ["menu.newWindow"] = "New &Window",
             ["menu.newPrivateWindow"] = "New &Private Window",
             ["menu.closeTab"] = "&Close Tab",
+            ["menu.closeOtherTabs"] = "Close &Other Tabs",
             ["menu.reopenClosedTab"] = "&Reopen Closed Tab",
             ["menu.duplicateTab"] = "&Duplicate Tab",
             ["menu.back"] = "&Back",
@@ -62,7 +64,6 @@ internal static class BrowserStrings
             ["menu.zoomOut"] = "Zoom &Out",
             ["menu.zoomReset"] = "Reset &Zoom",
             ["menu.fullScreen"] = "F&ull Screen",
-            ["menu.toggleSidebar"] = "Show or Hide Side&bar",
             ["menu.toggleTabOverview"] = "Tab O&verview",
             ["menu.find"] = "&Find",
             ["menu.findNext"] = "Find Ne&xt",
@@ -154,6 +155,13 @@ internal static class BrowserStrings
             ["status.savingPdf"] = "Saving PDF...",
             ["status.savePdfFailed"] = "Save as PDF failed",
             ["status.fileOpenRejected"] = "Selected file cannot be opened",
+            ["status.actr.verifying"] = "Verifying ACTR package...",
+            ["status.actr.verified"] = "Verified ACTR package: {0}",
+            ["status.actr.discoveringRealm"] = "Discovering ACTR Realm...",
+            ["status.actr.realmVerified"] = "Verified ACTR Realm: {0}",
+            ["status.actr.frontVerified"] = "Verified ACTR Realm package: {0}",
+            ["status.actr.restartingRenderer"] = "Restarting the ACTR tab...",
+            ["status.actr.realmDiscoveryFailed"] = "ACTR Realm discovery failed: {0}",
 
             // Browser data sync settings dialog (the product sync surface;
             // the endpoint-token dialog below is the development-only
@@ -264,12 +272,20 @@ internal static class BrowserStrings
 
             // File dialogs
             ["dialog.openFile.title"] = "Open File",
-            ["dialog.openFile.filter"] = "Web and text files|*.html;*.htm;*.xhtml;*.svg;*.txt;*.md;*.pdf|All files|*.*",
+            ["dialog.openFile.filter"] = "Web and text files|*.html;*.htm;*.xhtml;*.svg;*.txt;*.md;*.pdf|ACTR packages|*.actr|All files|*.*",
+            ["dialog.actr.localFrontTitle"] = "Choose the local ACTR Front",
+            ["dialog.actr.localFrontFilter"] = "ACTR packages|*.actr",
             ["dialog.savePdf.title"] = "Save as PDF",
             ["dialog.savePdf.filter"] = "PDF files|*.pdf|All files|*.*",
 
             // Startup failure surface
-            ["error.startupWebView"] = "Actrium Windows failed to start WebView2.",
+            ["error.startupWebView"] = "Actrium could not initialize the browser window.",
+            ["error.cannotStart"] = "Actrium cannot start",
+            ["dialog.script.localFile"] = "Local file",
+            ["dialog.script.webPage"] = "Web page",
+            ["dialog.script.leave"] = "Leave this page? Changes you made may not be saved.",
+            ["dialog.script.ok"] = "OK",
+            ["dialog.script.cancel"] = "Cancel",
         };
 
     /// <summary>Every table entry, exposed for exhaustive harness checks.</summary>

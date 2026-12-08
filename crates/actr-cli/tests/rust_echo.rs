@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
-#[path = "../src/upstream_patch_support.rs"]
-mod upstream_patch_support;
+#[path = "../src/local_workspace_support.rs"]
+mod local_workspace_support;
 
 fn actr_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_actr"))
@@ -36,7 +36,7 @@ fn workspace_root() -> PathBuf {
 fn append_workspace_patch(project_dir: &std::path::Path) {
     let workspace = workspace_root();
     let cargo_toml = project_dir.join("Cargo.toml");
-    upstream_patch_support::align_with_workspace(&workspace, &cargo_toml).unwrap();
+    local_workspace_support::align_with_workspace(&workspace, &cargo_toml).unwrap();
 }
 
 fn cargo_check(project_dir: &std::path::Path) -> Output {

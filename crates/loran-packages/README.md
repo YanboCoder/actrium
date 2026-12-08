@@ -2,7 +2,7 @@
 
 `loran-packages` is Loran's content-addressed hosting for `.actr` files. It is
 a plain static download service: each configured file is served by its
-SHA-256 digest, so a Realm Profile's `packages[ref].href` may point at it.
+SHA-256 digest, so an App Profile's `packages[ref].href` may point at it.
 
 The component does not resolve URI targets and is not advertised in the
 authority descriptor. It is independent of authority discovery and of the
@@ -26,11 +26,11 @@ the signed `actr-package/2` archive with that key before indexing it. Each file
 is served at `/actr/packages/artifact?sha256=<digest>`. The digest is
 computed at startup; a file whose bytes change afterwards is no longer served
 under the old digest. Each download streams a temporary file verified against
-the requested digest. Consumers still verify the SHA-256 given by the Realm
+the requested digest. Consumers still verify the SHA-256 given by the App
 Profile. Package hosting can equally move to another Loran node, an object
 store, or a CDN without changing the Actr.
 
-See the [Actr Realm Profile specification](../../actr/protocols/realm-profile.md).
+See the [Actr App Profile specification](../../actr/protocols/app-profile.md).
 
 ## Publish a package
 
@@ -70,6 +70,6 @@ interrupted publication and reclaims its unreferenced promoted segments.
 
 The result includes the whole-archive SHA-256 and download URL. With the standard route, use
 `https://packages.example/actr/packages/artifact?sha256=<digest>` as the
-Realm Profile package URL. `actr realm fetch-packages` verifies the downloaded
+App Profile package URL. `actr app fetch-packages` verifies the downloaded
 archive against the selected digest and the Publisher Profile. An ordinary
 full-archive download remains available when content reuse is unavailable.

@@ -326,7 +326,7 @@ final class RendererProcessPool: ObservableObject {
     func releaseRenderer(for tabId: UUID) {
         guestMenu.cancel(tabId: tabId)
         localStorage.remove(tabId)
-        fileImport.cancel(tabId: tabId)
+        fileImport.close(tabId: tabId)
         fileExport.cancel(tabId: tabId)
         // The renderer is going away (close or fingerprint replacement):
         // invalidate late results and cancel the tab's subscriptions without
@@ -609,7 +609,7 @@ final class RendererProcessPool: ObservableObject {
     func shutdown() {
         for tabId in tabWorkerMap.keys {
             guestMenu.cancel(tabId: tabId)
-            fileImport.cancel(tabId: tabId)
+            fileImport.close(tabId: tabId)
             fileExport.cancel(tabId: tabId)
         }
         let activeWorkers = Array(workers.values)
@@ -846,6 +846,18 @@ final class RendererProcessPool: ObservableObject {
                 Task { await self.handleFileImport(userInfoJSON, tabId: tabId, worker: worker) }
                 return
             }
+            if name == GuestFileAccessCall.requestEvent || name == GuestFileAccessCall.Cancellation.event {
+                guard let self, let worker, let tabId = UUID(uuidString: tab),
+                      self.worker(for: tabId) === worker, userInfoJSON.utf8.count <= 4096 else { return }
+                let data = Data(userInfoJSON.utf8)
+                if name == GuestFileAccessCall.Cancellation.event {
+                    guard let call = try? JSONDecoder().decode(GuestFileAccessCall.Cancellation.self, from: data) else { return }
+                    self.fileImport.cancelAccess(call, tabId: tabId)
+                } else if let call = try? JSONDecoder().decode(GuestFileAccessCall.self, from: data) {
+                    self.handleFileAccess(call, tabId: tabId, worker: worker)
+                }
+                return
+            }
             if name == GuestFileExportCall.requestEvent {
                 guard let self, let worker, let tabId = UUID(uuidString: tab),
                       self.worker(for: tabId) === worker else { return }
@@ -905,8 +917,18 @@ final class RendererProcessPool: ObservableObject {
                 Task { [weak self, weak worker, uploadScope] in
                     let response: RealmServiceReply
                     do {
+                        let file: RendererUploadFile?
+                        if let upload = request.upload, let fileId = upload.fileId {
+                            guard upload.action == .send, request.payload.isEmpty else {
+                                throw RealmServiceError(message: "Invalid Service upload file reference.")
+                            }
+                            file = try self?.fileImport.uploadFile(fileId, tabId: tabId, reloadKey: upload.reloadKey)
+                            guard file != nil else { throw RendererLocalFile.Failure.unavailable }
+                        } else {
+                            file = nil
+                        }
                         let payload = try await RealmServiceBindings.shared.call(
-                            request, tabId: tabId, uploadScope: uploadScope
+                            request, tabId: tabId, uploadScope: uploadScope, file: file
                         )
                         response = RealmServiceReply(
                             id: request.id, payload: payload,
@@ -1087,6 +1109,30 @@ final class RendererProcessPool: ObservableObject {
         }
     }
 
+    private func handleFileAccess(_ call: GuestFileAccessCall, tabId: UUID, worker: Worker) {
+        fileImport.startAccess(call, tabId: tabId) { [weak self, weak worker] reply, lease in
+            guard let self, let worker, self.worker(for: tabId) === worker else { return }
+            do {
+                try await worker.connection.sendHostStreamEvent(
+                    name: GuestFileAccessCall.responseEvent, tabId: tabId.uuidString,
+                    retainedBytes: reply.data?.count ?? 0
+                ) {
+                    try withExtendedLifetime(lease) { try reply.encodedJSON() }
+                }
+            } catch {
+                if !Task.isCancelled {
+                    AppLogger.reactNative.error("Could not deliver selected file data: \(error.localizedDescription)")
+                }
+            }
+        } immediate: { reply in
+            do {
+                try worker.connection.sendImmediateFileAccessReply(reply, tabId: tabId.uuidString)
+            } catch {
+                AppLogger.reactNative.error("Could not reply to selected file request: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func handleFileExport(_ json: String, tabId: UUID, worker: Worker) async {
         do {
             guard worker === self.worker(for: tabId) else { return }
@@ -1132,7 +1178,7 @@ final class RendererProcessPool: ObservableObject {
         let affectedTabs = worker.tabs
         for tabId in affectedTabs {
             guestMenu.cancel(tabId: tabId)
-            fileImport.cancel(tabId: tabId)
+            fileImport.close(tabId: tabId)
             fileExport.cancel(tabId: tabId)
             rendererEpoch[tabId, default: 0] &+= 1
             uploadScopes.removeValue(forKey: tabId)?.invalidate()

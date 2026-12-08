@@ -5,6 +5,11 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use thiserror::Error;
 
+#[cfg(all(target_os = "macos", feature = "guest-storage-sqlcipher"))]
+mod encryption;
+
+const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
+
 pub(crate) const MAX_KEY_BYTES: usize = 1024;
 pub(crate) const MAX_VALUE_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_ORIGIN_BYTES: usize = 1024 * 1024;
@@ -34,6 +39,10 @@ pub enum GuestLocalStorageError {
     Conflict,
     #[error("The local storage request deadline expired.")]
     ExpiredBeforeStart,
+    #[error("Local storage database encryption is unavailable.")]
+    EncryptionUnavailable,
+    #[error("The local storage database could not be unlocked.")]
+    DatabaseUnlockFailed,
 }
 
 impl From<rusqlite::Error> for GuestLocalStorageError {
@@ -136,6 +145,26 @@ impl GuestLocalStorage {
         }
     }
 
+    pub fn new_encrypted_split(
+        path: String,
+        publisher: Arc<GuestLocalStorage>,
+        key: Vec<u8>,
+    ) -> Result<Self, GuestLocalStorageError> {
+        #[cfg(all(target_os = "macos", feature = "guest-storage-sqlcipher"))]
+        {
+            let mut store = Self::new_split(path, publisher);
+            let connection = encryption::open(&store.path, key)?;
+            store.initialize(&connection)?;
+            store.connection = Mutex::new(Some(connection));
+            Ok(store)
+        }
+        #[cfg(not(all(target_os = "macos", feature = "guest-storage-sqlcipher")))]
+        {
+            let _ = (path, publisher, key);
+            Err(GuestLocalStorageError::EncryptionUnavailable)
+        }
+    }
+
     pub fn get_item(
         &self,
         origin: String,
@@ -206,7 +235,12 @@ impl GuestLocalStorage {
 
     fn open(&self) -> rusqlite::Result<Connection> {
         let connection = Connection::open(&self.path)?;
-        connection.busy_timeout(Duration::from_secs(2))?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        self.initialize(&connection)?;
+        Ok(connection)
+    }
+
+    fn initialize(&self, connection: &Connection) -> rusqlite::Result<()> {
         connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS guest_local_storage (
                 origin TEXT NOT NULL,
@@ -217,10 +251,9 @@ impl GuestLocalStorage {
             ) WITHOUT ROWID",
         )?;
         if self.publisher.is_none() {
-            crate::publisher_storage::initialize_trust(&connection)?;
+            crate::publisher_storage::initialize_trust(connection)?;
         }
-        crate::publisher_storage::initialize_storage(&connection)?;
-        Ok(connection)
+        crate::publisher_storage::initialize_storage(connection)
     }
 
     pub(crate) fn with_publisher_connection<T>(

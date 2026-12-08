@@ -32,7 +32,7 @@ pub fn profile(
         "keys":packages.iter().map(|(key,status)|entry(package_key_id(key.verifying_key().as_bytes()),key,*status)).collect::<Vec<_>>(),
         "rotations": rotations,
     });
-    actr_protocol::realm_profile::sign_document(&mut profile, signer.0, signer.1);
+    actr_protocol::app_profile::sign_document(&mut profile, signer.0, signer.1);
     json!({"version":1,"authority":"actr://publisher.example","services":[{"rel":"contracts","href":"https://publisher.example/contracts"}],"publisher":profile}).to_string()
 }
 

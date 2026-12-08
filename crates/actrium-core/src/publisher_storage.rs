@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use actr_protocol::{KeyPinOutcome, KeyPins, PackageSigningKey, PublisherKeys, PublisherProfile};
+use actr_protocol::{
+    KeyPinOutcome, KeyPins, PackageSigningKey, PublisherKeys, PublisherProfile,
+    app_profile::check_application_template_id,
+};
 use base64::{
     Engine,
     engine::general_purpose::{STANDARD as BASE64, URL_SAFE_NO_PAD},
@@ -195,10 +198,7 @@ impl GuestLocalStorage {
         };
         let signed = SignedOrigin::parse(&origin)?
             .ok_or_else(|| invalid("Publisher context requires a canonical signed origin"))?;
-        self.read_publisher(|trust| {
-            let saved = validated_publisher(trust, &signed, &identity)?;
-            Ok(signed.publisher_origin(&saved.identity))
-        })
+        self.read_publisher(|trust| verified_publisher_origin(trust, &signed, &identity))
     }
 
     /// Verify the Host binding before the read and again before returning the value.
@@ -263,6 +263,10 @@ impl GuestLocalStorage {
         };
         let signed = SignedOrigin::parse(&origin)?
             .ok_or_else(|| invalid("Publisher context requires a canonical signed origin"))?;
+        if signed.template_id.is_some() {
+            return self
+                .read_publisher(|trust| verified_publisher_origin(trust, &signed, &identity));
+        }
         self.with_storage_transaction(
             TransactionBehavior::Immediate,
             |trust| verified_storage_sources(trust, &signed, &identity),
@@ -283,8 +287,7 @@ impl GuestLocalStorage {
         origin: String,
         publisher_identity: String,
     ) -> Result<Option<String>, Error> {
-        let signed = SignedOrigin::parse(&origin)?
-            .ok_or_else(|| invalid("Signed storage origin is required"))?;
+        let signed = SignedOrigin::for_program_migration(&origin)?;
         self.with_storage_transaction(
             TransactionBehavior::Deferred,
             |trust| verified_storage_sources(trust, &signed, &publisher_identity),
@@ -302,8 +305,7 @@ impl GuestLocalStorage {
         origin: String,
         publisher_identity: String,
     ) -> Result<String, Error> {
-        let signed = SignedOrigin::parse(&origin)?
-            .ok_or_else(|| invalid("Signed storage origin is required"))?;
+        let signed = SignedOrigin::for_program_migration(&origin)?;
         self.with_storage_transaction(
             TransactionBehavior::Immediate,
             |trust| Ok(validated_publisher(trust, &signed, &publisher_identity)?.identity),
@@ -386,11 +388,19 @@ fn validate_storage_binding(
     identity: &str,
     origin: &str,
 ) -> Result<(), Error> {
-    let saved = validated_publisher(trust, signed, identity)?;
-    if signed.publisher_origin(&saved.identity) != origin {
+    if verified_publisher_origin(trust, signed, identity)? != origin {
         return Err(invalid("The storage identity changed."));
     }
     Ok(())
+}
+
+fn verified_publisher_origin(
+    trust: &Connection,
+    signed: &SignedOrigin<'_>,
+    identity: &str,
+) -> Result<String, Error> {
+    let saved = validated_publisher(trust, signed, identity)?;
+    Ok(signed.publisher_origin(&saved.identity))
 }
 
 fn verified_storage_sources(
@@ -574,20 +584,37 @@ struct SignedOrigin<'a> {
     key: &'a str,
     program: &'a str,
     domain: &'a str,
+    template_id: Option<&'a str>,
 }
 
 impl<'a> SignedOrigin<'a> {
     fn publisher_origin(&self, identity: &str) -> String {
-        format!("publisher:{identity}:{}", self.program)
+        match self.template_id {
+            Some(template) => format!("publisher-template:{identity}:{template}"),
+            None => format!("publisher:{identity}:{}", self.program),
+        }
+    }
+
+    fn for_program_migration(origin: &'a str) -> Result<Self, Error> {
+        Self::parse(origin)?
+            .filter(|signed| signed.template_id.is_none())
+            .ok_or_else(|| invalid("Signed program storage origin is required for migration"))
     }
 
     fn parse(origin: &'a str) -> Result<Option<Self>, Error> {
         let Some(rest) = origin.strip_prefix("signed:") else {
             return Ok(None);
         };
-        let (key, program) = rest
+        let (key, program_and_template) = rest
             .split_once(':')
             .ok_or_else(|| invalid("Invalid signed storage origin"))?;
+        let (program, template_id) = match program_and_template.split_once(':') {
+            Some((program, template)) => {
+                check_application_template_id(template).map_err(invalid)?;
+                (program, Some(template))
+            }
+            None => (program_and_template, None),
+        };
         let (domain, name) = program
             .split_once('/')
             .ok_or_else(|| invalid("Invalid program identity"))?;
@@ -608,6 +635,7 @@ impl<'a> SignedOrigin<'a> {
             key,
             program,
             domain,
+            template_id,
         }))
     }
 }

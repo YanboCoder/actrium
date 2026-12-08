@@ -1,13 +1,15 @@
 [package]
 name = "actrium-runtime"
-version = "0.0.0"
+version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+authors.workspace = true
+description = "Actrium actor assurance and session runtime"
 
 [dependencies]
-actrium-core = { path = "../actrium-core" }
+actrium-core.workspace = true
 async-trait.workspace = true
 ed25519-dalek.workspace = true
 hmac.workspace = true

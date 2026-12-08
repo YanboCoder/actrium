@@ -44,7 +44,7 @@ sequenceDiagram
     CI->>AX: start loran
     CI->>AX: health check
     CI->>AX: admin login
-    CI->>AX: create realm → realm + owner invite (actr realm join)
+    CI->>AX: create realm → realm + owner invite (actr app join)
     CI->>AX: register publisher + approve
 
     CI->>CLI: actr init --template echo --role service

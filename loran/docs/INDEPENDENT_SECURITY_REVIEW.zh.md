@@ -56,7 +56,7 @@ Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷�
   测试；
 - 并发创建 Realm、并发消费 nonce、并发 renewal 和时钟回拨；
 - 目标契约：两个 Realm 使用相同 Actr 类型与相同 serial 候选时，credential、presence、
-  TURN、连接 ACL 与管理接口互不相通；伪造或回滚 `realm_signing_keys`/Realm Profile；authority
+  TURN、连接 ACL 与管理接口互不相通；伪造或回滚 `app_signing_keys`/Realm Profile；authority
   descriptor 获取在逐跳重定向下的 SSRF/DNS rebinding；Realm 管理请求重放到其他 Actr Facility Provider
   或在有效期内重复提交；
 - Publisher DNS 在预检查与连接间切换到 loopback/private/link-local；

@@ -32,7 +32,7 @@
       "key": "alice",
       "request": {
         "op": "join",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "invite": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
         "public_key": "oJql9HpnWYAv+VX43C0qFKXJnSO+l/hkEn/5ODRVpPA=",
@@ -43,16 +43,16 @@
         "signature": {
           "key_id": "1325b850c2871916",
           "algorithm": "Ed25519",
-          "value": "KSX97EV32gYvgLf3oMAzRooyBMOB+p/0Wc+/S5AlPeaVVMT4/Xj4gIYuBHSxpPOP3WhPi4aaOnzGMljqg1pmBw=="
+          "value": "4ipuvjI/DTwzbXKdwkOIu9PMx3SO1M+IsJJ1ij2dTEfICKgF1+0xuiO8VZMpxjrvuI3oQbIL+tq67DItdbAxCA=="
         }
       },
-      "jcs": "{\"expires_at\":\"2026-09-25T12:05:00Z\",\"invite\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"label\":\"laptop\",\"nonce\":\"n-join\",\"op\":\"join\",\"provider_id\":\"provider.example\",\"public_key\":\"oJql9HpnWYAv+VX43C0qFKXJnSO+l/hkEn/5ODRVpPA=\",\"realm\":\"k7m2q9xh@acme.com\"}"
+      "jcs": "{\"app\":\"k7m2q9xh@acme.com\",\"expires_at\":\"2026-09-25T12:05:00Z\",\"invite\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"label\":\"laptop\",\"nonce\":\"n-join\",\"op\":\"join\",\"provider_id\":\"provider.example\",\"public_key\":\"oJql9HpnWYAv+VX43C0qFKXJnSO+l/hkEn/5ODRVpPA=\"}"
     },
     "create_invite": {
       "key": "owner",
       "request": {
         "op": "create_invite",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "role": "editor",
         "invite_expires_at": "2026-10-02T00:00:00Z",
@@ -62,16 +62,16 @@
         "signature": {
           "key_id": "10ba682c8ad13513",
           "algorithm": "Ed25519",
-          "value": "MKRay08pPZ53jLRx7YqxMIsy4dvYbJG3gAGwHQHYkZBNx2uWM29qDmbnMfZDtiyOcs/qdgVgHHzjqj+6olB2AA=="
+          "value": "Tu29n+McsMORXmOet9+9ZqcswKJid6M1ZVtp10RhwOLvQUqvBKaFFtvZEzVPd+inwfx+/ah+oPaT0iq9OV6xBQ=="
         }
       },
-      "jcs": "{\"expires_at\":\"2026-09-25T12:05:00Z\",\"invite_expires_at\":\"2026-10-02T00:00:00Z\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"nonce\":\"n-create_invite\",\"op\":\"create_invite\",\"provider_id\":\"provider.example\",\"realm\":\"k7m2q9xh@acme.com\",\"role\":\"editor\"}"
+      "jcs": "{\"app\":\"k7m2q9xh@acme.com\",\"expires_at\":\"2026-09-25T12:05:00Z\",\"invite_expires_at\":\"2026-10-02T00:00:00Z\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"nonce\":\"n-create_invite\",\"op\":\"create_invite\",\"provider_id\":\"provider.example\",\"role\":\"editor\"}"
     },
     "transfer_owner": {
       "key": "owner",
       "request": {
         "op": "transfer_owner",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "member_id": "0123456789abcdef",
         "previous_owner_role": "viewer",
@@ -81,10 +81,10 @@
         "signature": {
           "key_id": "10ba682c8ad13513",
           "algorithm": "Ed25519",
-          "value": "bPN1e2Did3ThntqfIScs6oIJaUtrm0HiyvGZeVY//09RAFTzSvpScdv5c86nSRBFC9CnJ3ZIdY4uVkyxUHkZAQ=="
+          "value": "1nVpURI4ab0c6pjLt9GR+qKaRJmOUwvse9cB3Pyb6pAeo+th1Az9/oIRcr6UUAbAf/o1ITD+20ltRHtKON6oAw=="
         }
       },
-      "jcs": "{\"expires_at\":\"2026-09-25T12:05:00Z\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"member_id\":\"0123456789abcdef\",\"nonce\":\"n-transfer_owner\",\"op\":\"transfer_owner\",\"previous_owner_role\":\"viewer\",\"provider_id\":\"provider.example\",\"realm\":\"k7m2q9xh@acme.com\"}"
+      "jcs": "{\"app\":\"k7m2q9xh@acme.com\",\"expires_at\":\"2026-09-25T12:05:00Z\",\"issued_at\":\"2026-09-25T12:00:00Z\",\"member_id\":\"0123456789abcdef\",\"nonce\":\"n-transfer_owner\",\"op\":\"transfer_owner\",\"previous_owner_role\":\"viewer\",\"provider_id\":\"provider.example\"}"
     }
   },
   "client_proofs": {
@@ -115,7 +115,7 @@
       "kind": "join",
       "request": {
         "op": "join",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "invite": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
         "public_key": "oJql9HpnWYAv+VX43C0qFKXJnSO+l/hkEn/5ODRVpPA=",
@@ -125,7 +125,7 @@
         "signature": {
           "key_id": "10ba682c8ad13513",
           "algorithm": "Ed25519",
-          "value": "TGzoLNuTgq9qb5HIcNsFD0JXQBHH8Etk1ouyZ1M0b1opgD82hPtsXw4a6elbjRJbxzUTb8+ZQrgQ5Fod3DOMDw=="
+          "value": "sXDcmhMuQIcv5rMRxsYnBPR09WMlkZh2xwzWoLLvKzglrke8T2d+WTa2VRdZy0/B8uo4mAwTCKjUlizQxfOjDw=="
         }
       }
     },
@@ -135,7 +135,7 @@
       "key": "owner",
       "request": {
         "op": "create_invite",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "other.example",
         "role": "viewer",
         "invite_expires_at": "2026-10-02T00:00:00Z",
@@ -145,7 +145,7 @@
         "signature": {
           "key_id": "10ba682c8ad13513",
           "algorithm": "Ed25519",
-          "value": "vCQ8EvsvxG1XbYnhTDwJ7tK15XalAacf/+EJSs7TJmYGDbHcFzajwCikN1RhqBjXawpyLVaa6GC5z3I/OCgvAQ=="
+          "value": "9DjSPEfbkAETVDkjYE6O/nLikhL25GtIKJgVLfK+iiDDWi1M9em/rLDDtzCJpzSLSp+k1QRaR6ms7sDuxi0+Ag=="
         }
       }
     },
@@ -155,7 +155,7 @@
       "key": "alice",
       "request": {
         "op": "leave",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "nonce": "n-leave",
         "issued_at": "2026-09-25T12:00:00Z",
@@ -163,7 +163,7 @@
         "signature": {
           "key_id": "1325b850c2871916",
           "algorithm": "Ed25519",
-          "value": "1N4k4jdFvE8dVDksCvKvcx5eZDOjcgciTCUjsn8DjJTYfby+hUJQ3uhcy2Z7TgAC4Ipj5/ABPRFedDEvDNKNBA=="
+          "value": "PwC43llhwHcsxlGvz0gR+r447aswLLqgtPx6XiriJbHL3ppR6nbyFqsPmdX+vSPq7mWYhoBYfhE9qzwF8f0SCg=="
         }
       }
     },
@@ -173,7 +173,7 @@
       "key": "owner",
       "request": {
         "op": "create_invite",
-        "realm": "k7m2q9xh@acme.com",
+        "app": "k7m2q9xh@acme.com",
         "provider_id": "provider.example",
         "role": "editor",
         "invite_expires_at": "2026-10-02T00:00:00Z",
@@ -183,7 +183,7 @@
         "signature": {
           "key_id": "10ba682c8ad13513",
           "algorithm": "Ed25519",
-          "value": "MaRay08pPZ53jLRx7YqxMIsy4dvYbJG3gAGwHQHYkZBNx2uWM29qDmbnMfZDtiyOcs/qdgVgHHzjqj+6olB2AA=="
+          "value": "T+29n+McsMORXmOet9+9ZqcswKJid6M1ZVtp10RhwOLvQUqvBKaFFtvZEzVPd+inwfx+/ah+oPaT0iq9OV6xBQ=="
         }
       }
     },

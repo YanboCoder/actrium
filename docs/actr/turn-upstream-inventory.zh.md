@@ -8,13 +8,13 @@
 
 | 上游 crate | 当前使用的来源 | 包含的改动 |
 | --- | --- | --- |
-| `webrtc` | 官方上游 `8ea6e2a69b0c4c97f38b0e81e5a77e1c066f3757` | 包含 [#928](https://github.com/webrtc-rs/webrtc/pull/928)、已合并的 [#944](https://github.com/webrtc-rs/webrtc/pull/944) 和 TURN 发送修复 [#946](https://github.com/webrtc-rs/webrtc/pull/946) |
-| `rtc`、`rtc-turn`、`rtc-rtp` | 同一 WebRTC 提交中的 RTC 子模块 `cd3f08a243ced3714c965070b4fa7105dfe89c0e` | 包含 [rtc #274](https://github.com/webrtc-rs/rtc/pull/274) 及后续 RTC 修复 |
+| `webrtc` | crates.io `0.21.3` | 包含 [#928](https://github.com/webrtc-rs/webrtc/pull/928)、已合并的 [#944](https://github.com/webrtc-rs/webrtc/pull/944) 和 TURN 发送修复 [#946](https://github.com/webrtc-rs/webrtc/pull/946) |
+| `rtc`、`rtc-turn`、`rtc-rtp` | crates.io `0.21.3` | 包含 [rtc #274](https://github.com/webrtc-rs/rtc/pull/274) 及后续 RTC 修复 |
 | `turn`、`stun`、`webrtc-util` | crates.io `0.17.3` | [#936](https://github.com/webrtc-rs/webrtc/pull/936) 及其前置修复 |
 
-#936 的合并提交包含 #927/#930/#932/#934 的前置修复，以及剩余通用实现和回归；这些 PR 现均已合并，同一修复不能重复计数为新增贡献。Cargo 覆盖配置与外部消费者的要求见[上游依赖说明](upstream-patches.md)。
+#936 的合并提交包含 #927/#930/#932/#934 的前置修复，以及剩余通用实现和回归；这些 PR 现均已合并，同一修复不能重复计数为新增贡献。外部消费者的升级说明见[上游依赖说明](upstream-patches.md)。
 
-客户端依赖固定为官方上游提交，服务端依赖固定为已发布版本；依赖图核验需要同时检查 `rtc-turn` 的实际来源及 RTC 子模块提交。
+客户端和服务端均固定为已发布版本；依赖图核验也覆盖 `rtc-turn` 等传递依赖的 registry 来源和版本。
 
 客户端 Refresh(0)、原 socket 释放、close 完成等待、自 driver 回调避免自等待，直接采用 0.21.1（上游 #895/#911/#912），删除原本地重复实现；等待上限采用上游 100ms。Allocate 重传直接采用已合入 legacy 的 [#896](https://github.com/webrtc-rs/webrtc/pull/896) 缓存结构和处理，不保留本地另一套 raw 缓存。
 
@@ -30,7 +30,7 @@
 | 认证错误和完整性/nonce 检查顺序 | [webrtc #933](https://github.com/webrtc-rs/webrtc/issues/933) | [webrtc #934](https://github.com/webrtc-rs/webrtc/pull/934) | `v0.17.x`，2026-10-25 |
 | 剩余通用认证、报文、allocation 和 peer 校验 | [webrtc #935](https://github.com/webrtc-rs/webrtc/issues/935) | [webrtc #936](https://github.com/webrtc-rs/webrtc/pull/936) | `v0.17.x`，2026-10-26 |
 
-以上七个 PR 均已合并；合并状态与 crates.io 版本发布状态是两回事。服务端修复已包含在 0.17.3 中，客户端修复仍需使用上述固定 Git 提交。
+以上七个 PR 均已合并；合并状态与 crates.io 版本发布状态是两回事。服务端修复已包含在 0.17.3 中，客户端修复已包含在 0.21.3 中。
 
 ## 逐项映射
 

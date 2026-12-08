@@ -44,8 +44,12 @@ internal sealed class BrowserBookmarkStore
     {
         try
         {
-            ImportLegacySnapshotIfNeeded();
-            return CreateSnapshot(database.LoadBookmarkItems(MaxPersistedItems));
+            var web = LoadWebBookmarks();
+            return web with
+            {
+                Items = web.Items.Concat(database.LoadAppBookmarks()).OrderByDescending(item => item.CreatedAtUnixSeconds)
+                    .Take(MaxPersistedItems).ToArray(),
+            };
         }
         catch (SqliteException)
         {
@@ -73,8 +77,10 @@ internal sealed class BrowserBookmarkStore
         {
             return false;
         }
+        if (ActrAddressInput.TryGetLocalRecordAddress(newItem.Address, out _))
+            return database.AddOrUpdateAppBookmark(newItem);
 
-        var existingItems = Load().Items;
+        var existingItems = LoadWebBookmarks().Items;
         var mergedItems = new List<BrowserBookmarkItemSnapshot> { newItem };
         foreach (var item in existingItems)
         {
@@ -101,7 +107,9 @@ internal sealed class BrowserBookmarkStore
             return false;
         }
 
-        return database.DeleteBookmarkByAddress(normalizedAddress);
+        return ActrAddressInput.TryGetLocalRecordAddress(normalizedAddress, out _)
+            ? database.DeleteAppBookmark(normalizedAddress)
+            : database.DeleteBookmarkByAddress(normalizedAddress);
     }
 
     public bool ContainsAddress(string? address)
@@ -148,9 +156,16 @@ internal sealed class BrowserBookmarkStore
 
     internal static bool TryNormalizeBookmarkAddress(string? address, out string normalizedAddress)
     {
-        if (string.IsNullOrWhiteSpace(address)
-            || NavigationPolicy.IsInternalAddress(address)
-            || !NavigationPolicy.TryNormalizeAddress(address, out normalizedAddress)
+        normalizedAddress = string.Empty;
+        if (string.IsNullOrWhiteSpace(address) || NavigationPolicy.IsInternalAddress(address))
+            return false;
+
+        if (ActrAddressInput.TryGetLocalRecordAddress(address, out normalizedAddress))
+            return true;
+        if (ActrAddressInput.IsActrInput(address))
+            return false;
+
+        if (!NavigationPolicy.TryNormalizeAddress(address, out normalizedAddress)
             || !Uri.TryCreate(normalizedAddress, UriKind.Absolute, out var uri)
             || !IsBookmarkableUri(uri))
         {
@@ -159,6 +174,12 @@ internal sealed class BrowserBookmarkStore
         }
 
         return true;
+    }
+
+    private BrowserBookmarkSnapshot LoadWebBookmarks()
+    {
+        ImportLegacySnapshotIfNeeded();
+        return CreateSnapshot(database.LoadBookmarkItems(MaxPersistedItems));
     }
 
     private static BrowserBookmarkSnapshot NormalizeSnapshot(BrowserBookmarkSnapshot? snapshot)

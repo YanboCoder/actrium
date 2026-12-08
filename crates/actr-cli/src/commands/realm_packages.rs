@@ -1,4 +1,4 @@
-//! Fetch the archives named by a verified Realm Profile. No fetched code executes here.
+//! Fetch the archives named by a verified App Profile. No fetched code executes here.
 use actr_config::lock::LockFile;
 use actr_pack::{
     ActrPackageManifest,
@@ -12,7 +12,7 @@ use actr_pack::{
 };
 use actr_protocol::{
     AuthorityDescriptor, KeyPinOutcome, KeyPins, PublisherKeys, RealmSigningKeys,
-    realm_profile::{RealmPackage, RealmPackageSelection, RealmProfile, RealmStatus},
+    app_profile::{AppPackageSelection, AppProfile, AppProfilePackage, AppStatus},
     uri::{ActrUri, is_forbidden_address},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -39,14 +39,14 @@ mod probe;
 pub(super) use front::release;
 use probe::ServiceProbeArgs;
 
-const DOCUMENT_LIMIT: usize = actr_protocol::realm_profile::MAX_REALM_PROFILE_BYTES;
+const DOCUMENT_LIMIT: usize = actr_protocol::app_profile::MAX_APP_PROFILE_BYTES;
 const LOCAL_FRONT_ARCHIVE_LIMIT: usize = 64 * 1024 * 1024;
 const PACKAGE_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Args, Debug)]
 pub struct FetchArgs {
-    /// Realm name, for example echo@realm.example
-    #[arg(long)]
+    /// App ID, for example echo@realm.example
+    #[arg(long = "app", value_name = "APP_ID")]
     pub realm: String,
     /// Additional archive references to download from the Realm package map
     #[arg(long = "package", value_name = "REF")]
@@ -71,7 +71,7 @@ pub struct CheckArgs {
     /// Explicitly select the local Front archive to verify and use for readiness probes.
     #[arg(long, value_name = "FILE")]
     pub local_front: Option<PathBuf>,
-    /// Verify the current Realm Profile and probe the selected Service type.
+    /// Verify the current App Profile and probe the selected Service type.
     #[arg(long, value_name = "REALM", requires = "probe_config")]
     pub probe_realm: Option<String>,
     #[command(flatten)]
@@ -82,7 +82,7 @@ pub struct CheckArgs {
 struct Cache {
     realm: String,
     realm_keys: Option<KeyPins>,
-    profile: Option<String>,
+    app_profile_v1: Option<String>,
     publishers: BTreeMap<String, KeyPins>,
     digests: BTreeMap<String, String>,
 }
@@ -241,7 +241,7 @@ fn declares_lock(manifest: &ActrPackageManifest) -> bool {
 }
 
 fn buffered_metadata(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     keys: &PublisherKeys,
     bytes: &[u8],
 ) -> Result<ArchiveMetadata> {
@@ -265,7 +265,7 @@ fn buffered_metadata(
 }
 
 fn file_metadata(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     keys: &PublisherKeys,
     mut file: File,
     directory: &Path,
@@ -320,7 +320,7 @@ fn file_metadata(
 }
 
 async fn archive(
-    reference: &RealmPackage,
+    reference: &AppProfilePackage,
     keys: &PublisherKeys,
     path: &Path,
     limit: u64,
@@ -384,7 +384,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 impl Cache {
-    fn pin_package_digests(&mut self, profile: &RealmProfile) -> Result<()> {
+    fn pin_package_digests(&mut self, profile: &AppProfile) -> Result<()> {
         if let Some(selection) = &profile.selection {
             for (package, digest) in selection
                 .packages
@@ -407,12 +407,12 @@ impl Cache {
 
     fn accept_profile(
         &mut self,
-        next: &RealmProfile,
+        next: &AppProfile,
         keys: &RealmSigningKeys,
         pins: KeyPins,
         path: &Path,
     ) -> Result<()> {
-        if let Some(old) = &self.profile {
+        if let Some(old) = &self.app_profile_v1 {
             // Removing a Realm signing key also removes the baseline it signed.
             let value = actr_protocol::signed_json::parse(old.as_bytes())?;
             if keys
@@ -420,7 +420,7 @@ impl Cache {
                 .iter()
                 .any(|k| value["signature"]["key_id"].as_str() == Some(&k.id))
             {
-                let previous = RealmProfile::verify(old.as_bytes(), &self.realm, keys)?;
+                let previous = AppProfile::verify(old.as_bytes(), &self.realm, keys)?;
                 previous.check_successor(next)?;
                 // Older caches pinned only downloaded archives. Recover the rest before replacing the Profile.
                 self.pin_package_digests(&previous)?;
@@ -428,7 +428,7 @@ impl Cache {
         }
         self.pin_package_digests(next)?;
         self.realm_keys = Some(pins);
-        self.profile = Some(std::str::from_utf8(next.document())?.to_owned());
+        self.app_profile_v1 = Some(std::str::from_utf8(next.document())?.to_owned());
         write_atomic(path, &serde_json::to_vec(self)?)
     }
 }
@@ -492,7 +492,7 @@ where
     )
     .await?;
     cache.accept_profile(&profile, &keys, pins, &path)?;
-    if profile.realm.status == RealmStatus::Retired {
+    if profile.app.status == AppStatus::Retired {
         bail!("Realm {} is retired", args.realm);
     }
     let selection = profile
@@ -546,7 +546,7 @@ where
     F: Fn(String, usize) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
 {
-    let selection = super::realm::read_selection(&args.selection)?;
+    let selection = super::app::read_selection(&args.selection)?;
     let probe = args.probe.probe();
     ensure!(
         args.probe_realm.is_some() == probe.is_some(),
@@ -594,10 +594,7 @@ where
     if let Some((realm, probe)) = args.probe_realm.as_ref().zip(probe) {
         let (profile, _, _) =
             resolve_profile(realm, None, |url| get(url, DOCUMENT_LIMIT), None).await?;
-        ensure!(
-            profile.realm.status == RealmStatus::Active,
-            "Realm is retired"
-        );
+        ensure!(profile.app.status == AppStatus::Active, "Realm is retired");
         probe.check_ready(&profile, &selection, &result).await?;
     }
     result["selection"] = serde_json::to_value(&selection)?;
@@ -605,7 +602,7 @@ where
 }
 
 async fn prepare_selection<F, Fut>(
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
     output: &Path,
     cache: &mut Cache,
     path: &Path,

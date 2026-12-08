@@ -7,16 +7,16 @@ import {
   type AppProfile,
   type ManagementClient,
   type MemberAction,
-  type RealmInfo,
-  type RealmMembersResponse,
+  type AppInfo,
+  type AppMembersResponse,
 } from "../lib/api";
 import { copyText, operationId } from "../lib/utils";
-import { appStatus } from "../components/realms/RealmTable";
-import { SignedAppRequest } from "../components/realms/SignedAppRequest";
-import { AppProfileEditor } from "../components/realms/AppProfileEditor";
-import { RealmPackages } from "../components/realms/RealmPackages";
-import { OwnerInviteModal } from "../components/realms/OwnerInviteModal";
-import { EditRealmAdmission } from "../components/realms/RealmAdmission";
+import { appAccessStatus } from "../components/apps/AppTable";
+import { SignedAppRequest } from "../components/apps/SignedAppRequest";
+import { AppProfileEditor } from "../components/apps/AppProfileEditor";
+import { AppPackages } from "../components/apps/AppPackages";
+import { OwnerInviteModal } from "../components/apps/OwnerInviteModal";
+import { EditAppAdmission } from "../components/apps/AppAdmission";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
 import { managementButton, managementCard } from "../components/ui/ManagementControls";
 import { ServicePageLayout } from "../components/layout/ServicePageLayout";
@@ -25,9 +25,9 @@ const section = managementCard + " space-y-3 p-5";
 const button = managementButton.secondary;
 const field = "min-w-0 max-w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 interface Details {
-  app: RealmInfo;
+  app: AppInfo;
   profile: AppProfile | null;
-  members: RealmMembersResponse;
+  members: AppMembersResponse;
   device: ManagementClient | null;
   capabilities: AdminCapabilities;
 }
@@ -54,8 +54,8 @@ interface Confirmation {
 }
 
 export function AppDetails() {
-  const { realm = "" } = useParams();
-  return <DetailsPage key={realm} id={realm} />;
+  const { appId = "" } = useParams();
+  return <DetailsPage key={appId} id={appId} />;
 }
 
 function DetailsPage({ id }: { id: string }) {
@@ -74,15 +74,15 @@ function DetailsPage({ id }: { id: string }) {
   const receiptKey = "loran-admin:invite:" + id;
   const [pendingInvite, setPendingInvite] = useState(() => readPendingInvite(receiptKey));
   const refresh = useCallback(async () => {
-    const [app, profile, members, device, capabilities] = await Promise.all([
-      api.getRealm(id),
+    const [{ app }, profile, members, device, capabilities] = await Promise.all([
+      api.getApp(id),
       api.appProfile(id),
-      api.listRealmMembers(id),
+      api.listAppMembers(id),
       api.managementClient(id).catch(() => null),
       api.getCapabilities(),
     ]);
-    if (!app.realm) throw Error("App not found");
-    setData({ app: app.realm, profile: profile.profile, members, device, capabilities });
+    if (!app) throw Error("App not found");
+    setData({ app, profile: profile.profile, members, device, capabilities });
   }, [id]);
   useEffect(() => {
     void refresh().catch((e) => setError(e.message));
@@ -141,7 +141,7 @@ function DetailsPage({ id }: { id: string }) {
   const canManageLifecycle = Boolean(data && (ownDomain || data.profile === null));
   return (
     <ServicePageLayout
-      title={data?.profile?.realm.display_name || id}
+      title={data?.profile?.app.display_name || data?.app.display_name || id}
       description={
         <span>
           App ID <code>{id}</code>
@@ -165,9 +165,9 @@ function DetailsPage({ id }: { id: string }) {
           <section className={section}>
             <h2 className="font-semibold">Application</h2>
             <p className="text-sm">
-              App URI · <code>{"actr://" + id.split("@")[1] + "/" + id.split("@")[0]}</code>
+              App link · <code>{"actr://" + id.split("@")[1] + "/" + id.split("@")[0]}</code>
             </p>
-            <p className="text-sm">Status · {appStatus(data.app)}</p>
+            <p className="text-sm">Access · {appAccessStatus(data.app)}</p>
             {data.capabilities.superv_managed && <p>superv manages changes on this node.</p>}
             {data.app.status !== "retired" && (
               <button
@@ -175,20 +175,20 @@ function DetailsPage({ id }: { id: string }) {
                 disabled={!writable}
                 onClick={() =>
                   void run(async () => {
-                    await api.updateRealm(id, { enabled: !data.app.enabled });
+                    await api.updateApp(id, { enabled: !data.app.enabled });
                   })
                 }
               >
-                {data.app.enabled ? "Suspend app" : "Resume app"}
+                {data.app.enabled ? "Pause app access" : "Enable app access"}
               </button>
             )}
           </section>
-          <section className={section} aria-labelledby="app-admission">
+          <section className={section} aria-labelledby="app-join-policy">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="app-admission" className="font-semibold">Admission</h2>
+              <h2 id="app-join-policy" className="font-semibold">Join policy</h2>
               {data.app.admission_writable && (
                 <button className={button} disabled={!writable} onClick={() => setEditingAdmission(true)}>
-                  Edit admission
+                  Edit join policy
                 </button>
               )}
             </div>
@@ -205,8 +205,8 @@ function DetailsPage({ id }: { id: string }) {
               )}
             </dl>
             {editingAdmission && writable && data.app.admission_writable && (
-              <EditRealmAdmission
-                realm={data.app}
+              <EditAppAdmission
+                app={data.app}
                 limit={data.capabilities.max_members_per_realm}
                 onClose={() => setEditingAdmission(false)}
                 onSaved={() => void refresh().catch((e) => setError(e.message))}
@@ -227,7 +227,7 @@ function DetailsPage({ id }: { id: string }) {
             {device?.available && !device.connected && (
               <p className="text-xs text-gray-600">
                 From the Owner’s client, run{" "}
-                <code>actr realm invite --key OWNER_KEY_FILE --member OWNER_MEMBER_ID</code> and paste the
+                <code>actr app invite --key OWNER_KEY_FILE --member OWNER_MEMBER_ID</code> and paste the
                 resulting invite here.
               </p>
             )}
@@ -463,19 +463,22 @@ function DetailsPage({ id }: { id: string }) {
             ))}
           </section>
           <section className={section}>
-            <h2 className="font-semibold">Realm profile</h2>
+            <h2 className="font-semibold">App Profile</h2>
             {data.profile ? (
               <>
-                <p className="text-sm">
-                  Provider {data.profile.provider.id} · Sequence {data.profile.sequence}
-                </p>
-                <p className="text-sm">Issuer {data.profile.issuer?.url || "—"}</p>
-                {data.profile.issuer?.keys?.length ? (
-                  <p className="text-sm">
-                    Issuer verification keys ·{" "}
-                    {data.profile.issuer.keys.map((k) => k.id + " (" + k.status + ")").join(", ")}
-                  </p>
-                ) : null}
+                <p className="text-sm">Sequence · {data.profile.sequence}</p>
+                <details className="space-y-1 text-sm">
+                  <summary className="cursor-pointer font-medium">Network details</summary>
+                  <p>App ID · <code>{data.profile.app.name}</code></p>
+                  <p>AFP · {data.profile.provider.id}</p>
+                  <p>Issuer · {data.profile.issuer?.url || "—"}</p>
+                  {data.profile.issuer?.keys?.length ? (
+                    <p>
+                      Issuer verification keys ·{" "}
+                      {data.profile.issuer.keys.map((k) => k.id + " (" + k.status + ")").join(", ")}
+                    </p>
+                  ) : null}
+                </details>
                 {Object.entries(data.profile.packages || {}).map(([ref, p]) => (
                   <details className="break-all text-sm" key={ref}>
                     <summary className="cursor-pointer">
@@ -535,8 +538,8 @@ function DetailsPage({ id }: { id: string }) {
                       </button>
                     )}
                     {editingPackages && manage && (
-                      <RealmPackages
-                        realm={id}
+                      <AppPackages
+                        appId={id}
                         onClose={() => setEditingPackages(false)}
                         onPublished={() => void refresh().catch((e) => setError(e.message))}
                       />
@@ -545,7 +548,7 @@ function DetailsPage({ id }: { id: string }) {
                 )}
               </>
             ) : (
-              <p className="text-sm">This app has no signed Realm Profile.</p>
+              <p className="text-sm">This app has no signed App Profile.</p>
             )}
           </section>
           {!ownDomain && data.capabilities.provider_id && (
@@ -580,8 +583,8 @@ function DetailsPage({ id }: { id: string }) {
                     className={managementButton.danger}
                     disabled={!writable}
                     onClick={() =>
-                      ask("Retire app", "Retirement is permanent. The App ID cannot be reused.", async () => {
-                        await api.retireRealm(id);
+                      ask("Retire app", "Retirement permanently closes access. The App ID cannot be reused.", async () => {
+                        await api.retireApp(id);
                       })
                     }
                   >

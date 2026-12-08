@@ -27,7 +27,7 @@ use axum::{
 use platform::aid::AidError;
 use platform::monitoring::ServiceCounters;
 use platform::realm::membership::{self, Limits, Signer};
-use platform::realm::{Realm as RealmEntity, RealmProfileRecord, acl::ActrAcl};
+use platform::realm::{AppProfileRecord, Realm as RealmEntity, acl::ActrAcl};
 use prost::Message;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -43,9 +43,9 @@ pub struct IssuerState {
     /// Membership limits (`[realm]`).
     pub(crate) limits: Limits,
     pub(crate) invite_mode: platform::config::realm::DevJoinMode,
-    /// Signs Realm Profiles for `update_realm` when this Loran is an Actr Facility
+    /// Signs App Profiles for `update_realm` when this Loran is an Actr Facility
     /// Provider.
-    pub(crate) profiles: Option<Arc<crate::realm_profile::RealmProfiles>>,
+    pub(crate) profiles: Option<Arc<crate::app_profile::AppProfiles>>,
 }
 
 impl IssuerState {
@@ -74,7 +74,7 @@ impl IssuerState {
     pub fn with_membership(
         mut self,
         config: &platform::config::RealmConfig,
-        profiles: Option<Arc<crate::realm_profile::RealmProfiles>>,
+        profiles: Option<Arc<crate::app_profile::AppProfiles>>,
     ) -> Self {
         self.limits = Limits::from(config);
         self.invite_mode = config.dev_join.mode;
@@ -278,7 +278,7 @@ fn from_membership(error: membership::MembershipError) -> ErrorResponse {
 }
 
 /// The Actr Facility Provider ID a request for `realm` may name: this Actr Facility
-/// Provider's, or for a Realm without a Realm Profile (served by a Loran
+/// Provider's, or for a Realm without an App Profile (served by a Loran
 /// that is no Actr Facility Provider) the authority of the Issuer URL, the request's
 /// `Host`.
 pub(crate) async fn expected_provider_id(
@@ -295,8 +295,7 @@ pub(crate) async fn expected_provider_id(
         .get(axum::http::header::HOST)
         .and_then(|value| value.to_str().ok())
         .map(str::to_ascii_lowercase);
-    if host.as_deref() == Some(claimed) && matches!(RealmProfileRecord::get(realm).await, Ok(None))
-    {
+    if host.as_deref() == Some(claimed) && matches!(AppProfileRecord::get(realm).await, Ok(None)) {
         return claimed.to_string();
     }
     own.clone()
@@ -417,9 +416,9 @@ async fn realm_profile_document<'e>(
 
 fn realm_package_selection(
     document: serde_json::Value,
-) -> Result<actr_protocol::realm_profile::RealmPackageSelection, ErrorResponse> {
+) -> Result<actr_protocol::app_profile::AppPackageSelection, ErrorResponse> {
     let invalid = |message: String| membership_error("realm_unavailable", message);
-    let selection: actr_protocol::realm_profile::RealmPackageSelection =
+    let selection: actr_protocol::app_profile::AppPackageSelection =
         serde_json::from_value(document)
             .map_err(|e| invalid(format!("invalid stored Realm selection: {e}")))?;
     selection.check().map_err(invalid)?;
@@ -440,7 +439,7 @@ pub(crate) async fn check_realm_front_pin<'e>(
             .iter()
             .all(|field| document.get(*field).is_none())
     {
-        let package: actr_protocol::realm_profile::RealmPackage =
+        let package: actr_protocol::app_profile::AppProfilePackage =
             serde_json::from_value(legacy.clone())
                 .map_err(|error| membership_error("realm_unavailable", error))?;
         if package.local_path.is_some() {
@@ -461,7 +460,7 @@ pub(crate) async fn check_realm_front_pin<'e>(
 }
 
 fn check_front_manifest_pin(
-    front: &actr_protocol::realm_profile::RealmPackage,
+    front: &actr_protocol::app_profile::AppProfilePackage,
     request: &RegisterRequest,
 ) -> Result<(), ErrorResponse> {
     if let Some(local) = &front.local_path

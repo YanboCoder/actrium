@@ -73,7 +73,7 @@ struct FakeWire {
 impl FakeWire {
     fn new(conn_type: ConnType) -> Self {
         Self {
-            secure_state: std::sync::Mutex::new(crate::transport::SecureChannelState::LegacyBypass),
+            secure_state: std::sync::Mutex::new(crate::transport::SecureChannelState::Verified),
             recordings: Arc::default(),
             conn_type,
             connect_fails: false,
@@ -133,6 +133,13 @@ impl FakeWire {
 
 #[async_trait]
 impl WireHandle for FakeWire {
+    fn verified_peer_context(
+        &self,
+    ) -> Option<std::sync::Arc<crate::transport::VerifiedPeerContext>> {
+        let mut context = crate::transport::secure_channel::test_context(1);
+        context.channel_id = format!("test-{:?}", self.conn_type);
+        Some(Arc::new(context))
+    }
     fn connection_type(&self) -> ConnType {
         self.conn_type
     }
@@ -302,6 +309,62 @@ async fn unsupported_handover_retains_the_old_ordered_route() {
     .unwrap()
     .unwrap();
     assert_eq!(relay.send_count.load(Ordering::Relaxed), 4);
+}
+
+#[tokio::test]
+async fn channel_bound_stream_returns_when_handover_keeps_the_old_wire() {
+    let (transport, rtc, relay) = handover_transport().await;
+    // A previous barrier timed out, so the handover must keep the relay for now.
+    transport.reliable.lock().await.retry_at = Some(Instant::now() + Duration::from_secs(30));
+    let chunk = actr_protocol::DataChunk {
+        metadata: vec![actr_protocol::MetadataEntry {
+            key: crate::actrium::metadata::CHANNEL_ID.into(),
+            value: rtc.verified_peer_context().unwrap().channel_id.clone(),
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    let attempt = timeout(
+        Duration::from_secs(1),
+        transport.send_with_progress(PayloadType::StreamReliable, &chunk, None),
+    )
+    .await
+    .expect("a handover backoff must not wait for another readiness event");
+    assert!(matches!(
+        attempt.result,
+        Err(NetworkError::SecureChannelNotReady(_))
+    ));
+    assert!(attempt.proven_pre_send);
+    assert_eq!(rtc.send_count.load(Ordering::Relaxed), 0);
+    assert_eq!(relay.send_count.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn channel_bound_rpc_fails_promptly_when_the_bound_channel_has_retired() {
+    let (transport, rtc, relay) = handover_transport().await;
+    let request = actr_protocol::RpcEnvelope {
+        metadata: vec![actr_protocol::MetadataEntry {
+            key: crate::actrium::metadata::CHANNEL_ID.into(),
+            value: "retired-rtc-channel".into(),
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+
+    let attempt = timeout(
+        Duration::from_millis(100),
+        transport.send_with_progress(PayloadType::RpcReliable, &request, None),
+    )
+    .await
+    .expect("a retired binding must not wait for the RPC deadline");
+    assert!(matches!(
+        attempt.result,
+        Err(NetworkError::CredentialExpired(ref message)) if message.contains("ChannelExpired")
+    ));
+    assert!(attempt.proven_pre_send);
+    assert_eq!(rtc.send_count.load(Ordering::Relaxed), 0);
+    assert_eq!(relay.send_count.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
@@ -534,6 +597,16 @@ async fn generic_error_with_closed_text_does_not_trigger_stale_self_heal() {
 
     #[async_trait]
     impl WireHandle for GenericClosedTextWire {
+        fn secure_channel_state(&self) -> crate::transport::SecureChannelState {
+            crate::transport::SecureChannelState::Verified
+        }
+        fn verified_peer_context(
+            &self,
+        ) -> Option<std::sync::Arc<crate::transport::VerifiedPeerContext>> {
+            Some(std::sync::Arc::new(
+                crate::transport::secure_channel::test_context(1),
+            ))
+        }
         fn connection_type(&self) -> ConnType {
             ConnType::WebRTC
         }
@@ -647,6 +720,16 @@ struct RekeyRecoveryWire {
 
 #[async_trait]
 impl WireHandle for RekeyRecoveryWire {
+    fn secure_channel_state(&self) -> crate::transport::SecureChannelState {
+        crate::transport::SecureChannelState::Verified
+    }
+    fn verified_peer_context(
+        &self,
+    ) -> Option<std::sync::Arc<crate::transport::VerifiedPeerContext>> {
+        Some(std::sync::Arc::new(
+            crate::transport::secure_channel::test_context(1),
+        ))
+    }
     fn connection_type(&self) -> ConnType {
         self.conn_type
     }
@@ -726,6 +809,16 @@ struct StaticLaneWire {
 
 #[async_trait]
 impl WireHandle for StaticLaneWire {
+    fn secure_channel_state(&self) -> crate::transport::SecureChannelState {
+        crate::transport::SecureChannelState::Verified
+    }
+    fn verified_peer_context(
+        &self,
+    ) -> Option<std::sync::Arc<crate::transport::VerifiedPeerContext>> {
+        Some(std::sync::Arc::new(
+            crate::transport::secure_channel::test_context(1),
+        ))
+    }
     fn connection_type(&self) -> ConnType {
         self.conn_type
     }

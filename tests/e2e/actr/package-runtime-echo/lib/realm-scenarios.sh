@@ -95,7 +95,7 @@ PY
         cat >"$LORAN_PACKAGE_VERIFIER" <<'VERIFIER'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$#" == 8 && "$1" == realm && "$2" == check-selection &&
+[[ "$#" == 8 && "$1" == app && "$2" == check-selection &&
    "$3" == --selection && "$5" == --output && "$7" == --trust-dir ]]
 mkdir -p "$6"
 ACTR_REALM_E2E_VERIFY_SELECTION="$4" ACTR_REALM_E2E_VERIFY_OUTPUT="$6" \
@@ -241,8 +241,8 @@ run_package_release_roundtrips() {
     package_key="$(jq -er '.public_key' "$SERVICE_PUBLIC_KEY")"
     jq -n --arg owner "$REALM_OWNER_KEY" --arg front "$REALM_CLIENT_KEY" \
         --arg selection "$selection" --arg output "$RUN_DIR/front-release-cache" \
-        --arg public "https://$REALM_DOMAIN/realms/${REALM%@*}" \
-        --arg served "${HTTP_BASE}/actr/realms/$REALM_DOMAIN/${REALM%@*}" \
+        --arg public "https://$REALM_DOMAIN/apps/${REALM%@*}" \
+        --arg served "${HTTP_BASE}/actr/apps/$REALM_DOMAIN/${REALM%@*}" \
         --arg ca "$RUN_DIR/loran-tls/ca.pem" --arg key "$package_key" \
         --argjson actrs "$actrs" \
         '{owner_key:$owner,front_key:$front,selection:$selection,output:$output,
@@ -268,7 +268,7 @@ run_package_release_roundtrips() {
 create_profile_realm() {
     section "Creating the ${REALM_MODE} domain Realm through its formal API"
     local base="${HTTP_BASE}" create="$RUN_DIR/realm-create.json"
-    local profile="$RUN_DIR/realm-profile.json" descriptor="$RUN_DIR/realm-descriptor.json"
+    local profile="$RUN_DIR/app-profile.json" descriptor="$RUN_DIR/realm-descriptor.json"
     local package_hash package_type package_href
     package_hash="$(python3 - "$SERVICE_PACKAGE" <<'PY'
 import hashlib, pathlib, sys
@@ -283,27 +283,27 @@ PY
     front_href="https://packages.realm-e2e.test/${front_hash}.actr"
     jq -n --arg href "$package_href" --arg sha "$package_hash" --arg type "$package_type" \
         --arg fh "$front_href" --arg fs "$front_hash" --arg ft "$PUBLISHER/EchoFront@1.0.0" \
-        '{primary_package:"service",front_package:"front",packages:{service:{href:$href,sha256:$sha,type:$type},front:{href:$fh,sha256:$fs,type:$ft}}}' >"$selection"
+        '{application_template_id:"echo",primary_package:"service",front_package:"front",packages:{service:{href:$href,sha256:$sha,type:$type},front:{href:$fh,sha256:$fs,type:$ft}}}' >"$selection"
     if [ "$REALM_MODE" = provider ]; then
-        jq --arg realm "$REALM" '. + {realm:$realm}' "$selection" >"$RUN_DIR/create-body.json"
-        realm_curl --fail-with-body -sS -X POST "$base/admin/api/realms" \
+        jq --arg app_id "$REALM" '. + {app_id:$app_id}' "$selection" >"$RUN_DIR/create-body.json"
+        realm_curl --fail-with-body -sS -X POST "$base/admin/api/apps" \
             -H "Authorization: Bearer ${ADMIN_TOKEN}" -H 'Content-Type: application/json' \
             --data-binary "@$RUN_DIR/create-body.json" >"$create"
-        jq -e '.realm.status == "active" and (.owner_invite | startswith("ri_"))' "$create" >/dev/null
-        realm_curl -fsS "$base/actr/realms/$REALM_DOMAIN/${REALM%@*}" >"$profile"
+        jq -e '.app.status == "active" and (.owner_invite | startswith("ri_"))' "$create" >/dev/null
+        realm_curl -fsS "$base/actr/apps/$REALM_DOMAIN/${REALM%@*}" >"$profile"
         realm_curl -fsS "$base/.well-known/actr" >"$descriptor"
         # Public document transport maps HTTPS virtual URLs to these bytes.
         # The real Provider-generated, self-signed keys are kept unchanged.
-        jq '.services = [{rel:"realms",href:"https://localhost/realms",protocol:"actr-realm-profile/1"}]' \
+        jq '.services = [{rel:"apps",href:"https://localhost/apps",protocol:"actr-app-profile/1"}]' \
             "$descriptor" >"$descriptor.new"
         mv "$descriptor.new" "$descriptor"
     else
         run_actr realm keygen --key-id realm-e2e --output "$RUN_DIR/domain-key.json" \
             >"$RUN_DIR/domain-keys.json"
         jq -n --slurpfile keys "$RUN_DIR/domain-keys.json" \
-            '{version:1,authority:"actr://tenant.realm-e2e.test",realm_signing_keys:$keys[0],services:[{rel:"realms",href:"https://tenant.realm-e2e.test/realms",protocol:"actr-realm-profile/1"}]}' >"$descriptor"
+            '{version:1,authority:"actr://tenant.realm-e2e.test",app_signing_keys:$keys[0],services:[{rel:"apps",href:"https://tenant.realm-e2e.test/apps",protocol:"actr-app-profile/1"}]}' >"$descriptor"
         publish_realm_document "https://$REALM_DOMAIN/.well-known/actr" "$descriptor"
-        run_actr realm create-request --key "$RUN_DIR/domain-key.json" --realm "$REALM" \
+        run_actr app create-request --key "$RUN_DIR/domain-key.json" --app "$REALM" \
             --provider localhost --selection "$selection" >"$RUN_DIR/create-request.json"
         jq '.nonce += "-tampered"' "$RUN_DIR/create-request.json" >"$RUN_DIR/bad-signature-request.json"
         local status
@@ -318,18 +318,18 @@ PY
             "$base/actr/realm-management" -H 'Content-Type: application/json' \
             --data-binary "@$RUN_DIR/create-request.json")"
         [ "$status" = 400 ] || fail "Replayed creation was accepted: $status"
-        run_actr realm sign-profile --key "$RUN_DIR/domain-key.json" --selection "$selection" "$create" \
+        run_actr app sign-profile --key "$RUN_DIR/domain-key.json" --selection "$selection" "$create" \
             >"$RUN_DIR/publish-request.json"
         jq '.profile' "$RUN_DIR/publish-request.json" >"$profile"
-        publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+        publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
         post_realm_management "$RUN_DIR/publish-request.json" "$RUN_DIR/activated.json"
         jq -e '.status == "active" and (.owner_invite | startswith("ri_"))' "$RUN_DIR/activated.json" >/dev/null
         cp "$RUN_DIR/activated.json" "$create"
     fi
     publish_realm_document "https://$REALM_DOMAIN/.well-known/actr" "$descriptor"
-    publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+    publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
     jq -e --arg realm "$REALM" --arg hash "$package_hash" --arg type "$package_type" \
-        '.realm.name == $realm and .packages[.primary_package].sha256 == $hash and .packages[.primary_package].type == $type and .provider.id == "localhost"' "$profile" >/dev/null
+        '.app.name == $realm and .app.application_template_id == "echo" and .packages[.primary_package].sha256 == $hash and .packages[.primary_package].type == $type and .provider.id == "localhost"' "$profile" >/dev/null
     jq -r '.owner_invite' "$create" >"$RUN_DIR/owner-invite.txt"
     REALM_OWNER_KEY="$RUN_DIR/keys/owner.json"
     REALM_CLIENT_KEY="$RUN_DIR/keys/client.json"
@@ -378,12 +378,12 @@ PY
             # The domain owner legitimately signs these higher-sequence
             # Profiles; rejection must happen at package verification.
             jq '.packages[.primary_package].type = "e2e.actrium.example/WrongService@1.0.0"' "$profile" >"$RUN_DIR/wrong-type-input.json"
-            run_actr realm sign-profile --key "$RUN_DIR/domain-key.json" "$RUN_DIR/wrong-type-input.json" \
+            run_actr app sign-profile --key "$RUN_DIR/domain-key.json" "$RUN_DIR/wrong-type-input.json" \
                 >"$RUN_DIR/wrong-type-request.json"
             jq '.profile' "$RUN_DIR/wrong-type-request.json" >"$RUN_DIR/wrong-type-profile.json"
-            publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$RUN_DIR/wrong-type-profile.json"
+            publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$RUN_DIR/wrong-type-profile.json"
             expect_https_join_rejected type "$RUN_DIR/owner-invite.txt" 'SERVICE_ACTR_TYPE_MISMATCH'
-            publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+            publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
 
             python3 - "$SERVICE_PACKAGE" "$RUN_DIR/bad-signature.actr" <<'PY'
 import sys, zipfile
@@ -397,26 +397,26 @@ PY
             local bad_hash
             bad_hash="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$RUN_DIR/bad-signature.actr")"
             jq --arg hash "$bad_hash" '.packages[.primary_package].sha256 = $hash' "$profile" >"$RUN_DIR/bad-signature-input.json"
-            run_actr realm sign-profile --key "$RUN_DIR/domain-key.json" "$RUN_DIR/bad-signature-input.json" \
+            run_actr app sign-profile --key "$RUN_DIR/domain-key.json" "$RUN_DIR/bad-signature-input.json" \
                 >"$RUN_DIR/bad-signature-request.json"
             jq '.profile' "$RUN_DIR/bad-signature-request.json" >"$RUN_DIR/bad-signature-profile.json"
-            publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$RUN_DIR/bad-signature-profile.json"
+            publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$RUN_DIR/bad-signature-profile.json"
             jq -n --arg url "$package_href" --arg file "$RUN_DIR/bad-signature.actr" '{($url):$file}' >"$RUN_DIR/https-artifacts.json"
             expect_https_join_rejected signature "$RUN_DIR/owner-invite.txt" 'signature'
-            publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+            publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
             jq -n --arg url "$package_href" --arg file "$SERVICE_PACKAGE" --arg front "$front_href" --arg ui "$DIST_DIR/realm-front.actr" '{($url):$file,($front):$ui}' >"$RUN_DIR/https-artifacts.json"
         fi
     fi
 
     # A tampered Profile must fail verification before redeeming the invite
     # or creating a client key. Neither signing nor membership is mocked.
-    jq '.realm.display_name = "tampered"' "$profile" >"$RUN_DIR/tampered-profile.json"
-    publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$RUN_DIR/tampered-profile.json"
+    jq '.app.display_name = "tampered"' "$profile" >"$RUN_DIR/tampered-profile.json"
+    publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$RUN_DIR/tampered-profile.json"
     if realm_fixture_join tampered "$RUN_DIR/owner-invite.txt" "$RUN_DIR/keys/tampered.json" "$RUN_DIR/tampered-result.json"; then
         fail "Tampered Realm Profile was accepted"
     fi
     [ ! -e "$RUN_DIR/keys/tampered.json" ] || fail "Tampered Profile created a key"
-    publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+    publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
 
     realm_fixture_join owner "$RUN_DIR/owner-invite.txt" "$REALM_OWNER_KEY" "$RUN_DIR/owner-result.json" ||
         { cat "$LOG_DIR/join-owner.log"; fail "Owner join failed"; }
@@ -431,7 +431,7 @@ PY
     fi
     grep -q 'invite_used' "$LOG_DIR/join-replay.log" || fail "Invite replay did not reach membership validation"
     [ ! -e "$RUN_DIR/keys/replay.json" ] || fail "Failed invite replay retained a new key"
-    run_actr realm invite --key "$REALM_OWNER_KEY" --role editor >"$RUN_DIR/client-invite.json"
+    run_actr app invite --key "$REALM_OWNER_KEY" --role editor >"$RUN_DIR/client-invite.json"
     jq -r '.invite' "$RUN_DIR/client-invite.json" >"$RUN_DIR/client-invite.txt"
     realm_fixture_join client "$RUN_DIR/client-invite.txt" "$REALM_CLIENT_KEY" "$RUN_DIR/client-result.json" ||
         { cat "$LOG_DIR/join-client.log"; fail "Client join failed"; }
@@ -488,17 +488,17 @@ PY
 retire_profile_realm() {
     local base="${HTTP_BASE}" profile="$RUN_DIR/retired-profile.json"
     if [ "$REALM_MODE" = provider ]; then
-        realm_curl --fail-with-body -sS -X POST "$base/admin/api/realms/${REALM}/retire" \
+        realm_curl --fail-with-body -sS -X POST "$base/admin/api/apps/${REALM}/retire" \
             -H "Authorization: Bearer ${ADMIN_TOKEN}" >"$RUN_DIR/retired.json"
-        realm_curl -fsS "$base/actr/realms/$REALM_DOMAIN/${REALM%@*}" >"$profile"
+        realm_curl -fsS "$base/actr/apps/$REALM_DOMAIN/${REALM%@*}" >"$profile"
     else
-        run_actr realm retire --key "$RUN_DIR/domain-key.json" "$RUN_DIR/realm-profile.json" \
+        run_actr app retire-request --key "$RUN_DIR/domain-key.json" "$RUN_DIR/app-profile.json" \
             >"$RUN_DIR/retire-request.json"
         post_realm_management "$RUN_DIR/retire-request.json" "$RUN_DIR/retired.json"
         jq '.profile' "$RUN_DIR/retire-request.json" >"$profile"
     fi
-    jq -e '.realm.status == "retired" and .sequence > 1' "$profile" >/dev/null
-    publish_realm_document "https://$REALM_DOMAIN/realms/${REALM%@*}" "$profile"
+    jq -e '.app.status == "retired" and .sequence > 1' "$profile" >/dev/null
+    publish_realm_document "https://$REALM_DOMAIN/apps/${REALM%@*}" "$profile"
     if realm_fixture_join retired "$RUN_DIR/owner-invite.txt" "$RUN_DIR/keys/retired.json" "$RUN_DIR/retired-result.json"; then
         fail "Retired Realm was accepted by the Profile resolver"
     fi

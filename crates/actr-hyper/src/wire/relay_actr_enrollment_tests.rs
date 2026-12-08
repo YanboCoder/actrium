@@ -2,6 +2,8 @@ use super::*;
 use crate::issuer_client::ActrKeySigner as _;
 use crate::lifecycle::credential_manager::{CredentialManager, RegistrationContext};
 use actr_protocol::{TurnCredential, register_response};
+use actr_relay_security::{CERTIFICATE_DOMAIN, Certificate, IdentityClaims, signing_bytes};
+use ed25519_dalek::Signer;
 
 #[tokio::test]
 async fn certified_identity_enrolls_actr_certificate_from_issuer() {
@@ -132,7 +134,6 @@ async fn certified_identity_enrolls_actr_certificate_from_issuer() {
         .certified_identity(&endpoint, &[3; 32])
         .await
         .unwrap();
-    let actr = actr.expect("Actr identity from enrollment");
     assert_eq!(actr.claims().actr_id, endpoint);
     assert_eq!(actr.actr_public_key(), &signer.public_key());
     assert_eq!(
@@ -143,12 +144,12 @@ async fn certified_identity_enrolls_actr_certificate_from_issuer() {
         .certified_identity(&endpoint, &[3; 32])
         .await
         .unwrap();
-    assert!(cached.is_some());
+    assert!(Arc::ptr_eq(&cached, &actr));
     mock.assert_async().await;
 }
 
 #[tokio::test]
-async fn certified_identity_falls_back_when_issuer_omits_actr_certificate() {
+async fn certified_identity_fails_closed_when_issuer_omits_actr_certificate() {
     let root = tempfile::tempdir().unwrap();
     let actr_type = ActrType::from_string_repr("actrium/actrium-front@1.0.0").unwrap();
     let realm = "test@example.com".to_string();
@@ -247,21 +248,9 @@ async fn certified_identity_falls_back_when_issuer_omits_actr_certificate() {
         None,
     );
 
-    // The Issuer silently skipped the requested Actr certificate: the client
-    // must keep the relay channel usable via the legacy identity instead of
-    // failing the peer forever, and remember the issuer so the cached identity
-    // is reused rather than re-enrolled per connection.
-    let (identity, actr) = client
-        .certified_identity(&endpoint, &[3; 32])
-        .await
-        .unwrap();
-    assert!(actr.is_none(), "legacy fallback without an Actr channel");
-    assert_eq!(identity.endpoint, endpoint);
-    let (_, cached_actr) = client
-        .certified_identity(&endpoint, &[3; 32])
-        .await
-        .unwrap();
-    assert!(cached_actr.is_none());
+    let result = client.certified_identity(&endpoint, &[3; 32]).await;
+    assert!(matches!(result, Err(NetworkError::ConnectionError(message))
+        if message.contains("did not return an Actr channel certificate")));
     mock.assert_async().await;
 }
 
@@ -486,7 +475,6 @@ async fn certified_identity_heals_unbound_actr_key_via_reissue() {
         .certified_identity(&endpoint, &[3; 32])
         .await
         .unwrap();
-    let actr = actr.expect("Actr identity after the reissue heal");
     assert_eq!(actr.claims().actr_id, endpoint);
     assert_eq!(actr.claims().actr_credential_digest, {
         let snapshot = client.session.snapshot().await;

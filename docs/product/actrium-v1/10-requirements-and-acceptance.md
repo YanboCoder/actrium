@@ -48,7 +48,7 @@
 | FR-PKG-013 | Publisher bootstrap MUST be pinned to HTTPS 443; the Publisher Profile MUST have a normalized signature, a sequence number/freshness, and rollback protection. |
 | FR-PKG-014 | The publishing tool MUST sign each archive and verify its digest and manifest signature after publication. |
 | FR-PKG-015 | `primary_package` and `front_package` MUST identify distinct Service and Front entries in `packages`. |
-| FR-PKG-016 | Selection MUST pass Realm Profile Section 4.2 structural, count, size and consistency checks. |
+| FR-PKG-016 | Selection MUST pass App Profile Section 4.2 structural, count, size and consistency checks. |
 | FR-PKG-017 | Receivers MUST reject duplicate JSON members, retain the signed Profile and use the complete JCS payload for signature verification and equal-sequence comparisons. |
 | FR-PKG-018 | An active Profile MUST contain both selectors and the map. A retired Profile MAY omit the full selection. |
 | FR-PKG-019 | Packages MUST satisfy dependency versions, exact locks and the RPC contract declared by the Front for its required Service. |
@@ -99,7 +99,7 @@
 | ID | Requirement |
 |---|---|
 | FR-NET-001 | Actrium MUST embed a signaling client and support the local Realm, and MUST NOT hard-code a single global server. |
-| FR-NET-002 | A domain's Realm signing key (the `realm_signing_keys` member of its authority descriptor, already defined in Actr Authority Discovery §4.4) MUST be fetched over HTTPS; the Realm Profile MUST be signed by a trusted Realm signing key, and its validity does not depend on where it was fetched from. |
+| FR-NET-002 | A domain's Realm signing key (the `app_signing_keys` member of its authority descriptor, already defined in Actr Authority Discovery §4.4) MUST be fetched over HTTPS; the App Profile MUST be signed by a trusted Realm signing key, and its validity does not depend on where it was fetched from. |
 | FR-NET-003 | A Realm MUST be able to delegate multiple signaling/TURN endpoints. |
 | FR-NET-004 | In v1 the Front and the Service MUST be in the same Realm, i.e. the same application instance's Realm; type discovery only happens within that Realm. |
 | FR-NET-005 | An Actr credential MUST be bound to the ActrId, the Actr key, the Actr type, the Realm and its validity period. |
@@ -107,15 +107,15 @@
 | FR-NET-007 | A signaling credential MUST NOT be placed in a long-lived URL query. |
 | FR-NET-008 | TURN MUST use a short-lived, audience-restricted, rotatable credential. |
 | FR-NET-009 | The Actr Realm and the TURN auth realm MUST use different types/naming. |
-| FR-NET-010 | An endpoint MAY use a non-standard port, but it MUST come from a trusted Realm Profile or Publisher Profile. |
+| FR-NET-010 | An endpoint MAY use a non-standard port, but it MUST come from a trusted App Profile or Publisher Profile. |
 | FR-NET-011 | Service offline MUST be a distinguishable state; it must not degrade into the same-type discovery path. |
 | FR-NET-012 | In v1, multiple signaling endpoints may only serve as failover within the same Realm's control plane; implicit cross-control-plane federation is not supported. |
 | FR-NET-013 | A local Realm's ActrId MUST use the local pseudo-domain `<installation-id>.actr.alt`, which is forbidden to be copied as a cross-device link. |
-| FR-NET-015 | A Realm domain's bootstrap (`https://<domain>/.well-known/actr`) MUST be pinned to HTTPS 443, and rollback MUST be prevented by the Realm signing key rotation chain plus the Realm Profile's sequence number (a Realm Profile does not expire). |
+| FR-NET-015 | A Realm domain's bootstrap (`https://<domain>/.well-known/actr`) MUST be pinned to HTTPS 443, and rollback MUST be prevented by the Realm signing key rotation chain plus the App Profile's sequence number (an App Profile does not expire). |
 | FR-NET-016 | Actrium MUST provide flows for trusting a domain, joining an instance's Realm via a Realm invitation, adding a client, re-authentication, client revocation, member management (owner only), leaving, owner recovery, and handling Realm signing key changes. |
 | FR-NET-017 | Creating an instance MUST create a new Realm under the chosen domain; the RealmId is unique within the domain, immutable after creation, and never reused after retirement. |
 | FR-NET-018 | A Service upgrade MUST publish the complete selection with the new primary archive in a higher-sequence signed Profile and create the Service in the same Realm. Migration to another Realm MUST produce a new ActrId. |
-| FR-NET-019 | When the Realm Profile cannot be fetched, fails verification, or is retired, Actrium MUST NOT use any Actr Facility Provider other than the one specified in the Realm Profile to communicate with that Realm (including services listed in the authority descriptor's `services`). |
+| FR-NET-019 | When the App Profile cannot be fetched, fails verification, or is retired, Actrium MUST NOT use any Actr Facility Provider other than the one specified in the App Profile to communicate with that Realm (including services listed in the authority descriptor's `services`). |
 | FR-NET-020 | The Realm domain chosen for creating an instance MUST already be trusted, or first trust MUST be established on the creation confirmation page; no domain means no Realm is assigned (except the local Realm); creation MUST be authorized by the holder of that Realm domain's Realm signing key: for any other Realm domain, the holder's signing service signs an Actr management envelope and the confirmation page shows that Realm domain as the trust root; when the Realm domain equals or belongs to the Actr Facility Provider ID, in v1 only that Actr Facility Provider's operator creates the Realm, the user joins with the owner invite the operator hands over, and the confirmation page shows the Actr Facility Provider as the trust root. |
 | FR-NET-021 | Each networked Realm MUST have exactly one owner (its creator or whoever received ownership by transfer); an ownership transfer MUST be atomic, with the previous owner becoming an editor by default; the owner MUST transfer before leaving and MUST NOT revoke its own last client; multiple owners are not part of v1. |
 | FR-NET-022 | Each client MUST register a separate Realm client key in each Realm; registering, reissuing and renewing an Actr credential MUST all prove possession with a signature by that key, and the Issuer issues only for registered, unrevoked keys of active members; a shared Realm registration secret MUST NOT be used. |
@@ -269,7 +269,7 @@ Any increase MUST still be bounded by the platform's cap and permission policy.
 
 | ID | Requirement |
 |---|---|
-| NFR-MNT-001 | The URI, manifest, Realm Profile and session protocol MUST be versioned. |
+| NFR-MNT-001 | The URI, manifest, App Profile and session protocol MUST be versioned. |
 | NFR-MNT-002 | All platforms share the same normalization and validation test vectors. |
 | NFR-MNT-003 | Host capability and Safe Component schemas MUST generate types/tests from a single source. |
 | NFR-MNT-004 | Every state machine MUST have recoverable transitions and stable error codes. |
@@ -296,7 +296,7 @@ Any increase MUST still be bounded by the platform's cap and permission policy.
 
 ### AC-004: Service type mismatch
 
-**Given** the Actr type in the peer Service's credential differs from the type declared by the Service package pinned by the Realm Profile<br>
+**Given** the Actr type in the peer Service's credential differs from the type declared by the Service package pinned by the App Profile<br>
 **When** the Attach handshake runs<br>
 **Then** it fails with `SERVICE_ACTR_TYPE_MISMATCH` before any Guest executes, and no substitute instance is created.
 
@@ -338,7 +338,7 @@ Any increase MUST still be bounded by the platform's cap and permission policy.
 
 ### AC-011: Signaling endpoint failover
 
-**Given** signaling A fails and the Realm Profile declares signaling B<br>
+**Given** signaling A fails and the App Profile declares signaling B<br>
 **When** the Actr reconnects<br>
 **Then** B is used and the ActrId is unchanged; an undeclared endpoint is not tried.
 
@@ -390,10 +390,10 @@ Any increase MUST still be bounded by the platform's cap and permission policy.
 **When** the current device opens it or tries to share it<br>
 **Then** the connection is rejected with `URI_LOCAL_REALM_FOREIGN` and sharing is disabled; it must not be interpreted as a Realm under some DNS domain.
 
-### AC-021: Realm Profile rollback
+### AC-021: App Profile rollback
 
-**Given** the Realm signing key rotation chain is pinned locally, and a Realm Profile with sequence 31 has been accepted<br>
-**When** the endpoint returns a still-valid Realm Profile with sequence 30, or a Realm Profile signed by a new key not authorized by the old Realm signing key<br>
+**Given** the Realm signing key rotation chain is pinned locally, and an App Profile with sequence 31 has been accepted<br>
+**When** the endpoint returns a still-valid App Profile with sequence 30, or an App Profile signed by a new key not authorized by the old Realm signing key<br>
 **Then** it is rejected with a stable security error, and the Issuer/signaling endpoints are not switched.
 
 ### AC-022: An invitation is not a URL permission
@@ -574,23 +574,23 @@ Any increase MUST still be bounded by the platform's cap and permission policy.
 
 **Given** the user has already trusted the domain `team.example`<br>
 **When** they select `notes.example/team-notes@1.4.2`, create an instance with `team.example` as the Realm domain, and confirm<br>
-**Then** a new Realm is created under `team.example` (e.g. `k7m2q9xh@team.example`) whose Realm Profile names the selected Service and Front in `packages`, and the address bar shows `actr://team.example/k7m2q9xh`; creating again yields another Realm rather than reusing the first.
+**Then** a new Realm is created under `team.example` (e.g. `k7m2q9xh@team.example`) whose App Profile names the selected Service and Front in `packages`, and the address bar shows `actr://team.example/k7m2q9xh`; creating again yields another Realm rather than reusing the first.
 
 ### AC-052: A Realm is bound to its Actr Facility Provider
 
-**Given** a Realm's Realm Profile has already been accepted, and a later Realm Profile arrives with a valid Realm signing key signature and a higher `sequence` but a different `provider.id`<br>
+**Given** a Realm's App Profile has already been accepted, and a later App Profile arrives with a valid Realm signing key signature and a higher `sequence` but a different `provider.id`<br>
 **When** the Service and Front reconnect<br>
-**Then** that Realm Profile is rejected with `ACTR_FACILITY_PROVIDER_MISMATCH`, and the new Actr Facility Provider is not contacted; a higher-`sequence` Realm Profile that rotates the Realm issuer key within the same Actr Facility Provider takes effect normally, with the Realm name and ActrId unchanged.
+**Then** that App Profile is rejected with `ACTR_FACILITY_PROVIDER_MISMATCH`, and the new Actr Facility Provider is not contacted; a higher-`sequence` App Profile that rotates the Realm issuer key within the same Actr Facility Provider takes effect normally, with the Realm name and ActrId unchanged.
 
 ### AC-053: A retired Realm
 
-**Given** the domain owner has published a Realm Profile with `status = retired`<br>
+**Given** the domain owner has published an App Profile with `status = retired`<br>
 **When** that Realm's Realm link is opened<br>
 **Then** the connection is rejected with a stable error, and the same RealmId cannot be reused for a new Realm.
 
-### AC-054: No fallback when the Realm Profile is unavailable
+### AC-054: No fallback when the App Profile is unavailable
 
-**Given** the instance Realm's Realm Profile cannot be fetched or fails signature verification, while that domain's authority descriptor declares services such as signaling in `services`<br>
+**Given** the instance Realm's App Profile cannot be fetched or fails signature verification, while that domain's authority descriptor declares services such as signaling in `services`<br>
 **When** the user opens that instance's Realm link<br>
 **Then** a Realm-unreachable or security error is shown; neither those services nor any other Actr Facility Provider is contacted, and no substitute instance is created.
 

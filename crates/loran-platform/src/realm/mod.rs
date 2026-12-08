@@ -19,12 +19,12 @@ pub mod validation;
 
 // Public API exports
 pub use acl::ActrAcl;
-pub use actr_protocol::realm_profile::{MembershipMode, RealmPolicy};
+pub use actr_protocol::app_profile::{MembershipMode, RealmPolicy};
 pub use domain::RealmDomain;
 pub use error::RealmError;
 pub use issuer_key::{IssuerKeyState, RealmIssuerKey};
 pub use model::{Realm, RealmStatus};
-pub use profile::{PackageRelease, RealmPackageReleaseRecord, RealmProfileRecord};
+pub use profile::{AppPackageReleaseRecord, AppProfileRecord, PackageRelease};
 pub use turn_secret::realm_turn_secret;
 pub use validation::RealmValidationError;
 

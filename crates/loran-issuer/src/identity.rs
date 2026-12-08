@@ -1,7 +1,7 @@
 //! Operator re-confirmation after an identity change
 //! (`actr/protocols/authority-discovery.md` section 4.4 step 6).
 //!
-//! A Realm domain's `realm_signing_keys`, or a publisher's Publisher Profile
+//! A Realm domain's `app_signing_keys`, or a publisher's Publisher Profile
 //! signing keys, that do not chain to the pinned keys are refused. The
 //! operator compares the pinned keys with the ones the domain serves now and
 //! may take the new ones as the baseline. Nothing here runs on its own.
@@ -80,7 +80,7 @@ where
         .map_err(|error| ManagementError::Unavailable(format!("{domain}: {error}")))
 }
 
-/// The pinned and the served `realm_signing_keys` of `domain`, and how the
+/// The pinned and the served `app_signing_keys` of `domain`, and how the
 /// served member fares under the pins: `accepted`, `identity_change` or
 /// `rejected`. Only an `identity_change` or `rejected` member that is valid
 /// on its own can be confirmed, by its `fetched.digest`.
@@ -108,7 +108,7 @@ where
     ))
 }
 
-/// Take the `realm_signing_keys` `domain` serves now as its new baseline;
+/// Take the `app_signing_keys` `domain` serves now as its new baseline;
 /// `digest` is the `fetched.digest` the operator reviewed. Returns the
 /// `previous` and the new `pinned` keys.
 pub async fn confirm_realm_domain_identity<F, Fut>(

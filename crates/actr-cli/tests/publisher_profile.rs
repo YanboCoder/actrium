@@ -83,6 +83,56 @@ fn sign_for_domain(dir: &Path, domain: &str, extra: &[&str]) -> Output {
 }
 
 #[test]
+fn developer_keygen_writes_a_bound_pair_for_console() {
+    let dir = tempfile::tempdir().unwrap();
+    let args = [
+        "publisher",
+        "developer",
+        "keygen",
+        "--publisher",
+        "Apps.Example.COM",
+        "--output",
+        "./ed25519-key.json",
+    ];
+    let output = run(dir.path(), &args);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let private_path = dir.path().join("ed25519-key.json");
+    let public_path = dir.path().join("ed25519-public.json");
+    let original_private = fs::read(&private_path).unwrap();
+    let original_public = fs::read(&public_path).unwrap();
+    let private: Value = serde_json::from_slice(&original_private).unwrap();
+    let public: Value = serde_json::from_slice(&original_public).unwrap();
+    let secret = private["private_key"].as_str().unwrap();
+    let seed: [u8; 32] = BASE64.decode(secret).unwrap().try_into().ok().unwrap();
+    let key = SigningKey::from_bytes(&seed).verifying_key().to_bytes();
+    assert_eq!(private["publisher"], "apps.example.com");
+    assert_eq!(public, json!({ "public_key": BASE64.encode(key) }));
+    assert_eq!(private["public_key"], public["public_key"]);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("ed25519-key.json"));
+    assert!(stdout.contains("ed25519-public.json"));
+    assert!(stdout.contains(&actr_protocol::package_key_id(&key)));
+    assert!(!stdout.contains(secret));
+    assert!(!dir.path().join(".actr").exists());
+
+    assert!(!run(dir.path(), &args).status.success());
+    assert!(fs::read(&private_path).unwrap() == original_private);
+    assert_eq!(fs::read(&public_path).unwrap(), original_public);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(
+            fs::metadata(&private_path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
 fn profile_keygen_protects_existing_keys_and_does_not_configure_package_signing() {
     let dir = tempfile::tempdir().unwrap();
     let public = generate(dir.path());
@@ -172,8 +222,8 @@ fn signs_an_acceptable_profile_and_a_compatible_registration_without_private_out
     let request = succeeds(run(
         dir.path(),
         &[
-            "realm",
-            "register-publisher",
+            "publisher",
+            "register",
             "--key",
             "profile-key.json",
             "--publisher",

@@ -105,11 +105,11 @@ impl AIdCredentialValidator {
             return Ok(None);
         };
         if crate::storage::db::is_database_initialized()
-            && let Some(record) = crate::realm::RealmProfileRecord::get(realm).await?
+            && let Some(record) = crate::realm::AppProfileRecord::get(realm).await?
         {
             // Only verified Profiles enter this table; malformed stored data
             // must fail closed instead of falling back to a cached key.
-            let profile: actr_protocol::realm_profile::RealmProfile =
+            let profile: actr_protocol::app_profile::AppProfile =
                 serde_json::from_str(&record.document)
                     .map_err(|error| AidError::DecodeFailure(error.to_string()))?;
             let public_key = base64::engine::general_purpose::STANDARD.encode(cached.0.as_bytes());
@@ -125,7 +125,7 @@ impl AIdCredentialValidator {
 
     /// Best-effort cache hygiene after Profile acceptance. Authorization is
     /// enforced by `accepted_cached_key`, including if this cleanup is lost.
-    pub async fn reconcile_profile_cache(profile: &actr_protocol::realm_profile::RealmProfile) {
+    pub async fn reconcile_profile_cache(profile: &actr_protocol::app_profile::AppProfile) {
         if let Some(cache) = KEY_CACHE.get()
             && let Err(error) = cache.retain_profile_keys(profile).await
         {

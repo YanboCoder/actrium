@@ -1,5 +1,5 @@
 use super::{AdminApiState, app_members, grpc_status_to_response, realm_writes_disabled_response};
-use actr_protocol::realm_profile::{FrontUpdate, PackageSelectionChange, RealmPackageSelection};
+use actr_protocol::app_profile::{AppPackageSelection, FrontUpdate, PackageSelectionChange};
 use actr_protocol::uri::parse_realm_name;
 use axum::{
     Json,
@@ -17,7 +17,7 @@ use tonic::Status;
 #[serde(deny_unknown_fields)]
 pub(super) struct ReleaseRequest {
     operation: FrontUpdate,
-    selection: RealmPackageSelection,
+    selection: AppPackageSelection,
     // Older admin tabs may still send this deployment setting.
     #[serde(rename = "readiness")]
     _legacy_readiness: Option<serde::de::IgnoredAny>,
@@ -35,15 +35,21 @@ pub(super) async fn current(
 
 pub(super) async fn submit(
     State(state): State<Arc<AdminApiState>>,
-    Path(realm): Path<String>,
+    Path(app_id): Path<String>,
     peer: ConnectInfo<SocketAddr>,
     Json(request): Json<ReleaseRequest>,
 ) -> Response {
     if !state.realm_writes_enabled {
         return realm_writes_disabled_response();
     }
-    match release(&state, &realm, peer, request).await {
-        Ok(result) => Json(result).into_response(),
+    match release(&state, &app_id, peer, request).await {
+        Ok(mut result) => {
+            if let Some(fields) = result.as_object_mut() {
+                fields.remove("realm");
+                fields.insert("app_id".into(), json!(app_id));
+            }
+            Json(result).into_response()
+        }
         Err(response) => *response,
     }
 }
@@ -144,7 +150,7 @@ struct ProbeConfig {
 
 async fn check_service_readiness(
     realm: &str,
-    selection: &RealmPackageSelection,
+    selection: &AppPackageSelection,
 ) -> Result<(), Status> {
     let (_, front) = selection.selected().map_err(Status::invalid_argument)?;
     if front.local_path.is_some() {
@@ -203,7 +209,7 @@ async fn check_service_readiness(
         .kill_on_drop(true)
         .stdin(Stdio::null())
         .env_remove("RUST_LOG")
-        .args(["realm", "check-selection", "--selection"])
+        .args(["app", "check-selection", "--selection"])
         .arg(selection_file)
         .arg("--output")
         .arg(work.path().join("verified"))
@@ -239,6 +245,6 @@ async fn check_service_readiness(
 
 #[derive(Deserialize)]
 struct ReadinessReport {
-    selection: RealmPackageSelection,
+    selection: AppPackageSelection,
     front: Option<String>,
 }

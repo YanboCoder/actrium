@@ -139,6 +139,17 @@ The Actrium Host supplies the route from the verified binding. The Guest supplie
 the payload and optional timeout. Product v1 uses the default Keel footer and
 strict dependency validation.
 
+### Selected files on macOS
+
+`createFilePicker(pick, { read, release })` returns scoped `File` references.
+`file.stream()` requests one bounded chunk at a time as its async iterator is
+consumed. The macOS Host serves up to 256 KiB per request. `file.arrayBuffer()`
+and `file.text()` use the same sequence of requests and materialize the complete
+file in Guest memory. They reject before reading when `file.size` exceeds
+`File.maxBufferBytes` (32 MiB). Use `file.stream()` for incremental reads of
+larger files. Uploads take `file.fileId` as a reference and obey the Service's
+upload limits.
+
 ## Architecture
 
 ```

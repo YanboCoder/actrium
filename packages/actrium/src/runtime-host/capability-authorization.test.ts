@@ -235,6 +235,18 @@ describe('CapabilityAuthorizer', () => {
     expect(requested).toBe(false);
   });
 
+  test('rejects an asynchronous native prompt failure without waiting for a snapshot', async () => {
+    const authorizer = new CapabilityAuthorizer(withGrant('prompt'), async () => {
+      throw new Error('The ACTR tab is no longer active.');
+    });
+    const pending = authorizer.authorize('host:clipboard.write');
+    try {
+      await expect(pending).rejects.toThrow('The ACTR tab is no longer active.');
+    } finally {
+      authorizer.dispose();
+    }
+  });
+
   test('requests a grant and resolves after a newer snapshot', async () => {
     const requested: string[] = [];
     const authorizer = new CapabilityAuthorizer(withGrant('prompt'), (capability) => {

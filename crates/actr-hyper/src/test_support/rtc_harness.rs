@@ -492,6 +492,23 @@ impl TestRtcControl {
         Self { manager }
     }
 
+    /// Access the production RTC manager of a running native node.
+    pub fn from_actr(actr: &crate::ActrRef) -> Option<Self> {
+        actr.shared.rtc_manager.clone().map(Self::new)
+    }
+
+    /// Return the identity verified on this peer's active physical connection.
+    pub async fn verified_channel(
+        &self,
+        peer: &ActrId,
+    ) -> Option<Arc<crate::transport::VerifiedPeerContext>> {
+        self.manager
+            .get_controller(peer)
+            .await?
+            .secure_cell()
+            .verified_peer()
+    }
+
     /// Initiate the production offerer path.
     pub async fn connect(&self, peer: ActrId) {
         self.manager.connect(peer).await;
@@ -521,6 +538,25 @@ impl TestRtcControl {
             .unwrap_or_else(|diagnostics| {
                 panic!("peer {peer} did not become sendable within {timeout:?}: {diagnostics}")
             })
+    }
+
+    async fn wait_verified_channel(&self, peer: &ActrId, timeout: Duration) {
+        let handle = self
+            .manager
+            .get_controller(peer)
+            .await
+            .expect("peer controller");
+        tokio::time::timeout(timeout, async {
+            loop {
+                let epoch = handle.secure_epoch();
+                if handle.secure_cell().is_io_sendable() {
+                    return;
+                }
+                handle.await_secure_state_change(epoch).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("peer {peer} did not authenticate within {timeout:?}"));
     }
 
     /// Await a snapshot satisfying a test predicate. The latest snapshot is
@@ -1595,7 +1631,12 @@ impl TestHarness {
             }
         })));
         let (signaling_tx, signaling_rx) = mpsc::channel(128);
-        let manager = RtcConnectionManager::with_inbound(factory, signaling_tx, router);
+        let manager = RtcConnectionManager::with_inbound(factory, signaling_tx, router)
+            .with_actr_channel_identity(
+                crate::wire::webrtc::rtc::peer::authentication::ActrChannelCredentials::fixture(
+                    &id,
+                ),
+            );
         let manager = if self.rtc_matrix_instrumentation {
             let local_id = id.clone();
             let handler_evidence = self.evidence.clone();
@@ -1852,6 +1893,10 @@ impl TestHarness {
         self.peer(from).rtc.wait_sendable(&target, timeout).await;
         let source = self.peer(from).id.clone();
         self.peer(to).rtc.wait_sendable(&source, timeout).await;
+        tokio::join!(
+            self.peer(from).rtc.wait_verified_channel(&target, timeout),
+            self.peer(to).rtc.wait_verified_channel(&source, timeout),
+        );
     }
 
     /// Wait until the production signaling handler has completed the

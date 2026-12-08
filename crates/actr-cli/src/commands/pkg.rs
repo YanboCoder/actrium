@@ -525,7 +525,13 @@ fn write_keygen_outputs(
     publish_keygen_outputs(&mut outputs)
 }
 
-fn execute_keygen(args: &PkgKeygenArgs) -> Result<()> {
+pub(super) struct GeneratedKeyFiles {
+    key_path: PathBuf,
+    public_path: Option<PathBuf>,
+    pub(super) public_key: [u8; 32],
+}
+
+pub(super) fn generate_key_files(args: &PkgKeygenArgs, note: &str) -> Result<GeneratedKeyFiles> {
     let requested_key = match args.output {
         Some(ref path) => path.clone(),
         None => {
@@ -553,17 +559,17 @@ fn execute_keygen(args: &PkgKeygenArgs) -> Result<()> {
     };
 
     let signing_key = SigningKey::from_bytes(&rand::Rng::r#gen(&mut rand::rngs::OsRng));
-    let verifying_key = signing_key.verifying_key();
+    let public_key = signing_key.verifying_key().to_bytes();
 
     let private_b64 = base64::engine::general_purpose::STANDARD.encode(signing_key.to_bytes());
-    let public_b64 = base64::engine::general_purpose::STANDARD.encode(verifying_key.to_bytes());
+    let public_b64 = base64::engine::general_purpose::STANDARD.encode(public_key);
 
     let now = chrono::Utc::now().to_rfc3339();
     let mut key_json = serde_json::json!({
         "private_key": private_b64,
         "public_key": public_b64,
         "created_at": now,
-        "note": "Development signing key, for StaticTrust use only, not for production use"
+        "note": note
     });
     if let Some(ref publisher) = args.publisher {
         if publisher.trim().is_empty() {
@@ -586,6 +592,24 @@ fn execute_keygen(args: &PkgKeygenArgs) -> Result<()> {
         args.force,
     )?;
 
+    Ok(GeneratedKeyFiles {
+        key_path,
+        public_path,
+        public_key,
+    })
+}
+
+fn execute_keygen(args: &PkgKeygenArgs) -> Result<()> {
+    let GeneratedKeyFiles {
+        key_path,
+        public_path,
+        public_key,
+    } = generate_key_files(
+        args,
+        "Development signing key, for StaticTrust use only, not for production use",
+    )?;
+    let public_b64 = base64::engine::general_purpose::STANDARD.encode(public_key);
+
     println!("Key pair generated: {}", key_path.display());
     println!();
     println!("Public key (base64, Ed25519 verifying key — 32 bytes):");
@@ -603,7 +627,7 @@ fn execute_keygen(args: &PkgKeygenArgs) -> Result<()> {
         println!("  pubkey_file = {}", toml::Value::String(path.to_owned()));
     }
 
-    if global.is_some() {
+    if !args.no_register {
         println!(
             "\nGlobal config updated: publisher.keychain = {}",
             key_path.display()

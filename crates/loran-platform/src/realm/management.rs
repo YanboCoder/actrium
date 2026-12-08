@@ -1,5 +1,5 @@
 //! State behind Realm management and membership requests
-//! (`actr/protocols/realm-profile.md` section 8,
+//! (`actr/protocols/app-profile.md` section 8,
 //! `actr/protocols/realm-membership.md`): request nonces and pending Realm
 //! expiry.
 

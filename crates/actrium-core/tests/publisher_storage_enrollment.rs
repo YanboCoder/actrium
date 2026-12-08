@@ -81,7 +81,7 @@ fn first_enrollment_finds_data_signed_by_a_key_removed_from_the_current_profile(
 fn expired_but_pinned_history_can_locate_data_without_becoming_current_trust() {
     let mut old: Value = serde_json::from_str(&document(1, 3)).unwrap();
     old["publisher"]["profile_expires_at"] = json!("2021-01-01T00:00:00Z");
-    actr_protocol::realm_profile::sign_document(&mut old["publisher"], "root", &key(1));
+    actr_protocol::app_profile::sign_document(&mut old["publisher"], "root", &key(1));
     let old = old.to_string();
     let store = GuestLocalStorage::new(":memory:".into());
     store

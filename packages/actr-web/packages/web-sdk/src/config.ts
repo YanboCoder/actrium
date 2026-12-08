@@ -23,7 +23,7 @@ export interface SwRuntimeConfig {
   /** Realm name (`<realm_id>@<domain>`) */
   realm: string;
 
-  /** Authorized device key JSON produced by `actr realm join`. Import once;
+  /** Authorized device key JSON produced by `actr app join`. Import once;
    * subsequent starts restore it from the browser's Realm/Issuer secret store.
    * Supply at runtime through the Host's credential import flow, never embed
    * a private key in a public JavaScript bundle or generated config. */

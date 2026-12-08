@@ -374,9 +374,9 @@ pub async fn relay_identity_handler(
     }))
 }
 
-/// Mint an Actr channel certificate when the test enabled them and the
-/// enrollment carries a decodable Actr credential. Missing or malformed
-/// material degrades to the legacy response instead of failing enrollment.
+/// Mint an Actr channel certificate for an enrollment with a decodable
+/// Actr credential and signing key. Missing or malformed material degrades
+/// to the legacy response instead of failing enrollment.
 fn issue_actr_certificate(
     state: &MockState,
     request: &actr_relay_security::IdentityRequest,
@@ -386,12 +386,6 @@ fn issue_actr_certificate(
 ) -> Option<actr_relay_security::ActrChannelCertificate> {
     use actr_protocol::prost::Message as _;
     use actr_relay_security::*;
-    if !state
-        .actr_certificates_enabled
-        .load(std::sync::atomic::Ordering::Relaxed)
-    {
-        return None;
-    }
     let enrollment = request.actr.as_ref()?;
     let credential =
         actr_protocol::AIdCredential::decode(enrollment.actr_credential.as_slice()).ok()?;
@@ -418,7 +412,7 @@ fn issue_actr_certificate(
         issuer: actr.realm.clone(),
         provider: "mock-provider".into(),
         audience: ACTR_CHANNEL_AUDIENCE.into(),
-        expires_at: now + CERTIFICATE_TTL,
+        expires_at: now + state.actr_channel_certificate_ttl(),
         runtime_instance_id: enrollment.runtime_instance_id.clone(),
     };
     let certificate = ActrChannelCertificate::issue(

@@ -110,8 +110,8 @@ flowchart LR
 | Actr 冒充 | Actr credential、Actr key proof、challenge |
 | Realm 邀请泄露 | 一次性、可过期，兑换时须用新 Realm 客户端 key 签名并原子消耗；签发者可撤销未用邀请，owner 可移除误入成员；邀请不进入 URI |
 | 客户端丢失或被盗 | 每个客户端独立的 Realm 客户端 key，成员或 owner 可单独撤销；撤销立即拒绝新 Actr credential 并断开其 signaling/TURN；owner 丢失全部客户端时经 Realm 签名 key 持有方或 Actr Facility Provider 运营者签发的 owner 邀请恢复 |
-| 低权限成员冒充 Service 或改写其连接 ACL | 该实例程序（Realm Profile `packages[primary_package].type` 的 publisher 与程序名，不论版本）的 Actr 只接受 owner 客户端注册；注册携带的连接 ACL 只作用于所注册 Actr 自己的类型 |
-| 伪造或回滚 Realm Profile | Realm Profile 必须由已固定的 Realm 签名 key 签名；首次信任经 Web PKI 或企业 pin；Realm 签名 key 变化须有有效轮换链；`sequence` 单调、`provider.id` 不可变、已退役 Realm 拒绝；Realm Profile 不过期，客户端定期刷新；取不到、验不过或已退役的 Realm Profile 时不得使用 Realm Profile 以外的任何 Actr Facility Provider |
+| 低权限成员冒充 Service 或改写其连接 ACL | 该实例程序（App Profile `packages[primary_package].type` 的 publisher 与程序名，不论版本）的 Actr 只接受 owner 客户端注册；注册携带的连接 ACL 只作用于所注册 Actr 自己的类型 |
+| 伪造或回滚 App Profile | App Profile 必须由已固定的 Realm 签名 key 签名；首次信任经 Web PKI 或企业 pin；Realm 签名 key 变化须有有效轮换链；`sequence` 单调、`provider.id` 不可变、已退役 Realm 拒绝；App Profile 不过期，客户端定期刷新；取不到、验不过或已退役的 App Profile 时不得使用 App Profile 以外的任何 Actr Facility Provider |
 | 客户端伪装成官方 Actrium Front | Actr credential 不证明对端代码；平台提供可选的 platform/runtime attestation |
 | 恶意 Actr 自报「不泄露」 | 被评估者不得自签最终 `ActrAssurance`；有效声明由 Actr Host 闭合 |
 | Service 隐瞒 Realm 内的其他 Actr | 无根图须发现入边；漏评不得绿 |
@@ -276,7 +276,7 @@ Service:
 
 ## 10. 网络与 SSRF
 
-所有由 package、Realm Profile 或用户输入产生的 URL 必须：
+所有由 package、App Profile 或用户输入产生的 URL 必须：
 
 - parse 后再校验；
 - 只允许声明 scheme；
@@ -303,7 +303,7 @@ Publisher package endpoint 可使用 CDN，但 CDN URL 不自动成为 Guest net
 - session metadata 由 Actr Host 添加；
 - lease 到期后消息拒绝；
 - replay/idempotency key 窗口明确；
-- Service 的 Actr 类型与 Realm Profile 所指包不一致时直接失败；
+- Service 的 Actr 类型与 App Profile 所指包不一致时直接失败；
 - Service offline 不 fallback。
 
 平台事实边界：Actr credential 证明 Actr key、身份与 claims，不证明对端实际运行的代码；Actr 类型、Actr Host 版本和 package digest 的客户端声明也不构成 runtime attestation。应用如何应对见[应用开发建议](app-development-guidance.zh.md)。
@@ -415,7 +415,7 @@ Realm 名出现在分享的 Realm 链接中，会暴露 Realm 域名与 RealmId�
 - WASM import validation；
 - archive extraction property tests；
 - session replay/lease tests；
-- Realm 签名 key 轮换链、Realm Profile `sequence` 回滚与 Realm issuer key 轮换 tests；
+- Realm 签名 key 轮换链、App Profile `sequence` 回滚与 Realm issuer key 轮换 tests；
 - signaling/TURN credential leakage tests；
 - capability policy differential tests；
 - 多 Tab 资源隔离故障注入；

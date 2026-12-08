@@ -40,8 +40,7 @@ export type ServiceStreamInput = { streamId: string };
 export type ServiceUploadId = { uploadId: string };
 export type ServiceUploadFile = ServiceUploadId & ServiceStreamInput & {
   chunkSize: number;
-  payloadBase64: string;
-};
+} & ({ payloadBase64: string; fileId?: never } | { fileId: string; payloadBase64?: never });
 
 function parseUploadId(value: unknown): string {
   const id = requireString(value, 'Service upload ID');
@@ -64,6 +63,10 @@ function parseUploadFile(value: unknown): ServiceUploadFile {
   const uploadId = parseUploadId(input.uploadId);
   const { streamId } = parseServiceStreamInput(input);
   const chunkSize = requireNumber(input.chunkSize, 'Service upload chunk size', { min: 1, max: 65535, integer: true });
+  if (Object.hasOwn(input, 'fileId')) {
+    if (Object.hasOwn(input, 'payloadBase64')) throw new Error('Service upload accepts one file source.');
+    return { uploadId, streamId, chunkSize, fileId: parseCachedFileId(input.fileId) };
+  }
   const payloadBase64 = requireBase64(input.payloadBase64, 'Service upload payload');
   if (base64DecodedLength(payloadBase64) > FILE_IMPORT_MAX_BYTES) {
     throw new Error('Invalid Service upload payload size.');
@@ -130,19 +133,22 @@ export type ExternalLinkOpenInput = { url: string };
 
 export type NavigateInput = { path: string; mode?: 'push' | 'replace' };
 
-/** Hard cap the Host file picker accepts for a single imported file. 7 MiB. */
+/** Byte budget for legacy inline imports and uploads. */
 export const FILE_IMPORT_MAX_BYTES = 7 * 1024 * 1024;
+export const FILE_READ_CHUNK_BYTES = 256 * 1024;
 
 export type FileImportFile = { name: string; base64: string; thumbnailBase64?: string };
 export type CachedFileImport = {
-  fileId: string; name: string; size: number; thumbnailBase64?: string; canPreview?: boolean;
+  fileId: string; name: string; size: number; type?: string; thumbnailBase64?: string; canPreview?: boolean;
 };
-export type CachedFileInput = { fileId: string };
+export type CachedFileInput = { fileId: string; reference?: boolean };
+export type FileReadInput = { fileId: string; offset: number };
 export type FileImportPickInput = {
   source?: 'files' | 'photos';
   accept?: string[];
   multiple?: boolean;
   cache?: boolean;
+  reference?: boolean;
 };
 export type FileImportPickOutput = { files: (FileImportFile | CachedFileImport)[] };
 
@@ -169,7 +175,25 @@ function parseCachedFileId(value: unknown): string {
 }
 
 function parseCachedFileInput(value: unknown): CachedFileInput {
-  return { fileId: parseCachedFileId(asObject(value, 'cached attachment input').fileId) };
+  const input = asObject(value, 'cached attachment input');
+  return {
+    fileId: parseCachedFileId(input.fileId),
+    ...(input.reference === undefined ? {} : { reference: optionalBoolean(input.reference, 'attachment reference') }),
+  };
+}
+
+function parseFileRead(value: unknown): FileReadInput {
+  const input = asObject(value, 'file read input');
+  return {
+    fileId: parseCachedFileId(input.fileId),
+    offset: requireNumber(input.offset, 'file read offset', { min: 0, max: Number.MAX_SAFE_INTEGER, integer: true }),
+  };
+}
+
+function parseFileReadResult(value: unknown): string {
+  const base64 = requireBase64(value, 'file read chunk');
+  if (base64DecodedLength(base64) > FILE_READ_CHUNK_BYTES) throw new Error('The file read chunk is too large.');
+  return base64;
 }
 
 function parsePickedFile(value: unknown, label: string): FileImportFile | CachedFileImport {
@@ -185,7 +209,8 @@ function parsePickedFile(value: unknown, label: string): FileImportFile | Cached
     const canPreview = optionalBoolean(file.canPreview, `${label}.canPreview`);
     return {
       name, fileId: parseCachedFileId(file.fileId), ...preview,
-      size: requireNumber(file.size, `${label}.size`, { min: 0, max: FILE_IMPORT_MAX_BYTES, integer: true }),
+      size: requireNumber(file.size, `${label}.size`, { min: 0, max: Number.MAX_SAFE_INTEGER, integer: true }),
+      ...(file.type === undefined ? {} : { type: requireString(file.type, `${label}.type`, true) }),
       ...(canPreview === undefined ? {} : { canPreview }),
     };
   }
@@ -809,6 +834,7 @@ export const contract = defineKeelContract({
         schema: {
           parseInput: (value) => {
             const input = asObject(value, 'file-import.pick input');
+            if (input.cache === true && input.reference === true) throw new Error('Select one file representation.');
             return {
               source: input.source === undefined ? undefined : requireEnum(
                 input.source, 'file-import.pick input.source', ['files', 'photos'] as const
@@ -825,6 +851,7 @@ export const contract = defineKeelContract({
                 'file-import.pick input.multiple'
               ),
               ...(input.cache === undefined ? {} : { cache: optionalBoolean(input.cache, 'file-import.pick input.cache') }),
+              ...(input.reference === undefined ? {} : { reference: optionalBoolean(input.reference, 'file-import.pick input.reference') }),
             };
           },
           parseOutput: (value) => {
@@ -835,6 +862,16 @@ export const contract = defineKeelContract({
             return {
               files: output.files.map((item, index) => parsePickedFile(item, `file-import.pick output.files[${index}]`)),
             };
+          },
+        },
+      }),
+      read: rpc<FileReadInput, string>({ schema: { parseInput: parseFileRead, parseOutput: parseFileReadResult } }),
+      thumbnail: rpc<CachedFileInput, string | null>({
+        schema: {
+          parseInput: parseCachedFileInput,
+          parseOutput: (value) => {
+            if (value === null || (typeof value === 'string' && isAllowedThumbnailBase64(value))) return value;
+            throw new Error('The selected file did not return a bounded JPEG thumbnail.');
           },
         },
       }),

@@ -1,9 +1,11 @@
+use actr_protocol::app_profile::{
+    APP_PROFILE_PROTOCOL, APP_PROFILE_RELATION, AppProfile, AppProfileError, AppStatus,
+};
 use actr_protocol::authority::{
     AuthorityDescriptor, AuthorityDescriptorError, KeyPinOutcome, KeyPins, KeyStatus,
     MAX_SIGNING_KEYS, PinnedKey, PinnedStatus, RealmSigningKeys,
 };
 use actr_protocol::realm_membership::RealmInvite;
-use actr_protocol::realm_profile::{RealmProfile, RealmProfileError, RealmStatus};
 use actr_protocol::uri::{ActrUri, ActrUriError};
 use ed25519_dalek::{PUBLIC_KEY_LENGTH, VerifyingKey};
 use sha2::{Digest, Sha256};
@@ -691,8 +693,8 @@ pub enum CoreError {
     InvalidInstallationId,
     #[error("authority descriptor is invalid: {0}")]
     AuthorityDescriptorInvalid(String),
-    #[error("Realm Profile is invalid: {0}")]
-    RealmProfileInvalid(String),
+    #[error("App Profile is invalid: {0}")]
+    AppProfileInvalid(String),
     #[error("Realm '{0}' is retired")]
     RealmRetired(String),
 }
@@ -709,11 +711,11 @@ impl From<ActrUriError> for CoreError {
     }
 }
 
-impl From<RealmProfileError> for CoreError {
-    fn from(error: RealmProfileError) -> Self {
+impl From<AppProfileError> for CoreError {
+    fn from(error: AppProfileError) -> Self {
         match error {
-            RealmProfileError::Retired(name) => Self::RealmRetired(name),
-            other => Self::RealmProfileInvalid(other.to_string()),
+            AppProfileError::Retired(name) => Self::RealmRetired(name),
+            other => Self::AppProfileInvalid(other.to_string()),
         }
     }
 }
@@ -747,6 +749,12 @@ pub fn parse_actr_package_manifest(source: String) -> Result<ActrPackageManifest
 pub fn validate_actr_package_manifest(source: String) -> Result<(), CoreError> {
     actr_package::parse_manifest_toml(&source)
         .map(|_| ())
+        .map_err(CoreError::from)
+}
+
+pub fn actr_package_optional_capabilities(source: String) -> Result<Vec<String>, CoreError> {
+    actr_package::parse_manifest_toml(&source)
+        .map(|manifest| manifest.host.optional_capabilities)
         .map_err(CoreError::from)
 }
 
@@ -797,15 +805,15 @@ pub struct RealmSigningKeyInfo {
 }
 
 /// Validated authority descriptor for a Realm domain: the trusted realm
-/// signing keys and the realms service location that feeds Realm Profile
+/// signing keys and the apps service location that feeds App Profile
 /// discovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorityDiscoveryInfo {
-    pub realms_href: String,
-    /// Sequence of the accepted `realm_signing_keys` member.
+    pub apps_href: String,
+    /// Sequence of the accepted `app_signing_keys` member.
     pub keys_sequence: u64,
     pub signing_keys: Vec<RealmSigningKeyInfo>,
-    /// The accepted member serialized; pass back to `accept_realm_profile`.
+    /// The accepted member serialized; pass back to `accept_app_profile`.
     pub signing_keys_json: String,
 }
 
@@ -814,8 +822,8 @@ pub struct PinnedAuthorityInfo {
     pub pins_json: String,
 }
 
-pub struct RealmProfileUpdateInfo {
-    pub profile: Option<RealmProfileInfo>,
+pub struct AppProfileUpdateInfo {
+    pub profile: Option<AppProfileInfo>,
     pub state_json: String,
     pub service_selection_key: String,
     pub front_selection_key: String,
@@ -827,14 +835,14 @@ pub struct PinnedPublisherInfo {
     pub pins_json: String,
 }
 
-/// A dependency alias selected by the verified Realm Profile.
+/// A dependency alias selected by the verified App Profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RealmDependencyInfo {
     pub alias: String,
     pub target_package: String,
 }
 
-/// One archive entry in the verified Realm Profile.
+/// One archive entry in the verified App Profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalRealmFront {
     pub signing_key_id: String,
@@ -851,12 +859,13 @@ pub struct RealmPackageInfo {
     pub local_path: Option<LocalRealmFront>,
 }
 
-/// A verified Realm Profile: the package selection and endpoints that feed
+/// A verified App Profile: the package selection and endpoints that feed
 /// package acquisition.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RealmProfileInfo {
+pub struct AppProfileInfo {
     /// Canonical Realm name `<realm_id>@<domain>`.
     pub realm_name: String,
+    pub application_template_id: String,
     pub display_name: String,
     /// Always `active`; retired Realms are rejected.
     pub status: String,
@@ -1031,15 +1040,20 @@ pub fn accept_realm_authority(
         .map_err(|error| invalid(format!("invalid discovery domain: {error}")))?;
     descriptor.validate_for(&requested)?;
 
-    let realms_href = descriptor
-        .require_service("realms")
-        .map_err(CoreError::from)?
+    let apps_href = descriptor
+        .services
+        .iter()
+        .find(|link| {
+            link.rel == APP_PROFILE_RELATION
+                && link.protocol.as_deref() == Some(APP_PROFILE_PROTOCOL)
+        })
+        .ok_or_else(|| invalid("descriptor carries no compatible App Profile location".into()))?
         .href
         .clone();
 
     let member = value
-        .get("realm_signing_keys")
-        .ok_or_else(|| invalid("descriptor carries no realm_signing_keys".to_string()))?;
+        .get("app_signing_keys")
+        .ok_or_else(|| invalid("descriptor carries no app_signing_keys".to_string()))?;
     let previous: Option<KeyPins> = match (previous_pins_json, legacy_signing_keys_json) {
         (Some(pins), _) => Some(
             serde_json::from_str(&pins)
@@ -1059,7 +1073,7 @@ pub fn accept_realm_authority(
             invalid(format!("cannot serialize Realm signing key pins: {error}"))
         })?,
         descriptor: AuthorityDiscoveryInfo {
-            realms_href,
+            apps_href,
             keys_sequence: keys.sequence,
             signing_keys_json: serde_json::to_string(&keys)
                 .map_err(|error| invalid(format!("cannot serialize signing keys: {error}")))?,
@@ -1133,35 +1147,35 @@ fn encode_key_pins(outcome: KeyPinOutcome) -> Result<String, CoreError> {
     serde_json::to_string(&pins).map_err(|e| CoreError::AuthorityDescriptorInvalid(e.to_string()))
 }
 
-/// Validate a Realm Profile response for `realm_name` and extract the
+/// Validate an App Profile response for `realm_name` and extract the
 /// package selection.
-pub fn accept_realm_profile(
+pub fn accept_app_profile(
     body: String,
     realm_name: String,
     signing_keys_json: String,
-) -> Result<RealmProfileInfo, CoreError> {
-    let profile = verify_realm_profile(&body, &realm_name, &signing_keys_json)?.0;
-    if profile.realm.status != RealmStatus::Active {
-        return Err(CoreError::RealmRetired(profile.realm.name.clone()));
+) -> Result<AppProfileInfo, CoreError> {
+    let profile = verify_app_profile(&body, &realm_name, &signing_keys_json)?.0;
+    if profile.app.status != AppStatus::Active {
+        return Err(CoreError::RealmRetired(profile.app.name.clone()));
     }
-    realm_profile_info(&profile)
+    app_profile_info(&profile)
 }
 
-fn verify_realm_profile(
+fn verify_app_profile(
     body: &str,
     realm_name: &str,
     signing_keys_json: &str,
-) -> Result<(RealmProfile, RealmSigningKeys), CoreError> {
+) -> Result<(AppProfile, RealmSigningKeys), CoreError> {
     let keys: RealmSigningKeys = serde_json::from_str(signing_keys_json).map_err(|error| {
-        CoreError::RealmProfileInvalid(format!("malformed signing keys: {error}"))
+        CoreError::AppProfileInvalid(format!("malformed signing keys: {error}"))
     })?;
-    let profile = RealmProfile::verify(body.as_bytes(), realm_name, &keys)?;
+    let profile = AppProfile::verify(body.as_bytes(), realm_name, &keys)?;
     Ok((profile, keys))
 }
 
-pub struct RealmProfileAcceptance {
+pub struct AppProfileAcceptance {
     /// A valid retired Profile has no package selection to load.
-    pub profile: Option<RealmProfileInfo>,
+    pub profile: Option<AppProfileInfo>,
     pub body: String,
     pub signing_key_id: String,
     /// The newest accepted document for each still-trusted signer.
@@ -1171,15 +1185,15 @@ pub struct RealmProfileAcceptance {
 /// Verify the next Profile against the newest baseline whose signer remains
 /// trusted by the currently pinned authority. Revoked signers lose their
 /// Profile baselines, including retirement and sequence information.
-pub fn accept_realm_profile_successor(
+pub fn accept_app_profile_successor(
     body: String,
     realm_name: String,
     signing_keys_json: String,
     previous_documents: Vec<String>,
-) -> Result<RealmProfileAcceptance, CoreError> {
-    let invalid = |error: serde_json::Error| CoreError::RealmProfileInvalid(error.to_string());
+) -> Result<AppProfileAcceptance, CoreError> {
+    let invalid = |error: serde_json::Error| CoreError::AppProfileInvalid(error.to_string());
     let keys: RealmSigningKeys = serde_json::from_str(&signing_keys_json).map_err(invalid)?;
-    let profile = RealmProfile::verify(body.as_bytes(), &realm_name, &keys)?;
+    let profile = AppProfile::verify(body.as_bytes(), &realm_name, &keys)?;
     let mut verified = trusted_realm_baselines(previous_documents, &realm_name, &keys)?;
     if let Some((previous, _)) = verified.values().max_by_key(|(doc, _)| doc.sequence) {
         previous.check_successor(&profile)?;
@@ -1188,18 +1202,18 @@ pub fn accept_realm_profile_successor(
         profile.signature.key_id.clone(),
         (profile.clone(), body.clone()),
     );
-    realm_profile_acceptance(&profile, body, verified)
+    app_profile_acceptance(&profile, body, verified)
 }
 
 /// Reconcile cached Profiles immediately after a pinned authority update.
 /// A revoked signer is discarded even when no replacement Profile is available.
-pub fn recover_realm_profile_baseline(
+pub fn recover_app_profile_baseline(
     realm_name: String,
     signing_keys_json: String,
     previous_documents: Vec<String>,
-) -> Result<Option<RealmProfileAcceptance>, CoreError> {
+) -> Result<Option<AppProfileAcceptance>, CoreError> {
     let keys: RealmSigningKeys = serde_json::from_str(&signing_keys_json)
-        .map_err(|error| CoreError::RealmProfileInvalid(error.to_string()))?;
+        .map_err(|error| CoreError::AppProfileInvalid(error.to_string()))?;
     let verified = trusted_realm_baselines(previous_documents, &realm_name, &keys)?;
     let Some((profile, body)) = verified
         .values()
@@ -1208,25 +1222,25 @@ pub fn recover_realm_profile_baseline(
     else {
         return Ok(None);
     };
-    realm_profile_acceptance(&profile, body, verified).map(Some)
+    app_profile_acceptance(&profile, body, verified).map(Some)
 }
 
-type RealmBaselines = std::collections::BTreeMap<String, (RealmProfile, String)>;
+type RealmBaselines = std::collections::BTreeMap<String, (AppProfile, String)>;
 
 fn trusted_realm_baselines(
     previous_documents: Vec<String>,
     realm_name: &str,
     keys: &RealmSigningKeys,
 ) -> Result<RealmBaselines, CoreError> {
-    let invalid = |error: serde_json::Error| CoreError::RealmProfileInvalid(error.to_string());
+    let invalid = |error: serde_json::Error| CoreError::AppProfileInvalid(error.to_string());
     let mut verified = RealmBaselines::new();
     for document in previous_documents {
         let value = actr_protocol::signed_json::parse(document.as_bytes()).map_err(invalid)?;
         let signer = value["signature"]["key_id"]
             .as_str()
-            .ok_or_else(|| CoreError::RealmProfileInvalid("missing saved Profile signer".into()))?;
+            .ok_or_else(|| CoreError::AppProfileInvalid("missing saved Profile signer".into()))?;
         if keys.keys.iter().any(|key| key.id == signer) {
-            let accepted = RealmProfile::verify(document.as_bytes(), realm_name, keys)?;
+            let accepted = AppProfile::verify(document.as_bytes(), realm_name, keys)?;
             if verified
                 .get(signer)
                 .is_none_or(|(saved, _)| accepted.sequence > saved.sequence)
@@ -1238,15 +1252,15 @@ fn trusted_realm_baselines(
     Ok(verified)
 }
 
-fn realm_profile_acceptance(
-    profile: &RealmProfile,
+fn app_profile_acceptance(
+    profile: &AppProfile,
     body: String,
     verified: RealmBaselines,
-) -> Result<RealmProfileAcceptance, CoreError> {
-    let info = (profile.realm.status == RealmStatus::Active)
-        .then(|| realm_profile_info(profile))
+) -> Result<AppProfileAcceptance, CoreError> {
+    let info = (profile.app.status == AppStatus::Active)
+        .then(|| app_profile_info(profile))
         .transpose()?;
-    Ok(RealmProfileAcceptance {
+    Ok(AppProfileAcceptance {
         profile: info,
         body,
         signing_key_id: profile.signature.key_id.clone(),
@@ -1257,17 +1271,18 @@ fn realm_profile_acceptance(
     })
 }
 
-fn realm_profile_info(profile: &RealmProfile) -> Result<RealmProfileInfo, CoreError> {
+fn app_profile_info(profile: &AppProfile) -> Result<AppProfileInfo, CoreError> {
     let selection = profile.selection.as_ref().ok_or_else(|| {
-        CoreError::RealmProfileInvalid("active Realm has no package selection".to_string())
+        CoreError::AppProfileInvalid("active Realm has no package selection".to_string())
     })?;
     let (service, front) = selection
         .selected()
-        .map_err(|error| CoreError::RealmProfileInvalid(format!("package selection: {error}")))?;
+        .map_err(|error| CoreError::AppProfileInvalid(format!("package selection: {error}")))?;
 
-    Ok(RealmProfileInfo {
-        realm_name: profile.realm.name.clone(),
-        display_name: profile.realm.display_name.clone(),
+    Ok(AppProfileInfo {
+        realm_name: profile.app.name.clone(),
+        application_template_id: profile.app.application_template_id.clone(),
+        display_name: profile.app.display_name.clone(),
         status: "active".to_string(),
         sequence: profile.sequence,
         primary_package: selection.primary_package.clone(),
@@ -1306,17 +1321,17 @@ fn realm_profile_info(profile: &RealmProfile) -> Result<RealmProfileInfo, CoreEr
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
-struct RealmProfileSnapshot {
+struct AppProfileSnapshot {
     document: String,
     digests: BTreeMap<String, String>,
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
-struct RealmProfileTrust {
+struct AppProfileTrust {
     #[serde(flatten)]
-    current: RealmProfileSnapshot,
+    current: AppProfileSnapshot,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    history: Vec<RealmProfileSnapshot>,
+    history: Vec<AppProfileSnapshot>,
 }
 
 fn verify_profile_authority_pins(signing_keys_json: &str, pins: &KeyPins) -> Result<(), CoreError> {
@@ -1332,16 +1347,16 @@ fn verify_profile_authority_pins(signing_keys_json: &str, pins: &KeyPins) -> Res
     Ok(())
 }
 
-fn trusted_realm_profile_snapshots(
-    saved: RealmProfileTrust,
+fn trusted_app_profile_snapshots(
+    saved: AppProfileTrust,
     realm_name: &str,
     keys: &RealmSigningKeys,
     pins: Option<&KeyPins>,
     installed_profile_json: Option<String>,
-) -> Result<BTreeMap<String, (RealmProfile, RealmProfileSnapshot)>, CoreError> {
-    let invalid = CoreError::RealmProfileInvalid;
+) -> Result<BTreeMap<String, (AppProfile, AppProfileSnapshot)>, CoreError> {
+    let invalid = CoreError::AppProfileInvalid;
     if saved.history.len() >= MAX_SIGNING_KEYS {
-        return Err(invalid("too many saved Realm Profile snapshots".into()));
+        return Err(invalid("too many saved App Profile snapshots".into()));
     }
     let mut signers = BTreeSet::new();
     let mut trusted = BTreeMap::new();
@@ -1357,27 +1372,27 @@ fn trusted_realm_profile_snapshots(
                     .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         }) {
             return Err(invalid(
-                "invalid package digest in a saved Realm Profile snapshot".into(),
+                "invalid package digest in a saved App Profile snapshot".into(),
             ));
         }
         let document = snapshot.document.as_bytes();
         let value = actr_protocol::signed_json::parse(document)
-            .map_err(|error| invalid(format!("invalid saved Realm Profile: {error}")))?;
+            .map_err(|error| invalid(format!("invalid saved App Profile: {error}")))?;
         let signer = value["signature"]["key_id"]
             .as_str()
-            .ok_or_else(|| invalid("the saved Realm Profile has no signing key".into()))?;
+            .ok_or_else(|| invalid("the saved App Profile has no signing key".into()))?;
         if !signers.insert(signer.to_owned()) {
             return Err(invalid(
-                "duplicate signer in saved Realm Profile history".into(),
+                "duplicate signer in saved App Profile history".into(),
             ));
         }
         if let Some(pins) = pins {
             let pinned = pins.keys.iter().find(|key| key.id == signer).ok_or_else(|| {
-                invalid("the accepted Realm Profile is no longer verifiable under the pinned authority".into())
+                invalid("the accepted App Profile is no longer verifiable under the pinned authority".into())
             })?;
             if pinned.status == PinnedStatus::Removed {
-                RealmProfile::verify_revoked_snapshot(document, realm_name, pinned).map_err(
-                    |error| invalid(format!("invalid revoked Realm Profile snapshot: {error}")),
+                AppProfile::verify_revoked_snapshot(document, realm_name, pinned).map_err(
+                    |error| invalid(format!("invalid revoked App Profile snapshot: {error}")),
                 )?;
                 if index == 0 {
                     current_was_revoked = true;
@@ -1385,9 +1400,9 @@ fn trusted_realm_profile_snapshots(
                 continue;
             }
         }
-        let profile = RealmProfile::verify(document, realm_name, keys).map_err(|error| {
+        let profile = AppProfile::verify(document, realm_name, keys).map_err(|error| {
             invalid(format!(
-                "the accepted Realm Profile is no longer verifiable: {error}"
+                "the accepted App Profile is no longer verifiable: {error}"
             ))
         })?;
         trusted.insert(signer.to_owned(), (profile, snapshot));
@@ -1396,7 +1411,7 @@ fn trusted_realm_profile_snapshots(
     // The installed snapshot is a usable fallback only under a still-trusted key.
     if current_was_revoked
         && let Some(document) = installed_profile_json
-        && let Ok(profile) = RealmProfile::verify(document.as_bytes(), realm_name, keys)
+        && let Ok(profile) = AppProfile::verify(document.as_bytes(), realm_name, keys)
         && pins.is_some_and(|pins| {
             pins.keys.iter().any(|key| {
                 key.id == profile.signature.key_id && key.status != PinnedStatus::Removed
@@ -1419,7 +1434,7 @@ fn trusted_realm_profile_snapshots(
             .collect();
         trusted.insert(
             profile.signature.key_id.clone(),
-            (profile, RealmProfileSnapshot { document, digests }),
+            (profile, AppProfileSnapshot { document, digests }),
         );
     }
     Ok(trusted)
@@ -1429,16 +1444,16 @@ fn trusted_realm_profile_snapshots(
 /// The caller persists the returned state before attempting to load the Front.
 /// Revocation recovery requires the current confirmed pins from `pin_realm_authority`.
 /// A previously installed Profile can supply a fallback for older saved state.
-pub fn accept_realm_profile_update(
+pub fn accept_app_profile_update(
     body: String,
     realm_name: String,
     signing_keys_json: String,
     previous_state_json: Option<String>,
     authority_pins_json: Option<String>,
     installed_profile_json: Option<String>,
-) -> Result<RealmProfileUpdateInfo, CoreError> {
-    let invalid = CoreError::RealmProfileInvalid;
-    let (candidate, keys) = verify_realm_profile(&body, &realm_name, &signing_keys_json)?;
+) -> Result<AppProfileUpdateInfo, CoreError> {
+    let invalid = CoreError::AppProfileInvalid;
+    let (candidate, keys) = verify_app_profile(&body, &realm_name, &signing_keys_json)?;
     let pins = decode_key_pins(authority_pins_json.as_deref())?;
     if let Some(pins) = &pins {
         verify_profile_authority_pins(&signing_keys_json, pins)?;
@@ -1448,14 +1463,14 @@ pub fn accept_realm_profile_update(
             .any(|key| key.id == candidate.signature.key_id && key.status != PinnedStatus::Removed)
         {
             return Err(invalid(
-                "Realm Profile signer is not trusted by the pinned authority".into(),
+                "App Profile signer is not trusted by the pinned authority".into(),
             ));
         }
     }
     let mut snapshots = if let Some(saved) = previous_state_json {
-        let previous: RealmProfileTrust = serde_json::from_str(&saved)
-            .map_err(|e| invalid(format!("invalid saved Realm Profile: {e}")))?;
-        trusted_realm_profile_snapshots(
+        let previous: AppProfileTrust = serde_json::from_str(&saved)
+            .map_err(|e| invalid(format!("invalid saved App Profile: {e}")))?;
+        trusted_app_profile_snapshots(
             previous,
             &realm_name,
             &keys,
@@ -1475,7 +1490,7 @@ pub fn accept_realm_profile_update(
         BTreeMap::new()
     };
     let (profile, service_selection_key, front_selection_key) =
-        if candidate.realm.status == RealmStatus::Active {
+        if candidate.app.status == AppStatus::Active {
             let selection = candidate
                 .selection
                 .as_ref()
@@ -1495,7 +1510,7 @@ pub fn accept_realm_profile_update(
                 }
             }
             (
-                Some(realm_profile_info(&candidate)?),
+                Some(app_profile_info(&candidate)?),
                 selected_package_key(selection, &selection.primary_package)?,
                 selected_package_key(selection, &selection.front_package)?,
             )
@@ -1503,8 +1518,8 @@ pub fn accept_realm_profile_update(
             (None, String::new(), String::new())
         };
     snapshots.remove(&candidate.signature.key_id);
-    let state_json = serde_json::to_string(&RealmProfileTrust {
-        current: RealmProfileSnapshot {
+    let state_json = serde_json::to_string(&AppProfileTrust {
+        current: AppProfileSnapshot {
             document: body,
             digests,
         },
@@ -1514,7 +1529,7 @@ pub fn accept_realm_profile_update(
             .collect(),
     })
     .map_err(|e| invalid(e.to_string()))?;
-    Ok(RealmProfileUpdateInfo {
+    Ok(AppProfileUpdateInfo {
         profile,
         state_json,
         service_selection_key,
@@ -1524,7 +1539,7 @@ pub fn accept_realm_profile_update(
 }
 
 fn selected_package_key(
-    selection: &actr_protocol::realm_profile::RealmPackageSelection,
+    selection: &actr_protocol::app_profile::AppPackageSelection,
     root: &str,
 ) -> Result<String, CoreError> {
     let mut pending = vec![root];
@@ -1533,9 +1548,10 @@ fn selected_package_key(
         if packages.contains_key(reference) {
             continue;
         }
-        let package = selection.packages.get(reference).ok_or_else(|| {
-            CoreError::RealmProfileInvalid(format!("unknown package {reference}"))
-        })?;
+        let package = selection
+            .packages
+            .get(reference)
+            .ok_or_else(|| CoreError::AppProfileInvalid(format!("unknown package {reference}")))?;
         let local_source = package
             .local_path
             .as_ref()
@@ -1552,7 +1568,7 @@ fn selected_package_key(
         pending.extend(package.dependencies.values().map(String::as_str));
     }
     let bytes = serde_json::to_vec(&(root, packages))
-        .map_err(|e| CoreError::RealmProfileInvalid(e.to_string()))?;
+        .map_err(|e| CoreError::AppProfileInvalid(e.to_string()))?;
     Ok(hex_digest(&bytes))
 }
 
@@ -1732,12 +1748,12 @@ pub fn decode_actr_invite(invite_text: String) -> Result<ActrInviteInfo, CoreErr
 }
 
 /// Verify a downloaded or user-authorized Front archive against its dependency selections.
-/// The Profile metadata must come from `accept_realm_profile`. Supply local bytes
+/// The Profile metadata must come from `accept_app_profile`. Supply local bytes
 /// only after obtaining the user's file grant.
 pub fn verify_realm_front_package(
     archive: Vec<u8>,
     trusted_public_key: Vec<u8>,
-    profile: RealmProfileInfo,
+    profile: AppProfileInfo,
 ) -> Result<VerifiedActrPackageInfo, ActrPackageVerificationError> {
     verify_realm_front(archive, trusted_public_key, profile, None).map(|(front, _)| front)
 }
@@ -1752,7 +1768,7 @@ pub struct VerifiedLocalRealmFrontInfo {
 pub fn verify_local_realm_front_package(
     archive: Vec<u8>,
     trusted_public_key: Vec<u8>,
-    profile: RealmProfileInfo,
+    profile: AppProfileInfo,
     service_archive: Vec<u8>,
     service_public_keys: Vec<Vec<u8>>,
 ) -> Result<VerifiedLocalRealmFrontInfo, ActrPackageVerificationError> {
@@ -1778,14 +1794,14 @@ fn realm_verifying_key(bytes: &[u8]) -> Result<VerifyingKey, ActrPackageVerifica
 fn verify_realm_front(
     archive: Vec<u8>,
     trusted_public_key: Vec<u8>,
-    profile: RealmProfileInfo,
+    profile: AppProfileInfo,
     local_service: Option<(Vec<u8>, Vec<Vec<u8>>)>,
 ) -> Result<(VerifiedActrPackageInfo, Option<Vec<u8>>), ActrPackageVerificationError> {
-    use actr_protocol::realm_profile::{RealmPackage, RealmPackageSelection};
+    use actr_protocol::app_profile::{AppPackageSelection, AppProfilePackage};
     use std::collections::BTreeMap;
     let invalid = |message: String| actr_pack::PackError::InvalidPackage(message);
     let public_key = realm_verifying_key(&trusted_public_key)?;
-    let selection = RealmPackageSelection {
+    let selection = AppPackageSelection {
         primary_package: profile.primary_package,
         front_package: profile.front_package,
         packages: profile
@@ -1794,7 +1810,7 @@ fn verify_realm_front(
             .map(|package| {
                 (
                     package.reference,
-                    RealmPackage {
+                    AppProfilePackage {
                         href: package.href,
                         sha256: package.sha256,
                         r#type: package.actr_type,
@@ -1804,7 +1820,7 @@ fn verify_realm_front(
                             .map(|dep| (dep.alias, dep.target_package))
                             .collect(),
                         local_path: package.local_path.map(|local| {
-                            actr_protocol::realm_profile::LocalRealmFront {
+                            actr_protocol::app_profile::LocalRealmFront {
                                 signing_key_id: local.signing_key_id,
                                 allow_rebuild: local.allow_rebuild,
                             }
@@ -1819,7 +1835,7 @@ fn verify_realm_front(
     let reference = &selection.packages[&selection.front_package];
     if local_service.is_some() && reference.local_path.is_none() {
         return Err(
-            invalid("Front archive source differs from the verified Realm Profile".into()).into(),
+            invalid("Front archive source differs from the verified App Profile".into()).into(),
         );
     }
     if reference
@@ -1827,7 +1843,7 @@ fn verify_realm_front(
         .is_some_and(|digest| hex_digest(&archive) != digest)
     {
         return Err(
-            invalid("Front archive digest differs from the verified Realm Profile".into()).into(),
+            invalid("Front archive digest differs from the verified App Profile".into()).into(),
         );
     }
     let verified = actr_pack::verify_actr_package(&archive, &public_key)?;
@@ -1835,14 +1851,14 @@ fn verify_realm_front(
         && verified.manifest.signature.key_id != local.signing_key_id
     {
         return Err(
-            invalid("Front signing key differs from the verified Realm Profile".into()).into(),
+            invalid("Front signing key differs from the verified App Profile".into()).into(),
         );
     }
     let service_key = if let Some((service_bytes, service_public_keys)) = local_service {
         let service = &selection.packages[&selection.primary_package];
         if hex_digest(&service_bytes) != service.sha256 {
             return Err(invalid(
-                "Service archive digest differs from the verified Realm Profile".into(),
+                "Service archive digest differs from the verified App Profile".into(),
             )
             .into());
         }
@@ -1855,7 +1871,7 @@ fn verify_realm_front(
         let verified_service = actr_pack::verify_actr_package(&service_bytes, &service_key)?;
         if verified_service.manifest.actr_type() != service.r#type {
             return Err(
-                invalid("Service type differs from the verified Realm Profile".into()).into(),
+                invalid("Service type differs from the verified App Profile".into()).into(),
             );
         }
         actr_pack::realm::check_realm_pair(&verified_service.manifest, &verified.manifest)?;
@@ -5923,7 +5939,7 @@ mod tests {
 
     #[test]
     fn accepts_front_rollback_only_as_a_new_profile_revision() {
-        use actr_protocol::realm_profile::sign_document;
+        use actr_protocol::app_profile::sign_document;
         use base64::Engine as _;
         use serde_json::{Value, json};
 
@@ -5935,15 +5951,15 @@ mod tests {
         }]});
         sign_document(&mut keys, "realm-test", &key);
         let vectors: Value = serde_json::from_str(include_str!(
-            "../../../contracts/actr/test-vectors/realm-profile.json"
+            "../../../contracts/actr/test-vectors/app-profile.json"
         ))
         .unwrap();
         let mut first = vectors["profiles"]["active"]["document"].clone();
         first["sequence"] = json!(1);
         sign_document(&mut first, "realm-test", &key);
-        let realm = first["realm"]["name"].as_str().unwrap().to_owned();
+        let realm = first["app"]["name"].as_str().unwrap().to_owned();
         let accept = |document: &Value, state| {
-            accept_realm_profile_update(
+            accept_app_profile_update(
                 document.to_string(),
                 realm.clone(),
                 keys.to_string(),
@@ -5963,7 +5979,7 @@ mod tests {
         let mut rotated = first.clone();
         rotated["sequence"] = json!(2);
         sign_document(&mut rotated, "replacement", &replacement);
-        let result = accept_realm_profile_update(
+        let result = accept_app_profile_update(
             rotated.to_string(),
             realm.clone(),
             replacement_keys.to_string(),
@@ -5972,7 +5988,7 @@ mod tests {
             None,
         );
         assert!(
-            matches!(result, Err(CoreError::RealmProfileInvalid(message)) if message.contains("no longer verifiable"))
+            matches!(result, Err(CoreError::AppProfileInvalid(message)) if message.contains("no longer verifiable"))
         );
 
         let mut second = first.clone();
@@ -6000,7 +6016,7 @@ mod tests {
 
     #[test]
     fn realm_profile_recovers_only_revoked_snapshots_under_a_pinned_authority() {
-        use actr_protocol::realm_profile::sign_document;
+        use actr_protocol::app_profile::sign_document;
         use base64::Engine as _;
         use serde_json::{Value, json};
 
@@ -6021,13 +6037,13 @@ mod tests {
             panic!("the initial authority must be accepted")
         };
         let vectors: Value = serde_json::from_str(include_str!(
-            "../../../contracts/actr/test-vectors/realm-profile.json"
+            "../../../contracts/actr/test-vectors/app-profile.json"
         ))
         .unwrap();
         let mut profile = vectors["profiles"]["active"]["document"].clone();
-        let realm = profile["realm"]["name"].as_str().unwrap().to_owned();
+        let realm = profile["app"]["name"].as_str().unwrap().to_owned();
         let accept = |document: &Value, keys: &Value, pins: &KeyPins, state| {
-            accept_realm_profile_update(
+            accept_app_profile_update(
                 document.to_string(),
                 realm.clone(),
                 keys.to_string(),
@@ -6080,7 +6096,7 @@ mod tests {
         .unwrap();
         assert_eq!(first.profile.unwrap().sequence, 6);
         assert!(
-            accept_realm_profile_update(
+            accept_app_profile_update(
                 profile.to_string(),
                 realm.clone(),
                 rotated_keys.to_string(),
@@ -6160,7 +6176,7 @@ mod tests {
         })
         .unwrap();
         let mut document: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../contracts/actr/test-vectors/realm-profile.json"
+            "../../../contracts/actr/test-vectors/app-profile.json"
         ))
         .unwrap();
         document = document["profiles"]["active"]["document"].clone();
@@ -6169,15 +6185,16 @@ mod tests {
         document["packages"]["ui"]["sha256"] = json!(hex_digest(&archive));
         document["packages"]["ui"]["dependencies"] = json!({"service":"notes"});
         document["packages"]["extra"] = document["packages"]["notes"].clone();
-        actr_protocol::realm_profile::sign_document(&mut document, "realm-test", &key);
+        actr_protocol::app_profile::sign_document(&mut document, "realm-test", &key);
         let mut keys = json!({"sequence":1,"keys":[{"id":"realm-test","algorithm":"Ed25519","status":"active","public_key":base64::engine::general_purpose::STANDARD.encode(&public)}]});
-        actr_protocol::realm_profile::sign_document(&mut keys, "realm-test", &key);
-        let profile = accept_realm_profile(
+        actr_protocol::app_profile::sign_document(&mut keys, "realm-test", &key);
+        let profile = accept_app_profile(
             document.to_string(),
-            document["realm"]["name"].as_str().unwrap().into(),
+            document["app"]["name"].as_str().unwrap().into(),
             keys.to_string(),
         )
         .unwrap();
+        assert_eq!(profile.application_template_id, "notes");
         assert_eq!(profile.packages.len(), 3);
         assert_eq!(profile.primary_package, "notes");
         let front = profile
@@ -6295,14 +6312,14 @@ mod tests {
         };
 
         let vectors: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../contracts/actr/test-vectors/realm-profile.json"
+            "../../../contracts/actr/test-vectors/app-profile.json"
         ))
         .unwrap();
         let mut keys = json!({
             "sequence":1,
             "keys":[{"id":"realm-test","algorithm":"Ed25519","status":"active","public_key":STANDARD.encode(public)}]
         });
-        actr_protocol::realm_profile::sign_document(&mut keys, "realm-test", &key);
+        actr_protocol::app_profile::sign_document(&mut keys, "realm-test", &key);
         let profile_for = |service_digest: String| {
             let mut document = vectors["profiles"]["active"]["document"].clone();
             document["packages"]["notes"] = json!({
@@ -6317,10 +6334,10 @@ mod tests {
                 "local_path":{"signing_key_id":actr_pack::compute_key_id(&public),"allow_rebuild":true},
                 "dependencies":{"service":"notes"}
             });
-            actr_protocol::realm_profile::sign_document(&mut document, "realm-test", &key);
-            accept_realm_profile(
+            actr_protocol::app_profile::sign_document(&mut document, "realm-test", &key);
+            accept_app_profile(
                 document.to_string(),
-                document["realm"]["name"].as_str().unwrap().into(),
+                document["app"]["name"].as_str().unwrap().into(),
                 keys.to_string(),
             )
             .unwrap()

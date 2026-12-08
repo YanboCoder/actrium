@@ -1,14 +1,14 @@
-//! `actr realm join | invite | members | …` — a member's tool
+//! `actr app join | invite | members | …` — an application member's tool
 //! (`actr/protocols/realm-membership.md`).
 //!
 //! `join` redeems a Realm invite with a new Realm client key and writes the
 //! key file; the other commands sign a membership request with that key and
 //! send it to `<issuer>/membership`. Replies are printed as JSON.
 
+use actr_protocol::app_profile::{AppProfile, AppStatus, MembershipMode, app_profile_urls};
 use actr_protocol::realm_membership::{
     MembershipOp, MembershipRequest, RealmClientKeyFile, RealmInvite, Role,
 };
-use actr_protocol::realm_profile::{MembershipMode, RealmProfile, RealmStatus, realm_profile_urls};
 use actr_protocol::uri::{ActrUri, parse_realm_name};
 use actr_protocol::{ActrType, AuthorityDescriptor, RealmSigningKeys};
 use anyhow::{Context, Result, bail, ensure};
@@ -33,18 +33,22 @@ fn parse_role(text: &str) -> std::result::Result<Role, String> {
 
 #[derive(Args, Debug, Clone)]
 pub struct JoinArgs {
-    /// Realm invite text (`-` reads stdin); ignored when --realm is supplied
+    /// App invitation (`-` reads stdin). If --app is supplied, join by App ID.
     #[arg(value_name = "INVITE", required_unless_present = "realm")]
     pub invite: Option<String>,
-    /// Target Realm for invite-free admission; optional INVITE text is ignored
-    #[arg(long, value_name = "NAME", required_unless_present = "invite")]
+    /// App ID for invite-free admission, for example echo@realm.example
+    #[arg(
+        long = "app",
+        value_name = "APP_ID",
+        required_unless_present = "invite"
+    )]
     pub realm: Option<String>,
     /// Key file to write the new Realm client key to
     #[arg(long, short = 'o', value_name = "FILE")]
     pub output: PathBuf,
-    /// Issuer URL, for a Realm without a Realm Profile. Otherwise the
-    /// Issuer and Actr Facility Provider come from the Realm Profile, verified with
-    /// the `realm_signing_keys` of `https://<domain>/.well-known/actr`.
+    /// Issuer URL, for a Realm without an App Profile. Otherwise the
+    /// Issuer and Actr Facility Provider come from the App Profile, verified with
+    /// the `app_signing_keys` of `https://<domain>/.well-known/actr`.
     #[arg(long, value_name = "URL")]
     pub issuer: Option<String>,
     /// Actr Facility Provider ID with `--issuer`; defaults to its `host[:port]`
@@ -60,7 +64,7 @@ pub struct JoinArgs {
 
 #[derive(Args, Debug)]
 pub struct KeyArgs {
-    /// Realm client key file from `actr realm join`
+    /// Realm client key file from `actr app join`
     #[arg(long, value_name = "FILE")]
     pub key: PathBuf,
 }
@@ -164,7 +168,7 @@ fn new_nonce() -> String {
 }
 
 /// `host[:port]` of `url`, lowercase: the Actr Facility Provider ID a Realm without
-/// a Realm Profile is addressed by.
+/// an App Profile is addressed by.
 fn url_authority(url: &str) -> Result<String> {
     let parsed = url::Url::parse(url).with_context(|| format!("Invalid Issuer URL: {url}"))?;
     let host = parsed
@@ -255,23 +259,23 @@ async fn fetch_public(client: &reqwest::Client, url: String) -> Result<Vec<u8>> 
     Ok(body)
 }
 
-/// The Realm Profile of `realm` (`realm-profile.md` sections 3 and 5): the
-/// domain's `realm_signing_keys` from `https://<domain>/.well-known/actr`,
-/// then the first Realm Profile from its `realms` links that verifies with
-/// them. `embedded`, an invite's Realm Profile, counts only if it verifies
+/// The App Profile of `realm` (`app-profile.md` sections 3 and 5): the
+/// domain's `app_signing_keys` from `https://<domain>/.well-known/actr`,
+/// then the first App Profile from its `apps` links that verifies with
+/// them. `embedded`, an invite's App Profile, counts only if it verifies
 /// with the same keys; if both do, the higher sequence is taken, and it must
 /// be a valid successor of the other.
 pub(super) async fn realm_profile<F, Fut>(
     realm: &str,
     embedded: Option<&Value>,
     fetch: F,
-) -> Result<RealmProfile>
+) -> Result<AppProfile>
 where
     F: Fn(String) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
 {
     let (profile, _, _) = resolve_profile(realm, embedded, fetch, None).await?;
-    if profile.realm.status == RealmStatus::Retired {
+    if profile.app.status == AppStatus::Retired {
         bail!("Realm {realm} is retired");
     }
     Ok(profile)
@@ -282,16 +286,16 @@ pub(super) async fn resolve_profile<F, Fut>(
     embedded: Option<&Value>,
     fetch: F,
     pins: Option<&actr_protocol::KeyPins>,
-) -> Result<(RealmProfile, RealmSigningKeys, actr_protocol::KeyPins)>
+) -> Result<(AppProfile, RealmSigningKeys, actr_protocol::KeyPins)>
 where
     F: Fn(String) -> Fut,
     Fut: Future<Output = Result<Vec<u8>>>,
 {
-    const HINT: &str = "a Realm without a Realm Profile is joined with --issuer";
+    const HINT: &str = "a Realm without an App Profile is joined with --issuer";
     let uri = parse_realm_name(realm)?;
     let url = uri
         .discovery_url()
-        .with_context(|| format!("Realm {realm} has no Realm Profile; {HINT}"))?;
+        .with_context(|| format!("Realm {realm} has no App Profile; {HINT}"))?;
     let document = fetch(url.clone()).await.context(HINT)?;
     let mut value: Value =
         serde_json::from_slice(&document).with_context(|| format!("{url} is not JSON"))?;
@@ -301,20 +305,20 @@ where
         .validate_for(&ActrUri::from_domain(uri.domain())?)
         .with_context(|| format!("{url} is not a valid authority descriptor"))?;
     let member = value
-        .get_mut("realm_signing_keys")
+        .get_mut("app_signing_keys")
         .map(Value::take)
-        .with_context(|| format!("{url} lists no realm_signing_keys"))?;
+        .with_context(|| format!("{url} lists no app_signing_keys"))?;
     let (keys, outcome) = RealmSigningKeys::accept(&member, pins)
-        .with_context(|| format!("{url}: realm_signing_keys"))?;
+        .with_context(|| format!("{url}: app_signing_keys"))?;
 
     let actr_protocol::KeyPinOutcome::Accepted(pins) = outcome else {
         bail!("Realm signing identity changed for {realm}");
     };
     let mut failures = Vec::new();
     let mut fetched = None;
-    for url in realm_profile_urls(&descriptor, realm)? {
+    for url in app_profile_urls(&descriptor, realm)? {
         let verified = match fetch(url.clone()).await {
-            Ok(document) => RealmProfile::verify(&document, realm, &keys).map_err(Into::into),
+            Ok(document) => AppProfile::verify(&document, realm, &keys).map_err(Into::into),
             Err(error) => Err(error),
         };
         match verified {
@@ -326,15 +330,13 @@ where
         }
     }
     let embedded = match embedded {
-        Some(document) => {
-            match RealmProfile::verify(document.to_string().as_bytes(), realm, &keys) {
-                Ok(profile) => Some(profile),
-                Err(error) => {
-                    failures.push(format!("the invite's Realm Profile: {error}"));
-                    None
-                }
+        Some(document) => match AppProfile::verify(document.to_string().as_bytes(), realm, &keys) {
+            Ok(profile) => Some(profile),
+            Err(error) => {
+                failures.push(format!("the invite's App Profile: {error}"));
+                None
             }
-        }
+        },
         None => None,
     };
 
@@ -355,7 +357,7 @@ where
             } else {
                 failures.join("; ")
             };
-            bail!("No verified Realm Profile for {realm} ({HINT}): {failures}");
+            bail!("No verified App Profile for {realm} ({HINT}): {failures}");
         }
     };
     Ok((profile, keys, pins))
@@ -475,7 +477,7 @@ pub(super) async fn join_open_service(
     actr_type: &ActrType,
     archive_digest: &[u8; 32],
     hyper_dir: &Path,
-) -> Result<(RealmProfile, PathBuf)> {
+) -> Result<(AppProfile, PathBuf)> {
     let discovery = discovery_client()?;
     let profile = realm_profile(realm, None, move |url| {
         let discovery = discovery.clone();
@@ -483,7 +485,7 @@ pub(super) async fn join_open_service(
     })
     .await?;
     ensure!(
-        profile.realm.status == RealmStatus::Active
+        profile.app.status == AppStatus::Active
             && profile.policy.membership == MembershipMode::Open,
         "the verified Profile does not allow Open Join"
     );
@@ -499,7 +501,7 @@ pub(super) async fn join_open_service(
             && selection.packages.values().any(|entry| {
                 entry.r#type == actr_type && entry.fixed_digest() == Some(digest.as_str())
             }),
-        "the package does not match a Service selected by the verified Realm Profile"
+        "the package does not match a Service selected by the verified App Profile"
     );
 
     let directory = hyper_dir.join("open-service-clients");
@@ -548,7 +550,7 @@ where
         .as_ref()
         .map(|i| i.realm.as_str())
         .or(args.realm.as_deref())
-        .context("INVITE or --realm is required")?;
+        .context("INVITE or --app is required")?;
     parse_realm_name(realm)?;
     // The invite secret goes only to an Issuer the domain's keys vouch for,
     // or to the one given on the command line.
@@ -656,7 +658,7 @@ pub async fn update(args: &UpdateArgs) -> Result<Value> {
     let selection = args
         .selection
         .as_deref()
-        .map(super::realm::read_selection)
+        .map(super::app::read_selection)
         .transpose()?;
     let output = args
         .output
@@ -723,7 +725,7 @@ pub async fn leave(args: &KeyArgs) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use actr_protocol::realm_profile::sign_document;
+    use actr_protocol::app_profile::sign_document;
     use axum::{Json, Router, routing::post};
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
@@ -738,7 +740,7 @@ mod tests {
 
     /// Download the Profile-selected package before joining. This remains a
     /// test orchestrator, not automatic Host resolution (#324/#336).
-    async fn download_realm_package(profile: &RealmProfile, output: &str) -> Result<()> {
+    async fn download_realm_package(profile: &AppProfile, output: &str) -> Result<()> {
         use sha2::{Digest, Sha256};
         use std::io::Write as _;
 
@@ -882,7 +884,7 @@ mod tests {
         };
         let first = join(&args).await.unwrap();
         assert!(first.get("invite").is_none());
-        assert_eq!(first["realm"], "open@acme.com");
+        assert_eq!(first["app"], "open@acme.com");
         let retry = join(&args).await.unwrap();
         assert_eq!(first["public_key"], retry["public_key"]);
         assert_ne!(first["nonce"], retry["nonce"]);
@@ -917,7 +919,7 @@ mod tests {
         assert_eq!(sent["op"], "join");
         assert_eq!(sent["invite"], secret);
         assert_eq!(sent["label"], "laptop");
-        // No Realm Profile: the provider is the Issuer URL's authority.
+        // No App Profile: the provider is the Issuer URL's authority.
         assert_eq!(sent["provider_id"], url_authority(&issuer).unwrap());
         let key = KeyArgs {
             key: output.clone(),
@@ -1147,7 +1149,8 @@ mod tests {
         let mut invite = RealmInvite::new(REALM, &URL_SAFE_NO_PAD.encode([2u8; 32]));
         // Unverified: its issuer and provider must not be used.
         invite.profile = Some(serde_json::json!({
-            "realm": { "name": REALM },
+            "schema": actr_protocol::app_profile::APP_PROFILE_SCHEMA,
+            "app": { "name": REALM },
             "provider": { "id": "evil.example" },
             "issuer": { "url": "http://127.0.0.1:9/issuer" },
         }));
@@ -1165,9 +1168,9 @@ mod tests {
         assert_eq!(sent["provider_id"], url_authority(&issuer).unwrap());
     }
 
-    /// A Realm signing key's self-signed `realm_signing_keys` member in an
-    /// authority descriptor of `acme.com` whose `realms` link is
-    /// `https://acme.com/actr/realms/`.
+    /// A Realm signing key's self-signed `app_signing_keys` member in an
+    /// authority descriptor of `acme.com` whose `apps` link is
+    /// `https://acme.com/actr/apps/`.
     fn descriptor(key: &SigningKey) -> Value {
         let mut member = serde_json::json!({
             "sequence": 1,
@@ -1181,21 +1184,21 @@ mod tests {
             "version": 1,
             "authority": "actr://acme.com",
             "services": [{
-                "rel": "realms",
-                "href": "https://acme.com/actr/realms/",
-                "protocol": "actr-realm-profile/1",
+                "rel": "apps",
+                "href": "https://acme.com/actr/apps/",
+                "protocol": "actr-app-profile/1",
             }],
-            "realm_signing_keys": member,
+            "app_signing_keys": member,
         })
     }
 
-    /// A Realm Profile of `REALM` naming `issuer` and `provider`, signed by
+    /// An App Profile of `REALM` naming `issuer` and `provider`, signed by
     /// `key` as `rs-1`.
     fn profile(key: &SigningKey, sequence: u64, issuer: &str, provider: &str) -> Value {
         let mut profile = serde_json::json!({
-            "schema": "actr.realm/v1",
+            "schema": "actr.app/v1",
             "sequence": sequence,
-            "realm": { "name": REALM, "display_name": "Notes", "status": "active" },
+            "app": { "name": REALM, "display_name": "Notes", "status": "active", "application_template_id": "notes" },
             "primary_package": "service",
             "front_package": "ui",
             "packages": {
@@ -1237,7 +1240,7 @@ mod tests {
                     get(move || async move { Json(descriptor) }),
                 )
                 .route(
-                    "/actr/realms/k7m2q9xh",
+                    "/actr/apps/k7m2q9xh",
                     get(move || async move {
                         served.map(Json).ok_or(axum::http::StatusCode::NOT_FOUND)
                     }),
@@ -1334,7 +1337,7 @@ mod tests {
     async fn join_uses_an_embedded_realm_profile_only_if_the_domain_keys_verify_it() {
         let key = SigningKey::from_bytes(&[8; 32]);
         let forger = SigningKey::from_bytes(&[9; 32]);
-        // The domain serves no Realm Profile at its realms location.
+        // The domain serves no App Profile at its realms location.
         let (base, client) = serve_domain(&key, |_| None).await;
         let issuer = format!("{base}/issuer");
         let dir = tempfile::tempdir().unwrap();
@@ -1352,7 +1355,7 @@ mod tests {
         .await
         .unwrap_err();
         assert!(
-            format!("{error:#}").contains("No verified Realm Profile"),
+            format!("{error:#}").contains("No verified App Profile"),
             "{error:#}"
         );
         assert!(!output.exists());

@@ -100,7 +100,8 @@ private:
  * - extract(name: string): unknown
  * - dispose(): void
  */
-class QuickJSSandboxContext : public jsi::HostObject
+class QuickJSSandboxContext : public jsi::HostObject,
+                              public std::enable_shared_from_this<QuickJSSandboxContext>
 #ifdef KEEL_QJS_DEBUG
     ,
     public keel::devtools::ICdpDebuggable
@@ -150,6 +151,13 @@ private:
   std::shared_ptr<InterruptState> interruptState_;
   bool disposed_;
   std::recursive_mutex mutex_;
+  unsigned guestEntries_ = 0;
+  uint64_t nextHostPromise_ = 0;
+  struct HostPromise {
+    JSValue resolve;
+    JSValue reject;
+  };
+  std::unordered_map<uint64_t, HostPromise> hostPromises_;
 
   // Callback storage for functions passed from host
   struct HostFunctionData {
@@ -169,6 +177,10 @@ private:
   JSValue jsiToQJS(jsi::Runtime &rt, const jsi::Value &value, int depth = 0);
   jsi::Value qjsToJSI(jsi::Runtime &rt, JSValue value, int depth = 0);
   JSValue wrapFunctionForSandbox(jsi::Runtime &rt, jsi::Function &&func);
+  JSValue wrapHostPromise(jsi::Runtime &rt, const jsi::Object &object, const jsi::Function &then);
+  void settleHostPromise(jsi::Runtime &rt, uint64_t id, bool resolved, const jsi::Value &value);
+  void releaseHostPromise(const HostPromise &promise);
+  void drainJobs(jsi::Runtime &rt, const DeadlineGuard &deadline);
 
   void checkException();
   void installConsole();

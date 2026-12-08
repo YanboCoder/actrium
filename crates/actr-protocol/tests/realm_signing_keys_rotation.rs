@@ -1,8 +1,8 @@
 //! `contracts/actr/test-vectors/realm-signing-keys-rotation.json` run through
-//! the `realm_signing_keys` acceptance procedure
+//! the `app_signing_keys` acceptance procedure
 //! (`actr/protocols/authority-discovery.md` section 4.4).
 
-use actr_protocol::realm_profile::jcs;
+use actr_protocol::app_profile::jcs;
 use actr_protocol::{KeyPinOutcome, KeyPins, PinnedStatus, RealmSigningKeys, rotation_payload};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

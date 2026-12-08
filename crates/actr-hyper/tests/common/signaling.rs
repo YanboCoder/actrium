@@ -49,12 +49,12 @@ impl TestSignalingServer {
         self.controlled().disconnect_relay_connections();
     }
 
-    pub fn pause_relay_enrollment(&self) {
-        self.controlled().pause_relay_enrollment();
+    pub fn set_actr_channel_certificate_ttl(&self, seconds: u64) {
+        self.controlled().set_actr_channel_certificate_ttl(seconds);
     }
 
-    pub fn enable_actr_certificates(&self) {
-        self.controlled().enable_actr_certificates();
+    pub fn pause_relay_enrollment(&self) {
+        self.controlled().pause_relay_enrollment();
     }
 
     /// Start the test server on the specified port.

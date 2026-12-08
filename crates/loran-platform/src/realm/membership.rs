@@ -12,8 +12,8 @@
 //! of the same member reissues them with their renewal token.
 
 use actr_protocol::ActrId;
+use actr_protocol::app_profile::{MembershipMode, RealmPolicy};
 use actr_protocol::realm_membership::{RealmInvite, Role, invite_id, invite_secret_hash};
-use actr_protocol::realm_profile::{MembershipMode, RealmPolicy};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD as BASE64, URL_SAFE_NO_PAD};
 use chrono::{TimeZone, Utc};

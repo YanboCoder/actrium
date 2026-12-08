@@ -1,4 +1,26 @@
 import { decodeBase64 } from './base64';
+import type { FileImageSource } from 'keel/guest';
+
+export function createFilePreviewRequests() {
+  let latest: { fileId: string } | undefined;
+  return {
+    async open(fileId: string, load: () => Promise<string>, show: (uri: string) => void) {
+      const request = { fileId };
+      latest = request;
+      try {
+        const uri = await load();
+        if (latest === request) show(uri);
+      } catch (error) {
+        if (latest === request) throw error;
+      } finally {
+        if (latest === request) latest = undefined;
+      }
+    },
+    invalidate(fileId?: string) {
+      if (fileId === undefined || latest?.fileId === fileId) latest = undefined;
+    },
+  };
+}
 
 const JPEG_PREFIX = 'data:image/jpeg;base64,';
 const MAX_THUMBNAIL_BASE64_LENGTH = 16 * 1024;
@@ -22,6 +44,21 @@ export function isAllowedImageSource(source: unknown): boolean {
   const { uri } = source;
   return typeof uri === 'string' && uri.startsWith(JPEG_PREFIX) &&
     isAllowedThumbnailBase64(uri.slice(JPEG_PREFIX.length));
+}
+
+export function fileImageSource(source: unknown): FileImageSource | undefined {
+  if (!source || typeof source !== 'object' || Object.keys(source).length !== 2 ||
+      !Object.hasOwn(source, 'fileId') || !Object.hasOwn(source, 'variant') ||
+      !('fileId' in source) || !('variant' in source)) return undefined;
+  const { fileId, variant } = source;
+  if (typeof fileId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(fileId) ||
+      (variant !== 'image' && variant !== 'thumbnail')) return undefined;
+  return { fileId, variant };
+}
+
+export function selectedFileImageURI(base64: string): string {
+  const mediaType = base64.startsWith('iVBORw0KGgo') ? 'image/png' : 'image/jpeg';
+  return `data:${mediaType};base64,${base64}`;
 }
 
 /**

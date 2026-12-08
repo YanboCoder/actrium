@@ -22,14 +22,26 @@ internal sealed class BrowserTab : IDisposable
     public WebView2 WebView { get; }
 
     public HostMessageBridge? HostMessageBridge { get; set; }
+    public CancellationTokenSource? RealmNavigation { get; set; }
+    public string? PendingRealmAddress { get; set; }
+    public string? ActrOpenError { get; set; }
+    public ActrTabSession? ActrContent { get; set; }
+    public long ActrGeneration { get; set; }
+    public bool RetriedActrRenderer { get; set; }
 
     public string Title { get; set; } = "New Tab";
 
     public string Address { get; set; } = NavigationPolicy.HomeAddress;
 
+    public bool IsShowingStartPage { get; set; }
+
+    public int HistoryPageIndex { get; set; }
+
     public bool IsLoading { get; set; }
+    public bool IsNavigating => IsLoading || PendingRealmAddress is not null;
 
     public bool IsShowingErrorPage { get; set; }
+    public ulong? WebNavigationId { get; set; }
 
     /// <summary>
     /// Set immediately before NavigateToString delivers an app-generated
@@ -40,9 +52,8 @@ internal sealed class BrowserTab : IDisposable
     public bool HasPendingGeneratedDocument { get; set; }
 
     /// <summary>
-    /// Cached favicon painted by the sidebar; null falls back to the
-    /// letter avatar. The tab owns the image: replacing it disposes the
-    /// previous one, and Dispose releases the last one with the tab.
+    /// Cached favicon painted in the tab strip. Replacing it disposes the
+    /// previous image. Closing the tab disposes the last image.
     /// </summary>
     public Image? Favicon
     {
@@ -83,8 +94,20 @@ internal sealed class BrowserTab : IDisposable
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Title) ? "New Tab" : Title;
 
+    public void CancelRealmNavigation()
+    {
+        var navigation = RealmNavigation;
+        RealmNavigation = null;
+        PendingRealmAddress = null;
+        navigation?.Cancel();
+    }
+
     public void Dispose()
     {
+        CancelRealmNavigation();
+        var content = ActrContent;
+        ActrContent = null;
+        content?.Dispose();
         WebView.Dispose();
         Favicon = null;
         Snapshot = null;

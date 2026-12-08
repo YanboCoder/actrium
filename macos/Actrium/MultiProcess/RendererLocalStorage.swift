@@ -134,8 +134,12 @@ final class RendererLocalStorage {
         } catch GuestLocalStorageError.Conflict(let message) {
             return GuestLocalStorageReply(id: call.id, error: message, errorCode: .conflict)
         } catch GuestLocalStorageError.InvalidKey(let message),
-                GuestLocalStorageError.InvalidValue(let message) {
+                GuestLocalStorageError.InvalidValue(let message),
+                GuestLocalStorageError.EncryptionUnavailable(let message),
+                GuestLocalStorageError.DatabaseUnlockFailed(let message) {
             return GuestLocalStorageReply(id: call.id, error: message)
+        } catch let error as GuestStorageKeyError {
+            return GuestLocalStorageReply(id: call.id, error: error.localizedDescription)
         } catch {
             AppLogger.database.error("Guest local storage database failure (code \((error as NSError).code)).")
             return GuestLocalStorageReply(id: call.id, error: "The local storage database operation failed.")

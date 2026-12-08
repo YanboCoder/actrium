@@ -270,9 +270,9 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
         actriumMode = .focus(tabId: startTab.id)
 
         realmTrustObserver = NotificationCenter.default
-            .publisher(for: RealmProfileStore.didRetire, object: realmPreferences)
+            .publisher(for: AppProfileStore.didRetire, object: realmPreferences)
             .merge(with: NotificationCenter.default.publisher(
-                for: RealmProfileStore.didUpdateAuthorityKeys, object: realmPreferences
+                for: AppProfileStore.didUpdateAuthorityKeys, object: realmPreferences
             ))
             .sink { [weak self] notice in
                 if let realm = notice.userInfo?["realm"] as? String {
@@ -1672,7 +1672,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
     /// (which delegates to `realm_link::open_realm_link` for ownership and
     /// dispatch). A local instance address focuses an open tab or recovers
     /// the instance through the instance store; a remote link kicks off
-    /// authority/Realm Profile discovery, and the tab also updates to the
+    /// authority/App Profile discovery, and the tab also updates to the
     /// resolved address.
     private func handleResolvedRealmLink(
         _ info: ActrUriInfo,
@@ -1811,7 +1811,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
 
     /// Realm discovery (verification-funnel layer 1) followed by Realm
     /// Profile discovery (layer 2): fetch the authority descriptor, validate
-    /// it, then fetch and verify the Realm Profile it points to. The package
+    /// it, then fetch and verify the App Profile it points to. The package
     /// target that comes out feeds package acquisition: the archive digest is
     /// compared against the profile's authenticated `packageSha256` and the
     /// manifest signature is verified with the publisher keys from the
@@ -1892,7 +1892,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
 
                 try Task.checkCancellation()
                 guard tabIndex() != nil else { return }
-                let authority = try RealmProfileStore.acceptPinnedAuthority(
+                let authority = try AppProfileStore.acceptPinnedAuthority(
                     body: body,
                     domain: domain,
                     realmName: realmName,
@@ -1907,10 +1907,10 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 else { return }
                 navigationNonce = refreshed.reloadNonce
                 let activeKeys = descriptor.signingKeys.filter { $0.status == "active" }
-                logger.notice("🌐 [navigateCurrentTab] Authority accepted for \(domain): realms=\(descriptor.realmsHref), keys sequence=\(descriptor.keysSequence), active keys=\(activeKeys.count)")
+                logger.notice("🌐 [navigateCurrentTab] Authority accepted for \(domain): apps=\(descriptor.appsHref), keys sequence=\(descriptor.keysSequence), active keys=\(activeKeys.count)")
 
-                // Realm Profile discovery: GET <realms_href>/<realm_id>.
-                var profilePath = descriptor.realmsHref
+                // App Profile discovery: GET <apps_href>/<app_id>.
+                var profilePath = descriptor.appsHref
                 if profilePath.hasSuffix("/") { profilePath.removeLast() }
                 profilePath += "/\(realmId)"
                 guard let profileURL = URL(string: profilePath) else {
@@ -1918,20 +1918,20 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                         domain: "ActrDiscovery", code: 4,
                         userInfo: [NSLocalizedDescriptionKey: String(
                             format: NSLocalizedString(
-                                "The Realm Profile location '%@' is invalid.",
-                                comment: "Actr realm profile URL error"),
+                                "The App Profile location '%@' is invalid.",
+                                comment: "Actr app profile URL error"),
                             profilePath)])
                 }
                 let savedInstalledProfile = try? readRealmTrust(.installedProfile, name: installedProfileName)
                 var guardedAuthority = (pins: authority.pinsJson, signedKeys: authority.signedKeysJson)
-                var verifiedUpdate: RealmProfileUpdateInfo?
+                var verifiedUpdate: AppProfileUpdateInfo?
                 @MainActor func validateProfile(_ data: Data) throws {
                     guard let document = String(data: data, encoding: .utf8) else {
-                        throw CoreError.RealmProfileInvalid(message: "The Realm Profile is not valid text.")
+                        throw CoreError.AppProfileInvalid(message: "The App Profile is not valid text.")
                     }
-                    guard let pinned = RealmProfileStore.pinnedAuthority(for: realmName, preferences: self.realmPreferences),
+                    guard let pinned = AppProfileStore.pinnedAuthority(for: realmName, preferences: self.realmPreferences),
                           try self.readRealmTrust(.authority, name: domain) == pinned.pins else { throw CancellationError() }
-                    verifiedUpdate = try ActriumCore.acceptRealmProfileUpdate(
+                    verifiedUpdate = try ActriumCore.acceptAppProfileUpdate(
                         body: document, realmName: realmName, signingKeysJson: pinned.signedKeys,
                         previousStateJson: self.readRealmTrust(.profile, name: realmName),
                         authorityPinsJson: pinned.pins, installedProfileJson: savedInstalledProfile
@@ -1948,7 +1948,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                             try await self.fetchRealmDocument(
                                 $0,
                                 NSLocalizedString(
-                                    "The Realm Profile was served over an insecure connection.",
+                                    "The App Profile was served over an insecure connection.",
                                     comment: "Actr realm profile insecure transport error"))
                         },
                         checkCurrent: {
@@ -1968,7 +1968,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 try saveRealmTrust(initial.stateJson, .profile, name: realmName)
                 @MainActor func profileIsCurrent() throws -> Bool {
                     guard let verifiedUpdate, tabIndex() != nil,
-                          RealmProfileStore.isCurrent(admission.accepted, preferences: self.realmPreferences),
+                          AppProfileStore.isCurrent(admission.accepted, preferences: self.realmPreferences),
                           try self.readRealmTrust(.authority, name: domain) == guardedAuthority.pins,
                           try self.readRealmTrust(.profile, name: realmName) == verifiedUpdate.stateJson
                     else { return false }
@@ -1999,12 +1999,12 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                         // this link waited its turn. Adopt that verified
                         // snapshot instead of silently dropping the navigation.
                         logger.notice("🔗 [navigateCurrentTab] Profile advanced while waiting for an invite; re-verifying \(realmName)")
-                        guard let latest = try RealmProfileStore.currentRealm(realmName, preferences: realmPreferences)
+                        guard let latest = try AppProfileStore.currentRealm(realmName, preferences: realmPreferences)
                         else {
                             throw NSError(
                                 domain: "ActrDiscovery", code: 26,
                                 userInfo: [NSLocalizedDescriptionKey: NSLocalizedString(
-                                    "The Realm Profile changed while this link was waiting. Please try again.",
+                                    "The App Profile changed while this link was waiting. Please try again.",
                                     comment: "Actr realm profile advanced while waiting error")])
                         }
                         try validateProfile(latest.body)
@@ -2016,7 +2016,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                             throw NSError(
                                 domain: "ActrDiscovery", code: 26,
                                 userInfo: [NSLocalizedDescriptionKey: NSLocalizedString(
-                                    "The Realm Profile changed while this link was waiting. Please try again.",
+                                    "The App Profile changed while this link was waiting. Please try again.",
                                     comment: "Actr realm profile advanced while waiting error")])
                         }
                         admission = refreshedAdmission
@@ -2024,7 +2024,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                             throw NSError(
                                 domain: "ActrDiscovery", code: 26,
                                 userInfo: [NSLocalizedDescriptionKey: NSLocalizedString(
-                                    "The Realm Profile changed while this link was waiting. Please try again.",
+                                    "The App Profile changed while this link was waiting. Please try again.",
                                     comment: "Actr realm profile advanced while waiting error")])
                         }
                     }
@@ -2065,17 +2065,23 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 }
 
                 let previous = loadedRealmFronts[replacingTabId]
-                let available = RealmFrontSelection(front: accepted.frontSelectionKey, service: accepted.serviceSelectionKey)
+                let available = RealmFrontSelection(
+                    front: accepted.frontSelectionKey, service: accepted.serviceSelectionKey,
+                    applicationTemplateId: profile.applicationTemplateId
+                )
                 let installedBody = previous == nil ? savedInstalledProfile : nil
                 let installed = installedBody.flatMap { body in
-                    try? ActriumCore.acceptRealmProfileUpdate(
+                    try? ActriumCore.acceptAppProfileUpdate(
                         body: body, realmName: realmName, signingKeysJson: guardedAuthority.signedKeys,
                         previousStateJson: nil, authorityPinsJson: guardedAuthority.pins, installedProfileJson: nil
                     )
                 }
                 let installedSelection: RealmFrontSelection? = installed.flatMap { snapshot in
-                    guard snapshot.profile != nil else { return nil }
-                    return RealmFrontSelection(front: snapshot.frontSelectionKey, service: snapshot.serviceSelectionKey)
+                    guard let profile = snapshot.profile else { return nil }
+                    return RealmFrontSelection(
+                        front: snapshot.frontSelectionKey, service: snapshot.serviceSelectionKey,
+                        applicationTemplateId: profile.applicationTemplateId
+                    )
                 }
                 let front = profile.packages.first { $0.reference == profile.frontPackage }
                 let reloadLocalFront = localFrontApprovals[replacingTabId] != nil && front?.localPath != nil
@@ -2117,17 +2123,21 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 case .loadAvailable(let needsPreparation):
                     prepareService = needsPreparation
                 }
-                logger.notice("📄 [navigateCurrentTab] Realm Profile accepted: \(profile.displayName) (\(profile.realmName)), sequence=\(profile.sequence), package=\(profile.packageHref)")
+                logger.notice("📄 [navigateCurrentTab] App Profile accepted: \(profile.displayName) (\(profile.realmName)), sequence=\(profile.sequence), package=\(profile.packageHref)")
 
                 let publisher = try await realmPublisher(for: profile.packageType)
                 try Task.checkCancellation()
                 guard try profileIsCurrent() else { return }
+                guard let publisherIdentity = publisher.storageIdentity else {
+                    throw GuestLocalStorageError.InvalidPublisher(message: "Verified Publisher identity is missing.")
+                }
                 let publisherDomain = publisher.domain
                 if let front, let localPath = front.localPath {
-                    let selectedProfile = RealmProfileStore.AcceptedRealm(info: profile, signingKeyId: accepted.signingKeyId)
+                    let selectedProfile = AppProfileStore.AcceptedRealm(info: profile, signingKeyId: accepted.signingKeyId)
                     if let installedTabId = try await loadLocalRealmFront(
                         front, policy: localPath, accepted: selectedProfile, profileData: profileData,
-                        publisher: publisher, address: address.absoluteString, tabId: replacingTabId,
+                        publisher: publisher, publisherIdentity: publisherIdentity,
+                        address: address.absoluteString, tabId: replacingTabId,
                         isCurrent: { (try? profileIsCurrent()) == true }
                     ) {
                         loadedRealmFronts[installedTabId] = loadedFront
@@ -2149,7 +2159,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
 
                 let digest = profile.packageSha256.lowercased()
                 guard ActrPackageCache.isValidDigest(digest) else {
-                    throw CoreError.RealmProfileInvalid(message: "The Front package digest is invalid.")
+                    throw CoreError.AppProfileInvalid(message: "The Front package digest is invalid.")
                 }
                 let publisherKeys = publisher.fixedArchiveVerificationKeys
                 let cachedArchiveURL = ActrPackageCache.archiveURL(forDigest: digest)
@@ -2201,7 +2211,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                         )
                     }
                 )
-                logger.notice("🔐 [navigateCurrentTab] Package verified: digest matches the Realm Profile, manifest signature verified with \(publisherKeys.count) publisher key(s)")
+                logger.notice("🔐 [navigateCurrentTab] Package verified: digest matches the App Profile, manifest signature verified with \(publisherKeys.count) publisher key(s)")
 
                 let manifest = try readPackageManifest(
                     fromRoot: frontDirectory, requireSignature: true, additionalTrustedKeys: publisherKeys
@@ -2238,19 +2248,17 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 guard try profileIsCurrent(), let storageIndex = tabIndex() else { return }
                 let preparedStorage = try await RendererProcessPool.shared.prepareLocalStorage(
                     tabId: replacingTabId, reloadKey: tabs[storageIndex].reloadNonce,
-                    origin: manifest.storageOrigin(devDirectory: nil), publisherIdentity: publisher.storageIdentity,
+                    origin: manifest.storageOrigin(devDirectory: nil, applicationTemplateId: profile.applicationTemplateId),
+                    publisherIdentity: publisherIdentity,
                     manifest: manifest.capabilityManifestJSON, permissions: manifest.permissions
                 )
                 try Task.checkCancellation()
                 guard try profileIsCurrent() else { return }
-                try await RealmProfileStore.withPublisherKeys([
+                try await AppProfileStore.withPublisherKeys([
                     .init(publicKey: verified.trustedKey, domain: publisherDomain)
                 ], database: guestStorageDatabase) {
                     try Task.checkCancellation()
                     guard try profileIsCurrent() else { return }
-                    guard let publisherIdentity = publisher.storageIdentity else {
-                        throw GuestLocalStorageError.InvalidPublisher(message: "Verified Publisher identity is missing.")
-                    }
                     guard importACTRPackage(
                         from: cachedArchiveURL,
                         knownDigest: digest,
@@ -2258,12 +2266,13 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                         requireSignature: true,
                         additionalTrustedKeys: publisherKeys,
                         publisherStorageIdentity: publisherIdentity,
+                        storageApplicationTemplateId: profile.applicationTemplateId,
                         preparedLocalStorage: preparedStorage,
                         replacingTabId: replacingTabId,
                         realmAddress: address,
                         reportFailure: false
                     ) != nil else {
-                        throw CoreError.RealmProfileInvalid(message: "Could not load the verified Front")
+                        throw CoreError.AppProfileInvalid(message: "Could not load the verified Front")
                     }
                     CapabilityPermissionStore.shared.clearSessionGrants(tabId: replacingTabId)
                     if let binding = candidateBinding {
@@ -2317,7 +2326,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
         guard let body = String(data: data, encoding: .utf8) else {
             throw RealmServiceError(message: "The Publisher information is not valid text.")
         }
-        return try await RealmProfileStore.acceptPublisher(
+        return try await AppProfileStore.acceptPublisher(
             body: body, domain: domain, preferences: realmPreferences, database: guestStorageDatabase,
             fallbackPins: { try self.readRealmTrust(.publisher, name: domain) }
         )
@@ -2326,9 +2335,10 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
     private func loadLocalRealmFront(
         _ front: RealmPackageInfo,
         policy: LocalRealmFront,
-        accepted: RealmProfileStore.AcceptedRealm,
+        accepted: AppProfileStore.AcceptedRealm,
         profileData: Data,
         publisher: PublisherProfileInfo,
+        publisherIdentity: String,
         address: String,
         tabId: UUID,
         isCurrent: @MainActor () -> Bool
@@ -2355,7 +2365,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 guard isCurrent(), currentTabId == tabId else { throw CancellationError() }
                 let rebuild = policy.allowRebuild
                     ? "Refresh can load new builds signed by this key from the approved file."
-                    : "The archive must match the digest in the Realm Profile."
+                    : "The archive must match the digest in the App Profile."
                 let message = """
                     \(profile.realmName) requests the local Front \(front.href).
                     \(profile.packageType) · \(policy.signingKeyId)
@@ -2452,7 +2462,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                 Task { await binding.stop() }
             }
         }
-        let publisherKeys: [RealmProfileStore.KeyRequirement] = [
+        let publisherKeys: [AppProfileStore.KeyRequirement] = [
             .init(publicKey: trustedKey, domain: publisher.domain, localFront: policy)
         ]
         let previousBinding = RealmServiceBindings.shared.localFrontBinding(for: tabId)
@@ -2475,12 +2485,13 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
             }.value
         }
         guard let storageIndex = tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
+        let storageOrigin = manifest.storageOrigin(devDirectory: nil, applicationTemplateId: profile.applicationTemplateId)
         let preparedStorage = try await RendererProcessPool.shared.prepareLocalStorage(
             tabId: tabId, reloadKey: tabs[storageIndex].reloadNonce,
-            origin: manifest.storageOrigin(devDirectory: nil), publisherIdentity: publisher.storageIdentity,
+            origin: storageOrigin, publisherIdentity: publisherIdentity,
             manifest: capabilities, permissions: manifest.permissions
         )
-        try await RealmProfileStore.requirePublisherKeys(publisherKeys, database: guestStorageDatabase)
+        try await AppProfileStore.requirePublisherKeys(publisherKeys, database: guestStorageDatabase)
         guard isCurrent() else { return nil }
         do {
             // Verification is complete before the old lease is released. The
@@ -2498,7 +2509,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
             return nil
         }
         do {
-            let activated: UUID? = try await RealmProfileStore.withPublisherKeys(
+            let activated: UUID? = try await AppProfileStore.withPublisherKeys(
                 publisherKeys, database: guestStorageDatabase
             ) { () -> UUID? in
                 guard isCurrent(), let index = tabs.firstIndex(where: { $0.id == tabId }) else {
@@ -2512,8 +2523,8 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                     appId: "actrium.local-front/\(profile.realmName)/\(digest)",
                     groupId: tabs[index].groupId, unifiedScript: script, guestExtractedPath: root.path,
                     guestEntry: entry, capabilityManifestJSON: capabilities,
-                    localStorageOrigin: manifest.storageOrigin(devDirectory: nil),
-                    localStoragePublisherIdentity: publisher.storageIdentity, preparedLocalStorage: preparedStorage,
+                    localStorageOrigin: storageOrigin,
+                    localStoragePublisherIdentity: publisherIdentity, preparedLocalStorage: preparedStorage,
                     contractName: manifest.contractName,
                     contractVersion: manifest.contractVersion, permissions: manifest.permissions,
                     leftPanelDefaultVisible: manifest.leftPanelDefaultVisible,
@@ -2601,9 +2612,9 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
     }
 
     /// Apply the same signed digest, publisher and Service checks to cached and downloaded Fronts.
-    private static func verifyRealmFront(at url: URL, profile: RealmProfileInfo, publisherKeys: [Data]) throws -> VerifiedRealmFront {
+    private static func verifyRealmFront(at url: URL, profile: AppProfileInfo, publisherKeys: [Data]) throws -> VerifiedRealmFront {
         guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-            throw CoreError.RealmProfileInvalid(message: "The Front archive is unavailable.")
+            throw CoreError.AppProfileInvalid(message: "The Front archive is unavailable.")
         }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -2635,7 +2646,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
     }
 
     /// Small bounded fetch for discovery documents (authority descriptor,
-    /// Realm Profile, Publisher Profile): 2xx + HTTPS via `requireSuccess`,
+    /// App Profile, Publisher Profile): 2xx + HTTPS via `requireSuccess`,
     /// and a size cap so a hostile endpoint cannot exhaust memory.
     private static func fetchBoundedDocument(
         from url: URL,
@@ -2997,6 +3008,7 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
         requireSignature: Bool = true,
         additionalTrustedKeys: [Data] = [],
         publisherStorageIdentity: String? = nil,
+        storageApplicationTemplateId: String? = nil,
         preparedLocalStorage: PreparedLocalStorage? = nil,
         replacingTabId: UUID? = nil,
         realmAddress: URL? = nil,
@@ -3122,7 +3134,8 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
                     permissions: manifestInfo.permissions,
                     capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                     localStorageOrigin: manifestInfo.storageOrigin(
-                        devDirectory: isDirectory.boolValue ? resolvedURL : nil
+                        devDirectory: isDirectory.boolValue ? resolvedURL : nil,
+                        applicationTemplateId: storageApplicationTemplateId
                     ),
                     localStoragePublisherIdentity: publisherStorageIdentity,
                     preparedLocalStorage: preparedLocalStorage,

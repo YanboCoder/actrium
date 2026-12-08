@@ -374,12 +374,10 @@ Windows shell behavior for now. A future complete rule-list parser or shared
 privacy model may become Rust-owned, but WebView2 interception and menu routing
 stay platform-owned.
 
-`BrowserHomeDocumentPolicy.cs` owns the generated native `actro://home`
-document. It safely renders the local ActriumCore availability summary and leaves
-live status refresh to the existing `window.actriumHost.getCoreStatus` bridge.
-`MainForm.cs` only decides when to show the document. This stays Windows-owned:
-start-page HTML, WebView2 document rendering, and browser chrome state are shell
-UX, while Rust only provides stable core metadata through `ActriumCore.cs`.
+`BrowserHomeDocumentPolicy.cs` builds the Windows Start Page with favorites and
+recent visits. Like macOS, Windows opens the Start Page at `about:blank` with an
+empty address field when it has no session to restore or opens a new tab. The
+shell also accepts `actro://home` from older Windows sessions.
 
 `MainForm.cs` also checks WebView2 `NavigationStarting`. Toolbar and host bridge
 requests can normalize bare hosts into HTTPS, but page-initiated navigations must

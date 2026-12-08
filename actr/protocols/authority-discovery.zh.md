@@ -29,8 +29,8 @@ https://example.com/.well-known/actr
 
 版本 1 不定义 `/.well-known/actr` 下的额外 path component，任何规范都不得为这类子路径
 赋予含义。特定于某个 Realm 或某个 publisher 的信息不通过子路径发现：descriptor 可以携带
-第 4.4、4.5 节定义的签名成员，并由 `realms` relation（第 4.3 节）定位
-[Actr Realm Profile](realm-profile.zh.md) 定义的 Realm Profile。因此一个域名可以
+第 4.4、4.5 节定义的签名成员，并由 `apps` relation（第 4.3 节）定位
+[Actr App Profile](app-profile.zh.md) 定义的 App Profile。因此一个域名可以
 命名多个 Realm。需要独立控制 discovery document 的部署应使用不同的 Actr
 authority，通常是不同的 hostname。
 
@@ -128,8 +128,8 @@ request 时使用的 authority 一致。redirect 不改变此绑定关系。
 | `discovery` | Actr 启动后，按依赖、contract 和 capability 发现可用的 Actr instance。 |
 | `ice-config` | 按 [Actr ICE Configuration](ice-configuration.zh.md) 获取 ICE server 配置，并在授权后取得短期 TURN credential。 |
 | `contracts` | 获取公开的 Actr contract 和 interface description。 |
-| `realms` | 从存放位置获取以该域名命名的各 Realm 的签名 Realm Profile，见 [Actr Realm Profile](realm-profile.zh.md)。protocol 值为 `actr-realm-profile/1`。 |
-| `realm-management` | 接受该 authority 作为 Actr Facility Provider 所服务 Realm 的 Realm 管理请求（`POST`），见 [Actr Realm Profile](realm-profile.zh.md) 第 8 节。protocol 值为 `actr-realm-management/1`。 |
+| `apps` | 从存放位置获取以该域名命名的各 Realm 的签名 App Profile，见 [Actr App Profile](app-profile.zh.md)。protocol 值为 `actr-app-profile/1`。 |
+| `realm-management` | 接受该 authority 作为 Actr Facility Provider 所服务 Realm 的 Realm 管理请求（`POST`），见 [Actr App Profile](app-profile.zh.md) 第 8 节。protocol 值为 `actr-realm-management/1`。 |
 
 extension relation 值 **MUST** 是由扩展作者控制的 absolute URI，以避免与短 core
 relation name 冲突。
@@ -139,19 +139,19 @@ descriptor **MUST NOT** 包含 access token、password、长期 TURN credential�
 私有 TURN credential。
 
 descriptor 的 `signaling`、`ice-config` link 服务于 authority 自身，与以该域名命名的
-Realm 无关。客户端 **MUST** 只通过 Realm 已接受 Realm Profile 指定的 Actr Facility
-Provider 访问该 Realm；Realm Profile 取不到、无效或已退役时，**MUST NOT** 使用包括这些
+Realm 无关。客户端 **MUST** 只通过 Realm 已接受 App Profile 指定的 Actr Facility
+Provider 访问该 Realm；App Profile 取不到、无效或已退役时，**MUST NOT** 使用包括这些
 link 在内的任何其他 Actr Facility Provider。
 
-### 4.4 `realm_signing_keys`
+### 4.4 `app_signing_keys`
 
-`realm_signing_keys` 是可选 member。存在时，该域名即 Realm 名 `<realm_id>@<domain>` 中的
+`app_signing_keys` 是可选 member。存在时，该域名即 Realm 名 `<realm_id>@<domain>` 中的
 域名。
 
 该 member 公布 Realm 签名 key，即以该域名命名的所有 Realm 的长期信任根：
 
 ```json
-"realm_signing_keys": {
+"app_signing_keys": {
   "sequence": 3,
   "keys": [
     { "id": "rs-2026-1", "algorithm": "Ed25519", "public_key": "<base64>", "status": "active" },
@@ -168,7 +168,7 @@ link 在内的任何其他 Actr Facility Provider。
   同样），该 member 每次变更都递增。
 - `keys` 列出 Realm 签名 key，最多 8 项。每个 key 有 `id`、`algorithm`（版本 1 只定义 `Ed25519`）、
   base64 `public_key` 与 `status`。`id` 在该域名的全部历史中只对应一个公钥，**MUST NOT** 复用。
-  `active` key 用于签名；`retired` key 不再签名，但它此前所做的签名（如已有 Realm Profile 上的）
+  `active` key 用于签名；`retired` key 不再签名，但它此前所做的签名（如已有 App Profile 上的）
   仍然有效，且不得重新变回 `active`。由于签名不带可信时间，`retired` 不提供安全保证；吊销 key
   必须将其移除。从 `keys` 中移除某个 key 即吊销它：它签过的任何内容都不再被接受，因此域名所有者
   应移除可能泄露的 key，并重签受影响的 Profile。至少一个 key **MUST** 为 `active`。
@@ -207,9 +207,9 @@ link 在内的任何其他 Actr Facility Provider。
 1. **预发布。** 发布 `sequence` 加一的 member：`keys` 加入 `new`（`active`），`rotations` 加入由
    `old` 签名、`sequence` 为本次 `sequence` 的 `old` → `new` 项，member 仍由 `old` 签名。已固定
    `old` 的客户端据此接受 `new`。
-2. **切换。** 至少 24 小时后（客户端刷新间隔，见 [Actr Realm Profile](realm-profile.zh.md)
-   第 6 节），发布由 `new` 签名、`old` 改为 `retired` 的 member。此后 Realm Profile 与管理信封
-   只用 `new` 签名，并用 `new` 重签现有 Realm Profile。
+2. **切换。** 至少 24 小时后（客户端刷新间隔，见 [Actr App Profile](app-profile.zh.md)
+   第 6 节），发布由 `new` 签名、`old` 改为 `retired` 的 member。此后 App Profile 与管理信封
+   只用 `new` 签名，并用 `new` 重签现有 App Profile。
 3. **移除。** `old` 以 `retired` 继续列出至少 365 天，使长期离线的客户端仍能沿轮换链跟上；之后
    发布不再列出 `old` 及以它为 `from` 的轮换项的 member。超过这一期限才刷新的客户端按身份变化
    处理。
@@ -238,7 +238,7 @@ Publisher Profile 使用 snake_case member 名与 `"schema": "actr.publisher/v1"
   [Actr Package](actr-package.zh.md) 第 6.8 节。
 
 登记 publisher 的 Actr Facility Provider 使用 `register_publisher` 请求：采用
-[Actr Realm Profile](realm-profile.zh.md) 第 8 节的 Actr 管理信封，以 `publisher` member
+[Actr App Profile](app-profile.zh.md) 第 8 节的 Actr 管理信封，以 `publisher` member
 （规范化 Publisher ID）取代 `realm`，由 `active` 的 Publisher Profile 签名 key 签名，而不是
 在公开 descriptor 中放置 challenge。
 
@@ -254,7 +254,7 @@ Publisher Profile 使用 snake_case member 名与 `"schema": "actr.publisher/v1"
 
 ### 4.7 签名部分与未签名部分
 
-descriptor 整体仍是由 HTTPS 保护、未签名的公开文档。`realm_signing_keys` 与 `publisher`
+descriptor 整体仍是由 HTTPS 保护、未签名的公开文档。`app_signing_keys` 与 `publisher`
 只凭各自的签名验证；其中一个的有效签名不为任何其他 member 提供认证。第 6 节的文档大小
 上限适用于包含签名 member 在内的整个 descriptor。
 
@@ -295,7 +295,7 @@ Access-Control-Allow-Origin: *
 ## 7. 版本与兼容性
 
 兼容修订可以增加 optional member、新的 URI-valued extension relation 或澄清，而无需更改
-`version`。`realms` relation 以及 `realm_signing_keys`、`publisher`、`links` member 都属于这类新增：
+`version`。`apps` relation 以及 `app_signing_keys`、`publisher`、`links` member 都属于这类新增：
 未实现它们的客户端直接忽略。若修订改变现有 member 含义，或使原本有效的 descriptor 失效，则需要新的
 descriptor version。
 

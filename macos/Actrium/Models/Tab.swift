@@ -91,7 +91,7 @@ struct Tab: Identifiable {
     var title: String
     var url: URL?
     var appId: String?
-    /// The signed Realm Profile authorizing the installed runtime.
+    /// The signed App Profile authorizing the installed runtime.
     var realmProfileSigner: (realmName: String, keyId: String)?
     /// Per-tab Service actr endpoint supplied after Attach.
     var serviceCallUrl: String?

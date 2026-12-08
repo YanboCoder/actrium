@@ -36,7 +36,7 @@ Publisher Profile 作为 authority descriptor 的可选成员 `publisher` 发布
 GET https://<publisher>/.well-known/actr
 ```
 
-`publisher` 成员已在 Actr Authority Discovery §4.5 定义；按 authority-discovery 的规定，`/.well-known/actr` 之下不定义子路径，因此 Publisher 不另设 well-known 文件。同一份 descriptor 还可以承载 `realm_signing_keys`（若该域名下也有 Realm）与 `services`。
+`publisher` 成员已在 Actr Authority Discovery §4.5 定义；按 authority-discovery 的规定，`/.well-known/actr` 之下不定义子路径，因此 Publisher 不另设 well-known 文件。同一份 descriptor 还可以承载 `app_signing_keys`（若该域名下也有 Realm）与 `services`。
 
 bootstrap URL 由 Publisher 身份域名直接导出，必须使用标准 HTTPS 443。
 
@@ -75,7 +75,7 @@ offline root 是强烈推荐的 Publisher 运维方式，但是否要求硬件/�
 
 ## 3. 包从哪来
 
-Publisher 分别签署并分发各包。创建 Realm 时，从 Program Catalog、Marketplace、Publisher 或本地文件选择 Service 和 Front，将精确类型、下载地址和摘要写入 `packages`，由 Realm 签署 Profile。本机 Realm 在设备上保存选择。打开联网实例时使用其[签名 Realm Profile](../../../actr/protocols/realm-profile.zh.md#6-使用-realm)。
+Publisher 分别签署并分发各包。创建 Realm 时，从 Program Catalog、Marketplace、Publisher 或本地文件选择 Service 和 Front，将精确类型、下载地址和摘要写入 `packages`，由 Realm 签署 Profile。本机 Realm 在设备上保存选择。打开联网实例时使用其[签名 App Profile](../../../actr/protocols/app-profile.zh.md#6-使用-realm)。
 
 ## 4. Service 包与 Front 包
 
@@ -83,7 +83,7 @@ Publisher 分别签署并分发各包。创建 Realm 时，从 Program Catalog�
 
 每个 `actr-package/2` 包声明一个 Actr 类型和一个 Workload。Host 核对各包的 Workload Profile 是否符合所选角色和分发策略。见 [Actr Package](../../../actr/protocols/actr-package.zh.md)。
 
-- **Service 包。** `[workload]` 选择 Service 可执行文件。Realm Profile 解析的主包 `packages[primary_package]` 指向该归档。
+- **Service 包。** `[workload]` 选择 Service 可执行文件。App Profile 解析的主包 `packages[primary_package]` 指向该归档。
   Marketplace Service 使用 `actr.component/1`。
 - **Front 包。** `[workload]` 以 `keel.guest/1` 选择 Keel Guest。
   `[workload.keel]` 声明其运行时、能力清单和 Keel 契约。
@@ -256,7 +256,7 @@ Privacy Declaration 是静态 allowlist 和安装说明，不是运行时隐私�
 
 ### 8.1 检查顺序
 
-打开已有 Realm 时，客户端验证 Realm Profile，再获取并验证选定的 Front 归档。
+打开已有 Realm 时，客户端验证 App Profile，再获取并验证选定的 Front 归档。
 按签名的 Service 引用检查 Front 的 `dependencies.service`，在 Attach 时与通过身份验证的
 Service 核对 RPC 契约。部署 Service 或导入本地包时，验证所选归档及其兼容性。
 
@@ -371,8 +371,8 @@ v1 升级：
 3. 旧 Service 生成迁移快照；
 4. 显式交接 Workspace lease；
 5. 新 Service 导入并验证；
-6. 用户确认切换，随后以 `publish_profile` 发布主包引用指向新 Service 归档的 Realm Profile；
-7. 旧 Service 保留回滚窗口后归档；回滚即再发布一份指回旧包、`sequence` 更高的 Realm Profile。
+6. 用户确认切换，随后以 `publish_profile` 发布主包引用指向新 Service 归档的 App Profile；
+7. 旧 Service 保留回滚窗口后归档；回滚即再发布一份指回旧包、`sequence` 更高的 App Profile。
 
 这样避免 ActrId 中版本与实际 workload 不一致，也让失败回滚可解释。
 
@@ -410,6 +410,6 @@ cache/extracted/sha256/<digest>/...
 - 原子写入；
 - 未完成下载隔离；
 - 缓存元数据记录 Publisher key 与验证时间；
-- 保存已接受的 Realm Profile 及其固定的归档，供离线重新验证。
+- 保存已接受的 App Profile 及其固定的归档，供离线重新验证。
 - Publisher 离线时，本地实例按离线策略使用固定的 Service 和 Front 包运行。
 - Realm 凭据/撤销过期时按离线安全政策处理，不等同于 package 验证失败。

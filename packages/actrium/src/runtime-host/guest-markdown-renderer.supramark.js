@@ -21,7 +21,7 @@ const diagramEngines = new Set([
 ]);
 const containerRenderers = { weather: renderWeatherCard };
 
-// rc.4's native PlantUML entry point can access host files during preprocessing
+// The native PlantUML entry point can access host files during preprocessing
 // and image layout. Render plain declarations and relationships and leave the
 // full language as source until the adapter provides an isolated mode.
 const plantumlDeclaration = /^(?:participant|actr|boundary|control|entity|database|collections|queue|class|interface|component|abstract class|enum) (?:[\p{L}\p{N}_]+|"[\p{L}\p{N} _.-]+")(?: as [\p{L}\p{N}_]+)?$/u;

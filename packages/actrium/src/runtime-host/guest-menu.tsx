@@ -104,8 +104,8 @@ function SelectChevron({ color }: { color: string }) {
   );
 }
 
-export function createGuestMenuComponents(tabId: string, reloadKey: number, onError: (error: unknown) => void) {
-  const bridge = NativeModules.GuestMenu as NativeGuestMenu | undefined;
+export function createGuestMenuComponents(tabId: string, reloadKey: number, onError: (error: unknown) => void,
+  bridge: NativeGuestMenu | undefined = NativeModules.GuestMenu) {
   if (typeof bridge?.show !== 'function') return undefined;
   const show: ShowMenu = async ({ component, anchor, items, selectedValue }) => {
     const entries = guestMenuEntries(items);

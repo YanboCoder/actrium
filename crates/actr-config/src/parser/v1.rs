@@ -173,7 +173,7 @@ impl ParserV1 {
 
         if raw.deployment.removed_realm_secret.is_some() {
             return Err(ConfigError::InvalidConfig(
-                "`deployment.realm_secret` was removed; join the Realm with `actr realm join` \
+                "`deployment.realm_secret` was removed; join the Realm with `actr app join` \
                  and set `deployment.realm_client_key` to the key file it writes."
                     .to_string(),
             ));
@@ -1444,7 +1444,7 @@ realm = "other@example.com"
             &format!("{RUNTIME_BASE}realm_secret = \"rs_old\"\n"),
         )
         .unwrap_err();
-        assert!(err.to_string().contains("actr realm join"), "{err}");
+        assert!(err.to_string().contains("actr app join"), "{err}");
     }
 
     #[test]

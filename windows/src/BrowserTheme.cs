@@ -173,10 +173,7 @@ internal sealed class BrowserTheme
     {
         public const int ToolbarHeight = 44;
         public const int TabRowHeight = 32;
-        public const int SidebarMinWidth = 180;
-        public const int SidebarDefaultWidth = 240;
         public const int FindBarHeight = 40;
-        public const int CollapsedSegmentWidth = 88;
         public const int InputHeight = 28;
         public const int BorderThickness = 1;
 

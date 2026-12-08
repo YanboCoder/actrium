@@ -153,8 +153,8 @@ async fn open_admission_is_per_realm_and_issues_actr_credentials() {
     seed_realm(TEST_REALM, None).await;
     let other = "open-other@acme.com";
     seed_realm(other, None).await;
-    let open_policy = actr_protocol::realm_profile::RealmPolicy {
-        membership: actr_protocol::realm_profile::MembershipMode::Open,
+    let open_policy = actr_protocol::app_profile::RealmPolicy {
+        membership: actr_protocol::app_profile::MembershipMode::Open,
         ..Default::default()
     };
     platform::realm::Realm::set_unsigned_policy(TEST_REALM, open_policy)

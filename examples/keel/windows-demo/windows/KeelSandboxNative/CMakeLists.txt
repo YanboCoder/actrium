@@ -151,14 +151,13 @@ if(MSVC)
     message(STATUS "Wrote patched quickjs.h to ${CMAKE_CURRENT_BINARY_DIR}/quickjs.h")
 endif()
 
-# QuickJS vendor sources (C)
-# Note: libbf.c excluded on MSVC — requires __int128 (GCC/Clang only).
-# BigNum (BigInt/BigFloat) is disabled via omitting CONFIG_BIGNUM.
+# QuickJS vendor sources (C). libbf uses 32-bit limbs with MSVC.
 set(QUICKJS_SOURCES
     ${QUICKJS_MAIN_SRC}
     ${QUICKJS_DIR}/vendor/libregexp.c
     ${QUICKJS_DIR}/vendor/libunicode.c
     ${QUICKJS_DIR}/vendor/cutils.c
+    ${QUICKJS_DIR}/vendor/libbf.c
 )
 
 # QuickJS sandbox bridge sources (C++)
@@ -173,10 +172,10 @@ set(SANDBOX_SOURCES
     ${QUICKJS_DIR}/src/QuickJSSandboxJSI.cpp
 )
 
-# CONFIG_BIGNUM omitted on Windows (requires __int128 via libbf.c)
 # NOTE: JS_NAN_BOXING is NOT defined — on 64-bit it truncates pointers!
 set(QUICKJS_DEFINITIONS
     CONFIG_VERSION="2024-01-13"
+    CONFIG_BIGNUM
 )
 
 # Static library — unified name

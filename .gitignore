@@ -136,6 +136,6 @@ keel/docs/.vitepress/dist/
 benchmark-*.txt
 packages/*/benchmark-*.txt
 
-# Realm client keys written by `actr realm join` (private keys)
+# Realm client keys written by `actr app join` (private keys)
 realm-client.json
 *-realm-client.json

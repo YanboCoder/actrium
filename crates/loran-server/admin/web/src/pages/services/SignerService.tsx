@@ -98,7 +98,7 @@ export function SignerService() {
         <ul className="mt-4 list-disc space-y-2 border-t border-gray-100 pl-4 pt-4 text-xs text-gray-500">
           <li>
             <strong className="text-gray-600">Public keys and rotation.</strong> Issuer makes verification keys
-            available through the local key cache. The signed Realm Profile can list <code>next</code>,
+            available through the local key cache. The signed App Profile can list <code>next</code>,
             <code className="ml-1">current</code> and <code>retired</code> issuer keys. Only the current key signs
             new Actr credentials. A retired key can still verify previously issued credentials during the
             rotation overlap.

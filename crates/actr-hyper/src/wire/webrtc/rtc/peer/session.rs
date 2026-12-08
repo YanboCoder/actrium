@@ -30,7 +30,9 @@ use webrtc::media_stream::track_remote::TrackRemote;
 
 use actr_protocol::ActrId;
 
+use super::authentication::{ActrChannelCredentials, RtcAuthentication};
 use crate::inbound::MediaFrameRegistry;
+use crate::transport::{SecureCell, SecureChannelState};
 use crate::wire::webrtc::rtc::inbound::InboundRouter;
 use crate::wire::webrtc::rtc::media::TrackMeta;
 use crate::wire::webrtc::rtc::status::LaneKind;
@@ -318,19 +320,65 @@ pub(crate) struct LanePlumbing {
 #[derive(Clone)]
 pub(crate) struct InboundGenerationGate {
     admitted: watch::Sender<Option<u64>>,
+    security: Arc<std::sync::Mutex<HashMap<u64, SecureCell>>>,
 }
 
 impl InboundGenerationGate {
     pub(crate) fn new() -> Self {
         let (admitted, _) = watch::channel(None);
-        Self { admitted }
+        Self {
+            admitted,
+            security: Arc::new(std::sync::Mutex::new(HashMap::new())),
+        }
     }
 
     #[cfg(test)]
     pub(crate) fn with_generation(generation: u64) -> Self {
         let gate = Self::new();
         gate.set(Some(generation));
+        gate.verify_for_test(generation);
         gate
+    }
+
+    pub(crate) fn register_security(&self, generation: u64) {
+        self.security
+            .lock()
+            .expect("RTC generation security lock")
+            .entry(generation)
+            .or_insert_with(|| SecureCell::new(SecureChannelState::New));
+    }
+
+    pub(crate) fn retire_security(&self, generation: u64) {
+        if let Some(cell) = self
+            .security
+            .lock()
+            .expect("RTC generation security lock")
+            .remove(&generation)
+        {
+            cell.drive_terminal(SecureChannelState::Closed);
+        }
+    }
+
+    pub(crate) fn security(&self, generation: u64) -> SecureCell {
+        self.security
+            .lock()
+            .expect("RTC generation security lock")
+            .get(&generation)
+            .cloned()
+            .unwrap_or_else(|| SecureCell::new(SecureChannelState::New))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn verify_for_test(&self, generation: u64) {
+        self.security
+            .lock()
+            .expect("RTC generation security lock")
+            .insert(
+                generation,
+                SecureCell::new_verified(crate::transport::secure_channel::test_context(
+                    generation,
+                )),
+            );
     }
 
     pub(crate) fn set(&self, generation: Option<u64>) {
@@ -485,6 +533,96 @@ async fn await_inbound_admission(
 /// is discarded once the replacement generation wins the gate.
 const INBOUND_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
+async fn await_verified_ingress(
+    secure: &SecureCell,
+    lane: LaneKind,
+    cancellation: &CancellationToken,
+) -> Option<Arc<crate::transport::VerifiedPeerContext>> {
+    if let Some(peer) = secure.verified_peer() {
+        return Some(peer);
+    }
+    if lane == LaneKind::RpcReliable || secure.state() != SecureChannelState::Handshaking {
+        return None;
+    }
+
+    // SCTP orders the final proof and payloads within a lane. A payload on
+    // another lane can reach its pump before the proof reaches the RPC pump.
+    // Retain only that pump's current frame until the same channel verifies.
+    crate::timer::timeout(
+        crate::timer::ids::WEBRTC_ACTR_AUTHENTICATION,
+        INBOUND_ADMISSION_WAIT,
+        async {
+            loop {
+                let epoch = secure.epoch();
+                if let Some(peer) = secure.verified_peer() {
+                    return Some(peer);
+                }
+                if secure.state() != SecureChannelState::Handshaking {
+                    return None;
+                }
+                tokio::select! {
+                    _ = cancellation.cancelled() => return None,
+                    _ = secure.wait_after(epoch) => {}
+                }
+            }
+        },
+    )
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tokio::test]
+async fn rpc_ingress_requires_a_live_verified_actr_channel() {
+    let secure = SecureCell::new(SecureChannelState::Handshaking);
+    let cancellation = CancellationToken::new();
+    let rpc_ingress = || await_verified_ingress(&secure, LaneKind::RpcReliable, &cancellation);
+    assert!(rpc_ingress().await.is_none());
+
+    let peer = crate::transport::secure_channel::test_context(1);
+    assert!(secure.publish_verified(SecureChannelState::Handshaking, peer.clone()));
+    assert_eq!(rpc_ingress().await.as_deref(), Some(&peer));
+
+    secure.drive_terminal(SecureChannelState::Closed);
+    assert!(rpc_ingress().await.is_none());
+}
+
+#[tokio::test]
+async fn stream_ingress_waits_for_verification_on_the_rpc_lane() {
+    let secure = SecureCell::new(SecureChannelState::Handshaking);
+    let cancellation = CancellationToken::new();
+    assert!(
+        await_verified_ingress(&secure, LaneKind::RpcReliable, &cancellation)
+            .await
+            .is_none()
+    );
+    let ingress = await_verified_ingress(&secure, LaneKind::StreamReliable, &cancellation);
+    tokio::pin!(ingress);
+    assert!(futures_util::poll!(ingress.as_mut()).is_pending());
+
+    let verified = crate::transport::secure_channel::test_context(1);
+    assert!(secure.publish_verified(SecureChannelState::Handshaking, verified.clone()));
+    assert_eq!(ingress.await.as_deref(), Some(&verified));
+}
+
+fn channel_rotation_delay(expires_at: u64, now: u64) -> std::time::Duration {
+    let remaining = expires_at.saturating_sub(now);
+    let margin = (remaining / 2).min(60);
+    std::time::Duration::from_secs(remaining.saturating_sub(margin))
+}
+
+#[test]
+fn channel_rotation_preserves_time_for_reauthentication() {
+    assert_eq!(channel_rotation_delay(1300, 1000).as_secs(), 240);
+    assert_eq!(channel_rotation_delay(112, 100).as_secs(), 6);
+    assert_eq!(channel_rotation_delay(100, 100).as_secs(), 0);
+}
+
+/// Budget for the Actr proof exchange once its lane is open. Over TURN the
+/// ICE/DTLS/SCTP stages routinely take most of the initial connection attempt,
+/// so this starts at `OnOpen` rather than at the pump spawn.
+const ACTR_AUTHENTICATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Poll a data channel as its single `poll()` consumer (RFC §"DataChannel
 /// model": "There MUST be only one `DataChannel::poll()` consumer per
 /// DataChannel"), covering every `DataChannelEvent`:
@@ -502,12 +640,13 @@ const INBOUND_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_se
 /// controller as `LaneEvent`s and payloads to the inbound router. This is a
 /// plain async fn (not a spawn wrapper) so the owning session registers it in
 /// its `JoinSet` and cancels it on close.
-pub(crate) async fn lane_pump(
+pub(super) async fn lane_pump(
     generation: u64,
     lane: LaneKind,
     channel: Arc<dyn LaneDataChannel>,
     plumbing: LanePlumbing,
     cancellation: CancellationToken,
+    authentication: Option<RtcAuthentication>,
 ) {
     let LanePlumbing {
         peer_id,
@@ -534,27 +673,125 @@ pub(crate) async fn lane_pump(
     let mut admission_deadline = None;
     let mut message_admissions = InboundAdmissionCache::new(reassembly_limits.max_messages);
 
-    while let Some(event) = channel.poll().await {
+    let secure = inbound_generation.security(generation);
+    let mut authentication = authentication;
+    // Set when the lane opens: the proof cannot start before then, so budgeting
+    // it from the pump spawn would charge the ICE/DTLS/SCTP stages against it.
+    let mut security_deadline = None;
+    loop {
+        let event = if let Some(deadline) = security_deadline {
+            match crate::timer::timeout_at(
+                crate::timer::ids::WEBRTC_ACTR_AUTHENTICATION,
+                deadline,
+                channel.poll(),
+            )
+            .await
+            {
+                Ok(event) => event,
+                Err(_) => {
+                    // An expired rotation deadline is routine; a proof that never
+                    // completed is not, and used to exit here without a trace.
+                    if secure.verified_peer().is_some() {
+                        tracing::debug!(
+                            peer = %peer_id.to_string_repr(),
+                            generation,
+                            ?lane,
+                            "RTC lane rotation deadline elapsed; closing the lane"
+                        );
+                    } else {
+                        tracing::warn!(
+                            peer = %peer_id.to_string_repr(),
+                            generation,
+                            ?lane,
+                            "RTC Actr authentication deadline elapsed; closing the lane"
+                        );
+                    }
+                    break;
+                }
+            }
+        } else {
+            channel.poll().await
+        };
+        let Some(event) = event else {
+            break;
+        };
         match event {
             E::OnOpen => {
+                if authentication.is_some() {
+                    security_deadline = Some(Instant::now() + ACTR_AUTHENTICATION_TIMEOUT);
+                }
+                if let (Some(auth), Some(deadline)) = (authentication.as_mut(), security_deadline) {
+                    let start = crate::timer::timeout_at(
+                        crate::timer::ids::WEBRTC_ACTR_AUTHENTICATION,
+                        deadline,
+                        auth.start(&channel, &secure),
+                    )
+                    .await;
+                    if !matches!(start, Ok(Ok(()))) {
+                        tracing::warn!(?start, "WebRTC Actr authentication failed to start");
+                        break;
+                    }
+                }
                 tracing::debug!(
                     peer = %peer_id.to_string_repr(),
                     generation,
                     ?lane,
                     "RTC data-channel lane opened"
                 );
-                if lane_tx
-                    .send(LaneEvent::Opened { generation, lane })
-                    .await
-                    .is_err()
-                {
-                    return;
+                // An authenticated lane is not ready until its proof completes.
+                // In particular, a replacement must not retire the old generation
+                // merely because its DataChannel opened.
+                if authentication.is_none() || secure.verified_peer().is_some() {
+                    if lane_tx
+                        .send(LaneEvent::Opened { generation, lane })
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
                 }
             }
             E::OnMessage(message) => {
                 // Strip the 8-byte fragment header (wire-compatible with 0.14)
                 // and reassemble multi-fragment messages before dispatch.
                 let raw = message.data.freeze();
+                if let Some(record) = raw.strip_prefix(actr_relay_security::RTC_AUTH_FRAME_PREFIX) {
+                    if let (Some(auth), Some(deadline)) =
+                        (authentication.as_mut(), security_deadline)
+                    {
+                        let receive = crate::timer::timeout_at(
+                            crate::timer::ids::WEBRTC_ACTR_AUTHENTICATION,
+                            deadline,
+                            auth.receive(record, &channel, &secure),
+                        )
+                        .await;
+                        if !matches!(receive, Ok(Ok(()))) {
+                            tracing::warn!(?receive, "WebRTC Actr authentication failed");
+                            break;
+                        }
+                        if let Some(context) = secure.verified_peer() {
+                            security_deadline = Some(
+                                Instant::now()
+                                    + channel_rotation_delay(
+                                        context.peer_credential_expires_at_epoch_secs,
+                                        crate::wire::relay::now_secs(),
+                                    ),
+                            );
+                            if lane_tx
+                                .send(LaneEvent::Opened { generation, lane })
+                                .await
+                                .is_err()
+                            {
+                                return;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                let Some(peer_context) = await_verified_ingress(&secure, lane, &cancellation).await
+                else {
+                    continue;
+                };
                 let (msg_id, frag_index, total_frags, payload) = match decode_fragment_header(raw) {
                     Ok(fragment) => fragment,
                     Err(e) => {
@@ -601,12 +838,16 @@ pub(crate) async fn lane_pump(
 
                 match admitted {
                     InboundAdmission::Admitted => {
+                        if !secure.is_io_sendable() {
+                            continue;
+                        }
                         if total_frags == 1 {
                             if !inbound.route(InboundMessage {
                                 peer: peer_id.clone(),
                                 generation,
                                 lane,
                                 payload,
+                                peer_context: Some(peer_context),
                             }) {
                                 tracing::warn!(
                                     peer = %peer_id.to_string_repr(),
@@ -632,6 +873,7 @@ pub(crate) async fn lane_pump(
                                         generation,
                                         lane,
                                         payload: complete,
+                                        peer_context: Some(peer_context),
                                     }) {
                                         tracing::warn!(
                                             peer = %peer_id.to_string_repr(),
@@ -696,12 +938,16 @@ pub(crate) async fn lane_pump(
                     ?lane,
                     "RTC data-channel lane closed"
                 );
-                let _ = lane_tx.send(LaneEvent::Closed { generation, lane }).await;
-                return;
+                break;
             }
             _ => {}
         }
     }
+    if authentication.is_some() {
+        secure.drive_terminal(SecureChannelState::Closed);
+        let _ = channel.close().await;
+    }
+    let _ = lane_tx.send(LaneEvent::Closed { generation, lane }).await;
 }
 
 /// Owns the physical resources of one PC generation.
@@ -788,15 +1034,27 @@ impl PeerConnectionSession {
         lane: LaneKind,
         channel: Arc<dyn LaneDataChannel>,
         plumbing: LanePlumbing,
+        identity: Option<ActrChannelCredentials>,
     ) -> LaneHandle {
         let handle = LaneHandle::new(self.generation, lane, channel.clone(), self.cancellation());
         // Spawn the pump as a session-owned task (cancelled on close).
+        let authentication = identity
+            .filter(|_| lane == LaneKind::RpcReliable)
+            .map(|identity| {
+                RtcAuthentication::new(
+                    identity,
+                    self.ops.clone(),
+                    plumbing.peer_id.clone(),
+                    self.generation,
+                )
+            });
         self.tasks.spawn(lane_pump(
             self.generation,
             lane,
             channel.clone(),
             plumbing,
             self.cancellation(),
+            authentication,
         ));
         self.channels.insert(lane, channel);
         handle
@@ -808,9 +1066,10 @@ impl PeerConnectionSession {
         resource_id: SessionResourceId,
         lane: LaneKind,
         plumbing: LanePlumbing,
+        identity: Option<ActrChannelCredentials>,
     ) -> Option<LaneHandle> {
         let channel = self.resources.take_data_channel(resource_id)?;
-        Some(self.register_channel(lane, channel, plumbing))
+        Some(self.register_channel(lane, channel, plumbing, identity))
     }
 
     pub(crate) fn has_data_channel_resource(&self, resource_id: SessionResourceId) -> bool {
@@ -828,7 +1087,7 @@ impl PeerConnectionSession {
             .ops
             .create_data_channel(lane.wire_label(), super::lane::lane_config(lane))
             .await?;
-        Ok(self.register_channel(lane, channel, plumbing))
+        Ok(self.register_channel(lane, channel, plumbing, None))
     }
 
     /// Register a pump task owned by this session. Registered tasks are aborted
@@ -852,6 +1111,7 @@ impl PeerConnectionSession {
         meta: TrackMeta,
         peer_id: &ActrId,
         media_registry: Option<Arc<MediaFrameRegistry>>,
+        secure: SecureCell,
     ) -> String {
         let track_id = meta.track_id.clone();
         self.tasks
@@ -861,6 +1121,7 @@ impl PeerConnectionSession {
                 track.clone(),
                 meta,
                 media_registry,
+                secure,
             ));
         self.tracks.insert(track_id.clone(), track);
         track_id
@@ -873,6 +1134,7 @@ impl PeerConnectionSession {
         meta: TrackMeta,
         peer_id: &ActrId,
         media_registry: Option<Arc<MediaFrameRegistry>>,
+        secure: SecureCell,
     ) -> Option<String> {
         if self.tracks.contains_key(&meta.track_id)
             || !self.resources.contains_remote_track(resource_id)
@@ -880,7 +1142,7 @@ impl PeerConnectionSession {
             return None;
         }
         let track = self.resources.take_remote_track(resource_id)?;
-        Some(self.register_track_with_meta(track, meta, peer_id, media_registry))
+        Some(self.register_track_with_meta(track, meta, peer_id, media_registry, secure))
     }
 
     /// Register a remote track, resolving its metadata inline (tests).
@@ -892,7 +1154,15 @@ impl PeerConnectionSession {
         media_registry: Option<Arc<MediaFrameRegistry>>,
     ) -> String {
         let meta = TrackMeta::resolve(&track).await;
-        self.register_track_with_meta(track, meta, peer_id, media_registry)
+        self.register_track_with_meta(
+            track,
+            meta,
+            peer_id,
+            media_registry,
+            SecureCell::new_verified(crate::transport::secure_channel::test_context(
+                self.generation,
+            )),
+        )
     }
 
     /// Register a local (outbound) track after a successful `add_track`

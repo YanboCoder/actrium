@@ -2,7 +2,7 @@
 
 App package verification is optional. The standard Loran installation does
 not include actr. To enable **Verify package archives**, install an actr CLI
-that supports `actr realm check-selection` on the AFP server. Put the binary
+that supports `actr app check-selection` on the AFP server. Put the binary
 on the Loran service's PATH or set `LORAN_ADMIN_ACTR_BIN` to its absolute
 path, then restart the service. Check the service's environment, which can
 differ from your interactive shell.
@@ -18,10 +18,13 @@ signed again with the same key, select **Allow rebuilds signed by this key**.
 The signed Profile carries the selection, including the path. The client
 requests permission and checks the archive before opening it.
 
-## Application Templates
+## Application Publisher
 
-Create a template from the form or paste a JSON object with `id`, `name` and
-`selection`. The selection has the same `primary_package`, `front_package` and
+Use **Applications** to manage instances and **Application Templates** to
+manage reusable package configurations. Loran assigns IDs when creating an
+application or a template. Create a template from the form or paste a JSON
+object with `name` and `selection`. The selection has the same
+`primary_package`, `front_package` and
 `packages` fields used in Create app. Choose a template in Create app to fill
 in its package references. Search published Service or Front packages by their
 type, including the publisher, name and version.
