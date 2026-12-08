@@ -39,6 +39,8 @@ export interface ScrollViewProps {
   scrollRequest?: ScrollRequest;
   scrollToEndOnLayout?: boolean;
   initialScrollPosition?: 'start' | 'end';
+  /** Starting native offset; when present it takes priority over initialScrollPosition. */
+  contentOffset?: { x: number; y: number };
   onInitialScrollComplete?: (offset: { x: number; y: number }) => void;
   keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
   keyboardDismissMode?: 'none' | 'on-drag' | 'interactive';
@@ -68,6 +70,7 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
       scrollRequest,
       scrollToEndOnLayout,
       initialScrollPosition,
+      contentOffset,
       onInitialScrollComplete,
       keyboardShouldPersistTaps,
       keyboardDismissMode,
@@ -82,7 +85,22 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
     },
     ref
   ) => {
-    const initial = useInitialScroll(initialScrollPosition, horizontal, onInitialScrollComplete);
+    const [initialContentOffset] = React.useState(() => {
+      if (
+        !contentOffset ||
+        !Number.isFinite(contentOffset.x) ||
+        !Number.isFinite(contentOffset.y)
+      ) {
+        return undefined;
+      }
+      return { x: contentOffset.x, y: contentOffset.y };
+    });
+    const initial = useInitialScroll(
+      initialContentOffset ? undefined : initialScrollPosition,
+      horizontal,
+      onInitialScrollComplete,
+      initialContentOffset
+    );
     const nativeRef = React.useRef<NativeScrollView>(null);
     const attachNativeRef = React.useCallback(
       (view: NativeScrollView | null) => {
@@ -94,7 +112,11 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
     );
     useScrollRequest(nativeRef, scrollRequest, initial.hidden, horizontal);
     const followLayout = scrollToEndOnLayout === true && !initial.hidden;
-    const scheduleLayoutScroll = useScrollToEndOnLayout(nativeRef, followLayout);
+    const scheduleLayoutScroll = useScrollToEndOnLayout(
+      nativeRef,
+      followLayout,
+      initialContentOffset !== undefined
+    );
     // Convert event format
     const handleScroll = onScroll
       ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -178,7 +200,7 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
         ref={attachNativeRef}
         style={initial.hidden ? [style, { opacity: 0 }] : style}
         contentContainerStyle={contentContainerStyle}
-        contentOffset={initial.offset}
+        contentOffset={initialContentOffset ?? initial.offset}
         pointerEvents={initial.hidden ? 'none' : undefined}
         horizontal={horizontal}
         showsVerticalScrollIndicator={showsVerticalScrollIndicator}
@@ -229,9 +251,16 @@ function useScrollRequest(
   }, [horizontal, initializing, nativeRef, request]);
 }
 
-function useScrollToEndOnLayout(view: React.RefObject<NativeScrollView | null>, enabled: boolean) {
+function useScrollToEndOnLayout(
+  view: React.RefObject<NativeScrollView | null>,
+  enabled: boolean,
+  preserveInitialOffset: boolean
+) {
   const active = React.useRef(enabled);
   const frame = React.useRef<number | undefined>(undefined);
+  // Layout and content-size events share one frame. Skip that first frame for
+  // a restored offset without disabling follow behavior for later content.
+  const skipInitial = React.useRef(preserveInitialOffset);
   React.useLayoutEffect(() => {
     active.current = enabled;
     return () => {
@@ -245,7 +274,12 @@ function useScrollToEndOnLayout(view: React.RefObject<NativeScrollView | null>, 
     if (!active.current || frame.current !== undefined) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = undefined;
-      if (active.current) view.current?.scrollToEnd({ animated: false });
+      if (!active.current) return;
+      if (skipInitial.current) {
+        skipInitial.current = false;
+        return;
+      }
+      view.current?.scrollToEnd({ animated: false });
     });
   }, [view]);
 }

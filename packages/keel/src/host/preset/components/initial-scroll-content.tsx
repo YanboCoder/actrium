@@ -87,7 +87,8 @@ function useInitialOffset(layout: InitialLayout, horizontal: boolean) {
 export function useInitialScroll(
   position: 'start' | 'end' | undefined,
   horizontal: boolean,
-  onComplete?: (offset: Offset) => void
+  onComplete?: (offset: Offset) => void,
+  restoredOffset?: Offset
 ) {
   const [end] = React.useState(position === 'end');
   const layout = React.useRef<InitialLayout>({ pending: end, waiting: 0 }).current;
@@ -108,8 +109,9 @@ export function useInitialScroll(
   }, [layout, schedule]);
 
   React.useLayoutEffect(() => {
-    if (offset) completed.current?.(offset);
-  }, [offset]);
+    const initialOffset = offset ?? restoredOffset;
+    if (initialOffset) completed.current?.(initialOffset);
+  }, [offset, restoredOffset]);
 
   return {
     hidden: end && offset === undefined,

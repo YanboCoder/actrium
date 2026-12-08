@@ -16,7 +16,7 @@ enum RealmProfileStore {
     private static let realmKeyPrefix = "actr.acceptedRealmProfile."
 
     struct AcceptedRealm {
-        let info: RealmProfileInfo
+        let info: AppProfileInfo
         let signingKeyId: String
     }
 
@@ -87,7 +87,7 @@ enum RealmProfileStore {
         // Authority discovery can advance in another Tab while this Profile is being fetched.
         let authority = authorityState(realmName, preferences: preferences)
         let currentKeys = authority?["signingKeys"] as? String ?? signingKeysJSON
-        let acceptance = try ActriumCore.acceptRealmProfileSuccessor(
+        let acceptance = try ActriumCore.acceptAppProfileSuccessor(
             body: body, realmName: realmName, signingKeysJson: currentKeys, previousDocuments: documents
         )
         let pins = try packageDigestPins(cached: cached, documents: documents, acceptance: acceptance)
@@ -126,7 +126,7 @@ enum RealmProfileStore {
         _ realmName: String, saved: [String: Any], signingKeysJSON: String
     ) throws -> (body: Data, accepted: AcceptedRealm)? {
         let documents = try cachedDocuments(saved)
-        guard let recovered = try ActriumCore.recoverRealmProfileBaseline(
+        guard let recovered = try ActriumCore.recoverAppProfileBaseline(
             realmName: realmName, signingKeysJson: signingKeysJSON, previousDocuments: documents
         ) else { return nil }
         _ = try packageDigestPins(cached: saved, documents: documents, acceptance: recovered)
@@ -144,7 +144,7 @@ enum RealmProfileStore {
             let realmName = String(key.dropFirst(realmKeyPrefix.count))
             do {
                 let documents = try cachedDocuments(saved)
-                guard let recovered = try ActriumCore.recoverRealmProfileBaseline(
+                guard let recovered = try ActriumCore.recoverAppProfileBaseline(
                     realmName: realmName, signingKeysJson: keys, previousDocuments: documents
                 ) else {
                     preferences.removeObject(forKey: key)
@@ -163,7 +163,7 @@ enum RealmProfileStore {
 
     /// Only read package selections from Profiles already verified by the core.
     private static func packageDigestPins(
-        cached: [String: Any]?, documents: [String], acceptance: RealmProfileAcceptance
+        cached: [String: Any]?, documents: [String], acceptance: AppProfileAcceptance
     ) throws -> PackageDigestPins {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -175,7 +175,7 @@ enum RealmProfileStore {
         var pins: PackageDigestPins = [:]
         if let stored = cached?["packageDigestPins"] {
             guard let stored = stored as? PackageDigestPins else {
-                throw CoreError.RealmProfileInvalid(message: "The cached Realm package digests could not be read.")
+                throw CoreError.AppProfileInvalid(message: "The cached Realm package digests could not be read.")
             }
             pins = stored.filter { trustedSigners.contains($0.key) }
         } else {
@@ -200,7 +200,7 @@ enum RealmProfileStore {
             guard package.localPath?.allowRebuild != true, let digest = package.sha256 else { continue }
             for previous in pins.values {
                 if let pinned = previous[package.type], pinned != digest {
-                    throw CoreError.RealmProfileInvalid(
+                    throw CoreError.AppProfileInvalid(
                         message: "The fixed digest for \(package.type) changed."
                     )
                 }
@@ -210,7 +210,7 @@ enum RealmProfileStore {
     }
 
     private static func save(
-        _ acceptance: RealmProfileAcceptance, signingKeysJSON: String, pins: PackageDigestPins, key: String,
+        _ acceptance: AppProfileAcceptance, signingKeysJSON: String, pins: PackageDigestPins, key: String,
         fallback: Bool, preferences: UserDefaults
     ) {
         var saved: [String: Any] = [
@@ -228,7 +228,7 @@ enum RealmProfileStore {
     private static func cachedDocuments(_ saved: [String: Any]) throws -> [String] {
         if let documents = saved["documents"] as? [String] { return documents }
         if let legacy = saved["body"] as? String { return [legacy] }
-        throw CoreError.RealmProfileInvalid(message: "The accepted Realm Profile could not be read.")
+        throw CoreError.AppProfileInvalid(message: "The accepted Realm Profile could not be read.")
     }
 
     static func isCurrent(_ accepted: AcceptedRealm, preferences: UserDefaults) -> Bool {

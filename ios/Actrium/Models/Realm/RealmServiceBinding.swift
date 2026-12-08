@@ -513,7 +513,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
         let stunURLs: [String]
         let turnURLs: [String]
 
-        init(profile: RealmProfileInfo, verifiedProfileBody: Data) throws {
+        init(profile: AppProfileInfo, verifiedProfileBody: Data) throws {
             let provider = try JSONDecoder().decode(ProfileDocument.self, from: verifiedProfileBody).provider
             guard let signaling = provider.signaling.sorted(by: { $0.priority < $1.priority }).first,
                   URL(string: signaling.url)?.scheme?.lowercased() == "wss" else {
@@ -563,7 +563,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     private let directory = FileManager.default.temporaryDirectory
         .appendingPathComponent("actrium-front-" + UUID().uuidString, isDirectory: true)
     nonisolated let connection: Connection
-    private let profile: RealmProfileInfo
+    private let profile: AppProfileInfo
     private let front: Data
     private let metadata: ActriumSessionMetadata
     private let frontType: String
@@ -599,7 +599,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     /// the browser creates bindings on the main actor.
     @MainActor
     init(
-        profile: RealmProfileInfo,
+        profile: AppProfileInfo,
         verifiedProfileBody: Data,
         front: Data,
         metadata: ActriumSessionMetadata,
@@ -638,7 +638,7 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     @MainActor
     private init(
         connection: Connection,
-        profile: RealmProfileInfo,
+        profile: AppProfileInfo,
         front: Data,
         metadata: ActriumSessionMetadata,
         frontType: String,
@@ -1249,8 +1249,8 @@ actor RealmServiceBinding: RealmServiceReplyStreaming {
     /// consistent, so reuse the verified Front declarations.
     private var serviceConfiguration: ActriumServiceConfig {
         ActriumServiceConfig(
-            serviceActorId: "",
-            allowedFrontActorTypes: [frontType],
+            serviceActrId: "",
+            allowedFrontActrTypes: [frontType],
             program: metadata.program,
             packageDigest: metadata.packageDigest,
             guestDigest: metadata.guestDigest,

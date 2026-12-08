@@ -1,6 +1,6 @@
 //! Integration tests for `actr init -l rust --template echo`
 //!
-//! These tests verify scaffold generation only (fast).
+//! These tests verify scaffold and code generation, with explicit compilation checks.
 //! For end-to-end tests with real service communication, see `e2e_rust_echo.rs`.
 //!
 //! Run with: `cargo test --test rust_echo`
@@ -22,6 +22,11 @@ fn run_actr(args: &[&str], cwd: &std::path::Path) -> Output {
         .current_dir(cwd)
         .output()
         .expect("failed to run actr binary")
+}
+
+fn generate_rust(project_dir: &std::path::Path) -> Output {
+    // Compile explicitly after redirecting the generated manifest to the local workspace.
+    run_actr(&["gen", "-l", "rust", "--skip-validation"], project_dir)
 }
 
 fn workspace_root() -> PathBuf {
@@ -518,50 +523,12 @@ fn set_manifest_exports(dir: &std::path::Path, exports: &[&str]) {
 }
 
 #[test]
-fn rust_gen_mixed_case_dotted_packages_compile() {
-    let tmp = TempDir::new().unwrap();
-    let dir = init_rust_empty_service(tmp.path(), "mixed-case-packages");
-    std::fs::write(
-        dir.join("protos/local/local.proto"),
-        r#"syntax = "proto3";
-package demo.api;
-import "local/types.proto";
-message Request { DemoAPI.MixedCase.Payload payload = 1; }
-service EchoService {
-  rpc Echo(Request) returns (DemoAPI.MixedCase.Payload);
-}
-"#,
-    )
-    .unwrap();
-    std::fs::write(
-        dir.join("protos/local/types.proto"),
-        r#"syntax = "proto3";
-package DemoAPI.MixedCase;
-message Payload {}
-"#,
-    )
-    .unwrap();
-    set_manifest_exports(
-        &dir,
-        &["protos/local/local.proto", "protos/local/types.proto"],
-    );
-    append_workspace_patch(&dir);
-
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
-    assert_actr_success(&out, "actr gen (mixed-case dotted packages)");
-    assert_actr_success(
-        &cargo_check(&dir),
-        "cargo check (mixed-case dotted packages)",
-    );
-}
-
-#[test]
 fn rust_gen_empty_only_local_service_uses_unit_workload_and_checks() {
     let tmp = TempDir::new().unwrap();
     let dir = init_rust_empty_service(tmp.path(), "empty-only-service");
     std::fs::write(dir.join("protos/local/local.proto"), EMPTY_SERVICE_PROTO).unwrap();
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
+    let out = generate_rust(&dir);
     assert_actr_success(&out, "actr gen (empty-only local service)");
 
     assert!(
@@ -592,19 +559,42 @@ fn rust_gen_empty_only_local_service_uses_unit_workload_and_checks() {
 }
 
 #[test]
-fn rust_gen_empty_and_nonempty_local_services_compose_only_routed_service_and_check() {
+fn rust_gen_mixed_local_services_and_dotted_packages_compile() {
     let tmp = TempDir::new().unwrap();
     let dir = init_rust_empty_service(tmp.path(), "mixed-local-service");
     std::fs::remove_file(dir.join("protos/local/local.proto")).unwrap();
     std::fs::write(dir.join("protos/local/empty.proto"), EMPTY_SERVICE_PROTO).unwrap();
-    std::fs::write(dir.join("protos/local/echo.proto"), ECHO_PROTO).unwrap();
+    std::fs::write(
+        dir.join("protos/local/echo.proto"),
+        r#"syntax = "proto3";
+package demo.api;
+import "local/types.proto";
+message Request { DemoAPI.MixedCase.Payload payload = 1; }
+service EchoService {
+  rpc Echo(Request) returns (DemoAPI.MixedCase.Payload);
+}
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("protos/local/types.proto"),
+        r#"syntax = "proto3";
+package DemoAPI.MixedCase;
+message Payload {}
+"#,
+    )
+    .unwrap();
     set_manifest_exports(
         &dir,
-        &["protos/local/empty.proto", "protos/local/echo.proto"],
+        &[
+            "protos/local/empty.proto",
+            "protos/local/echo.proto",
+            "protos/local/types.proto",
+        ],
     );
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
-    assert_actr_success(&out, "actr gen (empty + nonempty local services)");
+    let out = generate_rust(&dir);
+    assert_actr_success(&out, "actr gen (mixed local services and dotted packages)");
 
     let adapter = std::fs::read_to_string(dir.join("src/generated/actr_handler.rs")).unwrap();
     assert!(
@@ -632,45 +622,9 @@ fn rust_gen_empty_and_nonempty_local_services_compose_only_routed_service_and_ch
 
     append_workspace_patch(&dir);
     let check = cargo_check(&dir);
-    assert_actr_success(&check, "cargo check (empty + nonempty local services)");
-}
-
-/// Verify that `actr gen` emits a unified dispatcher for one remote service.
-#[test]
-fn rust_echo_app_gen_single_remote_service() {
-    let tmp = TempDir::new().unwrap();
-    let dir = init_rust_echo_app(tmp.path(), "single-svc-app");
-
-    write_remote_proto(&dir, "EchoService", "echo", ECHO_PROTO);
-
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
-    assert_actr_success(&out, "actr gen (single remote service)");
-
-    let dispatch = std::fs::read_to_string(dir.join("src/generated/actr_dispatch.rs")).unwrap();
-
-    assert!(
-        dispatch.contains("pub trait ActrDispatchHandler"),
-        "should generate the unified handler trait"
-    );
-    assert!(
-        dispatch.contains("pub struct ActrWorkload"),
-        "should generate the unified workload"
-    );
-    assert!(
-        dispatch.contains("\"echo.EchoService.Echo\""),
-        "should forward the Echo route key"
-    );
-    assert!(
-        dispatch.contains("resolve_dependency(\"EchoService\")"),
-        "should resolve the manifest dependency alias at runtime"
-    );
-    assert!(
-        !dispatch.contains("ActrType {"),
-        "should not embed a remote ActrType"
-    );
-    assert!(
-        !dir.join("src/local_service.rs").exists(),
-        "empty bridge proto should not generate local_service.rs"
+    assert_actr_success(
+        &check,
+        "cargo check (mixed local services and dotted packages)",
     );
 }
 
@@ -684,11 +638,19 @@ fn rust_echo_app_gen_two_remote_services() {
     write_remote_proto(&dir, "EchoService", "echo", ECHO_PROTO);
     write_remote_proto(&dir, "ChatService", "chat", CHAT_PROTO);
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
+    let out = generate_rust(&dir);
     assert_actr_success(&out, "actr gen (two remote services)");
 
     let dispatch = std::fs::read_to_string(dir.join("src/generated/actr_dispatch.rs")).unwrap();
 
+    assert!(
+        dispatch.contains("pub trait ActrDispatchHandler"),
+        "should generate the unified handler trait"
+    );
+    assert!(
+        dispatch.contains("pub struct ActrWorkload"),
+        "should generate the unified workload"
+    );
     assert!(
         dispatch.contains("\"echo.EchoService.Echo\""),
         "should forward EchoService"
@@ -767,7 +729,7 @@ fn rust_gen_two_local_services_same_rpc_name() {
     // it so this test exercises the generated entry composition path.
     std::fs::remove_file(dir.join("src/lib.rs")).unwrap();
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
+    let out = generate_rust(&dir);
     assert_actr_success(&out, "actr gen (two local services, same RPC name)");
 
     // The sealed dispatcher trait carries the prefixed internal routes.
@@ -845,7 +807,7 @@ fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
     std::fs::write(&manifest_path, manifest).unwrap();
     std::fs::remove_file(dir.join("src/lib.rs")).unwrap();
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
+    let out = generate_rust(&dir);
     assert_actr_success(&out, "actr gen (local services)");
     assert!(dir.join("src/generated/actr_handler.rs").exists());
 
@@ -870,7 +832,7 @@ fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
     let _ = std::fs::remove_file(dir.join("src/ask_service.rs"));
     let _ = std::fs::remove_file(dir.join("src/chat_service.rs"));
 
-    let out = run_actr(&["gen", "-l", "rust"], &dir);
+    let out = generate_rust(&dir);
     assert_actr_success(&out, "actr gen (remote-only, no --clean)");
 
     // Stale tool-owned artifacts are gone...
@@ -893,8 +855,7 @@ fn rust_gen_stale_adapter_removed_when_local_routes_disappear() {
         "mod.rs must drop stale actr modules:\n{mod_rs}"
     );
 
-    // The dispatcher is the remote-only marker-trait shape with the unit
-    // handler, so the generated tree compiles without the adapter.
+    // The remote-only dispatcher uses the unit handler.
     let dispatch = std::fs::read_to_string(dir.join("src/generated/actr_dispatch.rs")).unwrap();
     assert!(dispatch.contains("impl ActrDispatchHandler for ()"));
     assert!(dispatch.contains("resolve_dependency"));

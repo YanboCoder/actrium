@@ -32,6 +32,16 @@ enum ActriumMode: Equatable {
 @MainActor
 class BrowserViewModel: ObservableObject {
     static weak var active: BrowserViewModel?
+    private static let liveInstances = NSHashTable<BrowserViewModel>.weakObjects()
+
+    /// Resolves the window's ViewModel that owns this exact Guest session.
+    static func instance(containingTabId tabId: UUID, reloadNonce: Int? = nil) -> BrowserViewModel? {
+        liveInstances.allObjects.first { viewModel in
+            viewModel.tabs.contains { tab in
+                tab.id == tabId && (reloadNonce == nil || tab.reloadNonce == reloadNonce)
+            }
+        }
+    }
 
     @Published var tabs: [Tab] = [] {
         didSet {
@@ -102,7 +112,7 @@ class BrowserViewModel: ObservableObject {
         let message: String
     }
 
-    /// A rejected actr:// link, surfaced via `.alert(item:)` in MainContentView.
+    /// A rejected actr:// link, surfaced by the active window root in ContentView.
     @Published var realmLinkError: RealmLinkError?
 
     /// In-flight actr:// discovery navigations, keyed by the tab being replaced.
@@ -120,6 +130,7 @@ class BrowserViewModel: ObservableObject {
 
     init() {
         BrowserViewModel.active = self
+        BrowserViewModel.liveInstances.add(self)
 
         // Route Realm Service events from the in-process bindings to the RN
         // module (the macOS shell routes them over XPC instead).
@@ -276,7 +287,8 @@ class BrowserViewModel: ObservableObject {
                     appId: persistedTab.appId,
                     hasUnreadMessage: persistedTab.hasUnreadMessage,
                     isBookmarked: persistedTab.isBookmarked,
-                    status: persistedTab.status
+                    status: persistedTab.status,
+                    scrollOffsets: persistedTab.scrollOffsets ?? [:]
                 )
             }
             guard !tabs.isEmpty else {
@@ -563,10 +575,25 @@ class BrowserViewModel: ObservableObject {
         persistBrowserPageData()
     }
 
-    /// Applies a user decision only if the requesting tab is still open.
+    static func isCapabilityPermissionRequestValid(
+        tab: Tab?, expectedReloadNonce: Int, capability: String
+    ) -> Bool {
+        guard let tab, tab.reloadNonce == expectedReloadNonce else { return false }
+        return tab.permissions.contains { declaration in
+            capability == declaration || capability.hasPrefix(declaration + ".")
+        }
+    }
+
+    /// Applies a user decision only to the Guest session that opened the prompt.
     @discardableResult
-    func resolveCapabilityPermission(tabId: UUID, capability: String, granted: Bool) -> Bool {
-        guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return false }
+    func resolveCapabilityPermission(
+        tabId: UUID, capability: String, granted: Bool, expectedReloadNonce: Int
+    ) -> Bool {
+        guard let index = tabs.firstIndex(where: { $0.id == tabId }),
+              Self.isCapabilityPermissionRequestValid(
+                tab: tabs[index], expectedReloadNonce: expectedReloadNonce, capability: capability
+              )
+        else { return false }
         let snapshot = capabilitySessionGrants.recordDecision(
             tabId: tabId,
             capability: capability,
@@ -582,6 +609,7 @@ class BrowserViewModel: ObservableObject {
         realmNavigations.removeValue(forKey: id)?.task.cancel()
         RealmServiceBindings.shared.remove(id)
         capabilitySessionGrants.clear(tabId: id)
+        GuestFileImportModule.discardCachedFiles(forTab: id)
 
         // Cleans up caches View
         ActriumReactNativeHost.shared.removeViewForTab(tabId: id)
@@ -721,6 +749,19 @@ class BrowserViewModel: ObservableObject {
         scheduleSaveTabs()
     }
 
+    /// Merges one or more scroll-container snapshots without replacing other
+    /// containers. The tabs didSet drives the existing debounced persistence.
+    func updateScrollOffsets(_ offsets: [String: TabScrollOffset], for tabId: UUID) {
+        guard !offsets.isEmpty,
+              let index = tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        var merged = tabs[index].scrollOffsets
+        for (containerId, offset) in offsets {
+            merged[containerId] = offset
+        }
+        guard merged != tabs[index].scrollOffsets else { return }
+        tabs[index].scrollOffsets = merged
+    }
+
     // MARK: - Memory Pressure Handling
 
     /// Automatically recover resources when warning is stored in the system:
@@ -818,6 +859,7 @@ class BrowserViewModel: ObservableObject {
 
         tabs.remove(at: index)
         capabilitySessionGrants.clear(tabId: tabId)
+        GuestFileImportModule.discardCachedFiles(forTab: tabId)
         tabSlotPositions.removeValue(forKey: tabId)
 
         // Update current tab if needed
@@ -1488,6 +1530,8 @@ class BrowserViewModel: ObservableObject {
         from fileURL: URL,
         replacingTabId: UUID? = nil,
         realmAddress: URL? = nil,
+        recordsHistory: Bool = true,
+        checkCurrent: (@MainActor () throws -> Void)? = nil,
         requireSignature: Bool = false,
         additionalTrustedKeys: [Data] = []
     ) async throws {
@@ -1546,7 +1590,8 @@ class BrowserViewModel: ObservableObject {
                 rightPanelScript = readScript(fromRoot: rootDir, fileName: rightFileName)
             }
 
-            await MainActor.run {
+            try await MainActor.run {
+                try checkCurrent?()
                 if let unified = unifiedScript {
                     self.appendRuntimeTab(
                         title: tabTitle,
@@ -1562,7 +1607,8 @@ class BrowserViewModel: ObservableObject {
                         leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
                         rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible,
                         replacingTabId: replacingTabId,
-                        realmAddress: realmAddress
+                        realmAddress: realmAddress,
+                        recordsHistory: recordsHistory
                     )
                 } else if leftPanelScript != nil || rightPanelScript != nil {
                     self.appendRuntimeTab(
@@ -1578,7 +1624,8 @@ class BrowserViewModel: ObservableObject {
                         leftPanelDefaultVisible: manifestInfo.leftPanelDefaultVisible,
                         rightPanelDefaultVisible: manifestInfo.rightPanelDefaultVisible,
                         replacingTabId: replacingTabId,
-                        realmAddress: realmAddress
+                        realmAddress: realmAddress,
+                        recordsHistory: recordsHistory
                     )
                 } else if let script = guestScript {
                     self.appendRuntimeTab(
@@ -1591,7 +1638,8 @@ class BrowserViewModel: ObservableObject {
                         permissions: manifestInfo.permissions,
                         capabilityManifestJSON: manifestInfo.capabilityManifestJSON,
                         replacingTabId: replacingTabId,
-                        realmAddress: realmAddress
+                        realmAddress: realmAddress,
+                        recordsHistory: recordsHistory
                     )
                 } else {
                     let html = self.renderACTRInfoHTML(
@@ -1606,7 +1654,8 @@ class BrowserViewModel: ObservableObject {
                         appId: manifestInfo.appId,
                         htmlContent: html,
                         replacingTabId: replacingTabId,
-                        realmAddress: realmAddress
+                        realmAddress: realmAddress,
+                        recordsHistory: recordsHistory
                     )
                 }
             }
@@ -1725,15 +1774,23 @@ class BrowserViewModel: ObservableObject {
         leftPanelDefaultVisible: Bool = false,
         rightPanelDefaultVisible: Bool = false,
         replacingTabId: UUID? = nil,
-        realmAddress: URL? = nil
+        realmAddress: URL? = nil,
+        recordsHistory: Bool = true
     ) {
         // Same-tab replace (actr:// discovery funnel): update the originating
         // tab in place so the address bar replaces instead of a second tab
         // appearing. Falls through to append when the tab is gone.
         if let replacingTabId,
            let index = tabs.firstIndex(where: { $0.id == replacingTabId }) {
-            // Drop the cached RN view so the renderer picks up the new content.
-            ActriumReactNativeHost.shared.removeViewForTab(tabId: replacingTabId)
+            let previousRuntimeFingerprint = RuntimeInstancePool.canonicalFingerprint(
+                tabs[index].runtimeFingerprint
+            )
+            // A replacement is a new Guest session even though the tab ID is
+            // retained. Old grants and view state must not cross that boundary.
+            capabilitySessionGrants.clear(tabId: replacingTabId)
+            tabs[index].capabilityRevision = capabilitySessionGrants.snapshot(for: replacingTabId).revision
+            GuestFileImportModule.discardCachedFiles(forTab: replacingTabId)
+            tabs[index].scrollOffsets = [:]
             tabs[index].title = title
             tabs[index].url = realmAddress ?? sourceURL
             tabs[index].appId = appId
@@ -1753,10 +1810,19 @@ class BrowserViewModel: ObservableObject {
             tabs[index].rightPanelDefaultVisible = rightPanelDefaultVisible
             tabs[index].status = .alive
             tabs[index].reloadNonce &+= 1
+            let replacementRuntimeFingerprint = RuntimeInstancePool.canonicalFingerprint(
+                tabs[index].runtimeFingerprint
+            )
+            if previousRuntimeFingerprint != replacementRuntimeFingerprint {
+                // The changed root identity recreates the UIView and rebinds it.
+                ActriumReactNativeHost.shared.removeViewForTab(tabId: replacingTabId)
+            }
+            // Equal fingerprints retain the RootView and its pool binding;
+            // reloadNonce still starts the replacement Guest through new props.
             leftPanelVisibility[tabs[index].id] = leftPanelDefaultVisible
             currentTabId = tabs[index].id
             actriumMode = .focus(tabId: tabs[index].id)
-            if let realmAddress {
+            if let realmAddress, recordsHistory {
                 recordVisitedURL(realmAddress, for: replacingTabId)
             }
             logger.notice(" Loaded .actr (replaced tab): \(title)")
@@ -1967,14 +2033,12 @@ extension BrowserViewModel {
     func goBack() {
         guard let tabId = currentTabId, canGoBack(for: tabId) else { return }
         let index = (tabNavigationIndex[tabId] ?? 0) - 1
-        tabNavigationIndex[tabId] = index
         applyNavigationEntry(at: index, for: tabId)
     }
 
     func goForward() {
         guard let tabId = currentTabId, canGoForward(for: tabId) else { return }
         let index = (tabNavigationIndex[tabId] ?? 0) + 1
-        tabNavigationIndex[tabId] = index
         applyNavigationEntry(at: index, for: tabId)
     }
 
@@ -2051,6 +2115,22 @@ extension BrowserViewModel {
               let tabIndex = tabs.firstIndex(where: { $0.id == tabId }) else { return }
 
         let url = urls[index]
+        if let route = RealmLinkRouter.route(url.absoluteString) {
+            guard case .address(let address) = route else { return }
+            // A Realm address is only the durable navigation key. Replay the
+            // verified discovery path to restore its Front and Service binding;
+            // the existing history entry and index are reused on success.
+            openRealmAddress(
+                address,
+                replacingTabId: tabId,
+                recordsHistory: false,
+                historyIndex: index
+            )
+            return
+        }
+        // A regular history navigation supersedes any Realm replay in flight.
+        realmNavigations.removeValue(forKey: tabId)?.task.cancel()
+        tabNavigationIndex[tabId] = index
         tabs[tabIndex].url = url
 
         // RN consumes the same `onTabUpdated` event it already handles for
@@ -2145,7 +2225,13 @@ extension BrowserViewModel {
     /// Strips the one-time invite out of the link before anything is stored,
     /// parses the address, and kicks off discovery. The invite never reaches
     /// the tab URL, history, or the persisted session.
-    private func openRealmAddress(_ input: String, inviteText: String? = nil) {
+    private func openRealmAddress(
+        _ input: String,
+        inviteText: String? = nil,
+        replacingTabId: UUID? = nil,
+        recordsHistory: Bool = true,
+        historyIndex: Int? = nil
+    ) {
         do {
             guard let linkAddress = ActrLinkInvite.strippingInviteArgs(from: input) else {
                 throw RealmServiceError(message: "The Realm address is invalid.")
@@ -2166,13 +2252,14 @@ extension BrowserViewModel {
                   let address = URL(string: linkAddress),
                   let discoveryURL = info.discoveryUrl,
                   let url = URL(string: discoveryURL),
-                  let tabId = currentTabId else { return }
+                  let tabId = replacingTabId ?? currentTabId else { return }
             let realmDisplay = info.serial.map { "\($0).\(realmId)@\(info.domain)" }
                 ?? "\(realmId)@\(info.domain)"
             logger.notice("🔗 [openRealmAddress] Resolved actr:// link: \(realmDisplay)")
             discoverAuthority(
                 url: url, domain: info.domain, realmId: realmId, address: address,
-                title: realmDisplay, replacingTabId: tabId, invite: invite
+                title: realmDisplay, replacingTabId: tabId, invite: invite,
+                recordsHistory: recordsHistory, historyIndex: historyIndex
             )
         } catch {
             logger.warning("⚠️ [openRealmAddress] actr:// input rejected: \(error)")
@@ -2196,7 +2283,9 @@ extension BrowserViewModel {
         address: URL,
         title: String,
         replacingTabId: UUID,
-        invite: RealmJoinService.Invite? = nil
+        invite: RealmJoinService.Invite? = nil,
+        recordsHistory: Bool = true,
+        historyIndex: Int? = nil
     ) {
         let navigationId = UUID()
         realmNavigations.removeValue(forKey: replacingTabId)?.task.cancel()
@@ -2247,21 +2336,21 @@ extension BrowserViewModel {
                 logger.notice("🌐 [discoverAuthority] Authority accepted for \(domain): keys sequence=\(descriptor.keysSequence)")
 
                 // ② Realm Profile: GET <realms_href>/<realm_id>.
-                var profilePath = descriptor.realmsHref
+                var profilePath = descriptor.appsHref
                 if profilePath.hasSuffix("/") { profilePath.removeLast() }
                 profilePath += "/\(realmId)"
                 guard let profileURL = URL(string: profilePath) else {
                     throw RealmServiceError(message: "The Realm Profile location is invalid.")
                 }
-                var verifiedUpdate: RealmProfileUpdateInfo?
+                var verifiedUpdate: AppProfileUpdateInfo?
                 @MainActor func validateProfile(_ data: Data) throws {
                     guard let document = String(data: data, encoding: .utf8) else {
-                        throw CoreError.RealmProfileInvalid(message: "The Realm Profile is not valid text.")
+                        throw CoreError.AppProfileInvalid(message: "The Realm Profile is not valid text.")
                     }
                     guard let pinned = RealmProfileStore.pinnedAuthority(for: realmName, preferences: .standard),
                           try self.readRealmTrust(.authority, name: domain) == pinned.pins
                     else { throw CancellationError() }
-                    verifiedUpdate = try ActriumCore.acceptRealmProfileUpdate(
+                    verifiedUpdate = try ActriumCore.acceptAppProfileUpdate(
                         body: document, realmName: realmName, signingKeysJson: pinned.signedKeys,
                         previousStateJson: self.readRealmTrust(.profile, name: realmName),
                         authorityPinsJson: pinned.pins, installedProfileJson: nil
@@ -2350,7 +2439,7 @@ extension BrowserViewModel {
 
                 let digest = profile.packageSha256.lowercased()
                 guard ActrPackageCache.isValidDigest(digest) else {
-                    throw CoreError.RealmProfileInvalid(message: "The Front package digest is invalid.")
+                    throw CoreError.AppProfileInvalid(message: "The Front package digest is invalid.")
                 }
                 let cachedArchiveURL = ActrPackageCache.archiveURL(forDigest: digest)
                 let verified: VerifiedRealmFront
@@ -2411,9 +2500,12 @@ extension BrowserViewModel {
                     from: frontDirectory,
                     replacingTabId: replacingTabId,
                     realmAddress: address,
+                    recordsHistory: recordsHistory,
+                    checkCurrent: checkCurrent,
                     requireSignature: true,
                     additionalTrustedKeys: publisherKeys
                 )
+                try checkCurrent()
                 if let binding = candidateBinding {
                     RealmServiceBindings.shared.attach(binding, to: replacingTabId)
                     candidateBinding = nil
@@ -2422,7 +2514,12 @@ extension BrowserViewModel {
                 }
                 if let index = tabs.firstIndex(where: { $0.id == replacingTabId }) {
                     tabs[index].title = instanceTitle
-                    recordVisitedURL(address, for: replacingTabId)
+                    if recordsHistory {
+                        recordVisitedURL(address, for: replacingTabId)
+                    }
+                    if let historyIndex {
+                        tabNavigationIndex[replacingTabId] = historyIndex
+                    }
                 }
                 saveTabs()
                 logger.notice("Realm \(realmName): activated Front \(profile.packageType), Profile sequence \(profile.sequence), digest \(digest)")
@@ -2510,9 +2607,9 @@ extension BrowserViewModel {
     }
 
     /// Apply the same signed digest, publisher and Service checks to cached and downloaded Fronts.
-    private static func verifyRealmFront(at url: URL, profile: RealmProfileInfo, publisherKeys: [Data]) throws -> VerifiedRealmFront {
+    private static func verifyRealmFront(at url: URL, profile: AppProfileInfo, publisherKeys: [Data]) throws -> VerifiedRealmFront {
         guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-            throw CoreError.RealmProfileInvalid(message: "The Front archive is unavailable.")
+            throw CoreError.AppProfileInvalid(message: "The Front archive is unavailable.")
         }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -2606,7 +2703,7 @@ extension BrowserViewModel {
         switch error {
         case CoreError.AuthorityDescriptorInvalid:
             message = "The authority information for this domain is invalid."
-        case CoreError.RealmProfileInvalid:
+        case CoreError.AppProfileInvalid:
             message = "The Realm Profile for this instance is invalid."
         case CoreError.RealmRetired:
             message = "This Realm instance has been retired."

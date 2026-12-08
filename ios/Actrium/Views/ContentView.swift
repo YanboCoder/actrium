@@ -12,6 +12,18 @@ struct ContentView: View {
                 MainWindowView(viewModel: viewModel, historyVM: historyVM)
             }
         }
+        .alert(
+            "Invalid Actr Link",
+            isPresented: Binding(
+                get: { viewModel.realmLinkError != nil },
+                set: { if !$0 { viewModel.realmLinkError = nil } }
+            ),
+            presenting: viewModel.realmLinkError
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { error in
+            Text(error.message)
+        }
     }
 }
 

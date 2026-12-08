@@ -62,8 +62,6 @@
 		};
 		EA57E5712F30000000000003 /* ActriumTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-			);
 			path = ActriumTests;
 			sourceTree = "<group>";
 		};
@@ -229,13 +227,13 @@
 			mainGroup = E559019C2F163A5B00514034;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumCore" */,
-				AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumVault" */,
+				AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumCore" */,
+				AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumVault" */,
 				E55904C32F1643D700514034 /* XCRemoteSwiftPackageReference "Highlightr" */,
 				E57012CB2F20D8BD0033B7CE /* XCRemoteSwiftPackageReference "a1-sdk-swift" */,
 				E57012CE2F20D8DD0033B7CE /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				E57743662F874DE3002CFB0A /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
-				E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */,
+				E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E55901A62F163A5B00514034 /* Products */;
@@ -297,9 +295,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Actrium/Pods-Actrium-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Actrium/Pods-Actrium-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -827,7 +829,7 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.28.5;
-				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.actro.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.ios.tests;
 				PRODUCT_NAME = ActriumTests;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -854,7 +856,7 @@
 					"@loader_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.28.5;
-				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.actro.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = io.actrium.ios.tests;
 				PRODUCT_NAME = ActriumTests;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -898,15 +900,15 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumVault" */ = {
+		AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumVault" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/actrium-platform/apple/ActriumVault";
 		};
-		AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumCore" */ = {
+		AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/actrium-platform/apple/ActriumCore";
 		};
-		E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */ = {
+		E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "../packages/actr-swift";
 		};
@@ -950,12 +952,12 @@
 /* Begin XCSwiftPackageProductDependency section */
 		AA20110022003300AA00BB03 /* ActriumVault */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumVault" */;
+			package = AA20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumVault" */;
 			productName = ActriumVault;
 		};
 		AB20110022003300AA00BB03 /* ActriumCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "ActriumCore" */;
+			package = AB20110022003300AA00BB05 /* XCLocalSwiftPackageReference "../packages/actrium-platform/apple/ActriumCore" */;
 			productName = ActriumCore;
 		};
 		E55904C42F1643D700514034 /* Highlightr */ = {
@@ -980,7 +982,7 @@
 		};
 		E5B7BB892FA1B0DC004E7692 /* Actr */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "actr-swift" */;
+			package = E5B7BB882FA1B0DC004E7692 /* XCLocalSwiftPackageReference "../packages/actr-swift" */;
 			productName = Actr;
 		};
 /* End XCSwiftPackageProductDependency section */

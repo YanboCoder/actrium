@@ -93,13 +93,39 @@ final class RuntimeInstance {
     /// Canonical pool fingerprint this instance was created for.
     let fingerprint: String
 
+    static let startupWatchdogInterval: TimeInterval = 10
+    static let heartbeatWatchdogInterval: TimeInterval = 5
+
     private let factoryDelegate: ActriumReactNativeFactoryDelegate
     private let factory: RCTReactNativeFactory
     private var bridge: RCTBridge?
+    private var javaScriptDidFailObserver: NSObjectProtocol?
     private var viewCache: [UUID: RCTRootView] = [:]
+    private(set) var isDestroyed = false
 
-    init(fingerprint: String) {
+    /// Native modules receive the internal RCTCxxBridge, while RCTRootView
+    /// exposes its parent RCTBridge. Resolve the module's bridge so heartbeat
+    /// identity comparisons use the same object on both sides.
+    var bridgeIdentity: ObjectIdentifier? {
+        guard let bridge else { return nil }
+        let runtimeBridge = (bridge.module(forName: "RuntimeWatchdog") as? RuntimeWatchdog)?.bridge ?? bridge
+        return ObjectIdentifier(runtimeBridge)
+    }
+
+    /// Monotonic timestamps keep watchdog decisions independent of wall-clock
+    /// changes. The startup deadline is replaced by the first JS heartbeat.
+    let createdAtUptime: TimeInterval
+    private(set) var firstHeartbeatUptime: TimeInterval?
+    private(set) var lastHeartbeatUptime: TimeInterval?
+    private(set) var watchdogDeadlineUptime: TimeInterval
+
+    init(
+        fingerprint: String,
+        createdAtUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         self.fingerprint = fingerprint
+        self.createdAtUptime = createdAtUptime
+        self.watchdogDeadlineUptime = createdAtUptime + Self.startupWatchdogInterval
         nnotice("🏗️ [Native] RuntimeInstance Initialize: \(fingerprint)")
 
         #if DEBUG
@@ -132,7 +158,8 @@ final class RuntimeInstance {
 
     /// update_viewport: resize the tab's root view and re-run Yoga layout.
     func updateViewport(tabId: UUID, size: CGSize) {
-        guard let rootView = viewCache[tabId],
+        guard !isDestroyed,
+              let rootView = viewCache[tabId],
               size.width > 0, size.height > 0 else { return }
 
         let newFrame = CGRect(origin: .zero, size: size)
@@ -157,6 +184,39 @@ final class RuntimeInstance {
         }
     }
 
+    /// Records a heartbeat only after the pool has matched this exact bridge.
+    func recordHeartbeat(at uptime: TimeInterval) {
+        guard !isDestroyed else { return }
+        if firstHeartbeatUptime == nil {
+            firstHeartbeatUptime = uptime
+        }
+        lastHeartbeatUptime = uptime
+        watchdogDeadlineUptime = uptime + Self.heartbeatWatchdogInterval
+    }
+
+    /// Tears the whole instance down without waiting for RN's asynchronous JS
+    /// teardown. A blocked legacy JS thread cannot be forcibly terminated, but
+    /// invalidating this bridge detaches its shell and lets the pool replace it.
+    func destroy() {
+        guard !isDestroyed else { return }
+        isDestroyed = true
+        nnotice("🧹 [Native] Destroy RuntimeInstance: \(fingerprint)")
+        if let javaScriptDidFailObserver {
+            NotificationCenter.default.removeObserver(javaScriptDidFailObserver)
+            self.javaScriptDidFailObserver = nil
+        }
+        viewCache.removeAll()
+        let bridge = self.bridge
+        self.bridge = nil
+        bridge?.invalidate()
+    }
+
+    deinit {
+        if let javaScriptDidFailObserver {
+            NotificationCenter.default.removeObserver(javaScriptDidFailObserver)
+        }
+    }
+
     /// The root view already created for a tab, if any.
     /// Snapshotting reads through this so it can never instantiate a view as a
     /// side effect.
@@ -167,7 +227,7 @@ final class RuntimeInstance {
     /// execute_js: forward to RuntimeApp's DEVTOOLS_EVAL handler on this
     /// instance's own bridge.
     func executeJS(tabId: UUID, code: String) {
-        guard let bridge = self.bridge else { return }
+        guard !isDestroyed, let bridge = self.bridge else { return }
 
         // Send event to RuntimeApp to evaluate in the specific engine
         bridge.enqueueJSCall(
@@ -195,42 +255,25 @@ final class RuntimeInstance {
         )
 
         if let rctRootView = rootView as? RCTRootView {
-            // Store bridge reference
-            self.bridge = rctRootView.bridge
-
-            // Listening React Content first mounted (when) contentView ♪ I've got my first subview ♪
-            NotificationCenter.default.addObserver(
-                forName: NSNotification.Name(rawValue: "RCTContentDidAppearNotification"),
-                object: rctRootView,
-                queue: .main
-            ) { _ in
-
-                // Output Summary
-            }
-
-            // Listening Bridge Load complete.
-            NotificationCenter.default.addObserver(
-                forName: .RCTJavaScriptDidLoad,
-                object: nil,
-                queue: .main
-            ) { _ in
-            }
-
-            // Listening Bridge Loading failed
-            NotificationCenter.default.addObserver(
-                forName: .RCTJavaScriptDidFailToLoad,
-                object: nil,
-                queue: .main
-            ) { notification in
-                if let error = notification.userInfo?["error"] as? Error {
-                    nerror("❌ [Native] JS Loading failed: \(error.localizedDescription)")
+            let bridge = rctRootView.bridge
+            if self.bridge !== bridge {
+                if let javaScriptDidFailObserver {
+                    NotificationCenter.default.removeObserver(javaScriptDidFailObserver)
+                }
+                self.bridge = bridge
+                javaScriptDidFailObserver = NotificationCenter.default.addObserver(
+                    forName: .RCTJavaScriptDidFailToLoad,
+                    object: bridge,
+                    queue: .main
+                ) { [weak self, weak bridge] notification in
+                    guard let self, !self.isDestroyed, self.bridge === bridge else { return }
+                    if let error = notification.userInfo?["error"] as? Error {
+                        nerror("❌ [Native] JS Loading failed: \(error.localizedDescription)")
+                    }
                 }
             }
 
             nnotice("✅ [Native] RCTRootView Created successfully")
-
-            // Inspection bridge Status
-            let bridge = rctRootView.bridge
 
             #if DEBUG
             // Disable RN Dev Menu Default Shortcut Keys (%2)Cmd+D, Cmd+I)
@@ -250,7 +293,9 @@ final class RuntimeInstance {
 
 
             // Delayed inspection JavaScript Load successful
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self, weak rctRootView, weak bridge] in
+                guard let self, let rctRootView,
+                      !self.isDestroyed, self.bridge === bridge else { return }
 
                 // Manually repaired RCTRootContentView It's... frame
                 let contentView = rctRootView.contentView
@@ -260,7 +305,9 @@ final class RuntimeInstance {
                 contentView.layoutIfNeeded()
             }
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self, weak rctRootView, weak bridge] in
+                guard let self, let rctRootView,
+                      !self.isDestroyed, self.bridge === bridge else { return }
 
                 // Recursive print view level
                 func logSubviews(_ view: UIView, depth: Int = 0) {

@@ -71,7 +71,7 @@ final class PendingRealmInvites {
 /// the same confinement is spelled out here.
 @MainActor
 enum RealmJoinService {
-    typealias InviteExchange = @MainActor (RealmProfileInfo, String, String, Bool) async throws -> String
+    typealias InviteExchange = @MainActor (AppProfileInfo, String, String, Bool) async throws -> String
 
     enum Invite {
         case explicit(String)
@@ -90,7 +90,7 @@ enum RealmJoinService {
     struct VerifiedProfile {
         let body: Data
         let accepted: RealmProfileStore.AcceptedRealm
-        var info: RealmProfileInfo { accepted.info }
+        var info: AppProfileInfo { accepted.info }
         let isOpen: Bool
 
         init(body: Data, realmName: String, signingKeysJSON: String, preferences: UserDefaults) throws {
@@ -203,7 +203,7 @@ enum RealmJoinService {
 
         // 3. Realm Profile: verify it with the keys accepted in step 2 and
         //    learn the membership endpoints (issuer, provider id).
-        var profilePath = descriptor.realmsHref
+        var profilePath = descriptor.appsHref
         if profilePath.hasSuffix("/") { profilePath.removeLast() }
         profilePath += "/\(realmId)"
         guard let profileURL = URL(string: profilePath) else {
@@ -322,7 +322,7 @@ enum RealmJoinService {
     }
 
     private static func exchangeInvite(
-        _ profile: RealmProfileInfo, code: String, label: String, allowInsecureDevelopment: Bool,
+        _ profile: AppProfileInfo, code: String, label: String, allowInsecureDevelopment: Bool,
         preferences: UserDefaults, exchange: InviteExchange?
     ) async throws -> String {
         if let exchange { return try await exchange(profile, code, label, allowInsecureDevelopment) }
@@ -355,7 +355,7 @@ enum RealmJoinService {
     // MARK: - Helpers
 
     private static func join(
-        _ profile: RealmProfileInfo,
+        _ profile: AppProfileInfo,
         inviteText: String,
         label: String,
         allowInsecureDevelopment: Bool,
@@ -374,7 +374,7 @@ enum RealmJoinService {
     }
 
     private static func membershipClient(
-        for profile: RealmProfileInfo, allowInsecureDevelopment: Bool
+        for profile: AppProfileInfo, allowInsecureDevelopment: Bool
     ) throws -> ActrBindings.RealmMembership {
         try RealmIdentityStore().membership(
             realm: profile.realmName,
@@ -384,7 +384,7 @@ enum RealmJoinService {
         )
     }
 
-    private static func confirmationKey(for profile: RealmProfileInfo, keyId: String) -> String {
+    private static func confirmationKey(for profile: AppProfileInfo, keyId: String) -> String {
         let scope = [profile.realmName, profile.providerId, profile.issuerUrl, keyId].joined(separator: "\u{0}")
         let digest = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
         return "actr.realmMembership.\(digest)"

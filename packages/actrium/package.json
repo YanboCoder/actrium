@@ -36,7 +36,7 @@
     "keel": "file:../keel",
     "react": "19.0.0",
     "react-native": "0.79.6",
-    "react-native-svg": "15.15.3",
+    "react-native-svg": "npm:@goaskaway/react-native-svg@15.15.5-goaskaway.1",
     "react-reconciler": "0.31.0",
     "spark-md5": "^3.0.2",
     "tslib": "2.3.0",

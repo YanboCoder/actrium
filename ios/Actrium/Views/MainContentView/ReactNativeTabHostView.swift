@@ -7,6 +7,7 @@ private let logger = AppLogger.reactNative
 
 struct ReactNativeTabHostView: View {
     @ObservedObject var viewModel: BrowserViewModel
+    @ObservedObject private var runtimePool = RuntimeInstancePool.shared
     var historyVM: HistoryViewModel?
     let isLeftPanelVisible: Bool
     let isRightPanelVisible: Bool
@@ -24,6 +25,7 @@ struct ReactNativeTabHostView: View {
             containerSize: containerSize,  // 🔴 Use imported dimensions directly
             onCoordinatorReady: onCoordinatorReady
         )
+        .id(runtimePool.rebuildGeneration(for: RuntimeInstancePool.legacyHostFingerprint))
     }
 }
 

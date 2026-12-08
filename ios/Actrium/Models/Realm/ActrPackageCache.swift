@@ -34,7 +34,7 @@ nonisolated enum ActrPackageCache {
         if let rootOverrideForTesting { return rootOverrideForTesting }
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let bundleID = Bundle.main.bundleIdentifier ?? "io.actrium.actro"
+        let bundleID = Bundle.main.bundleIdentifier ?? "io.actrium"
         return base.appendingPathComponent(bundleID, isDirectory: true)
     }
 

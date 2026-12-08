@@ -38,6 +38,12 @@ enum SystemTabType: String, Codable {
     }
 }
 
+/// Last reported content offset for a stable guest scroll-container key.
+struct TabScrollOffset: Codable, Equatable {
+    var x: Double
+    var y: Double
+}
+
 struct Tab: Identifiable {
     let id: UUID
     var title: String
@@ -112,6 +118,9 @@ struct Tab: Identifiable {
     /// Tab status: alive or dead
     var status: TabStatus
 
+    /// Scroll-container snapshots keyed by React's stable recovery ID.
+    var scrollOffsets: [String: TabScrollOffset]
+
     init(
         id: UUID = UUID(),
         title: String,
@@ -139,7 +148,8 @@ struct Tab: Identifiable {
         additionalProps: [String: Any]? = nil,
         hasUnreadMessage: Bool = false,
         isBookmarked: Bool = false,
-        status: TabStatus = .unknown
+        status: TabStatus = .unknown,
+        scrollOffsets: [String: TabScrollOffset] = [:]
     ) {
         self.id = id
         self.title = title
@@ -168,6 +178,7 @@ struct Tab: Identifiable {
         self.hasUnreadMessage = hasUnreadMessage
         self.isBookmarked = isBookmarked
         self.status = status
+        self.scrollOffsets = scrollOffsets
     }
 
     /// Generates a random dark hexadecimal color.
@@ -228,8 +239,19 @@ struct PersistedTab: Identifiable, Codable {
     var hasUnreadMessage: Bool
     var isBookmarked: Bool
     var status: TabStatus
+    var scrollOffsets: [String: TabScrollOffset]?
 
-    init(id: UUID, title: String, icon: String?, appUrl: URL?, appId: String? = nil, hasUnreadMessage: Bool = false, isBookmarked: Bool = false, status: TabStatus = .unknown) {
+    init(
+        id: UUID,
+        title: String,
+        icon: String?,
+        appUrl: URL?,
+        appId: String? = nil,
+        hasUnreadMessage: Bool = false,
+        isBookmarked: Bool = false,
+        status: TabStatus = .unknown,
+        scrollOffsets: [String: TabScrollOffset]? = nil
+    ) {
         self.id = id
         self.title = title
         self.icon = icon
@@ -238,6 +260,7 @@ struct PersistedTab: Identifiable, Codable {
         self.hasUnreadMessage = hasUnreadMessage
         self.isBookmarked = isBookmarked
         self.status = status
+        self.scrollOffsets = scrollOffsets
     }
 
     init(from tab: Tab) {
@@ -249,5 +272,27 @@ struct PersistedTab: Identifiable, Codable {
         self.hasUnreadMessage = tab.hasUnreadMessage
         self.isBookmarked = tab.isBookmarked
         self.status = tab.status
+        self.scrollOffsets = tab.scrollOffsets.isEmpty ? nil : tab.scrollOffsets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, icon, appUrl, appId, hasUnreadMessage, isBookmarked, status, scrollOffsets
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        icon = try container.decodeIfPresent(String.self, forKey: .icon)
+        appUrl = try container.decodeIfPresent(URL.self, forKey: .appUrl)
+        appId = try container.decodeIfPresent(String.self, forKey: .appId)
+        hasUnreadMessage = try container.decode(Bool.self, forKey: .hasUnreadMessage)
+        isBookmarked = try container.decode(Bool.self, forKey: .isBookmarked)
+        status = try container.decode(TabStatus.self, forKey: .status)
+        // Sessions written before scroll recovery have no such field.
+        scrollOffsets = try container.decodeIfPresent(
+            [String: TabScrollOffset].self,
+            forKey: .scrollOffsets
+        )
     }
 }

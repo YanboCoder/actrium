@@ -37,6 +37,7 @@ export type BookmarkData = {
 export type TabConfig = {
   id: string;
   title: string;
+  scrollOffsets?: Record<string, { x: number; y: number }>;
   url?: string;
   /** Per-tab Service actr endpoint supplied by the Host after Attach. */
   serviceCallUrl?: string;

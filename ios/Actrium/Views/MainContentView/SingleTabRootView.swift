@@ -5,22 +5,34 @@ import React_RCTAppDelegate
 
 private let logger = AppLogger.reactNative
 
+struct SingleTabRootIdentity: Hashable {
+    let tabId: UUID
+    let runtimeFingerprint: String
+    let rebuildGeneration: Int
+}
+
 /// Single Tab RootView - Every one. Tab Independent React Native RootView
 /// One. Bridge + Multiple RootView Structure
 struct SingleTabRootView: View {
     let tab: Tab
     @ObservedObject var viewModel: BrowserViewModel
+    @ObservedObject private var runtimePool = RuntimeInstancePool.shared
     var historyVM: HistoryViewModel?
     let containerSize: CGSize
 
     var body: some View {
+        let fingerprint = RuntimeInstancePool.canonicalFingerprint(tab.runtimeFingerprint)
         SingleTabRootRepresentable(
             tab: tab,
             viewModel: viewModel,
             historyVM: historyVM,
             containerSize: containerSize
         )
-        .id(tab.id)
+        .id(SingleTabRootIdentity(
+            tabId: tab.id,
+            runtimeFingerprint: fingerprint,
+            rebuildGeneration: runtimePool.rebuildGeneration(for: fingerprint)
+        ))
     }
 }
 
@@ -38,7 +50,7 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         #if canImport(React)
         logger.notice("[SingleTabRootView] Getting RootView for Tab: \(tab.title) (\(tab.id.uuidString.prefix(8)))")
 
-        let properties = makeProperties()
+        let properties = makeProperties(includeScrollOffsets: true)
         let rootView = ActriumReactNativeHost.shared.viewForTab(
             tabId: tab.id,
             fingerprint: tab.runtimeFingerprint,
@@ -154,7 +166,7 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
         ])
     }
 
-    private func makeProperties() -> [String: Any] {
+    private func makeProperties(includeScrollOffsets: Bool = false) -> [String: Any] {
         let runtimeProperties = tab.runtimeSingleRootProperties(
             isLeftPanelVisible: viewModel.isLeftPanelVisible(for: tab.id),
             containerHeight: runtimeDimension(containerSize.height),
@@ -163,6 +175,11 @@ struct SingleTabRootRepresentable: UIViewRepresentable {
 
         var tabDict = runtimeProperties.tab
         tabDict[RuntimeBridgeContract.status] = tab.status.rawValue
+        if includeScrollOffsets && !tab.scrollOffsets.isEmpty {
+            tabDict[RuntimeBridgeContract.scrollOffsets] = tab.scrollOffsets.mapValues { offset in
+                ["x": offset.x, "y": offset.y]
+            }
+        }
 
         // Add icon and appUrl if available
         if let icon = tab.icon {

@@ -13,7 +13,7 @@ import { EventHandler } from 'askit/host-events';
 import { Engine, type ComponentMap } from 'keel/host';
 import {
   FlatList,
-  ScrollView,
+  ScrollView as NativeScrollView,
   Switch,
   Text,
   View,
@@ -43,6 +43,11 @@ import {
   selectedFileImageURI,
 } from './image-asset';
 import { bindNativeLocalStorage } from './local-storage';
+import {
+  RecoverableScrollView,
+  ScrollRecoveryProvider,
+  type TabViewState,
+} from './scroll-recovery';
 import { Supramark } from './guest-markdown-renderer';
 import { Svg } from './guest-svg-renderer';
 import { DocumentSelectionSurface } from './DocumentSelectionSurface';
@@ -136,7 +141,7 @@ const hostComponents: ComponentMap = {
   FlatList: FlatList as unknown as React.ComponentType<Record<string, unknown>>,
   ...(Supramark && { Supramark }),
   ...(Svg && { Svg: Svg as unknown as ComponentMap[string] }),
-  ScrollView: ScrollView as React.ComponentType<Record<string, unknown>>,
+  ScrollView: RecoverableScrollView as React.ComponentType<Record<string, unknown>>,
   Switch: Switch as unknown as React.ComponentType<Record<string, unknown>>,
   Text: Text as React.ComponentType<Record<string, unknown>>,
   TextInput: GuestTextInput as React.ComponentType<Record<string, unknown>>,
@@ -179,6 +184,15 @@ const writeClipboardText = async (text: string): Promise<void> => setClipboardTe
 
 type TabTitleBridge = {
   setTitle?: (title: string, tabId: string, reloadKey: number) => void | Promise<void>;
+};
+
+type TabViewStateBridge = {
+  reportViewState?: (state: TabViewState) => void;
+};
+
+const reportTabViewState = (state: TabViewState): void => {
+  const bridge = NativeModules.TabModule as TabViewStateBridge | undefined;
+  bridge?.reportViewState?.(state);
 };
 
 /** Runtime tab title update, analogous to `document.title`. */
@@ -706,42 +720,49 @@ export const StandaloneGuestApp: React.FC<Props> = ({
   }
 
   const body = (
-    <>
-      {speechActive && (
-        <NativeView style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8 }}>
-          <NativeText accessibilityLiveRegion='polite'>Speech recognition in progress</NativeText>
-          <GuestButton title='Cancel' onPress={cancelSpeech} />
-        </NativeView>
-      )}
-      {content ?? (
-        <NativeView
-          style={{
-            flex: 1,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: '#101827',
-          }}
-        >
-          <NativeActivityIndicator color='#60a5fa' />
-        </NativeView>
-      )}
-      {preview ? <CachedImagePreview key={preview.uri} uri={preview.uri} close={() => {
-        previewRequests.invalidate();
-        setPreview(null);
-      }} /> : null}
-      {voiceNotice && (
-        <NativeView pointerEvents="none" style={{
-          position: 'absolute', bottom: 24, left: 16, right: 16, alignItems: 'center',
-        }}>
-          <NativeText accessibilityLiveRegion="polite" style={{
-            color: '#fff', backgroundColor: '#25272c', borderRadius: 6,
-            paddingHorizontal: 12, paddingVertical: 8, fontSize: 13,
+    <ScrollRecoveryProvider
+      tabId={tab.id}
+      scrollOffsets={tab.scrollOffsets}
+      scrollViewComponent={NativeScrollView}
+      reportViewState={reportTabViewState}
+    >
+      <>
+        {speechActive && (
+          <NativeView style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 8 }}>
+            <NativeText accessibilityLiveRegion='polite'>Speech recognition in progress</NativeText>
+            <GuestButton title='Cancel' onPress={cancelSpeech} />
+          </NativeView>
+        )}
+        {content ?? (
+          <NativeView
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: '#101827',
+            }}
+          >
+            <NativeActivityIndicator color='#60a5fa' />
+          </NativeView>
+        )}
+        {preview ? <CachedImagePreview key={preview.uri} uri={preview.uri} close={() => {
+          previewRequests.invalidate();
+          setPreview(null);
+        }} /> : null}
+        {voiceNotice && (
+          <NativeView pointerEvents="none" style={{
+            position: 'absolute', bottom: 24, left: 16, right: 16, alignItems: 'center',
           }}>
-            {voiceNotice.message}
-          </NativeText>
-        </NativeView>
-      )}
-    </>
+            <NativeText accessibilityLiveRegion="polite" style={{
+              color: '#fff', backgroundColor: '#25272c', borderRadius: 6,
+              paddingHorizontal: 12, paddingVertical: 8, fontSize: 13,
+            }}>
+              {voiceNotice.message}
+            </NativeText>
+          </NativeView>
+        )}
+      </>
+    </ScrollRecoveryProvider>
   );
   return Supramark && !nativeModules?.Clipboard ? (
     <DocumentSelectionSurface key={tab.id} tabId={tab.id} writeText={setClipboardText}>

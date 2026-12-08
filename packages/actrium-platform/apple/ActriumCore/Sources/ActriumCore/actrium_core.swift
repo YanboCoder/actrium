@@ -9461,6 +9461,16 @@ public func actrBridgeContract() -> ActrBridgeContractInfo  {
 })
 }
 /**
+ * Return the optional Host capabilities from a validated TOML manifest.
+ */
+public func actrPackageOptionalCapabilities(source: String)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+    uniffi_actrium_core_fn_func_actr_package_optional_capabilities(
+        FfiConverterString.lower(source),$0
+    )
+})
+}
+/**
  * Return the canonical downloaded app source type.
  */
 public func appSourceTypeDownloaded() -> String  {
@@ -12003,6 +12013,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_actr_bridge_contract() != 21854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_actrium_core_checksum_func_actr_package_optional_capabilities() != 55402) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_actrium_core_checksum_func_app_source_type_downloaded() != 5826) {

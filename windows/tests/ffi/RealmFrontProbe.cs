@@ -24,6 +24,7 @@ internal static class RealmFrontProbe
             loader.CommitInstalledProfile(realm, first, remember: true);
             CoreProbe.Equal(realm.ProfileBody, ReadInstalledProfile(root));
             await VerifyServicePlanAsync(root, realm, first);
+            await ServiceEventProbe.RunAsync(root, realm, first);
             await ServiceUploadProbe.RunAsync(root, realm, first);
             CoreProbe.Equal(1, endpoint.ArchiveDownloads);
 

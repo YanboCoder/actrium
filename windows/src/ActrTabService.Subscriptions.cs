@@ -13,7 +13,8 @@ internal sealed partial class ActrTabService
     private readonly ConcurrentDictionary<string, HashSet<string>> eventSubscriptions = new();
     private HashSet<string> declaredEvents = [];
     private Func<string, object, Task>? publish;
-    private bool pumpingEvents;
+    private Task? eventPump;
+    private bool restartEventPumpOnExit;
 
     public void BindPublisher(Func<string, object, Task> publisher) => publish = publisher;
 
@@ -28,33 +29,45 @@ internal sealed partial class ActrTabService
                 await service.UnregisterReplyStreamAsync(stream, cancellation).ConfigureAwait(false);
             return null;
         }
-        var id = Guid.NewGuid().ToString("N");
         if (method == "service.stream.register")
         {
+            var id = Guid.NewGuid().ToString("N");
             var stream = payload.GetProperty("streamId").GetString()!;
             var reader = await service.RegisterReplyStreamAsync(stream, cancellation).ConfigureAwait(false);
             replyStreams[id] = stream;
             _ = PumpRepliesAsync(id, stream, reader);
+            return id;
         }
-        else
+
+        var requested = payload.GetProperty("events").EnumerateArray().Select(item => item.GetString()!).ToHashSet();
+        if (!requested.IsSubsetOf(declaredEvents))
+            throw new InvalidOperationException("The signed Front does not declare the requested Service events.");
+        return SubscribeToEvents(service.Events, requested);
+    }
+
+    internal string SubscribeToEvents(ChannelReader<ServiceEventBridge> reader, HashSet<string> requested)
+    {
+        lock (gate)
         {
-            var requested = payload.GetProperty("events").EnumerateArray().Select(item => item.GetString()!).ToHashSet();
-            if (!requested.IsSubsetOf(declaredEvents))
-                throw new InvalidOperationException("The signed Front does not declare the requested Service events.");
-            lock (gate)
-            {
-                ObjectDisposedException.ThrowIf(closed, this);
-                if (eventSubscriptions.Count >= 64)
-                    throw new InvalidOperationException("The ACTR tab has too many Service event subscriptions.");
-                eventSubscriptions[id] = requested;
-                if (!pumpingEvents)
-                {
-                    pumpingEvents = true;
-                    _ = Task.Run(() => PumpEventsAsync(service.Events));
-                }
-            }
+            ObjectDisposedException.ThrowIf(closed, this);
+            if (reader.Completion.IsCompleted)
+                throw new InvalidOperationException("The Realm Service event channel is closed.", reader.Completion.Exception?.InnerException);
+            if (eventSubscriptions.Count >= 64)
+                throw new InvalidOperationException("The ACTR tab has too many Service event subscriptions.");
+            var id = Guid.NewGuid().ToString("N");
+            eventSubscriptions[id] = requested;
+            if (eventPump is null)
+                StartEventPump(reader);
+            else
+                restartEventPumpOnExit = true;
+            return id;
         }
-        return id;
+    }
+
+    private void StartEventPump(ChannelReader<ServiceEventBridge> reader)
+    {
+        restartEventPumpOnExit = false;
+        eventPump = Task.Run(() => PumpEventsAsync(reader));
     }
 
     private async Task PumpRepliesAsync(string id, string stream, ChannelReader<DataChunk> reader)
@@ -110,7 +123,17 @@ internal sealed partial class ActrTabService
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException)
         {
-            // The pipe or tab closed before outstanding events could be delivered.
+            // A later subscription can restart forwarding if the event channel is still open.
+        }
+        finally
+        {
+            lock (gate)
+            {
+                eventPump = null;
+                // A subscription accepted while forwarding was active may already be waiting for events.
+                if (restartEventPumpOnExit && !closed && !reader.Completion.IsCompleted)
+                    StartEventPump(reader);
+            }
         }
     }
 }

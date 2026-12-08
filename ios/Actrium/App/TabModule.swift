@@ -332,6 +332,18 @@ class TabModule: NSObject {
     }
     
     @objc
+    func reportViewState(_ options: NSDictionary) {
+        guard let payload = RuntimeTabMutationContract.viewState(from: options),
+              !payload.scrollOffsets.isEmpty else { return }
+        DispatchQueue.main.async {
+            BrowserViewModel.active?.updateScrollOffsets(
+                payload.scrollOffsets,
+                for: payload.tabId
+            )
+        }
+    }
+
+    @objc
     func getCurrentFullscreenTab(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
         logger.notice("[TabModule] getCurrentFullscreenTab called")
 

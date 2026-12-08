@@ -638,6 +638,8 @@ interface ScrollContainerProps extends ViewProps {
 
 /** ScrollView component props. */
 export interface ScrollViewProps extends ScrollContainerProps {
+  /** Stable identity for hosts that restore scroll position across remounts. */
+  recoveryKey?: string;
   scrollRequest?: ScrollRequest;
   /** Scroll to the end on subsequent native layout changes while enabled. */
   scrollToEndOnLayout?: boolean;

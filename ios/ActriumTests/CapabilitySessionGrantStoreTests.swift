@@ -58,4 +58,43 @@ final class CapabilitySessionGrantStoreTests: XCTestCase {
         XCTAssertEqual(store.revision, 5)
         XCTAssertEqual(store.snapshot(for: tabB).grants, [:])
     }
+
+    @MainActor
+    func testPermissionAnswerCannotCrossGuestReplacement() {
+        let original = Tab(
+            title: "Original", permissions: ["host:file-import"], reloadNonce: 4
+        )
+        let replaced = Tab(
+            id: original.id, title: "Replacement", permissions: ["host:file-import"], reloadNonce: 5
+        )
+
+        XCTAssertTrue(BrowserViewModel.isCapabilityPermissionRequestValid(
+            tab: original, expectedReloadNonce: 4, capability: "host:file-import.pick"
+        ))
+        XCTAssertFalse(BrowserViewModel.isCapabilityPermissionRequestValid(
+            tab: replaced, expectedReloadNonce: 4, capability: "host:file-import.pick"
+        ))
+        XCTAssertFalse(BrowserViewModel.isCapabilityPermissionRequestValid(
+            tab: original, expectedReloadNonce: 4, capability: "host:clipboard.write"
+        ))
+        XCTAssertFalse(BrowserViewModel.isCapabilityPermissionRequestValid(
+            tab: nil, expectedReloadNonce: 4, capability: "host:file-import.pick"
+        ))
+    }
+
+    @MainActor
+    func testSessionLookupFindsOwningWindowViewModel() {
+        let tabId = UUID()
+        let firstWindow = BrowserViewModel()
+        firstWindow.tabs = [Tab(id: tabId, title: "First window", reloadNonce: 3)]
+        let secondWindow = BrowserViewModel()
+        secondWindow.tabs = []
+
+        XCTAssertTrue(BrowserViewModel.active === secondWindow)
+        XCTAssertTrue(
+            BrowserViewModel.instance(containingTabId: tabId, reloadNonce: 3) === firstWindow
+        )
+        XCTAssertNil(BrowserViewModel.instance(containingTabId: tabId, reloadNonce: 2))
+        withExtendedLifetime((firstWindow, secondWindow)) {}
+    }
 }
