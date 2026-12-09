@@ -28,9 +28,10 @@ internal sealed record ActrRealmServicePlan(
             throw new InvalidDataException("The Front cannot register this Service reply stream.");
     }
 
-    public void ValidateUpload(string streamId, int payloadBytes, int chunkBytes, long timeoutMs)
+    public void ValidateUpload(string streamId, long payloadBytes, int chunkBytes, long timeoutMs, bool referenced = false)
     {
-        if (!UploadsAllowed || !IsValidStreamId(streamId) || payloadBytes > 7 * 1024 * 1024
+        // The inline limit bounds the IPC payload. Each Service sets its own referenced upload size limit.
+        if (!UploadsAllowed || !IsValidStreamId(streamId) || (!referenced && payloadBytes > 7 * 1024 * 1024)
             || chunkBytes is < 1 or > 65_535 || timeoutMs is < 1 or > 300_000)
             throw new InvalidDataException("The Service upload is outside the verified Front's declared capabilities or limits.");
     }

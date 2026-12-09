@@ -9,15 +9,15 @@ cargo build --locked --release -p actrium-core -p libactr --lib
 git clone --depth 1 --branch 'v0.10.0+v0.29.4' https://github.com/NordSecurity/uniffi-bindgen-cs target/windows-bindgen/source-core
 $backport = (Resolve-Path windows/tests/ffi/uniffi-0.29-jagged-arrays.patch).Path
 git -C target/windows-bindgen/source-core apply --unidiff-zero $backport
-cargo install --locked --path target/windows-bindgen/source-core/bindgen --root target/windows-bindgen/core
+cargo install --locked --path target/windows-bindgen/source-core/bindgen --root target/windows-bindgen/core-patched
 git clone --depth 1 --branch 'v0.11.0+v0.31.0' https://github.com/NordSecurity/uniffi-bindgen-cs target/windows-bindgen/source-runtime
 $backport = (Resolve-Path windows/tests/ffi/uniffi-0.31-async-callbacks.patch).Path
 git -C target/windows-bindgen/source-runtime apply $backport
-cargo install --locked --path target/windows-bindgen/source-runtime/bindgen --root target/windows-bindgen/runtime
+cargo install --locked --path target/windows-bindgen/source-runtime/bindgen --root target/windows-bindgen/runtime-patched
 .\windows\tests\ffi\verify.ps1 `
-    -CoreBindgen target/windows-bindgen/core/bin/uniffi-bindgen-cs.exe `
+    -CoreBindgen target/windows-bindgen/core-patched/bin/uniffi-bindgen-cs.exe `
     -CoreLibrary target/release/actrium_core.dll `
-    -RuntimeBindgen target/windows-bindgen/runtime/bin/uniffi-bindgen-cs.exe `
+    -RuntimeBindgen target/windows-bindgen/runtime-patched/bin/uniffi-bindgen-cs.exe `
     -RuntimeLibrary target/release/actr.dll
 ```
 
@@ -39,16 +39,13 @@ still select test endpoints and a fixture Service digest.
 
 ## Local signed package loading
 
-Set `ACTRIUM_WINDOWS_CORE_BINDGEN` to the absolute path of the patched 0.29
-generator, then run `sh scripts/actrium/run-windows.sh` from Git Bash.
+Run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/actrium/run-windows.ps1`
+after installing both patched generators above. Set `ACTRIUM_WINDOWS_CORE_BINDGEN` and
+`ACTRIUM_WINDOWS_RUNTIME_BINDGEN` to override their respective install paths.
 Add each trusted Ed25519 public key to `trusted-keys.json` in the [Windows user data root](../../src/WindowsAppPaths.cs)
 as an array of objects with a base64 `public_key` property. Use **Open File** and choose an `.actr`
 archive. This stage displays the verification result in the browser status.
 The probe also verifies the prepared Guest, extracted assets and cache.
-
-Set `ACTRIUM_WINDOWS_RUNTIME_BINDGEN` to the absolute path of the patched
-0.31 generator to include `actr.dll` and enable Realm admission. A build
-with Core alone can verify signed Realm discovery documents.
 
 ## Live Service smoke test
 

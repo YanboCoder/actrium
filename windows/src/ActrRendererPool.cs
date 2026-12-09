@@ -259,7 +259,9 @@ internal sealed class ActrRendererProcess
             if (value.GetProperty("view").GetString() is not { } view
                 || !views.TryGetValue(view, out var receive))
                 throw new InvalidOperationException("The ACTR view generation has closed.");
-            var result = await receive(value, lifetime.Token).ConfigureAwait(false);
+            var response = await receive(value, lifetime.Token).ConfigureAwait(false);
+            using var retained = response as ActrRendererReply;
+            var result = retained is null ? response : retained.Value;
             await WriteAsync(new { type = "reply", id, result }, lifetime.Token).ConfigureAwait(false);
         }
         catch (Exception error)

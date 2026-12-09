@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -17,6 +17,9 @@
     <Compile Include="..\..\src\ActrOpenFailure.cs" />
     <Compile Include="..\..\src\ActrRealm*.cs" />
     <Compile Include="..\..\src\ActrTabService*.cs" />
+    <Compile Include="..\..\src\ActrTabStorage.cs" />
+    <Compile Include="..\..\src\ActrFileReferences.cs" />
+    <Compile Include="..\..\src\ActrSelectedFileImage.cs" />
     <Compile Include="..\local-actr\LocalPackageProbe.cs" />
     <Compile Include="$(ActrBindingsFile)" Condition="'$(ActrBindingsFile)' != ''" />
     <None Include="$(CoreLibraryPath)" CopyToOutputDirectory="Always" Link="actrium_core.dll" />

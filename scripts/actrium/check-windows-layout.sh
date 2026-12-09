@@ -121,6 +121,7 @@ required_files=(
   "docs/migration/actrium/windows-client.md"
   "windows/VERSION"
   "windows/packaging/actrium-installer.iss"
+  "windows/packaging/build-installer.ps1"
   "scripts/actrium/package-windows.sh"
   "scripts/actrium/package-windows.ps1"
 )
@@ -166,7 +167,7 @@ check_pattern_in_each_file \
   windows/src/Program.cs
 
 missing_application_context_symbols=()
-for app_context_symbol in BrowserApplicationContext OpenWindow FormClosed ExitThread IsPrivate restoreSession persistSession restoreWindowState persistWindowState isPrivateWindow NewPrivateWindowRequested GetPrivateUserDataFolder TryDeleteUserDataFolder; do
+for app_context_symbol in BrowserApplicationContext OpenWindow FormClosed ExitThread IsPrivate restoreSession persistSession restoreWindowState persistWindowState isPrivateWindow NewPrivateWindowRequested GetPrivateUserDataFolder; do
   if ! rg -q "$app_context_symbol" windows/src/BrowserApplicationContext.cs; then
     missing_application_context_symbols+=("$app_context_symbol")
   fi
@@ -178,6 +179,18 @@ if [[ "${#missing_application_context_symbols[@]}" -ne 0 ]]; then
 else
   print_ok "Windows browser application context owns multi-window lifecycle"
 fi
+
+check_pattern_in_each_file \
+  'await window\.DeletePrivateProfileAsync\(\)' \
+  "Windows application context waits for private profile cleanup" \
+  "Windows application context does not wait for private profile cleanup" \
+  windows/src/BrowserApplicationContext.cs
+
+check_pattern_in_each_file \
+  'BrowserProfilePolicy\.TryDeleteUserDataFolder\(' \
+  "Windows main form removes the private profile" \
+  "Windows main form does not remove the private profile" \
+  windows/src/MainForm.cs
 
 missing_startup_option_symbols=()
 for startup_symbol in WindowsStartupOptions InitialAddresses InitialUrl IsPrivate FromArgs StartsWith '--private' '--private-window' '--incognito'; do
@@ -1950,12 +1963,13 @@ for packaging_symbol in \
   '[-][-]self-contained' \
   'actrium_core\.dll' \
   'Compress-Archive' \
+  'build-installer\.ps1' \
   'ISCC' \
   'actrium-installer\.iss' \
   'LinkId=2124703' \
   'code-signing certificate'
 do
-  if ! rg -q "$packaging_symbol" scripts/actrium/package-windows.ps1; then
+  if ! rg -q "$packaging_symbol" scripts/actrium/package-windows.ps1 windows/packaging/build-installer.ps1; then
     missing_packaging_pipeline_symbols+=("$packaging_symbol")
   fi
 done

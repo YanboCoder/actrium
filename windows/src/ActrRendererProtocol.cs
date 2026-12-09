@@ -4,6 +4,11 @@ using System.Text.Json;
 
 namespace Actrium.Windows;
 
+internal sealed record ActrRendererReply(object? Value, IDisposable Lifetime) : IDisposable
+{
+    public void Dispose() => Lifetime.Dispose();
+}
+
 internal static class ActrRendererProtocol
 {
     public const int MaximumMessageBytes = 128 * 1024 * 1024;

@@ -87,6 +87,7 @@ capabilities = "workload/capabilities.json"
 profile = "actr.host/1"
 api = "^1"
 required-capabilities = ${capabilities}
+optional-capabilities = ["host:local-storage"]
 [extensions.actrium]
 title = "Echo"
 [dependencies.service]
@@ -139,8 +140,8 @@ function authorityDescriptor(sequence, keys, key) {
   return {
     version: 1,
     authority: 'actr://realm.example',
-    services: [{ rel: 'realms', href: 'https://realm.example/realm', protocol: 'actr-realm-profile/1' }],
-    realm_signing_keys: signed({ sequence, keys }, key),
+    services: [{ rel: 'apps', href: 'https://realm.example/apps', protocol: 'actr-app-profile/1' }],
+    app_signing_keys: signed({ sequence, keys }, key),
   };
 }
 
@@ -181,9 +182,9 @@ function target(name, digest) {
 }
 
 const profile = {
-  schema: 'actr.realm/v1',
+  schema: 'actr.app/v1',
   sequence: 1,
-  realm: { name: realm, display_name: 'Echo', status: 'active', application_template_id: 'echo' },
+  app: { name: realm, display_name: 'Echo', status: 'active', application_template_id: 'echo' },
   primary_package: 'service',
   front_package: 'front',
   packages: {
@@ -208,6 +209,8 @@ const profile = {
   issued_at: new Date(Date.now() - 60_000).toISOString(),
 };
 write('profile.json', signed(profile, realmKey));
+const { app, ...legacyFields } = profile;
+write('legacy-profile.json', signed({ ...legacyFields, schema: 'actr.realm/v1', realm: app }, realmKey));
 write('profile-local.json', signed({
   ...profile,
   packages: {
@@ -222,8 +225,9 @@ write('profile-local.json', signed({
 }, realmKey));
 write('profile-fallback.json', signed(profile, remainingRealmKey));
 write('profile-new.json', signed({ ...profile, sequence: 2 }, realmKey));
+write('legacy-profile-upgrade.json', readFileSync(join(__dirname, 'fixtures', 'legacy-profile-upgrade.json')));
 write('profile-retired.json', signed({
   ...profile,
   sequence: 3,
-  realm: { ...profile.realm, status: 'retired' },
+  app: { ...profile.app, status: 'retired' },
 }, remainingRealmKey));

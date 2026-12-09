@@ -201,8 +201,6 @@ pub(crate) use error::HyperResult;
 
 // Core protocol types
 pub use actr_protocol::{Acl, ActrId, ActrType, ServiceSpec};
-#[cfg(not(target_arch = "wasm32"))]
-pub use actr_relay_security::ACTR_CHANNEL_AUTHENTICATION_ENABLED;
 
 // Re-export MediaSample and MediaType from framework (dependency inversion)
 pub use actr_framework::{MediaSample, MediaType};

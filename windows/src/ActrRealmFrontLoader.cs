@@ -136,7 +136,7 @@ internal sealed class ActrRealmFrontLoader(string root, string? packageRoot = nu
         throw new InvalidDataException($"The Realm application package could not be verified. {verificationError.Message}", verificationError);
     }
 
-    private async Task<byte[]> FetchFixedArchiveAsync(RealmProfileInfo profile, CancellationToken cancellation)
+    private async Task<byte[]> FetchFixedArchiveAsync(AppProfileInfo profile, CancellationToken cancellation)
     {
         var digest = profile.packageSha256.ToLowerInvariant();
         if (digest.Length != 64 || !digest.All(Uri.IsHexDigit))

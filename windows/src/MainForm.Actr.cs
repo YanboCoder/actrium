@@ -4,6 +4,8 @@ namespace Actrium.Windows;
 
 internal sealed partial class MainForm
 {
+    private readonly HashSet<ActrTabSession> startingActrSessions = [];
+
     private void FocusActiveContent()
     {
         if (activeTab?.ActrContent is { } renderer)
@@ -45,7 +47,7 @@ internal sealed partial class MainForm
 
     private async Task PresentActrAsync(BrowserTab tab, string address, VerifiedActrLaunch package,
         Func<bool> isCurrent, CancellationToken cancellation, bool recordVisit,
-        Func<JsonElement, CancellationToken, Task<object?>>? receive = null, Func<ValueTask>? close = null,
+        Func<JsonElement, CancellationToken, ActrFileReferences, Task<object?>>? receive = null, Func<ValueTask>? close = null,
         Action<Func<string, object, Task>>? bindPublisher = null, string? publisherIdentity = null,
         Action? commitVerifiedFront = null)
     {
@@ -70,6 +72,7 @@ internal sealed partial class MainForm
                     try { windowsHost.Dispose(); }
                     finally { if (close is not null) await close(); }
                 }, storage, windowsHost.Deactivate);
+            startingActrSessions.Add(session);
             bindPublisher?.Invoke(session.PublishAsync);
             presentation.Content.Dock = DockStyle.Fill;
             webViewHost.Controls.Add(presentation.Content);
@@ -134,9 +137,13 @@ internal sealed partial class MainForm
         }
         finally
         {
-            if (!attached && session is not null)
-                session.Dispose();
-            else if (session is null)
+            if (session is not null)
+            {
+                startingActrSessions.Remove(session);
+                if (!attached)
+                    session.Dispose();
+            }
+            else
             {
                 presentation.Dispose();
                 package.Dispose();
@@ -147,12 +154,13 @@ internal sealed partial class MainForm
     }
 
     private static Task<object?> DispatchActrHostAsync(ActrWindowsHost windowsHost,
-        Func<JsonElement, CancellationToken, Task<object?>>? receive, JsonElement request, CancellationToken cancellation)
+        Func<JsonElement, CancellationToken, ActrFileReferences, Task<object?>>? receive,
+        JsonElement request, CancellationToken cancellation)
     {
         var method = request.GetProperty("method").GetString();
         if (windowsHost.Handles(method))
             return windowsHost.ReceiveAsync(method!, request.GetProperty("payload"), cancellation);
-        return receive?.Invoke(request, cancellation)
+        return receive?.Invoke(request, cancellation, windowsHost.FileReferences)
             ?? Task.FromException<object?>(new InvalidOperationException("The ACTR tab has no Service session."));
     }
 

@@ -1,8 +1,8 @@
 ; Actrium Windows per-user installer (Inno Setup 6).
 ;
-; Compiled by scripts/actrium/package-windows.ps1, which passes:
-;   /DAppVersion=<version>        from windows/VERSION (single source)
-;   /DPublishDir=<folder>         self-contained dotnet publish output
+; Compiled by windows/packaging/build-installer.ps1, which passes:
+;   /DAppVersion=<version>        application version
+;   /DPublishDir=<folder>         self-contained application payload
 ;   /DBootstrapperPath=<exe>      optional: official WebView2 Evergreen
 ;                                 bootstrapper to embed (~2 MB)
 ;

@@ -11,12 +11,25 @@ internal sealed class ActrWindowsFiles(Form owner, string profile) : IDisposable
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"];
     private readonly string directory = Path.Combine(profile, "actr", "attachments", Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, (string Path, int Size, bool CanPreview)> cached = new();
+    private bool picking;
 
-    public object Pick(JsonElement input, Action requireActive)
+    public ActrFileReferences References { get; } = new();
+
+    public async Task<object> PickAsync(JsonElement input, Action requireActive, CancellationToken cancellation)
+    {
+        if (picking) throw new InvalidOperationException("An ACTR file picker is already open.");
+        picking = true;
+        try { return await SelectAsync(input, requireActive, cancellation); }
+        finally { picking = false; }
+    }
+
+    private async Task<object> SelectAsync(JsonElement input, Action requireActive, CancellationToken cancellation)
     {
         var source = ReadString(input, "source", 6);
         if (source is not ("photos" or "files")) throw new InvalidDataException("Invalid file picker source.");
         var cache = ReadOptionalBool(input, "cache");
+        var reference = ReadOptionalBool(input, "reference");
+        if (cache && reference) throw new InvalidDataException("Select one ACTR file representation.");
         using var dialog = new OpenFileDialog
         {
             Multiselect = ReadOptionalBool(input, "multiple"),
@@ -25,14 +38,34 @@ internal sealed class ActrWindowsFiles(Form owner, string profile) : IDisposable
             RestoreDirectory = true,
         };
         if (dialog.ShowDialog(owner) != DialogResult.OK) return new { files = Array.Empty<object>() };
+        cancellation.ThrowIfCancellationRequested();
         requireActive();
+        var paths = dialog.FileNames;
+        if (paths.Length > 32) throw new IOException("Select at most 32 ACTR attachments.");
+        if (!reference) return new { files = SelectLegacy(paths, cache) };
+
+        var selected = await Task.Run(() => References.Select(paths), cancellation);
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            requireActive();
+            return new { files = selected };
+        }
+        catch
+        {
+            foreach (var file in selected) References.Release(file.FileId);
+            throw;
+        }
+    }
+
+    private List<object> SelectLegacy(string[] paths, bool cache)
+    {
         var attachments = new List<object>();
         var added = new List<string>();
         var remaining = MaximumBytes;
         try
         {
-            if (dialog.FileNames.Length > 32) throw new IOException("Select at most 32 ACTR attachments.");
-            foreach (var path in dialog.FileNames)
+            foreach (var path in paths)
             {
                 var bytes = ReadFile(path, remaining);
                 remaining -= bytes.Length;
@@ -46,14 +79,14 @@ internal sealed class ActrWindowsFiles(Form owner, string profile) : IDisposable
             foreach (var id in added) Release(id);
             throw;
         }
-        return new { files = attachments };
+        return attachments;
     }
 
     private object Cache(string name, byte[] bytes, List<string> added)
     {
         if (cached.Count >= 64 || cached.Values.Sum(x => x.Size) + bytes.Length > MaximumCachedBytes)
             throw new IOException("This ACTR tab's attachment cache is full.");
-        var fileId = Guid.NewGuid().ToString("N");
+        var fileId = Guid.NewGuid().ToString("D");
         var extension = Path.GetExtension(name);
         var canPreview = ImageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
         Directory.CreateDirectory(directory);
@@ -135,6 +168,7 @@ internal sealed class ActrWindowsFiles(Form owner, string profile) : IDisposable
 
     public void Dispose()
     {
+        References.Dispose();
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         cached.Clear();
     }

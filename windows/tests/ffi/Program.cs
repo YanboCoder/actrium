@@ -34,7 +34,7 @@ internal sealed class CoreProbe(string fixtures)
     private const string RealmName = "echo@realm.example";
     private const string FrontType = "publisher.example/echo-front@1.0.0";
 
-    public RealmProfileInfo VerifyDiscovery()
+    public AppProfileInfo VerifyDiscovery()
     {
         var installation = Core.GenerateInstallationId();
         Equal(26, installation.Length);
@@ -49,15 +49,15 @@ internal sealed class CoreProbe(string fixtures)
         Console.WriteLine("[ok] ACTR URI and invite parsing");
 
         var authority = Core.AcceptRealmAuthority(Read("authority.json"), uri.domain, null, null);
-        Equal("https://realm.example/realm", authority.descriptor.realmsHref);
+        Equal("https://realm.example/apps", authority.descriptor.appsHref);
         Equal("realm-key", authority.descriptor.signingKeys.Single().id);
         Equal(authority.pinsJson, Core.AcceptRealmAuthority(Read("authority.json"), uri.domain, authority.pinsJson, null).pinsJson);
         Throws<CoreException.AuthorityDescriptorInvalid>(() =>
             Core.AcceptRealmAuthority(Read("authority.json"), "other.example", null, null));
 
         var profileDocument = Read("profile.json");
-        RealmProfileUpdateInfo AcceptProfile(string name, string? state) =>
-            Core.AcceptRealmProfileUpdate(profileDocument, name, authority.signedKeysJson, state, authority.pinsJson, null);
+        AppProfileUpdateInfo AcceptProfile(string name, string? state) =>
+            Core.AcceptAppProfileUpdate(profileDocument, name, authority.signedKeysJson, state, authority.pinsJson, null);
 
         var update = AcceptProfile(RealmName, null);
         var profile = update.profile ?? throw new InvalidOperationException("Expected an active Realm Profile.");
@@ -65,12 +65,12 @@ internal sealed class CoreProbe(string fixtures)
         Equal(FrontType, profile.packageType);
         Equal("realm-key", update.signingKeyId);
         Equal(update.frontSelectionKey, AcceptProfile(RealmName, update.stateJson).frontSelectionKey);
-        Throws<CoreException.RealmProfileInvalid>(() => AcceptProfile("other@realm.example", null));
+        Throws<CoreException.AppProfileInvalid>(() => AcceptProfile("other@realm.example", null));
         Console.WriteLine("[ok] signed Authority and Realm Profile, pin reuse and Realm mismatch");
         return profile;
     }
 
-    public (byte[] Archive, byte[] Key) VerifyDownloads(RealmProfileInfo profile)
+    public (byte[] Archive, byte[] Key) VerifyDownloads(AppProfileInfo profile)
     {
         var key = Bytes("package-key.bin");
         var wrongKey = Bytes("wrong-key.bin");
@@ -137,7 +137,7 @@ internal sealed class CoreProbe(string fixtures)
             throw new InvalidOperationException($"Expected {expected}, got {actual}.");
     }
 
-    private static void Throws<T>(Action test) where T : Exception
+    internal static void Throws<T>(Action test) where T : Exception
     {
         try
         {

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
 import importlib.util
+import os
 import re
 import sqlite3
 import subprocess
+import sys
 import tempfile
 from textwrap import dedent
 from pathlib import Path
@@ -1132,6 +1134,76 @@ def test_dependency_audit_covers_all_workspace_lockfiles() -> None:
         assert lockfile in audit_job, f"missing lockfile in audit job: {lockfile}"
 
 
+def test_windows_release_matches_macos_triggers() -> None:
+    train = RELEASE_TRAIN_WORKFLOW.read_text(encoding="utf-8")
+    macos = _job(train, "publish-actrium-macos", "publish-actrium-windows")
+    windows = _job(train, "publish-actrium-windows", "publish-loran")
+    for key in ("needs", "if", "tag", "source_sha", "publish"):
+        pattern = rf"^ +{key}: (.+)$"
+        assert re.search(pattern, windows, re.M)[1] == re.search(pattern, macos, re.M)[1], key
+
+    workflows = RELEASE_TRAIN_WORKFLOW.parent
+    macos_manual = (workflows / "release-actrium-macos.yml").read_text(encoding="utf-8")
+    windows_manual = (workflows / "release-actrium-windows.yml").read_text(encoding="utf-8")
+    manual_events = windows_manual.split("on:\n", 1)[1].split("permissions:", 1)[0]
+    assert re.findall(r"^  (\w+):", manual_events, re.M) == ["workflow_dispatch"]
+    for key in ("default", "source_sha", "publish"):
+        pattern = rf"^ +{key}: (.+)$"
+        assert re.search(pattern, windows_manual, re.M)[1] == re.search(pattern, macos_manual, re.M)[1], key
+
+    reusable = (workflows / "_actrium-windows-release.yml").read_text(encoding="utf-8")
+    assert "if: inputs.publish && inputs.tag == ''" in reusable
+    assert "if: inputs.publish && inputs.tag != ''" in reusable
+    assert 'if: "!inputs.publish"' in reusable
+    assert "refs/heads/main" in reusable
+
+
+def test_windows_release_validates_formal_tag_with_windows_python() -> None:
+    workflow = RELEASE_TRAIN_WORKFLOW.parent / "_actrium-windows-release.yml"
+    step = workflow.read_text(encoding="utf-8").split(
+        "      - name: Validate source and choose the tag\n", 1
+    )[1].split("\n      - ", 1)[0]
+    script = dedent(step.split("        run: |\n", 1)[1])
+    windows_python = dedent(r"""
+        git() { printf '%s\n' "$SOURCE_SHA"; }
+        python() {
+          local escaped
+          escaped=$("$TEST_PYTHON" -c '
+        import io
+        import sys
+
+        sys.stdout = io.StringIO(newline="\r\n")
+        exec(sys.argv[1])
+        # Simulate a Bash command substitution that strips LF while leaving CR.
+        stdout = sys.stdout.getvalue().removesuffix("\n")
+        sys.__stdout__.write(stdout.encode("unicode_escape").decode("ascii"))
+        ' "$2") || return
+          printf '%b' "$escaped"
+        }
+    """)
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        (root / "Cargo.toml").write_text('[workspace.package]\nversion = "0.11.0"\n', encoding="utf-8")
+        github_env = root / "github-env"
+        result = subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", windows_python + script],
+            cwd=root,
+            env={
+                **os.environ,
+                "TEST_PYTHON": Path(sys.executable).as_posix(),
+                "SOURCE_SHA": "a" * 40,
+                "RELEASE_TAG": "v0.11.0",
+                "PUBLISH": "false",
+                "GITHUB_ENV": github_env.as_posix(),
+            },
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result
+        assert github_env.read_text(encoding="utf-8") == "TAG=v0.11.0\nAPP_VERSION=0.11.0\n"
+
+
 if __name__ == "__main__":
     test_dependency_audit_covers_all_workspace_lockfiles()
     test_gate_aggregates_webrtc_domain()
@@ -1160,6 +1232,8 @@ if __name__ == "__main__":
     test_pull_request_permission_scanner_handles_supported_syntax()
     test_release_train_reuses_actrsharp_workflow()
     test_macos_delivery_requires_stable_signing()
+    test_windows_release_matches_macos_triggers()
+    test_windows_release_validates_formal_tag_with_windows_python()
     test_csharp_pr_gate_uses_light_fixture_and_nightly_keeps_full_matrix()
     test_release_train_forwards_release_context()
     test_release_train_supports_generic_maintenance_branches()

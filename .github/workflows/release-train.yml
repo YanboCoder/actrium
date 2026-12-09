@@ -852,6 +852,16 @@ jobs:
       MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
       MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
 
+  publish-actrium-windows:
+    name: Publish Actrium Windows Installer
+    needs: [context, create-release]
+    if: needs.context.outputs.target_branch == 'main' && needs.context.outputs.pre_release == 'false'
+    uses: ./.github/workflows/_actrium-windows-release.yml
+    with:
+      tag: v${{ needs.context.outputs.version }}
+      source_sha: ${{ needs.context.outputs.release_sha }}
+      publish: ${{ !fromJSON(needs.context.outputs.dry_run) }}
+
   # ── Publish Loran server binaries ───────────────────────────────────────
   publish-loran:
     name: Publish Loran server binaries
@@ -899,6 +909,7 @@ jobs:
       - publish-actrsharp
       - publish-cli
       - publish-actrium-macos
+      - publish-actrium-windows
       - publish-loran
       - publish-protoc-plugins
     runs-on: ubuntu-latest
@@ -923,6 +934,7 @@ jobs:
       - name: Run report stage
         env:
           MACOS_RELEASE_JOB_RESULT: ${{ needs.context.outputs.target_branch == 'main' && needs.context.outputs.pre_release == 'false' && needs.publish-actrium-macos.result || '' }}
+          WINDOWS_RELEASE_JOB_RESULT: ${{ needs.context.outputs.target_branch == 'main' && needs.context.outputs.pre_release == 'false' && needs.publish-actrium-windows.result || '' }}
           REGISTRY_PUBLISH_JOB_RESULTS: |
             publish-rust=${{ needs.publish-rust.result }}
             publish-web=${{ needs.publish-web.result }}

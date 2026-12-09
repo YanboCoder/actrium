@@ -1,5 +1,6 @@
 """Choose the numeric alpha tag for a workspace commit from fetched repository tags."""
 
+import argparse
 import re
 import subprocess
 import tomllib
@@ -11,13 +12,16 @@ def git(*args):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--windows", action="store_true", help="Use the Windows snapshot tag namespace")
+    args = parser.parse_args()
     with Path("Cargo.toml").open("rb") as manifest:
         version = tomllib.load(manifest)["workspace"]["package"]["version"]
     match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:[-+][0-9A-Za-z.+-]+)?", version)
     if not match:
         raise SystemExit(f"Invalid workspace version: {version}")
     base = match[1]
-    prefix = f"{base}-alpha."
+    prefix = f"{'windows-' if args.windows else ''}{base}-alpha."
     commit = git("rev-parse", "HEAD")
     highest = 0
     reuse = []

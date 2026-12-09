@@ -45,6 +45,7 @@ internal sealed partial class MainForm : Form
     private readonly List<BrowserTab> tabs = [];
     private readonly BrowserClosedTabStack closedTabs = new();
     private CoreWebView2Environment? webViewEnvironment;
+    private TaskCompletionSource? privateBrowserExited;
     private BrowserTab? activeTab;
     private BrowserBookmarkSnapshot bookmarkSnapshot = BrowserBookmarkSnapshot.Empty();
     private BrowserSearchSettingsSnapshot searchSettingsSnapshot = BrowserSearchSettingsSnapshot.Default();
@@ -320,7 +321,48 @@ internal sealed partial class MainForm : Form
             PersistSession();
         }
 
+        if (isPrivateWindow && privateBrowserExited is null && webViewEnvironment is { } environment)
+        {
+            // The last WebView may release the profile as soon as it is disposed.
+            privateBrowserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            environment.BrowserProcessExited += OnPrivateBrowserExited;
+        }
+
+        var closingTabs = tabs.ToArray();
+        tabs.Clear();
+        activeTab = null;
+        foreach (var session in startingActrSessions.ToArray())
+            session.Dispose();
+        foreach (var tab in closingTabs)
+            tab.Dispose();
+
         browserSyncScheduler.Dispose();
+    }
+
+    private void OnPrivateBrowserExited(object? sender, CoreWebView2BrowserProcessExitedEventArgs args) =>
+        privateBrowserExited?.TrySetResult();
+
+    internal async Task DeletePrivateProfileAsync()
+    {
+        if (!isPrivateWindow)
+            return;
+
+        try
+        {
+            if (BrowserProfilePolicy.TryDeleteUserDataFolder(userDataFolder) || !Directory.Exists(userDataFolder))
+                return;
+
+            if (privateBrowserExited is { } exited)
+                await Task.WhenAny(exited.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            if (!BrowserProfilePolicy.TryDeleteUserDataFolder(userDataFolder) && Directory.Exists(userDataFolder))
+                Trace.TraceWarning("Could not remove the private browser profile after closing the window.");
+        }
+        finally
+        {
+            if (privateBrowserExited is not null && webViewEnvironment is { } environment)
+                environment.BrowserProcessExited -= OnPrivateBrowserExited;
+        }
     }
 
     private static void ConfigureWebView(CoreWebView2 coreWebView)

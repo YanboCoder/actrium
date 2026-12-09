@@ -3,7 +3,10 @@ param(
     [Parameter(Mandatory)] [string] $RuntimeBindgen,
     [string] $Cmake = 'cmake',
     [string] $WindowsSdkVersion = '10.0.26100.0',
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+    [string] $RendererWorkspace,
+    [ValidatePattern('^\d+\.\d+\.\d+$')]
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,8 +30,9 @@ function Invoke-Checked([string] $command, [string[]] $arguments) {
 Push-Location -LiteralPath $repo
 try {
     $target = Join-Path $repo 'target'
-    $helperExecutable = & (Join-Path $repo 'windows/rnw/Build.ps1') -Cmake $Cmake -WindowsSdkVersion $WindowsSdkVersion |
-        Select-Object -Last 1
+    $helperOptions = @{ Cmake = $Cmake; WindowsSdkVersion = $WindowsSdkVersion }
+    if ($RendererWorkspace) { $helperOptions.Workspace = $RendererWorkspace }
+    $helperExecutable = & (Join-Path $repo 'windows/rnw/Build.ps1') @helperOptions | Select-Object -Last 1
     $helperOutput = Split-Path -Parent (Resolve-Path -LiteralPath $helperExecutable).Path
 
     Invoke-Checked cargo @('build', '--locked', '--release', '-p', 'actrium-core', '-p', 'libactr',
@@ -43,9 +47,11 @@ try {
     Invoke-Checked $runtimeGenerator @('--no-format', '--out-dir', $runtime, '--library', '--crate', 'actr',
         '--config', (Join-Path $commonBindings 'runtime-bindings.toml'), (Join-Path $native 'actr.dll'))
 
-    Invoke-Checked dotnet @('publish', (Join-Path $repo 'windows/Actrium.Windows.csproj'),
+    $publishArguments = @('publish', (Join-Path $repo 'windows/Actrium.Windows.csproj'),
         '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true',
         '--output', $destination, "-p:CoreBindingsFile=$core/actrium_core.cs", "-p:RuntimeBindingsFile=$runtime/actr.cs")
+    if ($Version) { $publishArguments += "-p:Version=$Version" }
+    Invoke-Checked dotnet $publishArguments
     Copy-Item -LiteralPath (Join-Path $native 'actrium_core.dll'), (Join-Path $native 'actr.dll') -Destination $destination -Force
 
     $helperDestination = (New-Item -Path (Join-Path $destination 'rnw') -ItemType Directory).FullName

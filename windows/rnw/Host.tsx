@@ -73,8 +73,12 @@ function RuntimeApp({ view, tab }: Props) {
         request('file.pick', { source, accept, multiple }),
       pickCached: (_tab: string, _generation: number, source: string, accept: string[], multiple: boolean) =>
         request('file.pick', { source, accept, multiple, cache: true }),
+      pickReferenced: (_tab: string, _generation: number, source: string, accept: string[], multiple: boolean) =>
+        request('file.pick', { source, accept, multiple, reference: true }),
       cachedAttachment: (_tab: string, _generation: number, action: string, fileId: string) =>
         request('file.cached', { action, fileId }),
+      accessFile: (_tab: string, _generation: number, operation: string, fileId: string, offset: number) =>
+        request('file.access', { operation, fileId, offset }),
     },
     GuestFileExport: {
       save: (_tab: string, _generation: number, name: string, base64: string) =>

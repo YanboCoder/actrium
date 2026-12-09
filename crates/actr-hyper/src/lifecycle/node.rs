@@ -3459,13 +3459,6 @@ impl Inner {
     }
 
     async fn start_inner(mut self) -> ActrResult<ActrRef> {
-        if self.actrium_peer.is_some() && !crate::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
-            return Err(ActrError::InvalidArgument(
-                "Actrium sessions require Actr channel authentication, which is disabled in this build"
-                    .to_string(),
-            ));
-        }
-
         tracing::info!("🚀 Starting ActrNode");
         tracing::info!("Actr Rust version: {}", env!("CARGO_PKG_VERSION"));
 

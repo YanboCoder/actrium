@@ -540,9 +540,6 @@ async fn two_fronts_use_the_same_service_over_ordinary_relay() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn attach_and_session_signed_business_call_over_verified_relay() {
-    if !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
-        return;
-    }
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .with_test_writer()

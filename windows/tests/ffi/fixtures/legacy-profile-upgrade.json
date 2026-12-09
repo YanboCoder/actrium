@@ -1,0 +1,315 @@
+{
+  "generatedBy": "Windows ACTR 0.1.0+ba52e49df81ad88863f1d330c7196a9afa59f0a5, legacy AcceptRealmAuthority and AcceptRealmProfileUpdate",
+  "legacyAuthority": {
+    "descriptor": {
+      "realmsHref": "https://realm.example/realm",
+      "keysSequence": 1,
+      "signingKeys": [
+        {
+          "id": "realm-key",
+          "publicKeyBase64": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ],
+      "signingKeysJson": "{\"sequence\":1,\"keys\":[{\"id\":\"realm-key\",\"algorithm\":\"Ed25519\",\"public_key\":\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\",\"status\":\"active\"}],\"signature\":{\"key_id\":\"realm-key\",\"algorithm\":\"Ed25519\",\"value\":\"Hk9nAJ/TxWOJoXa1yanPaJLzatY50IQ+pf7mkv2seP8wubGYSd+rWevG48dbXaS5YoZhsOUcvokihsYqnU6KBw==\"}}"
+    },
+    "pinsJson": "{\"sequence\":1,\"digest\":\"2e10b38d64b5b6cc534a585b03499f01a8e543707d0b61ab3bc7e368d44039a6\",\"keys\":[{\"id\":\"realm-key\",\"public_key\":\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\",\"status\":\"active\"}]}",
+    "signedKeysJson": "{\"keys\":[{\"algorithm\":\"Ed25519\",\"id\":\"realm-key\",\"public_key\":\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\",\"status\":\"active\"}],\"sequence\":1,\"signature\":{\"algorithm\":\"Ed25519\",\"key_id\":\"realm-key\",\"value\":\"Hk9nAJ/TxWOJoXa1yanPaJLzatY50IQ+pf7mkv2seP8wubGYSd+rWevG48dbXaS5YoZhsOUcvokihsYqnU6KBw==\"}}"
+  },
+  "legacyTrust": {
+    "State": "{\"document\":\"{\\\"schema\\\":\\\"actr.realm/v1\\\",\\\"sequence\\\":2,\\\"primary_package\\\":\\\"service\\\",\\\"front_package\\\":\\\"front\\\",\\\"packages\\\":{\\\"service\\\":{\\\"href\\\":\\\"https://publisher.example/echo.actr\\\",\\\"type\\\":\\\"publisher.example/echo@1.0.0\\\",\\\"sha256\\\":\\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"},\\\"front\\\":{\\\"href\\\":\\\"https://publisher.example/echo-front.actr\\\",\\\"type\\\":\\\"publisher.example/echo-front@1.0.0\\\",\\\"sha256\\\":\\\"6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2\\\",\\\"dependencies\\\":{\\\"service\\\":\\\"service\\\"}}},\\\"issuer\\\":{\\\"url\\\":\\\"https://issuer.example\\\",\\\"keys\\\":[{\\\"id\\\":\\\"7\\\",\\\"algorithm\\\":\\\"Ed25519\\\",\\\"public_key\\\":\\\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\\\",\\\"status\\\":\\\"active\\\"}]},\\\"provider\\\":{\\\"id\\\":\\\"provider.example\\\",\\\"signaling\\\":[{\\\"url\\\":\\\"wss://signal.provider.example/ws\\\",\\\"priority\\\":10,\\\"control_plane_id\\\":\\\"provider.example/v1\\\",\\\"ticket_audience\\\":\\\"signal\\\"}],\\\"ice\\\":[{\\\"urls\\\":[\\\"stun:stun.provider.example:3478\\\"]}]},\\\"policy\\\":{\\\"membership\\\":\\\"invite-only\\\"},\\\"issued_at\\\":\\\"2026-12-08T07:43:12.823Z\\\",\\\"realm\\\":{\\\"name\\\":\\\"echo@realm.example\\\",\\\"display_name\\\":\\\"Echo\\\",\\\"status\\\":\\\"active\\\",\\\"application_template_id\\\":\\\"echo\\\"},\\\"signature\\\":{\\\"key_id\\\":\\\"realm-key\\\",\\\"algorithm\\\":\\\"Ed25519\\\",\\\"value\\\":\\\"H7A2z9YG+cWgmwqsg8yDAInb6yH4agATQpyCrap/TGsvTufEwMyAWdz4WEgk/DCpdagfGqkcsoKK/BZeZiucDQ==\\\"}}\",\"digests\":{\"publisher.example/echo-front@1.0.0\":\"6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2\",\"publisher.example/echo@1.0.0\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}",
+    "Signer": "realm-key",
+    "Documents": {
+      "realm-key": "{\"schema\":\"actr.realm/v1\",\"sequence\":2,\"primary_package\":\"service\",\"front_package\":\"front\",\"packages\":{\"service\":{\"href\":\"https://publisher.example/echo.actr\",\"type\":\"publisher.example/echo@1.0.0\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"front\":{\"href\":\"https://publisher.example/echo-front.actr\",\"type\":\"publisher.example/echo-front@1.0.0\",\"sha256\":\"6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2\",\"dependencies\":{\"service\":\"service\"}}},\"issuer\":{\"url\":\"https://issuer.example\",\"keys\":[{\"id\":\"7\",\"algorithm\":\"Ed25519\",\"public_key\":\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\",\"status\":\"active\"}]},\"provider\":{\"id\":\"provider.example\",\"signaling\":[{\"url\":\"wss://signal.provider.example/ws\",\"priority\":10,\"control_plane_id\":\"provider.example/v1\",\"ticket_audience\":\"signal\"}],\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"]}]},\"policy\":{\"membership\":\"invite-only\"},\"issued_at\":\"2026-12-08T07:43:12.823Z\",\"realm\":{\"name\":\"echo@realm.example\",\"display_name\":\"Echo\",\"status\":\"active\",\"application_template_id\":\"echo\"},\"signature\":{\"key_id\":\"realm-key\",\"algorithm\":\"Ed25519\",\"value\":\"H7A2z9YG+cWgmwqsg8yDAInb6yH4agATQpyCrap/TGsvTufEwMyAWdz4WEgk/DCpdagfGqkcsoKK/BZeZiucDQ==\"}}"
+    },
+    "AuthorityFallback": false,
+    "InstalledProfile": "{\"schema\":\"actr.realm/v1\",\"sequence\":2,\"primary_package\":\"service\",\"front_package\":\"front\",\"packages\":{\"service\":{\"href\":\"https://publisher.example/echo.actr\",\"type\":\"publisher.example/echo@1.0.0\",\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"front\":{\"href\":\"https://publisher.example/echo-front.actr\",\"type\":\"publisher.example/echo-front@1.0.0\",\"sha256\":\"6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2\",\"dependencies\":{\"service\":\"service\"}}},\"issuer\":{\"url\":\"https://issuer.example\",\"keys\":[{\"id\":\"7\",\"algorithm\":\"Ed25519\",\"public_key\":\"ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=\",\"status\":\"active\"}]},\"provider\":{\"id\":\"provider.example\",\"signaling\":[{\"url\":\"wss://signal.provider.example/ws\",\"priority\":10,\"control_plane_id\":\"provider.example/v1\",\"ticket_audience\":\"signal\"}],\"ice\":[{\"urls\":[\"stun:stun.provider.example:3478\"]}]},\"policy\":{\"membership\":\"invite-only\"},\"issued_at\":\"2026-12-08T07:43:12.823Z\",\"realm\":{\"name\":\"echo@realm.example\",\"display_name\":\"Echo\",\"status\":\"active\",\"application_template_id\":\"echo\"},\"signature\":{\"key_id\":\"realm-key\",\"algorithm\":\"Ed25519\",\"value\":\"H7A2z9YG+cWgmwqsg8yDAInb6yH4agATQpyCrap/TGsvTufEwMyAWdz4WEgk/DCpdagfGqkcsoKK/BZeZiucDQ==\"}}"
+  },
+  "authority": {
+    "version": 1,
+    "authority": "actr://realm.example",
+    "services": [
+      {
+        "rel": "apps",
+        "href": "https://realm.example/realm",
+        "protocol": "actr-app-profile/1"
+      }
+    ],
+    "app_signing_keys": {
+      "sequence": 1,
+      "keys": [
+        {
+          "id": "realm-key",
+          "algorithm": "Ed25519",
+          "public_key": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ],
+      "signature": {
+        "key_id": "realm-key",
+        "algorithm": "Ed25519",
+        "value": "Hk9nAJ/TxWOJoXa1yanPaJLzatY50IQ+pf7mkv2seP8wubGYSd+rWevG48dbXaS5YoZhsOUcvokihsYqnU6KBw=="
+      }
+    }
+  },
+  "rollback": {
+    "schema": "actr.app/v1",
+    "sequence": 1,
+    "app": {
+      "name": "echo@realm.example",
+      "display_name": "Echo",
+      "status": "active",
+      "application_template_id": "echo"
+    },
+    "primary_package": "service",
+    "front_package": "front",
+    "packages": {
+      "service": {
+        "href": "https://publisher.example/echo.actr",
+        "type": "publisher.example/echo@1.0.0",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "front": {
+        "href": "https://publisher.example/echo-front.actr",
+        "type": "publisher.example/echo-front@1.0.0",
+        "sha256": "6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2",
+        "dependencies": {
+          "service": "service"
+        }
+      }
+    },
+    "issuer": {
+      "url": "https://issuer.example",
+      "keys": [
+        {
+          "id": "7",
+          "algorithm": "Ed25519",
+          "public_key": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ]
+    },
+    "provider": {
+      "id": "provider.example",
+      "signaling": [
+        {
+          "url": "wss://signal.provider.example/ws",
+          "priority": 10,
+          "control_plane_id": "provider.example/v1",
+          "ticket_audience": "signal"
+        }
+      ],
+      "ice": [
+        {
+          "urls": [
+            "stun:stun.provider.example:3478"
+          ]
+        }
+      ]
+    },
+    "policy": {
+      "membership": "invite-only"
+    },
+    "issued_at": "2026-12-08T07:43:12.823Z",
+    "signature": {
+      "key_id": "realm-key",
+      "algorithm": "Ed25519",
+      "value": "ThotiHq7FDbqIVrrfgU1uCs5oWZNruVEsXg+hL5aGA4eLC6P3lHd2dO1FQrqKbF3WHvjgnmBX50pjegWtbYXDA=="
+    }
+  },
+  "sameSequenceAltered": {
+    "schema": "actr.app/v1",
+    "sequence": 2,
+    "app": {
+      "name": "echo@realm.example",
+      "display_name": "Different App",
+      "status": "active",
+      "application_template_id": "echo"
+    },
+    "primary_package": "service",
+    "front_package": "front",
+    "packages": {
+      "service": {
+        "href": "https://publisher.example/echo.actr",
+        "type": "publisher.example/echo@1.0.0",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "front": {
+        "href": "https://publisher.example/echo-front.actr",
+        "type": "publisher.example/echo-front@1.0.0",
+        "sha256": "6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2",
+        "dependencies": {
+          "service": "service"
+        }
+      }
+    },
+    "issuer": {
+      "url": "https://issuer.example",
+      "keys": [
+        {
+          "id": "7",
+          "algorithm": "Ed25519",
+          "public_key": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ]
+    },
+    "provider": {
+      "id": "provider.example",
+      "signaling": [
+        {
+          "url": "wss://signal.provider.example/ws",
+          "priority": 10,
+          "control_plane_id": "provider.example/v1",
+          "ticket_audience": "signal"
+        }
+      ],
+      "ice": [
+        {
+          "urls": [
+            "stun:stun.provider.example:3478"
+          ]
+        }
+      ]
+    },
+    "policy": {
+      "membership": "invite-only"
+    },
+    "issued_at": "2026-12-08T07:43:12.823Z",
+    "signature": {
+      "key_id": "realm-key",
+      "algorithm": "Ed25519",
+      "value": "8qCn9bXz8qUb+/qOhahyUheRSt7204X3b343MMOMsdiEshG4cMlI5l3kfOvqU01yFUiPfzgBuSnMxy0Q4KwWDg=="
+    }
+  },
+  "sameSequence": {
+    "schema": "actr.app/v1",
+    "sequence": 2,
+    "app": {
+      "name": "echo@realm.example",
+      "display_name": "Echo",
+      "status": "active",
+      "application_template_id": "echo"
+    },
+    "primary_package": "service",
+    "front_package": "front",
+    "packages": {
+      "service": {
+        "href": "https://publisher.example/echo.actr",
+        "type": "publisher.example/echo@1.0.0",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "front": {
+        "href": "https://publisher.example/echo-front.actr",
+        "type": "publisher.example/echo-front@1.0.0",
+        "sha256": "6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2",
+        "dependencies": {
+          "service": "service"
+        }
+      }
+    },
+    "issuer": {
+      "url": "https://issuer.example",
+      "keys": [
+        {
+          "id": "7",
+          "algorithm": "Ed25519",
+          "public_key": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ]
+    },
+    "provider": {
+      "id": "provider.example",
+      "signaling": [
+        {
+          "url": "wss://signal.provider.example/ws",
+          "priority": 10,
+          "control_plane_id": "provider.example/v1",
+          "ticket_audience": "signal"
+        }
+      ],
+      "ice": [
+        {
+          "urls": [
+            "stun:stun.provider.example:3478"
+          ]
+        }
+      ]
+    },
+    "policy": {
+      "membership": "invite-only"
+    },
+    "issued_at": "2026-12-08T07:43:12.823Z",
+    "signature": {
+      "key_id": "realm-key",
+      "algorithm": "Ed25519",
+      "value": "2KzsDN5izh4lFzP5UB3Rnzs34D7h4pGb3PHtEc2bP5XQ4bl8eKBitn2e96clk9jqcme0cvzF2FNBZY5/3c/yBA=="
+    }
+  },
+  "successor": {
+    "schema": "actr.app/v1",
+    "sequence": 3,
+    "app": {
+      "name": "echo@realm.example",
+      "display_name": "Echo",
+      "status": "active",
+      "application_template_id": "echo"
+    },
+    "primary_package": "service",
+    "front_package": "front",
+    "packages": {
+      "service": {
+        "href": "https://publisher.example/echo.actr",
+        "type": "publisher.example/echo@1.0.0",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "front": {
+        "href": "https://publisher.example/echo-front.actr",
+        "type": "publisher.example/echo-front@1.0.0",
+        "sha256": "6ddaaf829971995255394c7894380629010554d3d3610c0ef93effea2007a9c2",
+        "dependencies": {
+          "service": "service"
+        }
+      }
+    },
+    "issuer": {
+      "url": "https://issuer.example",
+      "keys": [
+        {
+          "id": "7",
+          "algorithm": "Ed25519",
+          "public_key": "ZY61ID4Ld9Gm/ySBLeMN4m+at0I9y/urKMxI/zBoEzM=",
+          "status": "active"
+        }
+      ]
+    },
+    "provider": {
+      "id": "provider.example",
+      "signaling": [
+        {
+          "url": "wss://signal.provider.example/ws",
+          "priority": 10,
+          "control_plane_id": "provider.example/v1",
+          "ticket_audience": "signal"
+        }
+      ],
+      "ice": [
+        {
+          "urls": [
+            "stun:stun.provider.example:3478"
+          ]
+        }
+      ]
+    },
+    "policy": {
+      "membership": "invite-only"
+    },
+    "issued_at": "2026-12-08T07:43:12.823Z",
+    "signature": {
+      "key_id": "realm-key",
+      "algorithm": "Ed25519",
+      "value": "4noxz7/qyQH5WcY8BCepGJK5stViYdWq+okzPy2E0TVE3SzJMhAnT0LynI65uyBC7xxX1+biD8cs78VLAXA8Cg=="
+    }
+  }
+}

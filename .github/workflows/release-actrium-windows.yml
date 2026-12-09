@@ -1,0 +1,23 @@
+name: Release Actrium Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a snapshot. Disable to retain the unsigned installer for verification only.
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actrium-windows-alpha
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    uses: ./.github/workflows/_actrium-windows-release.yml
+    with:
+      source_sha: ${{ github.sha }}
+      publish: ${{ inputs.publish }}

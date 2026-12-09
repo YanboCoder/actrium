@@ -9,13 +9,18 @@ The Helper builds RNW 0.81.4 from source with the TextInput DPI fix for
 IME candidate placement. The build workspace is reused on later runs.
 
 ```powershell
-pwsh -File windows/rnw/Build.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File windows/rnw/Build.ps1
 ```
 
-Set `ACTRIUM_WINDOWS_RNW_HELPER` to the absolute path printed by the build
-to use it from a development copy of the WinForms application. For a
-portable layout place the Helper's output directory under `rnw` beside
-`Actrium.exe`.
+For a portable layout, place the Helper's output directory under `rnw`
+beside `Actrium.exe`. The Host defaults to `rnw/ActriumRnwHelper.exe`.
+
+For development and smoke tests, set `ACTRIUM_WINDOWS_RNW_HELPER` to the
+absolute executable path printed by the build. The override is supported in
+Debug and Release because the Windows renderer smoke test runs in Release.
+The Host launches the selected executable with the current user's privileges,
+so set this variable only in a trusted launch environment and point it to a
+Helper build you trust.
 
 The Host accepts packages and owns navigation, permissions and Service
 sessions. The renderer protocol assigns each view a Tab ID and generation.
@@ -36,8 +41,8 @@ generators described in the [FFI probe instructions](../tests/ffi/README.md).
 
 ```powershell
 $packageOptions = @{
-    CoreBindgen = 'target/windows-bindgen/core/bin/uniffi-bindgen-cs.exe'
-    RuntimeBindgen = 'target/windows-bindgen/runtime/bin/uniffi-bindgen-cs.exe'
+    CoreBindgen = 'target/windows-bindgen/core-patched/bin/uniffi-bindgen-cs.exe'
+    RuntimeBindgen = 'target/windows-bindgen/runtime-patched/bin/uniffi-bindgen-cs.exe'
     OutputDirectory = 'target/actrium-portable'
 }
 & windows/packaging/package-rnw.ps1 @packageOptions
@@ -50,11 +55,28 @@ credentials. For manual acceptance, add a trusted public key and open a
 signed Guest package. Use its input field to test Chinese IME. Verify
 history and bookmarks from the WinForms menu.
 
-## Launch from Git Bash
+## Run from source
 
-Use the launch script from the repository root. By default, it builds and
-starts the WinForms client from source. Pass `--portable-dir` to launch
-`Actrium.exe` from an existing portable build with the normal Windows profile.
+Set up the Visual Studio x64 build environment and install both patched
+generators from the [FFI probe instructions](../tests/ffi/README.md). Start the
+WinForms app from the repository root in its Debug configuration:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/actrium/run-windows.ps1
+```
+
+Restart the launcher after editing source. Cargo and .NET use incremental
+builds. The launcher builds the native Helper when its inputs change and
+regenerates the Host bundle when its JavaScript inputs change. Use
+`-RebuildRenderer` to rerun both renderer build steps after changing the build
+tools or installed dependencies. `-Configuration Release` selects the WinForms
+Release configuration. For a separate debugging profile, pass an absolute path
+to `--user-data-root` after `--`.
+
+Set `ACTRIUM_WINDOWS_RNW_HELPER` to use a specific, already built Helper and its
+adjacent bundle. Use `-PortableDirectory` to launch an existing portable build.
+Git Bash supports the same source launch and `--portable-dir` for an existing
+build.
 
 ```sh
 sh scripts/actrium/run-windows.sh

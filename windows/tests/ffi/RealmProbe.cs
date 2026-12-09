@@ -1,5 +1,7 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Actrium.Windows;
 
 internal static class RealmProbe
@@ -23,7 +25,15 @@ internal static class RealmProbe
             var pasted = discovery.ParseAddress(invite);
             CoreProbe.Equal("actr://realm.example/echo", pasted.Address);
             CoreProbe.Equal(true, pasted.ExplicitInvite);
+            var legacyProfile = await File.ReadAllTextAsync(Path.Combine(fixtures, "legacy-profile.json"));
+            var legacyState = JsonSerializer.Serialize(new { document = legacyProfile, digests = new Dictionary<string, string>() });
+            var legacyKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(link.RealmName)));
+            var legacyPath = Path.Combine(state, "actr", "trust", $"profile-{legacyKey}.json");
+            var legacyRecord = JsonSerializer.Serialize(new SavedRealmProfile(legacyState, "", new(), false));
+            await File.WriteAllTextAsync(legacyPath, legacyRecord);
             await VerifyDiscoveryAsync(discovery, handler, link);
+            CoreProbe.Equal(legacyRecord, await File.ReadAllTextAsync(legacyPath));
+            await VerifyProfileUpgradeAsync(state, fixtures, http, handler);
             await VerifyRevocationAsync(state, fixtures, http, handler);
             foreach (var file in Directory.EnumerateFiles(state, "*", SearchOption.AllDirectories))
                 CoreProbe.Equal(false, (await File.ReadAllTextAsync(file)).Contains(invite, StringComparison.Ordinal));
@@ -34,6 +44,50 @@ internal static class RealmProbe
             if (Directory.Exists(state))
                 Directory.Delete(state, recursive: true);
         }
+    }
+
+    private static async Task VerifyProfileUpgradeAsync(string state, string fixtures, HttpClient http, DocumentHandler handler)
+    {
+        using var fixture = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(fixtures, "legacy-profile-upgrade.json")));
+        var records = fixture.RootElement;
+        string Read(string name) => records.GetProperty(name).GetRawText();
+        var root = Path.Combine(state, "upgrade");
+        var discovery = new ActrRealmDiscovery(root, http);
+        var address = discovery.ParseAddress("actr://realm.example/echo");
+        var trust = Directory.CreateDirectory(Path.Combine(root, "actr", "trust"));
+        string TrustPath(string kind, string identity) => Path.Combine(trust.FullName,
+            $"{kind}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))}.json");
+        var legacyPath = TrustPath("profile", address.RealmName);
+        var path = TrustPath("app-profile-v1", address.RealmName);
+        var legacy = Read("legacyTrust");
+        await File.WriteAllTextAsync(legacyPath, legacy);
+        await File.WriteAllTextAsync(TrustPath("authority", address.Domain), Read("legacyAuthority"));
+
+        handler.InsecureRedirect = false;
+        handler.Authority = Read("authority");
+        handler.Profile = records.GetProperty("legacyTrust").GetProperty("InstalledProfile").GetString()!;
+        await RejectAsync(() => discovery.LoadProfileAsync(address));
+        handler.Profile = Read("rollback");
+        await RejectAsync(() => discovery.LoadProfileAsync(address));
+        handler.Profile = Read("sameSequenceAltered");
+        await RejectAsync(() => discovery.LoadProfileAsync(address));
+        CoreProbe.Equal(legacy, await File.ReadAllTextAsync(legacyPath));
+        CoreProbe.Equal(false, File.Exists(path));
+
+        handler.Profile = Read("sameSequence");
+        CoreProbe.Equal(2UL, (await discovery.LoadProfileAsync(address)).Profile.sequence);
+        handler.Profile = Read("successor");
+        CoreProbe.Equal(3UL, (await discovery.LoadProfileAsync(address)).Profile.sequence);
+        handler.Profile = Read("sameSequence");
+        await RejectAsync(() => discovery.LoadProfileAsync(address));
+
+        var migrated = JsonSerializer.Deserialize<SavedRealmProfile>(await File.ReadAllTextAsync(path))!;
+        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(migrated with { AuthorityFallback = true }));
+        handler.NotFoundPath = "/realm/echo";
+        CoreProbe.Equal(3UL, (await discovery.LoadProfileAsync(address)).Profile.sequence);
+        handler.NotFoundPath = null;
+        CoreProbe.Equal(legacy, await File.ReadAllTextAsync(legacyPath));
+        Console.WriteLine("[ok] Windows upgrades a legacy Realm trust record without allowing Profile rollback");
     }
 
     private static async Task VerifyRevocationAsync(string state, string fixtures, HttpClient http, DocumentHandler handler)
@@ -66,10 +120,10 @@ internal static class RealmProbe
         CoreProbe.Equal("echo@realm.example", result.Profile.realmName);
         CoreProbe.Equal(false, result.IsOpen);
         CoreProbe.Equal(true, discovery.IsCurrent(result));
-        CoreProbe.Equal("https://realm.example/realm/echo", handler.LastAddress);
+        CoreProbe.Equal("https://realm.example/apps/echo", handler.LastAddress);
         handler.NotFoundPath = "/.well-known/actr";
         await RejectAsync(() => discovery.LoadProfileAsync(link), "The Realm Authority server returned HTTP 404.");
-        handler.NotFoundPath = "/realm/echo";
+        handler.NotFoundPath = "/apps/echo";
         await RejectAsync(() => discovery.LoadProfileAsync(link), "The Realm Profile server returned HTTP 404.");
         handler.NotFoundPath = null;
         var mismatch = discovery.ParseAddress("actr://realm.example/other");

@@ -95,6 +95,7 @@ readonly REPORT_STAGES=(
   "${VALID_STAGES[@]}"
   "publish-actrsharp"
   "publish-actrium-macos"
+  "publish-actrium-windows"
 )
 
 readonly OPTIONAL_SKIPPED_COMPONENTS=(
@@ -196,9 +197,12 @@ cleanup() {
   fi
 }
 
-merge_macos_report_state() {
+merge_desktop_report_state() {
   local stage_state=$1
   local result=$2
+  local component=$3
+  local stage=$4
+  local kind=$5
   if [[ -s "$stage_state" ]] &&
     { [[ "$result" == success ]] || awk -F '\t' '$5 == "failure" {failed = 1} END {exit !failed}' "$stage_state"; }; then
     cat "$stage_state" >>"$STATE_FILE"
@@ -209,7 +213,7 @@ merge_macos_report_state() {
   if [[ "$result" == success ]]; then
     mode=missing_state
   fi
-  append_state "Actrium macOS DMG" "publish-actrium-macos" "macos_dmg" failure "$mode" - "${RELEASE_SHA:--}"
+  append_state "$component" "$stage" "$kind" failure "$mode" - "${RELEASE_SHA:--}"
 }
 
 generate_report() {
@@ -228,7 +232,9 @@ generate_report() {
     for stage_name in "${REPORT_STAGES[@]}"; do
       stage_state="$REPORT_DIR/release-train-v${VERSION}.${stage_name}.state.tsv"
       if [[ "$stage_name" == publish-actrium-macos && -n "${MACOS_RELEASE_JOB_RESULT:-}" ]]; then
-        merge_macos_report_state "$stage_state" "$MACOS_RELEASE_JOB_RESULT"
+        merge_desktop_report_state "$stage_state" "$MACOS_RELEASE_JOB_RESULT" "Actrium macOS DMG" "$stage_name" macos_dmg
+      elif [[ "$stage_name" == publish-actrium-windows && -n "${WINDOWS_RELEASE_JOB_RESULT:-}" ]]; then
+        merge_desktop_report_state "$stage_state" "$WINDOWS_RELEASE_JOB_RESULT" "Actrium Windows Installer" "$stage_name" windows_installer
       elif [[ -f "$stage_state" ]]; then
         cat "$stage_state" >>"$STATE_FILE"
       fi
@@ -279,7 +285,7 @@ if failed_registry_jobs:
     overall_status = "failure"
     failure_reason = failure_reason or "Registry release jobs failed: " + ", ".join(failed_registry_jobs)
 
-if any(row["kind"] in {"macos_dmg", "crate", "npm"} and row["status"] == "failure" for row in rows):
+if any(row["kind"] in {"macos_dmg", "windows_installer", "crate", "npm"} and row["status"] == "failure" for row in rows):
     overall_status = "failure"
 
 payload = {
@@ -2490,6 +2496,7 @@ kind_order = [
     ("package_sync", "Package Sync"),
     ("cli_binary", "CLI Binaries (GitHub Release)"),
     ("macos_dmg", "Actrium macOS DMG (GitHub Release)"),
+    ("windows_installer", "Actrium Windows Installer (GitHub Release)"),
 ]
 
 by_kind = {}

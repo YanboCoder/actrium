@@ -11,11 +11,15 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length != 3)
+        var privateClose = args is ["--private-close"];
+        if (!privateClose && args.Length != 3)
             throw new ArgumentException("Expected a trusted profile, a signed Guest and the portable Helper path.");
         var assembly = Assembly.Load("Actrium");
         var pathsType = assembly.GetType("Actrium.Windows.WindowsAppPaths", throwOnError: true)!;
         var profileVariable = (string)pathsType.GetField("UserDataRootEnvironmentVariable")!.GetRawConstantValue()!;
+        if (privateClose)
+            return PrivateWindowStorageProbe.Run(assembly, profileVariable);
+
         Environment.SetEnvironmentVariable(profileVariable, args[0]);
         Environment.SetEnvironmentVariable("ACTRIUM_WINDOWS_RNW_HELPER", args[2]);
         ApplicationConfiguration.Initialize();
@@ -31,6 +35,7 @@ internal static class Program
         {
             try
             {
+                await SelectedFileCapabilityProbe.RunAsync(form, args[0]);
                 await VerifyNavigationAsync(form, new Uri(args[1]).AbsoluteUri, firstPage, nextPage);
                 Console.WriteLine("[ok] Guest keeps the same active tab and address while the old WebView attempts navigation or opens a popup");
                 result = 0;

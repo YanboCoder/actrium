@@ -6,7 +6,7 @@ using uniffi.actrium_core;
 namespace Actrium.Windows;
 
 internal sealed record DiscoveredRealm(
-    string Address, RealmProfileInfo Profile, bool IsOpen, string AuthorityPins, string ProfileState, string ProfileBody);
+    string Address, AppProfileInfo Profile, bool IsOpen, string AuthorityPins, string ProfileState, string ProfileBody);
 
 internal sealed class ActrRealmDiscovery(string root, HttpClient? client = null)
 {
@@ -23,7 +23,7 @@ internal sealed class ActrRealmDiscovery(string root, HttpClient? client = null)
     public async Task<DiscoveredRealm> LoadProfileAsync(ActrRealmAddress address, CancellationToken cancellation = default)
     {
         var authority = await LoadAuthorityAsync(address, cancellation).ConfigureAwait(false);
-        var endpoint = new UriBuilder(authority.descriptor.realmsHref);
+        var endpoint = new UriBuilder(authority.descriptor.appsHref);
         endpoint.Path = endpoint.Path.TrimEnd('/') + "/" + Uri.EscapeDataString(address.RealmId);
 
         try
@@ -81,7 +81,7 @@ internal sealed class ActrRealmDiscovery(string root, HttpClient? client = null)
             var body = await FetchAsync(endpoint, cancellation).ConfigureAwait(false);
             return trust.AcceptProfile(address, authority, body, cancellation);
         }
-        catch (Exception error) when (error is CoreException.RealmProfileInvalid or HttpRequestException or DecoderFallbackException)
+        catch (Exception error) when (error is CoreException.AppProfileInvalid or HttpRequestException or DecoderFallbackException)
         {
             if (trust.RecoverProfile(address, authority, cancellation) is { } recovered)
                 return recovered;

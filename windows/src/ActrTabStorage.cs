@@ -5,12 +5,15 @@ using uniffi.actrium_core;
 
 namespace Actrium.Windows;
 
-internal sealed class ActrTabStorage
+internal sealed class ActrTabStorage : IDisposable
 {
 #if ACTRIUM_CORE_BINDINGS
+    private readonly object gate = new();
     private readonly string database;
     private readonly string origin;
     private readonly IReadOnlyList<string> permissions;
+    private GuestLocalStorage? storage;
+    private bool disposed;
 
     private ActrTabStorage(string database, string origin, IReadOnlyList<string> permissions)
     {
@@ -31,12 +34,12 @@ internal sealed class ActrTabStorage
             return null;
         var program = package.ActorType[..package.ActorType.LastIndexOf('@')];
         var origin = $"signed:{package.SigningPublicKey}:{program}";
-        var database = DatabasePath(privateRoot ?? root);
+        var database = Path.Combine(privateRoot ?? root, "actr", "guest-storage.db");
         if (publisherIdentity is not null && privateRoot is null)
         {
             try
             {
-                using var resolver = new GuestLocalStorage(database);
+                using var resolver = OpenDatabase(database);
                 origin = resolver.ResolveSignedOrigin(origin, publisherIdentity, null);
             }
             catch (GuestLocalStorageException error)
@@ -66,20 +69,34 @@ internal sealed class ActrTabStorage
         using var input = JsonDocument.Parse(payload.GetProperty("inputJson").GetString()!);
         var arguments = input.RootElement;
         var key = arguments.GetProperty("key").GetString() ?? throw new InvalidDataException("Missing ACTR storage key.");
-        using var storage = new GuestLocalStorage(database);
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed), this);
+            return PerformOperation(storage ??= OpenDatabase(database), operation, key, arguments);
+        }
+#else
+        throw new PlatformNotSupportedException("ACTR storage requires the Core bindings.");
+#endif
+    }
+
+#if ACTRIUM_CORE_BINDINGS
+    private string PerformOperation(GuestLocalStorage store, string operation, string key, JsonElement arguments)
+    {
         switch (operation)
         {
             case "getItem":
-                return JsonSerializer.Serialize(storage.GetItem(origin, key));
+                return JsonSerializer.Serialize(store.GetItem(origin, key));
             case "setItem":
-                storage.SetItem(origin, key, arguments.GetProperty("value").GetString()!);
+                if (!arguments.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.String)
+                    throw new InvalidDataException("The ACTR storage setItem value must be a string.");
+                store.SetItem(origin, key, value.GetString()!);
                 break;
             case "removeItem":
-                storage.RemoveItem(origin, key);
+                store.RemoveItem(origin, key);
                 break;
             case "replaceItems":
                 var replacement = arguments.GetProperty("replacement");
-                storage.ReplaceItems(origin, key, replacement.GetProperty("expected").GetString(),
+                store.ReplaceItems(origin, key, replacement.GetProperty("expected").GetString(),
                     replacement.GetProperty("remove").EnumerateArray().Select(item => item.GetString()!).ToArray(),
                     replacement.GetProperty("set").EnumerateArray().Select(item =>
                         new GuestLocalStorageItem(item.GetProperty("key").GetString()!, item.GetProperty("value").GetString()!)).ToArray());
@@ -88,15 +105,25 @@ internal sealed class ActrTabStorage
                 throw new InvalidDataException("Unknown ACTR storage operation.");
         }
         return "null";
-#else
-        throw new PlatformNotSupportedException("ACTR storage requires the Core bindings.");
-#endif
     }
 
-    private static string DatabasePath(string root)
+    private static GuestLocalStorage OpenDatabase(string database)
     {
-        var directory = Path.Combine(root, "actr");
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, "guest-storage.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+        return new GuestLocalStorage(database);
+    }
+#endif
+
+    public void Dispose()
+    {
+#if ACTRIUM_CORE_BINDINGS
+        // Reject queued operations while waiting for the current SQLite call.
+        Volatile.Write(ref disposed, true);
+        lock (gate)
+        {
+            storage?.Dispose();
+            storage = null;
+        }
+#endif
     }
 }

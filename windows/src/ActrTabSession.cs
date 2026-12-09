@@ -167,7 +167,14 @@ internal sealed class ActrTabSession : IDisposable
         if (Interlocked.Exchange(ref disposed, 1) != 0)
             return;
         lifetime.Cancel();
-        _ = StopAsync();
+        try
+        {
+            storage?.Dispose();
+        }
+        finally
+        {
+            _ = StopAsync();
+        }
     }
 
     private async Task StopAsync()

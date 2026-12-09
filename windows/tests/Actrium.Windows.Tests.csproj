@@ -39,6 +39,7 @@
     <Compile Include="..\src\BrowserScriptDialogPolicy.cs" Link="BrowserScriptDialogPolicy.cs" />
     <EmbeddedResource Include="..\..\packages\actrium\src\runtime-host\actr-error-copy.json" LogicalName="ActrErrorCopy.json" />
     <Compile Include="..\src\ActrRendererProtocol.cs" Link="ActrRendererProtocol.cs" />
+    <Compile Include="..\src\ActrFileReferences.cs" Link="ActrFileReferences.cs" />
     <Compile Include="..\src\BrowserAddressInputPolicy.cs" Link="BrowserAddressInputPolicy.cs" />
     <Compile Include="..\src\BrowserBrowsingDataPolicy.cs" Link="BrowserBrowsingDataPolicy.cs" />
     <Compile Include="..\src\BrowserClosedTabStack.cs" Link="BrowserClosedTabStack.cs" />

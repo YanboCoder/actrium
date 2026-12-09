@@ -4,7 +4,6 @@ namespace Actrium.Windows;
 
 internal sealed class BrowserApplicationContext : ApplicationContext
 {
-    private readonly Dictionary<MainForm, string> privateUserDataFolders = [];
     private int openWindowCount;
 
     public BrowserApplicationContext(WindowsStartupOptions startupOptions)
@@ -44,10 +43,6 @@ internal sealed class BrowserApplicationContext : ApplicationContext
         window.NewWindowRequested += OnNewWindowRequested;
         window.NewPrivateWindowRequested += OnNewPrivateWindowRequested;
         window.FormClosed += OnWindowClosed;
-        if (isPrivateWindow)
-        {
-            privateUserDataFolders[window] = userDataFolder;
-        }
 
         openWindowCount++;
         window.Show();
@@ -77,23 +72,23 @@ internal sealed class BrowserApplicationContext : ApplicationContext
             isPrivateWindow: true);
     }
 
-    private void OnWindowClosed(object? sender, FormClosedEventArgs args)
+    private async void OnWindowClosed(object? sender, FormClosedEventArgs args)
     {
-        if (sender is MainForm window)
+        try
         {
-            window.NewWindowRequested -= OnNewWindowRequested;
-            window.NewPrivateWindowRequested -= OnNewPrivateWindowRequested;
-            window.FormClosed -= OnWindowClosed;
-            if (privateUserDataFolders.Remove(window, out var privateUserDataFolder))
+            if (sender is MainForm window)
             {
-                BrowserProfilePolicy.TryDeleteUserDataFolder(privateUserDataFolder);
+                window.NewWindowRequested -= OnNewWindowRequested;
+                window.NewPrivateWindowRequested -= OnNewPrivateWindowRequested;
+                window.FormClosed -= OnWindowClosed;
+                await window.DeletePrivateProfileAsync();
             }
         }
-
-        openWindowCount--;
-        if (openWindowCount == 0)
+        finally
         {
-            ExitThread();
+            openWindowCount--;
+            if (openWindowCount == 0)
+                ExitThread();
         }
     }
 }

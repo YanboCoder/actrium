@@ -45,7 +45,7 @@ internal static class ActrOpenFailure
                 CoreException.UriSchemeInvalid or CoreException.UriDomainInvalid or CoreException.UriLabelInvalid
                     or CoreException.UriLegacyForm or CoreException.UriLocalRealmForeign => InvalidLink,
                 CoreException.RealmRetired => RealmRetired,
-                CoreException.AuthorityDescriptorInvalid or CoreException.RealmProfileInvalid => RealmUnverified,
+                CoreException.AuthorityDescriptorInvalid or CoreException.AppProfileInvalid => RealmUnverified,
                 ActrPackageVerificationException.InvalidPackage => VerificationFailed,
                 ActrPackageVerificationException.InvalidPublicKey or GuestLocalStorageException.InvalidPublisher => PublisherUnverified,
                 GuestLocalStorageException.IdentityChanged => PublisherIdentityChanged,

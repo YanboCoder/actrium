@@ -1592,10 +1592,11 @@ EOF
   rm -rf "$temp_dir"
 }
 
-test_report_keeps_required_macos_failures() (
+test_report_keeps_required_desktop_failures() (
   reset_release_train_state
 
-  local temp_dir macos_state result
+  local component=$1 stage=$2 kind=$3 result_var=$4
+  local temp_dir desktop_state result
   temp_dir=$(mktemp -d)
   trap 'rm -rf "$temp_dir"' EXIT
 
@@ -1606,35 +1607,41 @@ test_report_keeps_required_macos_failures() (
   STATE_FILE="$temp_dir/report.tsv"
   REPORT_MARKDOWN="$temp_dir/report.md"
   REPORT_JSON="$temp_dir/report.json"
-  macos_state="$(stage_state_file publish-actrium-macos)"
+  desktop_state="$(stage_state_file "$stage")"
   printf 'actr\tcli\tcli_binary\t1.2.3\tsuccess\tpublished\t-\tabc123\n' >"$(stage_state_file publish-cli-binaries)"
 
   for result in failure cancelled skipped; do
-    MACOS_RELEASE_JOB_RESULT="$result" generate_report
-    assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "required macOS job $result without state"
+    export "$result_var=$result"
+    generate_report
+    assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "required $component job $result without state"
     grep -Fq $'\tfailure\tjob_'"$result"$'\t-\tabc123' "$STATE_FILE"
   done
 
-  MACOS_RELEASE_JOB_RESULT=success generate_report
-  assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "required macOS state missing"
+  export "$result_var=success"
+  generate_report
+  assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "required $component state missing"
   grep -Fq $'\tfailure\tmissing_state\t' "$STATE_FILE"
 
-  printf 'Actrium macOS DMG\tpublish-actrium-macos\tmacos_dmg\t1.2.3\tsuccess\tpublished\t-\tabc123\n' >"$macos_state"
-  MACOS_RELEASE_JOB_RESULT=success generate_report
-  assert_eq success "$(jq -r .overall_status "$REPORT_JSON")" "successful macOS job with state"
+  printf '%s\t%s\t%s\t1.2.3\tsuccess\tpublished\t-\tabc123\n' "$component" "$stage" "$kind" >"$desktop_state"
+  export "$result_var=success"
+  generate_report
+  assert_eq success "$(jq -r .overall_status "$REPORT_JSON")" "successful $component job with state"
 
-  MACOS_RELEASE_JOB_RESULT=failure generate_report
+  export "$result_var=failure"
+  generate_report
   assert_eq failure "$(jq -r .overall_status "$REPORT_JSON")" "failed job with stale success state"
-  assert_eq job_failure "$(jq -r '.components[]|select(.kind=="macos_dmg")|.mode' "$REPORT_JSON")" "failed job overrides success row"
+  assert_eq job_failure "$(jq -r --arg kind "$kind" '.components[]|select(.kind==$kind)|.mode' "$REPORT_JSON")" "failed job overrides success row"
 
-  printf 'Actrium macOS DMG\tpublish-actrium-macos\tmacos_dmg\t1.2.3\tfailure\tverification_failed\t-\tabc123\n' >"$macos_state"
-  MACOS_RELEASE_JOB_RESULT=failure generate_report
-  assert_eq verification_failed "$(jq -r '.components[]|select(.kind=="macos_dmg")|.mode' "$REPORT_JSON")" "detailed macOS failure"
+  printf '%s\t%s\t%s\t1.2.3\tfailure\tverification_failed\t-\tabc123\n' "$component" "$stage" "$kind" >"$desktop_state"
+  export "$result_var=failure"
+  generate_report
+  assert_eq verification_failed "$(jq -r --arg kind "$kind" '.components[]|select(.kind==$kind)|.mode' "$REPORT_JSON")" "detailed $component failure"
 
-  rm "$macos_state"
-  MACOS_RELEASE_JOB_RESULT="" generate_report
+  rm "$desktop_state"
+  export "$result_var="
+  generate_report
   assert_eq success "$(jq -r .overall_status "$REPORT_JSON")" "intentional skip without state"
-  assert_eq 1 "$(jq -r '.components|length' "$REPORT_JSON")" "intentional skip adds no macOS row"
+  assert_eq 1 "$(jq -r '.components|length' "$REPORT_JSON")" "intentional skip adds no $component row"
 )
 
 test_report_keeps_registry_failures() (
@@ -2942,7 +2949,8 @@ test_release_train_workflow_publish_typescript_uses_script_stage
 test_release_train_workflow_downloads_only_typescript_native_artifacts
 test_release_prepare_workflow_skips_release_commits
 test_report_stage_merges_state_files
-test_report_keeps_required_macos_failures
+test_report_keeps_required_desktop_failures "Actrium macOS DMG" publish-actrium-macos macos_dmg MACOS_RELEASE_JOB_RESULT
+test_report_keeps_required_desktop_failures "Actrium Windows Installer" publish-actrium-windows windows_installer WINDOWS_RELEASE_JOB_RESULT
 test_report_keeps_registry_failures
 test_release_prepare_stages_workload_lockfile
 test_release_prepare_stages_actr_facade_manifest

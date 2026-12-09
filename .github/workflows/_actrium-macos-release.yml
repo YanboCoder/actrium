@@ -65,7 +65,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           if [[ -z "$RELEASE_TAG" ]]; then
             test "$GITHUB_REF" = refs/heads/main
-            python3 ../automation/.github/scripts/macos_snapshot_tag.py >> "$GITHUB_ENV"
+            python3 ../automation/.github/scripts/actrium_snapshot_tag.py >> "$GITHUB_ENV"
             exit 0
           fi
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]

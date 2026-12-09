@@ -181,11 +181,6 @@ impl RunCommand {
                 "Configure either [service_authorization] or [actrium]",
             ));
         }
-        if config.actrium.is_some() && !actr_hyper::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
-            return Err(ActrCliError::command_error(
-                "[actrium] requires verified Attach, which is disabled in this build",
-            ));
-        }
         if oci && config.trust.is_empty() {
             return Err(ActrCliError::command_error(
                 "OCI requires explicit [[trust]] anchors",

@@ -36,6 +36,7 @@ internal static class LocalPackageProbe
             await File.ReadAllTextAsync(Path.Combine(fixtures, "workload", "guest.js")),
             await File.ReadAllTextAsync(Path.Combine(launch.ContentRoot, "workload", "guest.js")));
         CoreProbe.Equal(true, File.Exists(Path.Combine(launch.ContentRoot, "contracts", "echo.proto")));
+        VerifyStorage(root, launch);
 
         await File.WriteAllTextAsync(source, "changed");
         await ThrowsAsync<InvalidDataException>(() => loader.OpenLocalAsync(source));
@@ -47,6 +48,36 @@ internal static class LocalPackageProbe
         await File.WriteAllTextAsync(launch.ArchivePath, "replaced cache");
         await ThrowsAsync<InvalidDataException>(() => loader.OpenLocalAsync(launch.ArchivePath));
         Console.WriteLine("[ok] local trusted .actr import, fixed launch data, extracted assets and cache revalidation");
+    }
+
+    private static void VerifyStorage(string root, VerifiedActrLaunch launch)
+    {
+        using var storage = ActrTabStorage.Prepare(root, null, launch, null)
+            ?? throw new InvalidOperationException("The package must declare local storage.");
+
+        static string Perform(ActrTabStorage store, string operation, string inputJson) =>
+            store.Perform(JsonSerializer.SerializeToElement(new { documentId = store.DocumentId, operation, inputJson }));
+
+        const string key = """{"key":"theme"}""";
+        Perform(storage, "setItem", """{"key":"theme","value":"dark"}""");
+        foreach (var invalid in new[] { key, """{"key":"theme","value":null}""", """{"key":"theme","value":1}""" })
+        {
+            CoreProbe.Throws<InvalidDataException>(() => Perform(storage, "setItem", invalid));
+            CoreProbe.Equal("\"dark\"", Perform(storage, "getItem", key));
+        }
+        Perform(storage, "setItem", """{"key":"theme","value":""}""");
+        CoreProbe.Equal("\"\"", Perform(storage, "getItem", key));
+
+        var privateRoot = Path.Combine(root, "private");
+        using var privateStorage = ActrTabStorage.Prepare(root, privateRoot, launch, null)
+            ?? throw new InvalidOperationException("The private tab must have its own storage.");
+        CoreProbe.Equal("null", Perform(privateStorage, "getItem", key));
+        Perform(privateStorage, "setItem", """{"key":"theme","value":"private"}""");
+        CoreProbe.Equal("\"private\"", Perform(privateStorage, "getItem", key));
+        CoreProbe.Equal("\"\"", Perform(storage, "getItem", key));
+        privateStorage.Dispose();
+        CoreProbe.Throws<ObjectDisposedException>(() => Perform(privateStorage, "getItem", key));
+        File.Delete(Path.Combine(privateRoot, "actr", "guest-storage.db"));
     }
 
     private static void VerifyWindowsPaths(string root)

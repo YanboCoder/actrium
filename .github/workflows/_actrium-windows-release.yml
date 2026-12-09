@@ -1,0 +1,244 @@
+name: Reusable Actrium Windows Release
+
+on:
+  workflow_call:
+    inputs:
+      source_sha: { required: true, type: string }
+      tag: { required: false, type: string, default: "" }
+      publish: { required: true, type: boolean }
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build and publish Actrium Windows installer
+    # The RNW build pins the Visual Studio 2022 CMake generator and v143.
+    runs-on: windows-2022
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: source
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: automation
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Validate source and choose the tag
+        shell: bash
+        run: |
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          if [[ -z "$RELEASE_TAG" ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            python ../automation/.github/scripts/actrium_snapshot_tag.py --windows >> "$GITHUB_ENV"
+            exit 0
+          fi
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version="${RELEASE_TAG#v}"
+          workspace_version=$(python -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"], end="")')
+          test "$workspace_version" = "$version"
+          if [[ "$PUBLISH" == true ]]; then
+            test "$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")" = "$SOURCE_SHA"
+          fi
+          printf 'TAG=%s\nAPP_VERSION=%s\n' "$RELEASE_TAG" "$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: source
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "29.3"
+          repo-token: ${{ github.token }}
+
+      - name: Install JavaScript dependencies for the renderer
+        run: pnpm --filter @actrium/runtime install --frozen-lockfile --ignore-scripts
+
+      - name: Build the patched C# binding generators
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $bindgen = Join-Path $env:RUNNER_TEMP 'actrium-bindgen'
+          $sourceUrl = 'https://github.com/NordSecurity/uniffi-bindgen-cs.git'
+          $core = Join-Path $bindgen 'source-core'
+          $runtime = Join-Path $bindgen 'source-runtime'
+          git clone --depth 1 --branch 'v0.10.0+v0.29.4' $sourceUrl $core
+          git -C $core apply --unidiff-zero (Resolve-Path 'windows/tests/ffi/uniffi-0.29-jagged-arrays.patch').Path
+          cargo install --locked --path "$core/bindgen" --root "$bindgen/core"
+          git clone --depth 1 --branch 'v0.11.0+v0.31.0' $sourceUrl $runtime
+          git -C $runtime apply (Resolve-Path 'windows/tests/ffi/uniffi-0.31-async-callbacks.patch').Path
+          cargo install --locked --path "$runtime/bindgen" --root "$bindgen/runtime"
+
+      - name: Build the Windows installer
+        run: |
+          $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer'
+          $vsPath = & (Join-Path $vsInstaller 'vswhere.exe') -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio 2022 x64 C++ tools are required.' }
+          $vcVersion = (Get-Content (Join-Path $vsPath 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt')).Trim()
+          $vcTools = Join-Path $vsPath "VC/Tools/MSVC/$vcVersion"
+          if (!(Test-Path "$vcTools/lib/x64/store/vccorlib.lib") -or !(Test-Path "$vcTools/atlmfc/lib/x64/atls.lib")) {
+            $arguments = 'modify --installPath "{0}" --add Microsoft.VisualStudio.ComponentGroup.UWP.VC --add Microsoft.VisualStudio.Component.VC.ATL --quiet --norestart' -f $vsPath
+            $installer = Start-Process -FilePath (Join-Path $vsInstaller 'setup.exe') -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+            if ($installer.ExitCode -ne 0) { throw "Installing Visual Studio UWP and ATL tools failed with exit code $($installer.ExitCode)." }
+          }
+          & (Join-Path $vsPath 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+
+          $bindgen = Join-Path $env:RUNNER_TEMP 'actrium-bindgen'
+          $payload = Join-Path $env:RUNNER_TEMP 'actrium-payload'
+          $packageOptions = @{
+            CoreBindgen = "$bindgen/core/bin/uniffi-bindgen-cs.exe"
+            RuntimeBindgen = "$bindgen/runtime/bin/uniffi-bindgen-cs.exe"
+            OutputDirectory = $payload
+            # Some RNW MSBuild copy tasks still require paths shorter than MAX_PATH.
+            RendererWorkspace = (Join-Path $env:RUNNER_TEMP 'rnw')
+            Version = $env:APP_VERSION
+          }
+          ./windows/packaging/package-rnw.ps1 @packageOptions
+
+          $build = Join-Path $env:RUNNER_TEMP 'actrium-installer-build'
+          $setup = ./windows/packaging/build-installer.ps1 -PublishDirectory $payload -OutputDirectory $build -Version $env:APP_VERSION
+          $dist = (New-Item -ItemType Directory -Path 'dist/windows' -Force).FullName
+          $asset = "Actrium_${env:TAG}_windows-x64-setup.exe"
+          Move-Item -LiteralPath $setup -Destination (Join-Path $dist $asset)
+          "WINDOWS_SETUP_ASSET=$asset" >> $env:GITHUB_ENV
+
+      - name: Verify the installed payload and write the checksum
+        id: verify
+        timeout-minutes: 10
+        run: |
+          $asset = Join-Path (Resolve-Path 'dist/windows').Path $env:WINDOWS_SETUP_ASSET
+          ../automation/.github/scripts/verify_windows_installer.ps1 -Installer $asset -Payload (Join-Path $env:RUNNER_TEMP 'actrium-payload') -Version $env:APP_VERSION
+          $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$asset.sha256", "$hash  $env:WINDOWS_SETUP_ASSET`n", [Text.Encoding]::ASCII)
+
+      - name: Store the dry-run installer and checksum
+        if: "!inputs.publish"
+        uses: actions/upload-artifact@v4
+        with:
+          name: actrium-windows-${{ env.TAG }}
+          path: |
+            source/dist/windows/${{ env.WINDOWS_SETUP_ASSET }}
+            source/dist/windows/${{ env.WINDOWS_SETUP_ASSET }}.sha256
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Publish the alpha snapshot
+        if: inputs.publish && inputs.tag == ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh auth setup-git
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$SOURCE_SHA"
+          else
+            git tag "$TAG" "$SOURCE_SHA"
+          fi
+          git push origin "refs/tags/$TAG:refs/tags/$TAG"
+
+          draft=true
+          if release=$(gh release view "$TAG" --json isPrerelease,isDraft,body); then
+            jq -e '.isPrerelease and (.body | contains("<!-- actrium-windows-build -->"))' <<< "$release" >/dev/null
+            draft=$(jq -r '.isDraft' <<< "$release")
+          else
+            notes=$(printf '<!-- actrium-windows-build -->\n\nCommit: %s\n\nUnsigned Windows x64 installer.\n' "$SOURCE_SHA")
+            gh release create "$TAG" --verify-tag --draft --prerelease --latest=false --title "$TAG" --notes "$notes"
+          fi
+
+          asset="dist/windows/$WINDOWS_SETUP_ASSET"
+          gh release upload "$TAG" "$asset" "$asset.sha256" --clobber
+          if [[ "$draft" == true ]]; then
+            gh release edit "$TAG" --draft=false --latest=false
+          fi
+          gh release view "$TAG" --json url --jq '.url' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach assets to the official Release
+        if: inputs.publish && inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh auth setup-git
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SOURCE_SHA"
+          gh release view "$TAG" --json isPrerelease,isDraft --jq '.isPrerelease or .isDraft' | grep -qx false
+          asset="dist/windows/$WINDOWS_SETUP_ASSET"
+          gh release upload "$TAG" "$asset" "$asset.sha256" --clobber
+          gh release view "$TAG" --json url --jq '.url' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the Release Train result
+        if: always() && inputs.tag != ''
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          url=-
+          if [[ "$JOB_STATUS" != success ]]; then
+            status=failure
+            if [[ "$VERIFY_OUTCOME" == success ]]; then
+              mode=delivery_failed
+            elif [[ "$VERIFY_OUTCOME" == failure ]]; then
+              mode=verification_failed
+            else
+              mode=build_failed
+            fi
+          elif [[ "$PUBLISH" == true ]]; then
+            status=success
+            mode=published
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG"
+          else
+            status=success
+            mode=dry_run_validated
+          fi
+          printf 'Actrium Windows Installer\tpublish-actrium-windows\twindows_installer\t%s\t%s\t%s\t%s\t%s\n' \
+            "${RELEASE_TAG#v}" "$status" "$mode" "$url" "$SOURCE_SHA" \
+            > "release-train-${RELEASE_TAG}.publish-actrium-windows.state.tsv"
+
+      - name: Upload Release Train state
+        if: always() && inputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: actrium-windows-release-state
+          path: ${{ runner.temp }}/release-train-*.publish-actrium-windows.state.tsv
+          if-no-files-found: error
+          overwrite: true

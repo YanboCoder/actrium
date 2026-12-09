@@ -190,11 +190,23 @@ else
   print_ok "Windows app runs through the browser application context"
 fi
 
-for app_context_symbol in BrowserApplicationContext OpenWindow FormClosed ExitThread IsPrivate restoreSession persistSession restoreWindowState persistWindowState isPrivateWindow NewPrivateWindowRequested GetPrivateUserDataFolder TryDeleteUserDataFolder; do
+for app_context_symbol in BrowserApplicationContext OpenWindow FormClosed ExitThread IsPrivate restoreSession persistSession restoreWindowState persistWindowState isPrivateWindow NewPrivateWindowRequested GetPrivateUserDataFolder; do
   if ! rg -q "$app_context_symbol" windows/src/BrowserApplicationContext.cs; then
     print_failure "Windows browser application context is missing behavior: $app_context_symbol"
   fi
 done
+
+if ! rg -q 'await window\.DeletePrivateProfileAsync\(\)' windows/src/BrowserApplicationContext.cs; then
+  print_failure "Windows application context does not wait for private profile cleanup"
+else
+  print_ok "Windows application context waits for private profile cleanup"
+fi
+
+if ! rg -q 'BrowserProfilePolicy\.TryDeleteUserDataFolder\(' windows/src/MainForm.cs; then
+  print_failure "Windows main form does not remove the private profile"
+else
+  print_ok "Windows main form removes the private profile"
+fi
 
 for startup_symbol in WindowsStartupOptions InitialAddresses InitialUrl IsPrivate FromArgs StartsWith '--private' '--private-window' '--incognito'; do
   if ! rg -Fq -- "$startup_symbol" windows/src/WindowsStartupOptions.cs; then

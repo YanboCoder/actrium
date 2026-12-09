@@ -11,7 +11,7 @@ using Runtime = uniffi.actr.ActrMethods;
 
 internal static class RuntimeProbe
 {
-    public static async Task RunAsync(byte[] archive, byte[] key, RealmProfileInfo profile, string fixtures)
+    public static async Task RunAsync(byte[] archive, byte[] key, AppProfileInfo profile, string fixtures)
     {
         VerifyIdentity(fixtures, profile.realmName);
         var serviceType = Runtime.VerifyRealmFront(archive, key, profile.packageType, profile.serviceType);

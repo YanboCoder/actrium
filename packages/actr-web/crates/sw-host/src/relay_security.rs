@@ -105,9 +105,6 @@ fn runtime_instance_id(manager: &Manager) -> String {
 async fn actr_binding_digests(
     ctx: &Rc<ClientContext>,
 ) -> Result<Option<([u8; 32], [u8; 32])>, JsValue> {
-    if !actr_relay_security::ACTR_CHANNEL_AUTHENTICATION_ENABLED {
-        return Ok(None);
-    }
     let rt = ctx.runtime.lock().await;
     let Some(credential) = rt.credential.clone() else {
         return Ok(None);

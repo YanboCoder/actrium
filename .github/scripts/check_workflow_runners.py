@@ -25,6 +25,7 @@ HOSTED_LABELS = frozenset(
         "macos-15-intel",
         "macos-26",
         "windows-latest",
+        "windows-2022",
         "windows-11-arm",
     }
 )
