@@ -112,10 +112,11 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
     );
     useScrollRequest(nativeRef, scrollRequest, initial.hidden, horizontal);
     const followLayout = scrollToEndOnLayout === true && !initial.hidden;
+    const preserveInitialOffset = initialContentOffset !== undefined;
     const scheduleLayoutScroll = useScrollToEndOnLayout(
       nativeRef,
       followLayout,
-      initialContentOffset !== undefined
+      preserveInitialOffset
     );
     // Convert event format
     const handleScroll = onScroll
@@ -130,19 +131,20 @@ export const ScrollView = React.forwardRef<NativeScrollView, ScrollViewProps>(
         }
       : undefined;
 
+    // Restored offsets still need their first measurements while following is paused.
     const handleLayout =
-      initial.hidden || onLayout || followLayout
+      initial.hidden || onLayout || followLayout || preserveInitialOffset
         ? ({ nativeEvent }: LayoutEvent) => {
             if (initial.hidden) initial.setViewport(nativeEvent.layout);
-            scheduleLayoutScroll();
+            scheduleLayoutScroll('viewport');
             onLayout?.({ nativeEvent: { layout: nativeEvent.layout } });
           }
         : undefined;
     const handleContentSizeChange =
-      initial.hidden || onContentSizeChange || followLayout
+      initial.hidden || onContentSizeChange || followLayout || preserveInitialOffset
         ? (width: number, height: number) => {
             if (initial.hidden) initial.setContent(width, height);
-            scheduleLayoutScroll();
+            scheduleLayoutScroll('content');
             onContentSizeChange?.(width, height);
           }
         : undefined;
@@ -251,6 +253,8 @@ function useScrollRequest(
   }, [horizontal, initializing, nativeRef, request]);
 }
 
+type LayoutScrollSource = 'viewport' | 'content';
+
 function useScrollToEndOnLayout(
   view: React.RefObject<NativeScrollView | null>,
   enabled: boolean,
@@ -258,30 +262,57 @@ function useScrollToEndOnLayout(
 ) {
   const active = React.useRef(enabled);
   const frame = React.useRef<number | undefined>(undefined);
-  // Layout and content-size events share one frame. Skip that first frame for
-  // a restored offset without disabling follow behavior for later content.
-  const skipInitial = React.useRef(preserveInitialOffset);
+  // Keep each source suppressed through its own initial frame. Repeated
+  // measurements in that frame must not overwrite the restored offset.
+  const pendingInitial = React.useRef(
+    preserveInitialOffset ? new Set<LayoutScrollSource>(['viewport', 'content']) : undefined
+  );
+  const initialFrames = React.useRef(new Map<LayoutScrollSource, number>());
+  // Toggling following must not discard initial-frame bookkeeping: a source
+  // that measured while paused still owns its first frame, so a repeat
+  // measurement in that frame cannot overwrite the restored offset. Only a
+  // queued follow scroll is cancelled on pause.
   React.useLayoutEffect(() => {
     active.current = enabled;
-    return () => {
+    if (!enabled && frame.current !== undefined) {
+      cancelAnimationFrame(frame.current);
+      frame.current = undefined;
+    }
+  }, [enabled]);
+  // Frame callbacks are cancelled only when the component unmounts.
+  React.useLayoutEffect(
+    () => () => {
       active.current = false;
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
       frame.current = undefined;
-    };
-  }, [enabled]);
+      for (const id of initialFrames.current.values()) cancelAnimationFrame(id);
+      initialFrames.current.clear();
+    },
+    []
+  );
 
-  return React.useCallback(() => {
-    if (!active.current || frame.current !== undefined) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = undefined;
-      if (!active.current) return;
-      if (skipInitial.current) {
-        skipInitial.current = false;
+  return React.useCallback(
+    (source: LayoutScrollSource) => {
+      const initial = pendingInitial.current?.has(source) ?? false;
+      if (initial) {
+        if (initialFrames.current.has(source)) return;
+        const id = requestAnimationFrame(() => {
+          pendingInitial.current?.delete(source);
+          initialFrames.current.delete(source);
+        });
+        initialFrames.current.set(source, id);
         return;
       }
-      view.current?.scrollToEnd({ animated: false });
-    });
-  }, [view]);
+      if (!active.current) return;
+      if (frame.current !== undefined) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = undefined;
+        if (!active.current) return;
+        view.current?.scrollToEnd({ animated: false });
+      });
+    },
+    [view]
+  );
 }
 
 ScrollView.displayName = 'ScrollView';

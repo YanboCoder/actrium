@@ -98,3 +98,62 @@ for (const { name, Host, field: tag, factory } of cases) {
     }
   });
 }
+
+const submitGuest = `
+  const React = require('react');
+  const { TextInput } = require('keel/guest');
+  const { render } = require('keel/reconciler');
+
+  function App() {
+    const [draft, setDraft] = React.useState('initial');
+    globalThis.setDraft = setDraft;
+    return React.createElement(TextInput, {
+      testID: 'submit-input',
+      value: draft,
+      onSubmitEditing: (event, source) => ({ draft, text: event?.nativeEvent.text, source }),
+    });
+  }
+
+  render(React.createElement(App), globalThis.__keel_sendBatch);
+`;
+
+const CustomTextInput = (_props: {
+  value: string;
+  onSubmitEditing: (
+    event: { nativeEvent: { text: string } },
+    source: string,
+  ) => Promise<{ draft: string; text: string; source: string }>;
+}) => null;
+
+test.each([
+  ['preserves the Host arguments and Guest return value', 'initial'],
+  ['calls the updated Guest callback before the Host rerenders', 'latest'],
+] as const)('TextInput submit %s', async (_description, draft) => {
+  const engine = new Engine({ sandbox: 'node-vm', debug: false });
+  engine.register({ TextInput: CustomTextInput });
+  const receiver = engine.createReceiver();
+  const input = () => receiver.findByTestId('submit-input');
+  let renderer: ReturnType<typeof create> | undefined;
+
+  try {
+    await engine.loadBundle(submitGuest);
+    await waitFor(() => input() !== undefined, 1500);
+    act(() => {
+      renderer = create(receiver.render() as React.ReactElement);
+    });
+    const field = renderer!.root.findByType(CustomTextInput);
+    const mountedSubmit = field.props.onSubmitEditing;
+
+    if (draft === 'latest') {
+      engine.context!.extract<(value: string) => void>('setDraft')!(draft);
+      await waitFor(() => input()?.props.value === draft, 1500);
+      expect(field.props.value).toBe('initial');
+    }
+
+    const result = await mountedSubmit({ nativeEvent: { text: 'hello' } }, 'keyboard');
+    expect(result).toEqual({ draft, text: 'hello', source: 'keyboard' });
+  } finally {
+    act(() => renderer?.unmount());
+    await engine.destroy();
+  }
+});

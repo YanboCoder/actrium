@@ -5,12 +5,14 @@
 #include <memory>
 #include <stdexcept>
 #include <thread>
+#include <winrt/Microsoft.UI.Input.h>
 #include <winrt/Microsoft.UI.Interop.h>
 
 namespace actrium {
 namespace composition = winrt::Microsoft::UI::Composition;
 namespace content = winrt::Microsoft::UI::Content;
 namespace dispatch = winrt::Microsoft::UI::Dispatching;
+namespace input = winrt::Microsoft::UI::Input;
 
 namespace {
 constexpr wchar_t ViewClass[] = L"Actrium.Rnw.View";
@@ -41,6 +43,8 @@ void WriteValue(rn::IJSValueWriter const& writer, json::IJsonValue const& value)
 class View {
  public:
   ~View() {
+    if (pointerSource && pointerPressed.value)
+      pointerSource.PointerPressed(pointerPressed);
     if (island)
       island.ReactViewHost(nullptr);
     if (bridge)
@@ -72,6 +76,13 @@ class View {
         compositor, winrt::Microsoft::UI::GetWindowIdFromWindow(window));
     bridge.Connect(island.Island());
     bridge.ResizePolicy(content::ContentSizePolicy::ResizeContentToParentWindow);
+    // Transfer keyboard focus before RNW selects the clicked control.
+    pointerSource = input::InputPointerSource::GetForIsland(island.Island());
+    pointerPressed = pointerSource.PointerPressed(
+        [this](auto const&, input::PointerEventArgs const& args) {
+          if (args.CurrentPoint().Properties().PointerUpdateKind() == input::PointerUpdateKind::LeftButtonPressed)
+            Focus();
+        });
     island.ReactViewHost(viewHost);
     Layout();
     bridge.Show();
@@ -92,7 +103,13 @@ class View {
   }
 
   void Focus() const {
-    SetFocus(window);
+    if (!input::InputFocusController::GetForIsland(island.Island()).HasFocus())
+      SetFocus(winrt::Microsoft::UI::GetWindowFromWindowId(bridge.WindowId()));
+  }
+
+  void RestoreFocus() const {
+    (void)island.NavigateFocus(rn::FocusNavigationRequest(rn::FocusNavigationReason::Restore));
+    Focus();
   }
 
   HWND Handle() const { return window; }
@@ -134,6 +151,8 @@ class View {
   HWND window{};
   rn::ReactNativeIsland island{nullptr};
   content::DesktopChildSiteBridge bridge{nullptr};
+  input::InputPointerSource pointerSource{nullptr};
+  winrt::event_token pointerPressed{};
 };
 
 struct PackageProvider : winrt::implements<PackageProvider, rn::IReactPackageProvider> {
@@ -208,7 +227,7 @@ class Renderer {
         auto data = packet.GetNamedObject(L"data");
         view->second.surface->Resize(static_cast<int>(data.GetNamedNumber(L"width")), static_cast<int>(data.GetNamedNumber(L"height")));
       } else if (type == L"focus")
-        view->second.surface->Focus();
+        view->second.surface->RestoreFocus();
     }
     Reply(packet, result);
   }

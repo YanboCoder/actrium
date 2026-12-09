@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import React from 'react';
 import { CallbackRegistry } from '../guest/runtime/reconciler';
+import type { TextInputSyncProps } from '../shared/text-input';
 import { Receiver } from './receiver';
 import { ComponentRegistry } from './registry';
 import type { HostMessage, OperationBatch } from './types';
@@ -43,6 +44,62 @@ describe('Receiver - Remote Ref Support', () => {
         debug: false,
       }
     );
+  });
+
+  test('a mounted TextInput uses its latest edit and submit callbacks before the host rerenders', () => {
+    const submitted: string[] = [];
+    const edits: string[] = [];
+    receiver.applyBatch({
+      version: 1,
+      batchId: 1,
+      operations: [
+        {
+          op: 'CREATE', id: 1, type: 'TextInput',
+          props: {
+            onSubmitEditing: () => submitted.push('old'),
+            __keelTextInput: { eventCount: 0, onEdit: () => edits.push('old') },
+          },
+        },
+        { op: 'APPEND', parentId: 0, childId: 1 },
+      ],
+    });
+    const element = receiver.render();
+    if (!React.isValidElement<TextInputSyncProps & { onSubmitEditing: () => void }>(element)) {
+      throw new Error('Expected a TextInput');
+    }
+    const nativeSubmit = element.props.onSubmitEditing;
+    const nativeEdit = element.props.__keelTextInput?.onEdit;
+    if (!nativeEdit) throw new Error('Expected text synchronization');
+
+    receiver.applyBatch({
+      version: 1,
+      batchId: 2,
+      operations: [{
+        op: 'UPDATE', id: 1,
+        props: {
+          onSubmitEditing: () => submitted.push('latest'),
+          __keelTextInput: { eventCount: 1, onEdit: () => edits.push('latest') },
+        },
+      }],
+    });
+    nativeEdit({ text: 'last edit', eventCount: 2 });
+    nativeSubmit();
+    expect(edits).toEqual(['latest']);
+    expect(submitted).toEqual(['latest']);
+
+    receiver.applyBatch({
+      version: 1,
+      batchId: 3,
+      operations: [{ op: 'UPDATE', id: 1, props: { editable: false } }],
+    });
+    nativeSubmit();
+    expect(submitted).toEqual(['latest']);
+
+    receiver.applyBatch({ version: 1, batchId: 4, operations: [{ op: 'DELETE', id: 1 }] });
+    nativeSubmit();
+    nativeEdit({ text: 'edit after unmount', eventCount: 3 });
+    expect(submitted).toEqual(['latest']);
+    expect(edits).toEqual(['latest']);
   });
 
   describe('handleRefCall - Remote Ref Method Calls', () => {

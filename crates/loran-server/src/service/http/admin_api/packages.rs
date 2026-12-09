@@ -392,7 +392,7 @@ async fn complete_package(
         Some(bytes) => <[u8; 64]>::try_from(bytes.as_slice()).map_err(internal)?,
         None => sign_manifest(catalog, &request).await?,
     };
-    let (file, index) = archive::finish(package, signature).await?;
+    let (file, index) = archive::finish(directory.clone(), package, signature).await?;
 
     // Reserve the signed version before publishing it. Keep the snapshot
     // until publication succeeds so a retry can reuse the same signature.
