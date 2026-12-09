@@ -37,7 +37,7 @@ Actr Facility Provider、audience 与 endpoint scope。
 ## 身份与信任
 
 - 每个 Realm 的 Realm issuer key（Ed25519）签发短期 Actr credential；Realm issuer key 由
-  Realm 签名 key 签名的 Realm Profile 委派，Loran 未经委托不持有第三方域名的 Realm 签名 key。
+  Realm 签名 key 签名的 App Profile 委派，Loran 未经委托不持有第三方域名的 Realm 签名 key。
 - ActrId 表示实例身份，形式为 `<serial_hex>.<realm_id>@<domain>`，不含程序类型；
   程序类型由注册与 Actr credential 携带。Actr credential 的 issuer 即 Realm 名。
 - Service 通过 renewal possession proof 在重启后保留 ID。
@@ -57,7 +57,7 @@ Actr Facility Provider、audience 与 endpoint scope。
 
 SQLite 持久化：
 
-- Realm：多个 Realm 及其 Realm 名、Realm Profile 与状态；成员、Realm 客户端 key 与邀请（邀请只存
+- Realm：多个 Realm 及其 Realm 名、App Profile 与状态；成员、Realm 客户端 key 与邀请（邀请只存
   secret 的哈希）；
 - Issuer Signer key material（生产时由 KEK 加密，`LORAN_SIGNER_KEK`）；
 - 已签发 Actr 身份登记与 renewal 状态；
@@ -74,14 +74,14 @@ Workspace 不属于 Loran。一个 Service 至多绑定一个 Workspace，同一
 1. 调用方提交经 Realm 签名 key 持有方授权的 `create_realm` 请求（Actr 管理信封）。
 2. Loran 按 authority-discovery 获取 `https://<domain>/.well-known/actr` 中的
    `app_signing_keys` 并验签，创建 `pending` Realm，在 Issuer Signer 生成 Realm
-   issuer key，返回待签 Realm Profile payload。
-3. 调用方签名 Realm Profile，以 `publish_profile` 提交；Loran 验证 Realm Profile 指向自己
+   issuer key，返回待签 App Profile payload。
+3. 调用方签名 App Profile，以 `publish_profile` 提交；Loran 验证 App Profile 指向自己
    后转为 `active`，在响应中一次性返回 owner 邀请，此后才签发 Actr credential。
-   Actr Facility Provider 域名下的 Realm 由 Loran 自签、首份 Realm Profile 在 `create_realm` 响应中
+   Actr Facility Provider 域名下的 Realm 由 Loran 自签、首份 App Profile 在 `create_realm` 响应中
    直接返回，无需 `publish_profile` 这一步；v1 只由实例运营者经 Admin API 创建（Actr Facility Provider
    账号自助创建属后续能力），owner 邀请同样在创建响应中一次性返回。
    非 Actr Facility Provider 部署（未启用 authority 或 Issuer 无 Signer）仍允许运营者直接创建任意
-   域名下没有 Realm Profile 的 `active` Realm。
+   域名下没有 App Profile 的 `active` Realm。
 4. 数据库以 Realm 名（含域名）为主键，`realm_name_immutable`/`realm_retired_is_final`
    触发器保证名字不可变、退役行不复活；`[realm]` 配置按域名与 pending 数量设配额。
 

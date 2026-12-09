@@ -123,12 +123,12 @@ its separate dynamic signed-document fixture (`MODE=rotation` defaults to
 `REALM_HTTPS=0`), because it intentionally edits Registry key states directly.
 
 Every formal Realm scenario, including the map-only diagnostic mode, runs its
-Issuer and signaling endpoints over HTTPS/WSS to satisfy the signed Realm
-Profile contract. Each run generates a separate disposable server certificate
+Issuer and signaling endpoints over HTTPS/WSS to satisfy the signed App Profile
+contract. Each run generates a separate disposable server certificate
 and CA under `loran-tls/`. `SSL_CERT_FILE` adds that CA to a copy of the system
 roots for the CLI and isolated Host processes; `CURL_CA_BUNDLE` configures curl.
 Certificate and hostname verification remain enabled, and system trust is not
-modified. Legacy scenarios without a Realm Profile retain HTTP/WS.
+modified. Legacy scenarios without an App Profile retain HTTP/WS.
 
 Both paths resolve and verify the Profile before redeeming owner/editor invites,
 use independent Realm client keys, run the real Issuer, signaling and Host Echo

@@ -8,7 +8,7 @@ The public bootstrap roles remain separate even when one Loran process serves
 them together:
 
 - `/.well-known/actr` publishes the authority descriptor;
-- `loran-packages` hosts content-addressed `.actr` files that a Realm Profile's
+- `loran-packages` hosts content-addressed `.actr` files that an App Profile's
   `packages[ref].href` may point to;
 - the Publisher Registry manages publisher identity and signing keys;
 - signaling, the Issuer, and ICE remain independent runtime services.

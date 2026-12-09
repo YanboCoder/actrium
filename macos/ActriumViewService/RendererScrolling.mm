@@ -47,6 +47,22 @@ static NSScrollView *scrollViewForHit(NSView *hitView)
     return nil;
 }
 
+static BOOL scrollerContainsPoint(NSScroller *scroller, NSPoint location)
+{
+    return scroller.isEnabled && !scroller.isHiddenOrHasHiddenAncestor && scroller.alphaValue > 0.01 &&
+        [scroller testPart:location] != NSScrollerNoPart;
+}
+
+NSScroller *ActriumRendererScrollerForHitView(NSView *hitView, NSPoint location)
+{
+    // Fabric tests the scroll document's children and can return their parent
+    // over the native track. Check the scrollers of that same scroll view.
+    NSScrollView *scroll = scrollViewForHit(hitView);
+    if (scrollerContainsPoint(scroll.verticalScroller, location)) return scroll.verticalScroller;
+    if (scrollerContainsPoint(scroll.horizontalScroller, location)) return scroll.horizontalScroller;
+    return nil;
+}
+
 BOOL ActriumScrollRendererContent(NSView *hitView, NSPoint delta)
 {
     NSScrollView *scrollView = scrollViewForHit(hitView);
@@ -61,6 +77,7 @@ BOOL ActriumScrollRendererContent(NSView *hitView, NSPoint delta)
     bounds.origin.x -= delta.x;
     bounds.origin.y -= delta.y;
     [clip scrollToPoint:[clip constrainBoundsRect:bounds].origin];
+    [scrollView reflectScrolledClipView:clip];
     return YES;
 }
 

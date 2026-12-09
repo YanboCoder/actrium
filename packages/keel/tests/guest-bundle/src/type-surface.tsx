@@ -13,7 +13,7 @@
  * file IS the test failing; there is nothing to run.
  */
 
-import { FlatList, SectionList, Text, TextInput, useRemoteRef, View, VirtualizedList } from 'keel/guest';
+import { FlatList, type FlatListProps, SectionList, Text, TextInput, useRemoteRef, View, VirtualizedList } from 'keel/guest';
 
 // ============================================================
 // #161 — list components take an element type
@@ -28,6 +28,14 @@ import { FlatList, SectionList, Text, TextInput, useRemoteRef, View, Virtualized
  */
 export function InferredFromData() {
   return <FlatList data={['a', 'b']} renderItem={({ item }) => <Text>{item.toUpperCase()}</Text>} />;
+}
+
+interface LabeledListProps extends FlatListProps<string> {
+  label: string;
+}
+
+export function ExtendsDataListProps({ label, ...props }: LabeledListProps) {
+  return <FlatList {...props} testID={label} />;
 }
 
 /** An explicit type argument is also accepted, for a call site that wants to pin it. */

@@ -484,3 +484,201 @@ async fn certified_identity_heals_unbound_actr_key_via_reissue() {
     reissue_mock.assert_async().await;
     issued_mock.assert_async().await;
 }
+
+/// An enrollment rejection must name the stage and the HTTP status instead of
+/// surfacing only "Relay channel closed", without leaking the request or
+/// response bodies (issue #523).
+#[tokio::test]
+async fn actr_enrollment_rejection_reports_the_issuer_http_status() {
+    let root = tempfile::tempdir().unwrap();
+    let actr_type = ActrType::from_string_repr("actrium/actrium-front@1.0.0").unwrap();
+    let realm = "test@example.com".to_string();
+    let signer = crate::issuer_client::actr_signer_for_scoped(
+        root.path(),
+        &realm,
+        &actr_type,
+        Some("tab-1"),
+    )
+    .unwrap();
+    let local = ActrId::from_string_repr("2.test@example.com").unwrap();
+    let endpoint = local.to_string_repr();
+    let now = now_secs();
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("POST", "/relay-identity")
+        .with_status(400)
+        .with_body("unknown field `actr`, expected legacy fields only")
+        .expect(1)
+        .create_async()
+        .await;
+    let claims = actr_protocol::IdentityClaims {
+        realm: realm.clone(),
+        actr_id: endpoint.clone(),
+        expires_at: now + 600,
+        protocol_version: 1,
+        issuer: realm.clone(),
+        provider: "provider.example".into(),
+        audience: "actr.signaling".into(),
+        actr_type: actr_type.clone(),
+        member: "member-1".into(),
+        client_key: "fixture-client".into(),
+        role: actr_protocol::MemberRole::Owner as i32,
+        development: Some(false),
+        actr_public_key: Some(signer.public_key().to_vec().into()),
+    };
+    let credential = actr_protocol::AIdCredential {
+        key_id: 1,
+        claims: claims.encode_to_vec().into(),
+        signature: bytes::Bytes::from_static(&[0; 64]),
+    };
+    let mut snapshot = SessionSnapshot::empty_with_id(local.clone(), 1);
+    snapshot.credential = credential;
+    snapshot.renewal_token = bytes::Bytes::from_static(&[3; 32]);
+    let session = SessionState::new(snapshot);
+    let gate = Arc::new(WebSocketGate::new_relay(
+        Arc::new(RpcCorrelation::new()),
+        Arc::new(DataChunkRegistry::new()),
+        PeerTypes::default(),
+    ));
+    let client = RelayClient::new(
+        "ws://unused".into(),
+        server.url(),
+        None,
+        session,
+        gate,
+        CancellationToken::new(),
+        Some(root.path().to_path_buf()),
+        Some("tab-1".into()),
+        None,
+    );
+
+    let error = client
+        .certified_identity(&endpoint, &[3; 32])
+        .await
+        .err()
+        .expect("a rejected Actr enrollment must fail");
+    let message = error.to_string();
+    assert!(
+        message.contains("Relay identity enrollment failed"),
+        "the failure must name the enrollment stage: {message}"
+    );
+    assert!(
+        message.contains("400 Bad Request"),
+        "the failure must carry the Issuer status: {message}"
+    );
+    assert!(
+        !message.contains("unknown field"),
+        "the response body is not part of the error: {message}"
+    );
+    assert!(
+        !message.contains("Relay channel closed"),
+        "the generic closure hid the enrollment failure: {message}"
+    );
+    mock.assert_async().await;
+}
+
+/// A 403 enrollment triggers a credential reissue. When that reissue is also
+/// rejected, the caller must still see the enrollment stage and the original
+/// 403 instead of the healer's generic "Relay channel closed" (issue #523).
+#[tokio::test]
+async fn actr_enrollment_rejection_survives_a_failed_credential_reissue() {
+    let root = tempfile::tempdir().unwrap();
+    let actr_type = ActrType::from_string_repr("actrium/actrium-front@1.0.0").unwrap();
+    let realm = "test@example.com".to_string();
+    let signer = crate::issuer_client::actr_signer_for_scoped(
+        root.path(),
+        &realm,
+        &actr_type,
+        Some("tab-1"),
+    )
+    .unwrap();
+    let local = ActrId::from_string_repr("2.test@example.com").unwrap();
+    let endpoint = local.to_string_repr();
+    let now = now_secs();
+    let mut server = mockito::Server::new_async().await;
+    let enrollment_mock = server
+        .mock("POST", "/relay-identity")
+        .with_status(403)
+        .with_body("Actr key is not bound to this credential")
+        .expect(1)
+        .create_async()
+        .await;
+    let reissue_mock = server
+        .mock("POST", "/reissue")
+        .with_status(403)
+        .with_body("reissue rejected")
+        .expect(1)
+        .create_async()
+        .await;
+    let claims = actr_protocol::IdentityClaims {
+        realm: realm.clone(),
+        actr_id: endpoint.clone(),
+        expires_at: now + 600,
+        protocol_version: 1,
+        issuer: realm.clone(),
+        provider: "provider.example".into(),
+        audience: "actr.signaling".into(),
+        actr_type: actr_type.clone(),
+        member: "member-1".into(),
+        client_key: "fixture-client".into(),
+        role: actr_protocol::MemberRole::Owner as i32,
+        development: Some(false),
+        actr_public_key: Some(signer.public_key().to_vec().into()),
+    };
+    let credential = actr_protocol::AIdCredential {
+        key_id: 1,
+        claims: claims.encode_to_vec().into(),
+        signature: bytes::Bytes::from_static(&[0; 64]),
+    };
+    let mut snapshot = SessionSnapshot::empty_with_id(local.clone(), 1);
+    snapshot.credential = credential;
+    snapshot.renewal_token = bytes::Bytes::from_static(&[3; 32]);
+    let session = SessionState::new(snapshot);
+    let gate = Arc::new(WebSocketGate::new_relay(
+        Arc::new(RpcCorrelation::new()),
+        Arc::new(DataChunkRegistry::new()),
+        PeerTypes::default(),
+    ));
+    let credential_manager = CredentialManager::new(
+        session.clone(),
+        RegistrationContext::linked_for_test(actr_protocol::RegisterRequest {
+            realm: realm.clone(),
+            actr_type: actr_type.clone(),
+            ..Default::default()
+        }),
+        server.url(),
+        None,
+    );
+    let client = RelayClient::new(
+        "ws://unused".into(),
+        server.url(),
+        None,
+        session,
+        gate,
+        CancellationToken::new(),
+        Some(root.path().to_path_buf()),
+        Some("tab-1".into()),
+        Some(credential_manager),
+    );
+
+    let error = client
+        .certified_identity(&endpoint, &[3; 32])
+        .await
+        .err()
+        .expect("an enrollment whose reissue also fails must fail");
+    let message = error.to_string();
+    assert!(
+        message.contains("Relay identity enrollment failed"),
+        "the failure must name the enrollment stage: {message}"
+    );
+    assert!(
+        message.contains("403 Forbidden"),
+        "the failure must carry the original enrollment status: {message}"
+    );
+    assert!(
+        !message.contains("Relay channel closed"),
+        "the failed reissue hid the enrollment rejection: {message}"
+    );
+    enrollment_mock.assert_async().await;
+    reissue_mock.assert_async().await;
+}

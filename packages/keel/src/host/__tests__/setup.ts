@@ -165,6 +165,7 @@ mock.module('react-native', () => ({
   TextInput: 'TextInput',
   Image: 'Image',
   ScrollView: 'ScrollView',
+  FlatList: 'FlatList',
   TouchableOpacity: 'TouchableOpacity',
   ActivityIndicator: 'ActivityIndicator',
   StyleSheet: {

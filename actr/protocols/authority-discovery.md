@@ -249,8 +249,8 @@ A domain owner replaces an old key `old` with a new key `new` in three steps:
 2. **Switch.** At least 24 hours later (the client refresh interval, see
    [Actr App Profile](app-profile.md), Section 6), publish a member signed
    by `new` with `old` set to `retired`. From then on App Profiles and
-   management envelopes are signed only with `new`, and existing Realm
-   Profiles are re-signed with it.
+   management envelopes are signed only with `new`, and existing App Profiles
+   are re-signed with it.
 3. **Remove.** Keep `old` listed as `retired` for at least 365 days so that
    clients that were offline for a long time can still follow the chain; then
    publish a member without `old` and without the entries whose `from` is

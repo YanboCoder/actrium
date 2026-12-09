@@ -441,11 +441,11 @@ function asGenericComponent<C>(tag: string): C {
   return tag as unknown as C;
 }
 
-/**
- * `FlatList` as a declaration generic in its element type. Written as a named
- * type rather than inline so the three list components read the same way.
- */
-export type FlatListComponent = <T>(props: FlatListProps<T>) => null;
+/** Data lists retain element inference; Guest row lists supply mounted children. */
+export type FlatListComponent = {
+  (props: FlatListRowsProps): null;
+  <T>(props: FlatListProps<T>): null;
+};
 
 /**
  * `SectionList` generic in both its item and its section type. `SectionT`
@@ -691,6 +691,33 @@ export interface FlatListProps<T = unknown> extends ScrollContainerProps {
     offset: number;
     index: number;
   };
+}
+
+/** A vertical list whose rows are rendered by the Guest reconciler on demand. */
+export interface FlatListRowsProps
+  extends Pick<
+    ScrollContainerProps,
+    | 'style'
+    | 'testID'
+    | 'key'
+    | 'ref'
+    | 'children'
+    | 'onLayout'
+    | 'onScroll'
+    | 'contentContainerStyle'
+    | 'keyboardShouldPersistTaps'
+  > {
+  rowIds: readonly string[];
+  /** One ID per mounted child, in the same order. */
+  renderedRowIds: readonly string[];
+  onRenderRows: (ids: string[]) => void;
+  onRowLayout?: (id: string, layout: LayoutEvent['nativeEvent']['layout']) => void;
+  initialNumToRender?: number;
+  initialScrollPosition?: 'start' | 'end';
+  onInitialScrollComplete?: (offset: { x: number; y: number }) => void;
+  onContentSizeChange?: (width: number, height: number) => void;
+  scrollToEndOnLayout?: boolean;
+  scrollRequest?: ScrollRequest;
 }
 
 /**

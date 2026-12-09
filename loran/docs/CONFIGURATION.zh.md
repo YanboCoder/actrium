@@ -61,7 +61,7 @@ advertised_ip = "203.0.113.10"
 advertised_port = 3478
 ```
 
-HTTP 与 ICE 端口均可配置，并会精确出现在待签 Realm Profile 的 Actr Facility Provider 端点中。
+HTTP 与 ICE 端口均可配置，并会精确出现在待签 App Profile 的 Actr Facility Provider 端点中。
 防火墙必须放行
 HTTP/TCP、ICE/UDP 以及 TURN relay port range。`advertised_ip` 必须是客户端可达
 地址，不能用监听通配地址代替。
@@ -172,18 +172,18 @@ operations 分成独立 channel。secret、Actr credential、Authorization、Web
 
 Realm 不在 TOML 中声明。一个实例承载多个 Realm，默认不限制数量；需要独占部署时可配置
 `[realm] max_realms = 1`。空 schema 启动后没有任何 Realm；Realm 经 Realm 签名 key 持有方
-授权的创建请求（`create_realm` + `publish_profile`）与 Realm Profile 验证后激活，Actr Facility
-Provider 域名下的 Realm 由系统管理员经 Admin API 代办创建；收到退役 Realm Profile 或经
+授权的创建请求（`create_realm` + `publish_profile`）与 App Profile 验证后激活，Actr Facility
+Provider 域名下的 Realm 由系统管理员经 Admin API 代办创建；收到退役 App Profile 或经
 `…/retire` 时退役，写入 Actr Facility Provider tombstone，运行时不提供硬删除。按 Realm 的连接、
 消息与 TURN 配额尚未实现，见架构契约第 9 节。
 
 `[realm] profile_refresh_secs`（默认 3600，限定在 60–86400）是 Loran 刷新其他域名
-`app_signing_keys` 与 Realm Profile 的间隔（API.zh.md「Realm discovery」），每轮同时清除过期的
+`app_signing_keys` 与 App Profile 的间隔（API.zh.md「Realm discovery」），每轮同时清除过期的
 `pending` Realm。Realm 管理请求（API.zh.md「Realm 管理请求」）的 `create_realm` 另受：
 
 - `max_realms_per_domain`：每个 Realm 域名的 `pending` 与 `active` Realm 数，默认不限；
 - `max_pending_per_domain`：每个 Realm 域名的 `pending` Realm 数，默认 10；
-- `pending_ttl_secs`：`pending` Realm 等待首份 Realm Profile 的时间，默认 3600，限定在
+- `pending_ttl_secs`：`pending` Realm 等待首份 App Profile 的时间，默认 3600，限定在
   60–86400；过期即删除，名字可再用（从未提供服务，不是 tombstone）。运营者创建的 `pending`
   Realm 同样受此限制。
 

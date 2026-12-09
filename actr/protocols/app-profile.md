@@ -509,8 +509,8 @@ Realm Membership uses it for membership requests.
   pending or active Realm returns the Realm's state, without an owner invite.
   A request that names a Realm of another requester, or a retired Realm,
   fails with a conflict.
-- For an active Realm, `publish_profile` accepts only a higher-sequence Realm
-  Profile and no longer returns an owner invite. If the first activation
+- For an active Realm, `publish_profile` accepts only a higher-sequence App Profile
+  and no longer returns an owner invite. If the first activation
   response is lost or the owner invite expires, `reissue_owner_invite` issues
   a new one.
 
@@ -526,8 +526,8 @@ quotas per Realm domain and per Realm.
 - Realm signing keys are high-value keys. Offline or hardware storage is
   strongly recommended. An Actr Facility Provider holds Realm signing keys only for
   domains whose owners delegated custody to it, including its own domains.
-- App Profiles do not expire. An Actr Host that has never seen a newer Realm
-  Profile may accept an older one delivered out of band, for example in an old
+- App Profiles do not expire. An Actr Host that has never seen a newer App Profile
+  may accept an earlier revision delivered out of band, for example in an old
   Realm invitation. Refreshing from the `apps` location bounds this window,
   and the App Profile sequence prevents rollback for any Actr Host that has
   seen the newer App Profile.

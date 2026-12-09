@@ -1,24 +1,23 @@
 # Echo at Actrium
 
-Actrium can open the published Echo Realm and call its running Service over
+Actrium can open an Echo App and call its running Service over
 WebRTC. This directory also contains a loopback demo that starts a local stack.
 
-## Run the published Echo in Actrium on macOS
+## Run an Echo App in Actrium on macOS
 
-The [Echo Realm Profile](https://realm.develenv.com/realm/echo-0-1-4) selects
-`publisher.develenv.com/echo-front@0.1.7` and `publisher.develenv.com/echo@0.1.7`.
-The Realm address is `actr://realm.develenv.com/echo-0-1-4`. The name is stable
-when the Profile changes package versions.
+Use an App whose signed [App Profile](../../../actr/protocols/app-profile.md)
+selects the Echo Front and Service. The full App ID is `<app_id>@<domain>`,
+and its Actrium address is `actr://<domain>/<app_id>`. The ID stays fixed when
+the Profile changes package versions.
 
 ### Start the Service
 
 If the Realm owner already has the Service running, skip to opening Actrium
-and use a browser invite. To run your own Service, create a test Realm you own,
-select the same published packages, and use your Realm's name and provider
-endpoints in the config below.
+and use a browser invite. To run your own Service, create an Echo App you own
+and select the published Echo Front and Service packages.
 
 Build `actr` from this checkout if needed. Install the repository's Rust
-and Protobuf build dependencies and `wasm-pack` before running these commands
+and Protobuf build dependencies, `wasm-pack`, and `jq` before running these commands
 from the repository root.
 
 ```bash
@@ -33,15 +32,24 @@ the owner can issue an invite for their own member ID with
 On the Service host, run `actr app join - --output service-owner-client.json`
 and pass the invite on stdin.
 
-With the owner client key ready, start the Service from the repository root:
+With the owner client key ready, prepare the Service directory from the
+repository root. Use the full ID of your Echo App in the command below.
 
 ```bash
 run_dir="$(mktemp -d)"
+full_app_id='echo@realm.example'
 cp examples/actrium/echo/realm-service.toml "$run_dir/actr.toml"
 install -m 600 /path/to/service-owner-client.json "$run_dir/service-owner-client.json"
-curl --fail --show-error --location \
-  https://publisher.develenv.com/releases/c6230aeda879e39d322c0e68d30fe8decb356f5ab7d1b00992341f53302a4458.actr \
-  --output "$run_dir/echo-service.actr"
+actr app fetch-packages --app "$full_app_id" --output "$run_dir/packages" > "$run_dir/packages.json"
+cp "$(jq -er '.service' "$run_dir/packages.json")" "$run_dir/echo-service.actr"
+```
+
+Set `deployment.realm` in the copied `actr.toml` to the full App ID. Set the
+Issuer, signaling, and ICE endpoints using the App Profile. Set the trusted
+Publisher key and the allowed Front type to match the selected packages.
+Start the Service once the config matches the App.
+
+```bash
 actr run --config "$run_dir/actr.toml" --hyper-dir "$run_dir/hyper"
 ```
 
@@ -71,12 +79,12 @@ stable between builds so the browser can reuse its Keychain-backed Realm
 identity. If macOS requests Keychain access for your signed build, authorize
 it before sending a message.
 
-Enter `actr://realm.develenv.com/echo-0-1-4` in the address bar and press Return.
+Enter your Echo App's `actr://<domain>/<app_id>` address and press Return.
 On first use, ask the Realm owner for a separate browser invite, then enter
 it and select **Redeem**.
 
 Enter `hello` in Echo Chat and select **Send**. The conversation should show
-`echo: hello`. The browser fetches the Front from the signed Realm Profile and
+`echo: hello`. The browser fetches the Front from the signed App Profile and
 resolves the running Service Actr of the selected type over the Realm network.
 
 ## Run the loopback demo on macOS

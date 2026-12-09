@@ -19,6 +19,11 @@ private final class HoverRecorder: NSView {
     override func mouseExited(with event: NSEvent) { received.append(event.type) }
 }
 
+@MainActor
+private final class ScrollDocument: NSView {
+    override var isFlipped: Bool { true }
+}
+
 @main
 struct RendererMouseTrackingRegression {
     @MainActor
@@ -56,6 +61,41 @@ struct RendererMouseTrackingRegression {
         precondition(!tracking.drag(event(.rightMouseDragged), button: 1))
         checkMultiClickDrag()
         checkHoverTransitions()
+        checkScrollbarTracking(.legacy)
+        checkScrollbarTracking(.overlay)
+    }
+
+    @MainActor
+    private static func checkScrollbarTracking(_ style: NSScroller.Style) {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        scroll.scrollerStyle = style
+        scroll.hasVerticalScroller = true
+        scroll.documentView = ScrollDocument(frame: NSRect(x: 0, y: 0, width: 270, height: 900))
+        scroll.tile()
+        scroll.reflectScrolledClipView(scroll.contentView)
+        let scroller = scroll.verticalScroller!
+        let knob = scroller.rect(for: .knob)
+        let slot = scroller.rect(for: .knobSlot)
+        let start = scroller.convert(NSPoint(x: knob.midX, y: knob.midY), to: nil)
+        let endY = scroller.isFlipped ? slot.maxY + 20 : slot.minY - 20
+        let end = scroller.convert(NSPoint(x: knob.midX, y: endY), to: nil)
+        let tracking = RendererScrollerTracking()
+
+        precondition(!tracking.begin(at: start, hitView: scroll.documentView))
+        precondition(tracking.begin(at: start, hitView: scroller))
+        precondition(tracking.drag(to: end))
+        precondition(abs(scroll.contentView.bounds.minY - 600) < 1)
+        precondition(abs(scroller.doubleValue - 1) < 0.01)
+        precondition(tracking.end() && !tracking.drag(to: start))
+
+        let earlierY = scroller.isFlipped ? slot.minY + 4 : slot.maxY - 4
+        let earlier = scroller.convert(NSPoint(x: slot.midX, y: earlierY), to: nil)
+        precondition(tracking.begin(at: earlier, hitView: scroller))
+        precondition(scroll.contentView.bounds.minY < 600)
+        let afterClick = scroll.contentView.bounds.minY
+        precondition(tracking.drag(to: end) && scroll.contentView.bounds.minY == afterClick)
+        tracking.cancel()
+        precondition(!tracking.end())
     }
 
     @MainActor

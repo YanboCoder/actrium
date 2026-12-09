@@ -90,8 +90,8 @@ When an Actr Host opens `actr://<domain>/<realm_id>[…]` (an instance), it:
 
 1. Parses and normalizes the URI (Section 6).
 2. For a local Realm (`domain` ending in `.actr.alt`), uses only local
-   records, which hold the same package information, and skips the Realm
-   Profile; otherwise obtains and validates the App Profile of
+   records, which hold the same package information, and skips the App Profile.
+   For other Realms, it obtains and validates the App Profile of
    `<realm_id>@<domain>` as in [Actr App Profile](app-profile.md),
    Sections 3 and 5.
 3. Resolves `primary_package` and `front_package` in `packages`. A missing or invalid reference stops opening.

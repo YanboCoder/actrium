@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import '@goaskaway/supramark-d2-native-rn';
 import '@goaskaway/supramark-markdown-native-rn';
@@ -90,9 +90,51 @@ function useMarkdownSelection(rendererKey) {
   return selection;
 }
 
-function MarkdownDocument({ markdown, sourceState, theme, paddingHorizontal, variant }) {
+async function parseMarkdownRevisions(worker, setResult) {
+  worker.running = true;
+  for (let markdown = worker.latest; markdown !== null; markdown = worker.latest) {
+    try {
+      const ast = displayNodes(await parse(markdown, { config }))[0];
+      if (worker.latest?.startsWith(markdown)) {
+        setResult({ document: { markdown, ast }, failedMarkdown: null });
+      }
+    } catch {
+      if (worker.latest === markdown) {
+        setResult((previous) => ({ ...previous, failedMarkdown: markdown }));
+      }
+    }
+    if (worker.latest === markdown) break;
+  }
+  worker.running = false;
+}
+
+function useParsedMarkdown(markdown, error) {
   const [result, setResult] = useState({ document: null, failedMarkdown: null });
+  const ref = useRef(null);
+  useEffect(() => () => {
+    if (ref.current) ref.current.latest = null;
+    ref.current = null;
+  }, []);
+  useEffect(() => {
+    if (error) return;
+    let worker = ref.current;
+    if (!worker || (worker.running && !markdown.startsWith(worker.latest))) {
+      // A replacement has no usable prefix in the old job. Start it immediately.
+      if (worker) worker.latest = null;
+      worker = { latest: null, running: false };
+      ref.current = worker;
+    }
+    worker.latest = markdown;
+    // An in-flight prefix can still be shown as new text arrives. Skip queued
+    // intermediate inputs and parse the latest revision when it finishes.
+    if (!worker.running) void parseMarkdownRevisions(worker, setResult);
+  }, [error, markdown]);
+  return result;
+}
+
+function MarkdownDocument({ markdown, sourceState, theme, paddingHorizontal, variant }) {
   const error = variant === 'error';
+  const result = useParsedMarkdown(markdown, error);
   const literalKey = error ? markdown : undefined;
   const styles = useMemo(() => (
     paddingHorizontal === undefined ? undefined : { root: { paddingHorizontal } }
@@ -103,20 +145,6 @@ function MarkdownDocument({ markdown, sourceState, theme, paddingHorizontal, var
   const document = literal ? { markdown, ast: literal } : matchingDocument;
   const failed = !literal && result.failedMarkdown === markdown;
   const selection = useMarkdownSelection(!failed && document ? literalKey : null);
-
-  useEffect(() => {
-    if (error) return;
-    let active = true;
-    parse(markdown, { config }).then((root) => displayNodes(root)[0]).then(
-      (ast) => {
-        if (active) setResult({ document: { markdown, ast }, failedMarkdown: null });
-      },
-      () => {
-        if (active) setResult((previous) => ({ ...previous, failedMarkdown: markdown }));
-      }
-    );
-    return () => { active = false; };
-  }, [error, markdown]);
 
   if (failed) {
     return <InitialScrollContent><Text style={styles?.root}>Could not parse Markdown.</Text></InitialScrollContent>;

@@ -56,6 +56,23 @@ afterEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
 });
 
+test('publishes parsed prefixes during a stream and coalesces pending revisions', async () => {
+  let finishFirst;
+  let finishLatest;
+  parse.mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }));
+  parse.mockImplementationOnce(() => new Promise((resolve) => { finishLatest = resolve; }));
+  await render({ markdown: 'First line' });
+  await render({ markdown: 'First line\nSecond' });
+  await render({ markdown: 'First line\nSecond line' });
+  expect(parse.mock.calls.map(([source]) => source)).toEqual(['First line']);
+
+  await act(async () => finishFirst({ type: 'root', children: [paragraph('First line')] }));
+  expect(renderer.root.findByType(Renderer).props.markdown).toBe('First line');
+  expect(parse.mock.calls.map(([source]) => source)).toEqual(['First line', 'First line\nSecond line']);
+  await act(async () => finishLatest({ type: 'root', children: [paragraph('First line\nSecond line')] }));
+  expect(renderer.root.findByType(Renderer).props.markdown).toBe('First line\nSecond line');
+});
+
 async function render(props, surface) {
   await act(async () => {
     const tree = (
@@ -282,18 +299,20 @@ test.each([
   expect(renderer.root.findByType(Renderer).props.markdown).toBe(markdown);
 });
 
-test('ignores a parse that finishes after a newer Markdown revision', async () => {
+test('renders replacement Markdown without waiting for the superseded parse', async () => {
   await render({ markdown: 'First' });
   let finishOlder;
   let finishLatest;
   parse.mockImplementationOnce(() => new Promise((resolve) => { finishOlder = resolve; }));
   await render({ markdown: 'First second' });
   parse.mockImplementationOnce(() => new Promise((resolve) => { finishLatest = resolve; }));
-  await render({ markdown: 'First second third' });
-  expect(renderer.root.findByType(Renderer).props.markdown).toBe('First');
+  await render({ markdown: 'Replacement' });
+  expect(renderer.root.findAllByType(Renderer)).toHaveLength(0);
+  expect(typeof finishLatest).toBe('function');
   await act(async () => finishLatest({ type: 'root', children: [paragraph('Latest')] }));
+  expect(renderer.root.findByType(Renderer).props.markdown).toBe('Replacement');
   await act(async () => finishOlder({ type: 'root', children: [paragraph('Older')] }));
-  expect(renderer.root.findByType(Renderer).props.markdown).toBe('First second third');
+  expect(renderer.root.findByType(Renderer).props.markdown).toBe('Replacement');
   expect(renderer.root.findByType('paragraph').props.children).toBe('Latest');
 });
 

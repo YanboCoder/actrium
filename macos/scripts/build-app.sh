@@ -30,6 +30,8 @@ REPO_ROOT="$(cd "${PROJECT_ROOT}/.." && pwd)"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${PROJECT_ROOT}/build/DerivedData}"
 
+node "${REPO_ROOT}/packages/actrium/scripts/patch-react-native-macos.js"
+
 "${REPO_ROOT}/scripts/actrium/filter-xcodebuild-output.sh" xcodebuild \
   -workspace "${PROJECT_ROOT}/Actrium.xcworkspace" \
   -scheme Actrium \

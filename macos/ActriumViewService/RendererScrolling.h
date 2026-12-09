@@ -3,6 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT BOOL ActriumScrollRendererContent(NSView *hitView, NSPoint delta);
+FOUNDATION_EXPORT NSScroller * _Nullable ActriumRendererScrollerForHitView(NSView * _Nullable hitView, NSPoint location);
 FOUNDATION_EXPORT NSString *ActriumRendererCursorForHitView(NSView * _Nullable hitView);
 FOUNDATION_EXPORT BOOL ActriumRendererTracksHover(NSView *view);
 

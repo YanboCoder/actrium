@@ -4,6 +4,7 @@ import {
   Image as NativeImage,
   NativeEventEmitter,
   NativeModules,
+  Platform,
   Pressable as NativePressable,
   Text as NativeText,
   type ViewStyle,
@@ -134,11 +135,16 @@ const GuestImage: React.FC<GuestImageProps & { resolveAsset?: ResolveImageAsset 
   );
 };
 
+const GuestFlatList = React.forwardRef<unknown, Record<string, unknown>>((props, ref) =>
+  React.createElement(FlatList as unknown as React.ComponentType<Record<string, unknown>>, {
+    ...props, ref, nativeEndFollowing: Platform.OS === 'macos',
+  }));
+
 const hostComponents: ComponentMap = {
   Button: GuestButton as unknown as React.ComponentType<
     Record<string, unknown>
   >,
-  FlatList: FlatList as unknown as React.ComponentType<Record<string, unknown>>,
+  FlatList: GuestFlatList,
   ...(Supramark && { Supramark }),
   ...(Svg && { Svg: Svg as unknown as ComponentMap[string] }),
   ScrollView: RecoverableScrollView as React.ComponentType<Record<string, unknown>>,

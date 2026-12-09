@@ -1263,6 +1263,31 @@ async fn bounded_json_with_status<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&bytes).map_err(|_| None)
 }
 
+/// Enrollment failures name the stage and the Issuer's HTTP status. Reporting
+/// only "Relay channel closed" hides deployment mismatches such as an Issuer
+/// that predates Actr channel enrollment. The request body carries the renewal
+/// token and the Actr credential, so neither it nor the response body is ever
+/// included here.
+fn enrollment_failed(status: Option<u16>) -> NetworkError {
+    let reason = match status {
+        Some(status) => {
+            let status = reqwest::StatusCode::from_u16(status)
+                .map(|code| code.to_string())
+                .unwrap_or_else(|_| status.to_string());
+            format!("Issuer returned HTTP {status}")
+        }
+        None => "Issuer request failed or returned an invalid response".to_owned(),
+    };
+    // A 400 arrives before authentication, so it usually means the Issuer does
+    // not understand the enrollment schema rather than bad credentials.
+    let hint = if status == Some(400) {
+        "; check that the Issuer supports Actr channel enrollment"
+    } else {
+        ""
+    };
+    NetworkError::ConnectionError(format!("Relay identity enrollment failed: {reason}{hint}"))
+}
+
 impl RelayClient {
     pub(crate) async fn actr_channel_identity(&self) -> NetworkResult<Arc<ActrChannelIdentity>> {
         let snapshot = self.session.snapshot().await;
@@ -1368,11 +1393,24 @@ impl RelayClient {
             }
             let issued: IssuedIdentity = match bounded_json_with_status(request.body(body)).await {
                 Ok(issued) => issued,
-                Err(Some(403)) if attempt == 0 => {
-                    self.heal_actr_key_binding(&actr).await?;
-                    continue;
+                Err(status) => {
+                    // A first 403 may only mean the Actr key is not bound to the
+                    // current credential, so reissue it and retry once. A failed
+                    // heal must not replace the enrollment rejection with a
+                    // generic "Relay channel closed".
+                    let healed = status == Some(403)
+                        && attempt == 0
+                        && self.heal_actr_key_binding(&actr).await.is_ok();
+                    if healed {
+                        continue;
+                    }
+                    let error = enrollment_failed(status);
+                    // Surfaced at warn because the reconnect loop otherwise
+                    // logs only a debug-level generic closure, leaving an
+                    // Issuer schema or credential mismatch undiagnosable.
+                    tracing::warn!(error = %error, "Relay identity enrollment unsuccessful");
+                    return Err(error);
                 }
-                Err(_) => return Err(closed()),
             };
             let actr_certificate = issued.actr_certificate.clone().ok_or_else(|| {
                 NetworkError::ConnectionError(

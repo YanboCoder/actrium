@@ -18,6 +18,18 @@ function patchFile(relativePath, patcher, required = false) {
   }
 }
 
+function replaceRequired(source, anchor, replacement) {
+  if (source.includes(replacement)) return source;
+  if (source.split(anchor).length !== 2) {
+    throw new Error(`Unrecognized React Native macOS patch location: ${anchor}`);
+  }
+  return source.replace(anchor, replacement);
+}
+
+function insertBefore(source, anchor, addition) {
+  return replaceRequired(source, anchor, addition + anchor);
+}
+
 // RuntimeApp surface props can contain browsing history and bookmarks.
 patchFile('Libraries/ReactNative/AppRegistryImpl.js', (source) => {
   const logGuard = "if (appKey !== 'LogBox') {";
@@ -29,6 +41,17 @@ patchFile('Libraries/ReactNative/AppRegistryImpl.js', (source) => {
   }
   return source.replaceAll(logGuard, redactedGuard);
 }, runtimePropsOnly);
+
+patchFile('Libraries/Components/ScrollView/ScrollViewNativeComponent.js', (source) =>
+  insertBefore(source, '          alwaysBounceHorizontal: true,\n',
+    "          ...(Platform.OS === 'macos' && { actriumScrollToEndOnLayout: true }),\n"),
+  true,
+);
+
+patchFile('Libraries/Components/ScrollView/ScrollViewNativeComponentType.js', (source) =>
+  insertBefore(source, '  scrollEventThrottle?: ?number,\n', '  actriumScrollToEndOnLayout?: ?boolean,\n'),
+  true,
+);
 
 if (runtimePropsOnly) process.exit(0);
 
@@ -59,6 +82,29 @@ patchFile('scripts/codegen/generate-artifacts-executor/utils.js', (source) =>
   ),
 );
 
+const scrollProps = 'ReactCommon/react/renderer/components/scrollview/BaseScrollViewProps';
+patchFile(`${scrollProps}.h`, (source) =>
+  insertBefore(source, '  Float scrollEventThrottle{};\n', '  bool actriumScrollToEndOnLayout{};\n'),
+  true,
+);
+
+patchFile(`${scrollProps}.cpp`, (source) => {
+  source = insertBefore(source, '      scrollEventThrottle(\n', [
+    '      actriumScrollToEndOnLayout(',
+    '          ReactNativeFeatureFlags::enableCppPropsIteratorSetter()',
+    '              ? sourceProps.actriumScrollToEndOnLayout',
+    '              : convertRawProp(',
+    '                    context,',
+    '                    rawProps,',
+    '                    "actriumScrollToEndOnLayout",',
+    '                    sourceProps.actriumScrollToEndOnLayout,',
+    '                    false)),',
+    '',
+  ].join('\n'));
+  return insertBefore(source, '    RAW_SET_PROP_SWITCH_CASE_BASIC(scrollEventThrottle);\n',
+    '    RAW_SET_PROP_SWITCH_CASE_BASIC(actriumScrollToEndOnLayout);\n');
+}, true);
+
 patchFile('React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm', (source) => {
   const flexible =
     '    _containerView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;';
@@ -87,8 +133,68 @@ patchFile('React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponen
       throw new Error(`Unrecognized macOS Fabric ScrollView source while applying:\n${after}`);
     }
   }
-  return source;
+  return patchNativeEndFollowing(source);
 });
+
+function patchNativeEndFollowing(source) {
+  source = insertBefore(source, '- (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics\n', [
+    '#if TARGET_OS_OSX',
+    '- (BOOL)_actriumShouldFollowEnd',
+    '{',
+    '  const auto &props = static_cast<const ScrollViewProps &>(*_props);',
+    '  NSClipView *clip = _scrollView.contentView;',
+    '  if (!props.actriumScrollToEndOnLayout || !props.scrollEnabled || props.horizontal || NSHeight(clip.bounds) <= 0) {',
+    '    return NO;',
+    '  }',
+    '  const CGFloat remaining = NSMaxY(clip.documentRect) - NSMaxY(clip.bounds);',
+    '  return remaining < 40.0;',
+    '}',
+    '',
+    '- (void)_actriumFollowEnd',
+    '{',
+    '  NSClipView *clip = _scrollView.contentView;',
+    '  NSRect bounds = clip.bounds;',
+    '  bounds.origin.y = NSMaxY(clip.documentRect) - NSHeight(bounds);',
+    '  NSPoint offset = [clip constrainBoundsRect:bounds].origin;',
+    '  if (!NSEqualPoints(clip.bounds.origin, offset)) {',
+    '    [clip scrollToPoint:offset];',
+    '    [_scrollView reflectScrolledClipView:clip];',
+    '  }',
+    '}',
+    '#endif',
+    '',
+    '',
+  ].join('\n'));
+  return patchNativeEndFollowingLayout(patchNativeEndFollowingContent(source));
+}
+
+function patchNativeEndFollowingContent(source) {
+  source = insertBefore(source, '  _contentSize = contentSize;\n',
+    '#if TARGET_OS_OSX\n  const BOOL followEnd = oldState && [self _actriumShouldFollowEnd];\n#endif\n');
+  const end = '  [self _preserveContentOffsetIfNeededWithBlock:^{\n    self->_scrollView.contentSize = contentSize;\n  }];\n';
+  const layout = [
+    '#if TARGET_OS_OSX',
+    '  if (followEnd) {',
+    '    [self _actriumFollowEnd];',
+    '  }',
+    '#endif',
+    '',
+  ].join('\n');
+  return replaceRequired(source, `${end}}\n`, `${end}${layout}}\n`);
+}
+
+function patchNativeEndFollowingLayout(source) {
+  const update = '  [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];\n';
+  const before = [
+    '#if TARGET_OS_OSX',
+    '  const BOOL followEnd = oldLayoutMetrics.frame.size.height != layoutMetrics.frame.size.height &&',
+    '      [self _actriumShouldFollowEnd];',
+    '#endif',
+    '',
+  ].join('\n');
+  const after = '#if TARGET_OS_OSX\n  if (followEnd) {\n    [self _actriumFollowEnd];\n  }\n#endif\n';
+  return replaceRequired(source, update, `${before}${update}${after}`);
+}
 
 const aliasPath = path.join(
   packageRoot,

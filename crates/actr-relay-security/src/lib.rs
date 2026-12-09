@@ -61,6 +61,11 @@ pub struct IdentityRequest {
     /// A commitment to a private relay admission secret, not the secret itself.
     pub admission_commitment: [u8; 32],
     /// Optional Actr channel enrollment. Legacy relay-only clients omit it.
+    ///
+    /// Absence must be encoded as an absent key, never as `"actr": null`:
+    /// Issuers deployed before Actr channels reject the unknown key outright
+    /// (`deny_unknown_fields`), which would otherwise break even relay-only
+    /// enrollment against them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actr: Option<actr::ActrChannelEnrollment>,
 }
@@ -134,7 +139,9 @@ pub struct IssuedIdentity {
     pub certificate: Certificate,
     pub issuer: IssuerKey,
     /// Present only when the enrollment requested an Actr channel certificate.
-    #[serde(default)]
+    /// Omitted when absent so pre-Actr-channel clients, which also deny
+    /// unknown fields, can still parse a legacy enrollment response.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actr_certificate: Option<actr::ActrChannelCertificate>,
 }
 

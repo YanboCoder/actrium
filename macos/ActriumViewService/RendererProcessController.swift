@@ -1243,6 +1243,7 @@ private final class RendererTabSurface {
     private var accessibilityObservers: [NSObjectProtocol] = []
     private var accessibilityPublishWork: DispatchWorkItem?
     private let mouseTracking = RendererMouseTracking()
+    private let scrollerTracking = RendererScrollerTracking()
     private let hoverTracking = RendererHoverTracking(tracksHover: ActriumRendererTracksHover)
     private var mousePressEventNumbers: [UInt32: Int] = [:]
     private var textInputPresses: Set<UInt32> = []
@@ -1406,6 +1407,7 @@ private final class RendererTabSurface {
         if !focused {
             ServiceReactNativeHost.shared.sendDocumentSelectionCommand("clear", tabId: tabId)
             mouseTracking.cancel()
+            scrollerTracking.cancel()
             mousePressEventNumbers.removeAll()
             textInputPresses.removeAll()
             // Reset the gesture so a stale phase cannot block anchor retirement.
@@ -1418,6 +1420,7 @@ private final class RendererTabSurface {
 
     func close() {
         mouseTracking.cancel()
+        scrollerTracking.cancel()
         mousePressEventNumbers.removeAll()
         undoHistories.removeAllObjects()
         accessibilityPublishWork?.cancel()
@@ -1560,6 +1563,9 @@ private final class RendererTabSurface {
             hoverTracking.update(hitView: hitView, windowNumber: window.windowNumber, location: location)
             if input.type == .mouseMove {
                 updateCursor(for: hitView)
+            }
+            if input.button == 0, handleScrollerPress(input.type, at: location, hitView: hitView) {
+                return
             }
             // Editable RN controls keep AppKit's native focus path; routing
             // their clicks through the JS responder revokes first responder.
@@ -1721,6 +1727,26 @@ private final class RendererTabSurface {
     private func hitTest(at location: NSPoint) -> NSView? {
         let point = container.superview?.convert(location, from: nil) ?? location
         return container.hitTest(point)
+    }
+
+    private func handleScrollerPress(_ type: Actrium_Ipc_InputEvent.EventType, at location: NSPoint, hitView: NSView?) -> Bool {
+        switch type {
+        case .mouseDown:
+            let scroller = ActriumRendererScrollerForHitView(hitView, location)
+            guard scrollerTracking.begin(at: location, hitView: scroller) else { return false }
+            mouseTracking.cancel(button: 0)
+            textInputPresses.remove(0)
+            selectionGesture.endPress()
+            multiClickStart = nil
+        case .mouseDragged:
+            guard scrollerTracking.drag(to: location) else { return false }
+        case .mouseUp:
+            return scrollerTracking.end()
+        default:
+            return false
+        }
+        commit()
+        return true
     }
 
     private func updateCursor(for hitView: NSView?, force: Bool = false) {

@@ -129,10 +129,10 @@ GET https://<domain>/.well-known/actr
 
 ### 3.2 App Profile
 
-位置：
+把完整 App ID 中 `@` 前的部分追加到 `apps` 链接的 `href`，即可读取 App Profile。
 
 ```text
-GET <realms href>/<realm_id>
+GET <href>/<app_id>
 ```
 
 `apps` 的 `href` 可以指向域名自己的静态托管（如 `https://acme.com/actr/apps`），也可以指向 Actr Facility Provider（如 `https://apps.provider.example/acme.com`，可带显式端口）；App Profile 也可以随邀请内嵌。App Profile 的有效性只取决于 Realm 签名 key 的签名，不取决于从哪里取到；因此 Actr Facility Provider 可以托管 App Profile 而不成为信任根。
@@ -141,7 +141,7 @@ App Profile 至少包含：
 
 - schema（`actr.app/v1`）；
 - `app.name`（完整 App ID）与 `app.display_name`；
-- `status`：`active` 或 `retired`；
+- `app.status`（`active` 或 `retired`）与 `app.application_template_id`（创建 App 所用的模板 ID）；
 - `active` Profile 用 `primary_package` 和 `front_package` 指定 Service 和 Front。见 [App Profile §4](../../../actr/protocols/app-profile.zh.md#4-app-profile-格式)。
 - 单调 `sequence` 与签发时间 `issued_at`（App Profile 不设过期时间）；
 - issuer URL、Realm issuer keys/key ids（Actr credential 的 issuer 即 Realm 名）；

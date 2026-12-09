@@ -7,13 +7,13 @@
 判断单节点、SQLite、单一 Actr Facility Provider profile 是否存在可导致以下结果的缺陷。评审对象
 须写明所评审的 commit 属于哪种 Realm 模型：当前实现是一个实例一个 Realm；目标
 契约是一个实例承载多个 Realm（Realm 名 `<realm_id>@<domain>`，以 Realm 签名 key 签名的
-Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷类别：
+App Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷类别：
 
 - 未授权签发或冒充 Actr；
 - 跨 Realm/Actr Facility Provider/audience 重放，或同一实例内 Realm 之间的状态、缓存、发现与管理
   权限串通；
 - 在他人域名下创建或激活 Realm、接受未经 Realm 签名 key 签名、已回滚或改换 `provider.id` 的
-  Realm Profile，或在 Realm Profile 不可用时回退到未委派的 Actr Facility Provider；
+  App Profile，或在 App Profile 不可用时回退到未委派的 Actr Facility Provider；
 - 绕过连接 ACL 发现/连接 Actr；
 - 获取 Issuer Signer 私钥、Realm/TURN/renewal/Admin secret；
 - 发布或运行未获 Publisher 授权的 package；
@@ -56,7 +56,7 @@ Realm Profile 激活），见 `REALM_V1_ARCHITECTURE.zh.md` 第 9 节。缺陷�
   测试；
 - 并发创建 Realm、并发消费 nonce、并发 renewal 和时钟回拨；
 - 目标契约：两个 Realm 使用相同 Actr 类型与相同 serial 候选时，credential、presence、
-  TURN、连接 ACL 与管理接口互不相通；伪造或回滚 `app_signing_keys`/Realm Profile；authority
+  TURN、连接 ACL 与管理接口互不相通；伪造或回滚 `app_signing_keys`/App Profile；authority
   descriptor 获取在逐跳重定向下的 SSRF/DNS rebinding；Realm 管理请求重放到其他 Actr Facility Provider
   或在有效期内重复提交；
 - Publisher DNS 在预检查与连接间切换到 loopback/private/link-local；

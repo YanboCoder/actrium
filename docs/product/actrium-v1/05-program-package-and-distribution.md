@@ -75,7 +75,7 @@ Control of a domain only determines the future publishing entry point; it must n
 
 ## 3. Where a package comes from
 
-Publishers distribute independently signed archives. When creating a Realm, choose the Service and Front from the Program Catalog, Marketplace, Publisher or local imports. Record their exact types, download URLs and digests in `packages` and sign the App Profile. A local Realm stores the selection on the device. When opening a networked instance, use its [signed App Profile](../../../actr/protocols/app-profile.md#6-using-a-realm).
+Publishers distribute independently signed archives. When creating an App, choose the Service and Front from the Program Catalog, Marketplace, Publisher or local imports. For a networked App, record their exact types, download URLs and digests in `packages` and sign the App Profile with the domain's signing key. A local Realm stores the selection on the device. When opening a networked instance, use its [signed App Profile](../../../actr/protocols/app-profile.md#6-using-a-realm).
 
 ## 4. Service and Front packages
 

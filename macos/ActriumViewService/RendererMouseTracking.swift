@@ -99,3 +99,88 @@ final class RendererMouseTracking {
         }
     }
 }
+
+/// Native controls in the offscreen window cannot track a Host mouse press.
+@MainActor
+final class RendererScrollerTracking {
+    private struct Drag {
+        let scroller: NSScroller
+        let vertical: Bool
+        let origin: NSPoint
+        let start: CGFloat
+        let travel: CGFloat
+    }
+
+    private weak var scrollView: NSScrollView?
+    private var drag: Drag?
+
+    func begin(at point: NSPoint, hitView: NSView?) -> Bool {
+        cancel()
+        guard let scroller = hitView as? NSScroller, scroller.isEnabled,
+              let scroll = scroller.superview as? NSScrollView else { return false }
+        let vertical = scroll.verticalScroller === scroller
+        guard vertical || scroll.horizontalScroller === scroller else { return false }
+        let clip = scroll.contentView
+        let part = scroller.testPart(point)
+        switch part {
+        case .knob:
+            let track = scroller.rect(for: .knobSlot)
+            let knob = scroller.rect(for: .knob)
+            let travel = extent(track, vertical) - extent(knob, vertical)
+            guard travel > 0 else { return false }
+            drag = Drag(scroller: scroller, vertical: vertical, origin: clip.bounds.origin,
+                        start: coordinate(point, in: scroller, vertical: vertical), travel: travel)
+        case .decrementPage, .incrementPage:
+            let distance = extent(clip.bounds, vertical) * (part == .incrementPage ? 1 : -1)
+            move(scroll, from: clip.bounds.origin, by: distance, vertical: vertical)
+        default:
+            return false
+        }
+        scrollView = scroll
+        return true
+    }
+
+    func drag(to point: NSPoint) -> Bool {
+        guard let scrollView else { return false }
+        if let drag, drag.scroller.superview === scrollView {
+            let clip = scrollView.contentView
+            let range = extent(clip.documentRect, drag.vertical) - extent(clip.bounds, drag.vertical)
+            let distance = coordinate(point, in: drag.scroller, vertical: drag.vertical) - drag.start
+            move(scrollView, from: drag.origin, by: distance * max(0, range) / drag.travel, vertical: drag.vertical)
+        }
+        return true
+    }
+
+    func end() -> Bool {
+        let active = scrollView != nil
+        cancel()
+        return active
+    }
+
+    func cancel() {
+        scrollView = nil
+        drag = nil
+    }
+
+    private func coordinate(_ point: NSPoint, in scroller: NSScroller, vertical: Bool) -> CGFloat {
+        let local = scroller.convert(point, from: nil)
+        return vertical ? (scroller.isFlipped ? local.y : -local.y) : local.x
+    }
+
+    private func extent(_ rect: NSRect, _ vertical: Bool) -> CGFloat {
+        vertical ? rect.height : rect.width
+    }
+
+    private func move(_ scroll: NSScrollView, from origin: NSPoint, by distance: CGFloat, vertical: Bool) {
+        let clip = scroll.contentView
+        var bounds = clip.bounds
+        bounds.origin = origin
+        if vertical {
+            bounds.origin.y += clip.isFlipped ? distance : -distance
+        } else {
+            bounds.origin.x += distance
+        }
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scroll.reflectScrolledClipView(clip)
+    }
+}

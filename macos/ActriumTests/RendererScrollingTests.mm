@@ -123,6 +123,72 @@ using namespace facebook::react;
     [window close];
 }
 
+- (void)testRendererWheelScrollUpdatesTheNativeScroller
+{
+    RCTScrollViewComponentView *list = [[RCTScrollViewComponentView alloc] initWithFrame:NSZeroRect];
+    NSWindow *window = [self mountList:list];
+    NSScrollView *scroll = list.scrollView;
+    scroll.scrollerStyle = NSScrollerStyleLegacy;
+    scroll.hasVerticalScroller = YES;
+    [scroll tile];
+    [scroll reflectScrolledClipView:scroll.contentView];
+
+    XCTAssertTrue(ActriumScrollRendererContent(list, NSMakePoint(0, -150)));
+    XCTAssertEqualWithAccuracy(scroll.verticalScroller.doubleValue, 0.5, 0.01);
+    XCTAssertTrue(ActriumScrollRendererContent(list, NSMakePoint(0, 75)));
+    XCTAssertEqualWithAccuracy(scroll.verticalScroller.doubleValue, 0.25, 0.01);
+    [window close];
+}
+
+- (void)testFabricHitCanFindTheNativeScrollbarTrack
+{
+    RCTScrollViewComponentView *list = [[RCTScrollViewComponentView alloc] initWithFrame:NSZeroRect];
+    NSWindow *window = [self mountList:list];
+    NSScrollView *scroll = list.scrollView;
+    scroll.scrollerStyle = NSScrollerStyleLegacy;
+    scroll.hasVerticalScroller = YES;
+    [scroll tile];
+    [scroll reflectScrolledClipView:scroll.contentView];
+    NSScroller *scroller = scroll.verticalScroller;
+    NSRect knob = [scroller rectForPart:NSScrollerKnob];
+    NSPoint point = [scroller convertPoint:NSMakePoint(NSMidX(knob), NSMidY(knob)) toView:nil];
+
+    XCTAssertEqualObjects(ActriumRendererScrollerForHitView(list, point), scroller);
+    XCTAssertNil(ActriumRendererScrollerForHitView(list, [list convertPoint:NSMakePoint(40, 100) toView:nil]));
+    scroller.alphaValue = 0;
+    XCTAssertNil(ActriumRendererScrollerForHitView(list, point));
+    [window close];
+}
+
+- (void)testFollowingTracksNativeGrowthAndRespectsManualUpwardScroll
+{
+    RCTScrollViewComponentView *list = [[RCTScrollViewComponentView alloc] initWithFrame:NSZeroRect];
+    NSWindow *window = [self mountList:list];
+    auto makeState = [](Float height) {
+        auto data = std::make_shared<ScrollViewState>();
+        data->contentBoundingRect = {{0, 0}, {300, height}};
+        return std::make_shared<ScrollViewShadowNode::ConcreteState>(data, ShadowNodeFamily::Weak{});
+    };
+    auto props = std::make_shared<ScrollViewProps>();
+    props->actriumScrollToEndOnLayout = true;
+    [list updateProps:props oldProps:[list props]];
+    auto state = makeState(600);
+    XCTAssertTrue(ActriumScrollRendererContent(list, NSMakePoint(0, -1000)));
+    NSClipView *clip = list.scrollView.contentView;
+
+    for (Float height : {640.0f, 780.0f, 830.0f}) {
+        auto next = makeState(height);
+        [list updateState:next oldState:state];
+        XCTAssertEqualWithAccuracy(NSMaxY(clip.bounds), height, 0.01);
+        state = next;
+    }
+    XCTAssertTrue(ActriumScrollRendererContent(list, NSMakePoint(0, 110)));
+    CGFloat readingOffset = NSMinY(clip.bounds);
+    [list updateState:makeState(1000) oldState:state];
+    XCTAssertEqualWithAccuracy(NSMinY(clip.bounds), readingOffset, 0.01);
+    [window close];
+}
+
 - (void)testPaddingAcceptsScrollInBothDirections
 {
     RCTScrollViewComponentView *list = [[RCTScrollViewComponentView alloc] initWithFrame:NSZeroRect];

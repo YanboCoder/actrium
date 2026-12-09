@@ -4,7 +4,7 @@
 
 ## SDK 调用顺序
 
-1. 从用户已接受的 Realm Profile 得到 Realm、`provider.id` 和 Issuer URL。本文接口不负责域名发现、首次信任或 Profile 验签。开发 TestApp 可以显式配置这三项，并显式允许 HTTP。
+1. 从用户已接受的 App Profile 得到 Realm、`provider.id` 和 Issuer URL。本文接口不负责域名发现、首次信任或 Profile 验签。开发 TestApp 可以显式配置这三项，并显式允许 HTTP。
 2. 用 `RealmIdentityStore.membership` 打开该安装、该 Realm 的身份。新身份必须先持久保存，再调用 `join`；应用重启后打开同一身份。
 3. 调用 `join(invite, label)`，由设备自己的新 key 签名。SDK 不保存或输出邀请；成功后 UI 清除输入。响应未知时保留原 key，重试同一个邀请，服务端按 invite + key 原子消费和幂等恢复。
 4. 将返回的 `RealmMembership` 传给 `ActrNode.linked` / package 构造函数的 `membership` 参数。Host 的初始注册、重签、续期和重新注册都复用该 signer。配置不得同时出现 `deployment.realm_client_key`。

@@ -96,7 +96,7 @@ App Profile 是 UTF-8 JSON object，member 名使用 snake_case。
 | `app.name` | 完整 App ID `<app_id>@<domain>`，**MUST** 与正在解析的 App ID 一致。 |
 | `app.display_name` | 人类可读名称，不是标识符。 |
 | `app.status` | `active` 或 `retired`。 |
-| `app.application_template_id` | 必填。创建 Realm 时所用应用目录中的模板 ID。 |
+| `app.application_template_id` | 必填。创建 App 时所用应用目录中的模板 ID。 |
 | `primary_package` | `packages` 中的一个引用名，指定本实例的默认主 Service 包。 |
 | `front_package` | `packages` 中本实例选用的 Front 包引用名。 |
 | `packages` | 本应用实例选定的包引用映射。 |

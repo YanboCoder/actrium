@@ -127,10 +127,10 @@ Rules:
 
 ### 3.2 App Profile
 
-Location:
+To get the App Profile, append the part of the full App ID before `@` to the `apps` link's `href`.
 
 ```text
-GET <realms href>/<realm_id>
+GET <href>/<app_id>
 ```
 
 The `apps` `href` may point to the domain's own static hosting (e.g. `https://acme.com/actr/apps`) or to an Actr Facility Provider (e.g. `https://apps.provider.example/acme.com`, explicit port allowed); an App Profile may also be embedded in an invitation. An App Profile's validity depends only on the Realm signing key's signature, not on where it was fetched from; an Actr Facility Provider can therefore host App Profiles without becoming a trust root.
@@ -139,7 +139,7 @@ An App Profile contains at least:
 
 - schema (`actr.app/v1`);
 - `app.name` (the full App ID) and `app.display_name`;
-- `status`: `active` or `retired`;
+- `app.status` (`active` or `retired`) and `app.application_template_id` (the catalog template used to create the App);
 - An `active` Profile names the Service and Front with `primary_package` and `front_package`. See [App Profile §4](../../../actr/protocols/app-profile.md#4-profile-format).
 - a monotonic `sequence` and issue time `issued_at` (an App Profile does not expire);
 - the issuer URL and Realm issuer keys/key ids (the Actr credential's issuer is the Realm name);

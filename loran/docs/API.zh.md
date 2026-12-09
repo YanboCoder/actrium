@@ -32,9 +32,9 @@
 Loran 不再提供 `/.well-known/actr/realm.json`：它与 `actr/protocols/authority-discovery`
 「`/.well-known/actr` 下不定义子路径」冲突，也无法表达多个 Realm。Realm 的发现走该域名的
 authority descriptor（`https://<domain>/.well-known/actr` 中的 `app_signing_keys` 成员与
-`apps` relation，Actr Authority Discovery §4.3–4.4），App Profile 位于
-`<realms href>/<realm_id>`，由 Realm 签名 key 签名。Loran 仅在 `apps` relation 指向本 Actr Facility
-Provider 时提供 App Profile。
+`apps` relation，Actr Authority Discovery §4.3–4.4）。将完整 App ID 中 `@` 前的部分追加到 `apps`
+链接的 `href`，即可读取由 Realm 签名 key 签名的 App Profile。Loran 仅在 `apps` relation 指向本
+Actr Facility Provider 时提供 App Profile。
 
 `[authority] enabled = true` 时 Loran 只为自己的 Actr Facility Provider 域名提供一份
 `/.well-known/actr`（支持 `GET`/`HEAD`，带 `Access-Control-Allow-Origin: *` 与
@@ -136,8 +136,8 @@ nonce 不对返回 `400`（`invalid_request: …`）；key 未在该 Realm 登�
 （`member_removed: …`）。之后才报告 Realm 不可用的原因。错误以 protobuf `ErrorResponse` 返回，
 `message` 以上述稳定错误码开头。其余规则：
 
-- 注册记下 Actr 所属的成员与 Realm 客户端 key；Actr 类型的 publisher 与程序名等于 Realm
-  Profile `packages[primary_package].type` 的（不论版本）时只接受 owner 的 key（`403 service_owner_only: …`）；
+- 注册记下 Actr 所属的成员与 Realm 客户端 key。Actr 类型的 publisher 与程序名等于 App Profile 中
+  `packages[primary_package].type` 的对应部分时，只接受 owner 的 key（`403 service_owner_only: …`），版本不影响这一判断。
 - 续期须用该 Actr 当前绑定的 key，重签须用同一成员的某把 key，成功后 Actr 改绑到这把 key，否则
   `403 client_unknown: …`；
 - 提交事务内重查该 key 未撤销、成员 active；撤销先提交则签发失败；

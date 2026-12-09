@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { type ListRenderItem, FlatList as RNFlatList, type ViewStyle } from 'react-native';
+import { RowsFlatList, type RowsFlatListProps } from './flat-list-rows';
 
 export interface FlatListProps<T = unknown> {
   data: T[];
@@ -102,10 +103,32 @@ function FlatListInner<T = unknown>(
 }
 
 // Use type assertion to maintain generic signature while supporting forwardRef
-export const FlatList = React.forwardRef(FlatListInner) as <T = unknown>(
-  // biome-ignore lint/suspicious/noExplicitAny: forwardRef requires any for generic components
-  props: FlatListProps<T> & { ref?: React.ForwardedRef<any> }
-) => React.ReactElement;
+const DataFlatList = React.forwardRef(FlatListInner);
+
+type FlatListComponent = {
+  (
+    props: RowsFlatListProps & { ref?: React.ForwardedRef<RNFlatList<unknown>> }
+  ): React.ReactElement;
+  <T = unknown>(
+    props: FlatListProps<T> & { ref?: React.ForwardedRef<RNFlatList<T>> }
+  ): React.ReactElement;
+};
+
+export const FlatList = React.forwardRef<RNFlatList<unknown>, FlatListProps | RowsFlatListProps>(
+  (props, ref) => {
+    if ('data' in props) return <DataFlatList {...props} ref={ref} />;
+    if (
+      !Array.isArray(props.rowIds) ||
+      !Array.isArray(props.renderedRowIds) ||
+      typeof props.onRenderRows !== 'function'
+    ) {
+      throw new TypeError(
+        'Guest-rendered FlatList requires rowIds, renderedRowIds and onRenderRows.'
+      );
+    }
+    return <RowsFlatList {...props} ref={ref} />;
+  }
+) as FlatListComponent;
 
 (FlatList as { displayName?: string }).displayName = 'FlatList';
 

@@ -377,15 +377,15 @@ API「身份变化的重新确认」），Loran 从不自动接受。authority d
 
 ### 5.2 App Profile
 
-每个 Realm 一份，位置为：
+每个 Realm 有一份 App Profile。将完整 App ID 中 `@` 前的部分追加到 `apps` 链接的 `href`。
 
 ```text
-GET <realms href>/<realm_id>
+GET <href>/<app_id>
 ```
 
 `apps` 的 `href` 可以指向 Realm 域名自己的静态存放位置（例如
 `https://acme.com/actr/apps`），也可以指向 Actr Facility Provider（例如
-`https://realms.provider.example/acme.com`，可带显式端口）；App Profile 也可以随 Realm
+`https://apps.provider.example/acme.com`，可带显式端口）；App Profile 也可以随 Realm
 邀请内嵌。App Profile 由 Realm 签名 key 签名，因此存放它的一方不成为信任根。`href` 不得
 含 query/fragment，拼接前去掉尾部 `/`；多条 `apps` link 按出现顺序尝试，任一返回有效
 App Profile 即止；所有 link 均未产出有效 App Profile（404、其他错误、超时或无效文档）
@@ -393,8 +393,8 @@ App Profile 即止；所有 link 均未产出有效 App Profile（404、其他�
 
 schema 是 `actr.app/v1`，只包含非秘密信息，至少声明：
 
-- `realm.name`（完整 Realm 名）、`display_name`；
-- `status`（`active` | `retired`）；
+- `app.name`（完整 App ID）、`app.display_name`；
+- `app.status`（`active` | `retired`）、`app.application_template_id`（创建 App 所用的模板 ID）；
 - 单调递增的 `sequence` 与 `issued_at`（App Profile 不设过期时间）；
 - issuer：1 至 3 把 Realm issuer key（`id` 为 Actr credential 头部 `key_id` 的十进制串，即
   Signer 的数字 key id）、注册和验签端点；

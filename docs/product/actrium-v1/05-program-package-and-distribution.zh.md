@@ -75,7 +75,7 @@ offline root 是强烈推荐的 Publisher 运维方式，但是否要求硬件/�
 
 ## 3. 包从哪来
 
-Publisher 分别签署并分发各包。创建 Realm 时，从 Program Catalog、Marketplace、Publisher 或本地文件选择 Service 和 Front，将精确类型、下载地址和摘要写入 `packages`，由 Realm 签署 Profile。本机 Realm 在设备上保存选择。打开联网实例时使用其[签名 App Profile](../../../actr/protocols/app-profile.zh.md#6-使用-realm)。
+Publisher 分别签署并分发各包。创建 App 时，从 Program Catalog、Marketplace、Publisher 或本地文件选择 Service 和 Front。联网 App 将精确类型、下载地址和摘要写入 `packages`，并使用域名的签名 key 签署 App Profile。本机 Realm 在设备上保存选择。打开联网实例时使用其[签名 App Profile](../../../actr/protocols/app-profile.zh.md#6-使用-realm)。
 
 ## 4. Service 包与 Front 包
 

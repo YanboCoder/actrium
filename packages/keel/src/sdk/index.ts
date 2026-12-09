@@ -39,6 +39,7 @@ export type {
   ComponentType,
   ErrorInfo,
   FlatListProps,
+  FlatListRowsProps,
   GuestComponent,
   ImageBackgroundProps,
   ImageProps,

@@ -3,7 +3,7 @@
  *
  * Provides just enough to allow EngineView tests to run
  */
-import type { CSSProperties, ReactNode, SyntheticEvent } from 'react';
+import type { ComponentType, CSSProperties, ReactNode, SyntheticEvent } from 'react';
 
 const React = require('react') as typeof import('react');
 
@@ -19,6 +19,31 @@ export type NativeScrollEvent = {
   layoutMeasurement: { width: number; height: number };
 };
 export type NativeSyntheticEvent<T> = SyntheticEvent & { nativeEvent: T };
+export type LayoutChangeEvent = NativeSyntheticEvent<{
+  layout: { x: number; y: number; width: number; height: number };
+}>;
+
+export interface FlatListProps<T> {
+  data?: readonly T[] | null;
+  style?: ViewStyle | ViewStyle[];
+  contentContainerStyle?: ViewStyle | ViewStyle[];
+  initialNumToRender?: number;
+  keyboardShouldPersistTaps?: 'always' | 'never' | 'handled';
+  testID?: string;
+  CellRendererComponent?: ComponentType<{
+    item: T;
+    children: ReactNode;
+    style?: ViewStyle;
+    onLayout?: (event: LayoutChangeEvent) => void;
+    onFocusCapture?: (event: SyntheticEvent) => void;
+  }>;
+}
+
+export interface FlatList<T> {
+  readonly props: FlatListProps<T>;
+  scrollToOffset(options: { offset: number; animated?: boolean }): void;
+  getScrollResponder(): { scrollToEnd(options: { animated?: boolean }): void } | null | undefined;
+}
 
 // Basic View mock
 // biome-ignore lint/suspicious/noExplicitAny: Mock component with flexible types
