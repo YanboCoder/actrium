@@ -1602,10 +1602,11 @@ impl SignerRateLimiter {
 /// Wrap the Signer gRPC router with a per-source-IP token-bucket rate limit.
 ///
 /// The source IP is read from the `ConnectInfo<SocketAddr>` extension injected
-/// per-request in [`SwappableService::call`]. If it is unavailable the
-/// request is allowed through (fail-open) rather than dropped. Over-limit
-/// requests get HTTP 429, which gRPC clients surface as an `UNAVAILABLE`
-/// transport error.
+/// per-request in [`SwappableService::call`]. Loopback sources and requests
+/// without connection metadata are allowed through rather than throttled, since
+/// internal co-located callers (such as measured-RPC authorization during fast
+/// token streaming) share `127.0.0.1` / `::1`. Over-limit non-loopback requests
+/// get HTTP 429, which gRPC clients surface as an `UNAVAILABLE` transport error.
 fn apply_signer_rate_limit(router: Router) -> Router {
     use axum::response::IntoResponse;
 
@@ -1619,6 +1620,7 @@ fn apply_signer_rate_limit(router: Router) -> Router {
                     .get::<ConnectInfo<SocketAddr>>()
                     .map(|ci| ci.0.ip());
                 if let Some(ip) = ip
+                    && !ip.is_loopback()
                     && !limiter.check(ip)
                 {
                     platform::recording::warn!(
@@ -1747,5 +1749,38 @@ mod signer_reload_tests {
         );
         std::fs::remove_file(&path).unwrap();
         assert!(ServiceManager::signer_material_fingerprint(&config).is_err());
+    }
+
+    #[tokio::test]
+    async fn signer_rate_limit_exempts_loopback_and_throttles_remote_ips() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode};
+        use axum::routing::get;
+        use tower::ServiceExt;
+
+        let router = apply_signer_rate_limit(Router::new().route("/sign", get(|| async { "ok" })));
+        let call = |ip: IpAddr| {
+            let mut req = Request::builder().uri("/sign").body(Body::empty()).unwrap();
+            req.extensions_mut()
+                .insert(ConnectInfo(SocketAddr::new(ip, 40000)));
+            router.clone().oneshot(req)
+        };
+
+        let remote: IpAddr = "198.51.100.1".parse().unwrap();
+        let mut remote_limited = false;
+        for _ in 0..250 {
+            if call(remote).await.unwrap().status() == StatusCode::TOO_MANY_REQUESTS {
+                remote_limited = true;
+                break;
+            }
+        }
+        assert!(remote_limited, "remote IP should hit signer rate limit");
+
+        for loopback in ["127.0.0.1", "::1"] {
+            let ip: IpAddr = loopback.parse().unwrap();
+            for _ in 0..250 {
+                assert_eq!(call(ip).await.unwrap().status(), StatusCode::OK);
+            }
+        }
     }
 }

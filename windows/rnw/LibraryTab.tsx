@@ -3,7 +3,7 @@ import { DeviceEventEmitter, StyleSheet, Text, View, type LayoutChangeEvent } fr
 import { LibraryPage, type LibraryPageActions } from '../../packages/actrium/src/runtime-host/LibraryPage';
 import type { BookmarkData, HistoryItemData, HistoryPageData } from '../../packages/actrium/src/runtime-host/types';
 
-type LibrarySnapshot = { revision: number } & (
+type LibrarySnapshot = { revision: number; query: string } & (
   | { kind: 'history'; items: HistoryItemData[]; page: HistoryPageData }
   | { kind: 'bookmarks'; items: BookmarkData[] }
 );
@@ -48,6 +48,10 @@ export function LibraryTab({ view, library, request }: LibraryTabProps) {
     void invoke('loaded', {});
   };
 
+  const search = {
+    query: snapshot.query,
+    submit: (query: string) => { void invoke('library.search', { query }); },
+  };
   const actions: LibraryPageActions = {
     open: id => { void invoke('library.open', { id }); },
     remove: library.canRemove ? id => { void invoke('library.remove', { id }); } : undefined,
@@ -57,8 +61,8 @@ export function LibraryTab({ view, library, request }: LibraryTabProps) {
     <View style={styles.container} onLayout={onLayout}>
       {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       {snapshot.kind === 'history'
-        ? <LibraryPage kind="history" items={snapshot.items} page={snapshot.page} actions={actions} />
-        : <LibraryPage kind="bookmarks" items={snapshot.items} actions={actions} />}
+        ? <LibraryPage kind="history" items={snapshot.items} page={snapshot.page} actions={actions} search={search} />
+        : <LibraryPage kind="bookmarks" items={snapshot.items} actions={actions} search={search} />}
     </View>
   );
 }

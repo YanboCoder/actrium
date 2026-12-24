@@ -92,7 +92,7 @@ internal sealed partial class MainForm
     {
         try
         {
-            session.UpdateSnapshot(ReadLibrary(tab));
+            session.UpdateSnapshot(ReadLibrary(tab, session.Snapshot.Query));
             await session.PublishSnapshotAsync();
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException
@@ -103,15 +103,15 @@ internal sealed partial class MainForm
         }
     }
 
-    private BrowserLibrarySnapshot ReadLibrary(BrowserTab tab)
+    private BrowserLibrarySnapshot ReadLibrary(BrowserTab tab, string query = "", int? requestedPage = null)
     {
         if (tab.Address == NavigationPolicy.BookmarksAddress)
         {
             bookmarkSnapshot = bookmarkStore.Load();
-            return BrowserLibrarySnapshot.Bookmarks(bookmarkSnapshot.Items);
+            return BrowserLibrarySnapshot.Bookmarks(bookmarkSnapshot.Items, query);
         }
 
-        var snapshot = BrowserLibrarySnapshot.History(historyStore.LoadVisits(), tab.HistoryPageIndex);
+        var snapshot = BrowserLibrarySnapshot.History(historyStore.LoadVisits(), requestedPage ?? tab.HistoryPageIndex, query);
         tab.HistoryPageIndex = snapshot.Page!.Index;
         return snapshot;
     }
@@ -142,6 +142,8 @@ internal sealed partial class MainForm
     {
         var method = request.GetProperty("method").GetString();
         var payload = request.GetProperty("payload");
+        var query = session.Snapshot.Query;
+        var page = tab.HistoryPageIndex;
         switch (method)
         {
             case "library.open":
@@ -151,17 +153,22 @@ internal sealed partial class MainForm
             case "library.remove":
                 RemoveLibraryItem(session, FindLibraryItem(session, payload));
                 break;
+            case "library.search":
+                if (!payload.TryGetProperty("query", out var text) || text.ValueKind != JsonValueKind.String)
+                    throw new InvalidOperationException("Invalid library search.");
+                query = text.GetString()!.Trim();
+                page = 0;
+                break;
             case "library.page":
                 if (!payload.TryGetProperty("index", out var index) || index.ValueKind != JsonValueKind.Number
-                    || !index.TryGetInt32(out var page) || session.Snapshot.Page is not { } current
+                    || !index.TryGetInt32(out page) || session.Snapshot.Page is not { } current
                     || page < 0 || page >= current.Count)
                     throw new InvalidOperationException("Invalid history page.");
-                tab.HistoryPageIndex = page;
                 break;
             default:
                 throw new InvalidOperationException("Unknown library action.");
         }
-        return session.UpdateSnapshot(ReadLibrary(tab));
+        return session.UpdateSnapshot(ReadLibrary(tab, query, page));
     }
 
     private static BrowserLibraryItem FindLibraryItem(BrowserLibrarySession session, JsonElement payload)

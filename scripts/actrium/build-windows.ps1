@@ -43,7 +43,9 @@ function Get-Bindgen([string] $tag, [string] $patchName, [switch] $ZeroContext) 
         $options = @('-C', $source, 'apply')
         if ($ZeroContext) { $options += '--unidiff-zero' }
         Invoke-Checked git ($options + $patch)
-        Invoke-Checked cargo @('install', '--locked', '--path', "$source/bindgen", '--root', $root)
+        $install = @('install', '--locked', '--path', "$source/bindgen", '--root', $root)
+        if ($rustBuild) { $install += @('--jobs', $jobs) }
+        Invoke-Checked cargo $install
         return (Resolve-Path -LiteralPath $exe).Path
     }
     finally {
@@ -73,15 +75,6 @@ function Initialize-Build {
 }
 
 function New-Installer {
-    Initialize-Build
-    if (-not $release) {
-        $id = & cargo pkgid --locked -p actrium-core
-        if ($LASTEXITCODE -ne 0 -or $id -notmatch '[#@](\d+\.\d+\.\d+)$') {
-            throw "Cannot determine actrium-core version from '$id'."
-        }
-        $Version = $Matches[1]
-        $AssetName = "Actrium_v${Version}_windows-x64-setup.exe"
-    }
     Write-Host "Preparing Actrium $Version dependencies"
     Invoke-Checked pnpm.cmd @('--filter', '@actrium/runtime', 'install', '--frozen-lockfile', '--ignore-scripts')
     $core = Get-Bindgen 'v0.10.0+v0.29.4' 'uniffi-0.29-jagged-arrays.patch' -ZeroContext
@@ -95,6 +88,7 @@ function New-Installer {
     } else {
         $payload = Join-Path $work "payload-$([guid]::NewGuid())"
         $options.Incremental = $true
+        $options.RustBuild = $rustBuild
     }
     try {
         & ./windows/packaging/package-rnw.ps1 -CoreBindgen $core -RuntimeBindgen $runtime @options `
@@ -114,12 +108,35 @@ function New-Installer {
 }
 
 $previousPath = $env:Path
+$rustBuild = $null
 Push-Location -LiteralPath $repo
 try {
+    Initialize-Build
+    if (-not $release) {
+        $id = & cargo pkgid --locked -p actrium-core
+        if ($LASTEXITCODE -ne 0 -or $id -notmatch '[#@](\d+\.\d+\.\d+)$') {
+            throw "Cannot determine actrium-core version from '$id'."
+        }
+        $Version = $Matches[1]
+        $AssetName = "Actrium_v${Version}_windows-x64-setup.exe"
+        # Split the CPU budget between Cargo and the foreground generators / renderer.
+        $jobs = [Math]::Max(1, [int][Math]::Floor([Environment]::ProcessorCount / 2))
+        $rustBuild = & ./windows/packaging/build-rust.ps1 -BackgroundJobs $jobs
+    }
     New-Installer
     Write-Host "Total time: $($timer.Elapsed)"
 }
 finally {
     $env:Path = $previousPath
     Pop-Location
+    if ($rustBuild) {
+        if (-not $rustBuild.HasExited) {
+            # A foreground step failed or was cancelled. Stop only our Cargo tree.
+            & "$env:SystemRoot/System32/taskkill.exe" /PID $rustBuild.Id /T /F | Out-Host
+            if ($LASTEXITCODE -ne 0 -and -not $rustBuild.HasExited) {
+                throw "Could not stop the Rust build (PID $($rustBuild.Id))."
+            }
+        }
+        $rustBuild.Dispose()
+    }
 }

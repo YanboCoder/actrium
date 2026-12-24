@@ -407,6 +407,8 @@ async fn guest_cannot_make_host_requests() {
         connection: Some(client),
         token: vec![4; 16],
         sequence: 6,
+        dependencies: BTreeMap::new(),
+        last_guest_sequence: None,
     };
     let task = tokio::spawn(async move {
         let mut frame = oci::read_frame(&mut server).await.unwrap();
@@ -432,6 +434,8 @@ async fn wrong_sequence_irrevocably_closes_a_session() {
         connection: Some(client),
         token: vec![4; 16],
         sequence: 6,
+        dependencies: BTreeMap::new(),
+        last_guest_sequence: None,
     };
     let task = tokio::spawn(async move {
         let mut call = oci::read_frame(&mut server).await.unwrap();
@@ -452,6 +456,8 @@ async fn wrong_session_token_irrevocably_closes_a_session() {
         connection: Some(client),
         token: vec![4; 16],
         sequence: 6,
+        dependencies: BTreeMap::new(),
+        last_guest_sequence: None,
     };
     let task = tokio::spawn(async move {
         let mut call = oci::read_frame(&mut server).await.unwrap();
@@ -486,4 +492,428 @@ async fn rejects_changed_capabilities_before_start() {
         .is_err()
     );
     worker.await.unwrap();
+}
+
+type RecordedCalls = Arc<tokio::sync::Mutex<Vec<(ActrId, String, Vec<u8>)>>>;
+
+#[derive(Clone)]
+struct RecordingCallContext {
+    inner: DummyContext,
+    calls: RecordedCalls,
+}
+
+#[async_trait::async_trait]
+impl actr_framework::Context for RecordingCallContext {
+    fn self_id(&self) -> &ActrId {
+        self.inner.self_id()
+    }
+    fn caller_id(&self) -> Option<&ActrId> {
+        self.inner.caller_id()
+    }
+    fn request_id(&self) -> &str {
+        self.inner.request_id()
+    }
+    async fn call<R: actr_protocol::RpcRequest>(
+        &self,
+        target: &actr_framework::Dest,
+        request: R,
+        timeout_ms: i64,
+    ) -> ActrResult<R::Response> {
+        self.inner.call(target, request, timeout_ms).await
+    }
+    async fn tell<R: actr_protocol::RpcRequest>(
+        &self,
+        target: &actr_framework::Dest,
+        message: R,
+    ) -> ActrResult<()> {
+        self.inner.tell(target, message).await
+    }
+    async fn register_stream<F>(&self, stream_id: String, callback: F) -> ActrResult<()>
+    where
+        F: Fn(
+                actr_protocol::DataChunk,
+                ActrId,
+            ) -> actr_framework::MaybeSendBoxFuture<'static, ActrResult<()>>
+            + actr_framework::MaybeSendSync
+            + 'static,
+    {
+        self.inner.register_stream(stream_id, callback).await
+    }
+    async fn unregister_stream(&self, stream_id: &str) -> ActrResult<()> {
+        self.inner.unregister_stream(stream_id).await
+    }
+    async fn send_data_chunk(
+        &self,
+        target: &actr_framework::Dest,
+        chunk: actr_protocol::DataChunk,
+        payload_type: actr_protocol::PayloadType,
+    ) -> ActrResult<()> {
+        self.inner
+            .send_data_chunk(target, chunk, payload_type)
+            .await
+    }
+    async fn discover_route_candidate(
+        &self,
+        target_type: &actr_protocol::ActrType,
+    ) -> ActrResult<ActrId> {
+        self.inner.discover_route_candidate(target_type).await
+    }
+    async fn call_raw(
+        &self,
+        target: &ActrId,
+        route_key: &str,
+        payload: bytes::Bytes,
+        _timeout_ms: i64,
+    ) -> ActrResult<bytes::Bytes> {
+        self.calls
+            .lock()
+            .await
+            .push((target.clone(), route_key.to_owned(), payload.to_vec()));
+        Ok(bytes::Bytes::from_static(b"search-ok"))
+    }
+    async fn register_media_track<F>(&self, track_id: String, callback: F) -> ActrResult<()>
+    where
+        F: Fn(
+                actr_framework::MediaSample,
+                ActrId,
+            ) -> futures_util::future::BoxFuture<'static, ActrResult<()>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.inner.register_media_track(track_id, callback).await
+    }
+    async fn unregister_media_track(&self, track_id: &str) -> ActrResult<()> {
+        self.inner.unregister_media_track(track_id).await
+    }
+    async fn send_media_sample(
+        &self,
+        target: &actr_framework::Dest,
+        track_id: &str,
+        sample: actr_framework::MediaSample,
+    ) -> ActrResult<()> {
+        self.inner.send_media_sample(target, track_id, sample).await
+    }
+    async fn add_media_track(
+        &self,
+        target: &actr_framework::Dest,
+        track_id: &str,
+        codec: &str,
+        media_type: &str,
+    ) -> ActrResult<()> {
+        self.inner
+            .add_media_track(target, track_id, codec, media_type)
+            .await
+    }
+    async fn remove_media_track(
+        &self,
+        target: &actr_framework::Dest,
+        track_id: &str,
+    ) -> ActrResult<()> {
+        self.inner.remove_media_track(target, track_id).await
+    }
+}
+
+fn search_deps() -> (ActrId, BTreeMap<String, ExternalDependencyGrant>) {
+    let target = ActrId::from_string_repr("4.service@example.test").unwrap();
+    let deps = BTreeMap::from([(
+        "search".to_owned(),
+        ExternalDependencyGrant {
+            target: target.clone(),
+            routes: BTreeSet::from(["actrium.websearch.v1.WebSearchService.Search".to_owned()]),
+        },
+    )]);
+    (target, deps)
+}
+
+#[tokio::test]
+async fn forwards_authorized_host_call_and_denies_unauthorized_alias_or_route() {
+    let (service, peer, claims, env, gate) = fixture();
+    let (search_target, deps) = search_deps();
+    let (client, mut server) = UnixStream::pair().unwrap();
+    let expected_service = service.clone();
+    let server_task = tokio::spawn(async move {
+        acknowledge_start(&mut server, &expected_service).await;
+        let frame = oci::read_frame(&mut server).await.unwrap();
+        let session = frame.session.clone();
+        let inv_seq = frame.sequence;
+        let Some(Body::Invoke(inv)) = frame.body else {
+            panic!("expected Invoke");
+        };
+        // 1. Authorized Call succeeds
+        oci::write_frame(
+            &mut server,
+            &Frame {
+                session: session.clone(),
+                sequence: 1,
+                body: Some(Body::HostRequest(HostRequest {
+                    token: inv.token.clone(),
+                    operation: HostOperation::Call as i32,
+                    alias: "search".into(),
+                    route: "actrium.websearch.v1.WebSearchService.Search".into(),
+                    payload: b"query".to_vec(),
+                    ..Default::default()
+                })),
+            },
+        )
+        .await
+        .unwrap();
+        let res = oci::read_frame(&mut server).await.unwrap();
+        assert_eq!(res.sequence, 1);
+        let Some(Body::HostResult(op)) = res.body else {
+            panic!("expected HostResult");
+        };
+        assert_eq!(op.into_actr_result().unwrap(), b"search-ok");
+        // 2. Unauthorized alias returns PermissionDenied without closing socket
+        oci::write_frame(
+            &mut server,
+            &Frame {
+                session: session.clone(),
+                sequence: 2,
+                body: Some(Body::HostRequest(HostRequest {
+                    token: inv.token.clone(),
+                    operation: HostOperation::Call as i32,
+                    alias: "other".into(),
+                    route: "actrium.websearch.v1.WebSearchService.Search".into(),
+                    ..Default::default()
+                })),
+            },
+        )
+        .await
+        .unwrap();
+        let res = oci::read_frame(&mut server).await.unwrap();
+        let Some(Body::HostResult(op)) = res.body else {
+            panic!("expected HostResult");
+        };
+        assert!(matches!(
+            op.into_actr_result(),
+            Err(ActrError::PermissionDenied(_))
+        ));
+        // 3. Unauthorized route returns PermissionDenied without closing socket
+        oci::write_frame(
+            &mut server,
+            &Frame {
+                session: session.clone(),
+                sequence: 3,
+                body: Some(Body::HostRequest(HostRequest {
+                    token: inv.token.clone(),
+                    operation: HostOperation::Call as i32,
+                    alias: "search".into(),
+                    route: "actrium.websearch.v1.WebSearchService.Other".into(),
+                    ..Default::default()
+                })),
+            },
+        )
+        .await
+        .unwrap();
+        let res = oci::read_frame(&mut server).await.unwrap();
+        let Some(Body::HostResult(op)) = res.body else {
+            panic!("expected HostResult");
+        };
+        assert!(matches!(
+            op.into_actr_result(),
+            Err(ActrError::PermissionDenied(_))
+        ));
+        // Finally reply to Dispatch
+        oci::write_frame(
+            &mut server,
+            &Frame {
+                session,
+                sequence: inv_seq,
+                body: Some(Body::InvokeResult(oci::OperationResult::from(Ok(
+                    b"done".to_vec()
+                )))),
+            },
+        )
+        .await
+        .unwrap();
+    });
+    let mut guest = ExternalGuest::start_with_dependencies(
+        client,
+        service.clone(),
+        vec!["actr.call".into(), "actr.receive".into()],
+        gate,
+        deps,
+    )
+    .await
+    .unwrap();
+    let calls = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+    let ctx = RecordingCallContext {
+        inner: DummyContext::new(service)
+            .with_request_id("one")
+            .with_caller_id(peer),
+        calls: calls.clone(),
+    };
+    let reply = guest
+        .dispatch_with_verifier(env, &ctx, |_, _, _| Ok((claims.clone(), [11; 32])))
+        .await
+        .unwrap();
+    assert_eq!(reply, b"done");
+    let recorded = calls.lock().await;
+    assert_eq!(
+        *recorded,
+        vec![(
+            search_target,
+            "actrium.websearch.v1.WebSearchService.Search".to_owned(),
+            b"query".to_vec(),
+        )]
+    );
+    server_task.await.unwrap();
+}
+
+async fn assert_host_request_closes_socket(bad_case: u8) {
+    let (service, peer, claims, env, gate) = fixture();
+    let (_, deps) = search_deps();
+    let (client, mut server) = UnixStream::pair().unwrap();
+    let expected_service = service.clone();
+    let server_task = tokio::spawn(async move {
+        acknowledge_start(&mut server, &expected_service).await;
+        let frame = oci::read_frame(&mut server).await.unwrap();
+        let session = frame.session.clone();
+        let Some(Body::Invoke(inv)) = frame.body else {
+            panic!("expected Invoke");
+        };
+        if bad_case == 1 {
+            // Prime sequence 2 first, then replay sequence 2
+            oci::write_frame(
+                &mut server,
+                &Frame {
+                    session: session.clone(),
+                    sequence: 2,
+                    body: Some(Body::HostRequest(HostRequest {
+                        token: inv.token.clone(),
+                        operation: HostOperation::Call as i32,
+                        alias: "search".into(),
+                        route: "actrium.websearch.v1.WebSearchService.Search".into(),
+                        ..Default::default()
+                    })),
+                },
+            )
+            .await
+            .unwrap();
+            let _ = oci::read_frame(&mut server).await.unwrap();
+        }
+        let (seq, token, op) = match bad_case {
+            0 => (1, vec![0; 16], HostOperation::Call),
+            1 => (2, inv.token.clone(), HostOperation::Call),
+            _ => (1, inv.token.clone(), HostOperation::Https),
+        };
+        oci::write_frame(
+            &mut server,
+            &Frame {
+                session,
+                sequence: seq,
+                body: Some(Body::HostRequest(HostRequest {
+                    token,
+                    operation: op as i32,
+                    alias: "search".into(),
+                    route: "actrium.websearch.v1.WebSearchService.Search".into(),
+                    ..Default::default()
+                })),
+            },
+        )
+        .await
+        .unwrap();
+        let mut byte = [0; 1];
+        assert_eq!(server.read(&mut byte).await.unwrap(), 0);
+    });
+    let mut guest = ExternalGuest::start_with_dependencies(
+        client,
+        service.clone(),
+        vec!["actr.call".into(), "actr.receive".into()],
+        gate,
+        deps,
+    )
+    .await
+    .unwrap();
+    let ctx = RecordingCallContext {
+        inner: DummyContext::new(service)
+            .with_request_id("one")
+            .with_caller_id(peer),
+        calls: Arc::default(),
+    };
+    let res = guest
+        .dispatch_with_verifier(env, &ctx, |_, _, _| Ok((claims.clone(), [11; 32])))
+        .await;
+    assert!(matches!(res, Err(ActrError::DeliveryUncertain { .. })));
+    assert!(guest.connection.is_none());
+    server_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn wrong_token_non_monotonic_sequence_and_https_op_close_socket() {
+    assert_host_request_closes_socket(0).await;
+    assert_host_request_closes_socket(1).await;
+    assert_host_request_closes_socket(2).await;
+}
+
+#[tokio::test]
+async fn rejects_dependencies_without_actr_call_capability() {
+    let (service, _, _, _, gate) = fixture();
+    let (_, deps) = search_deps();
+    let (client, _server) = UnixStream::pair().unwrap();
+    let err = match ExternalGuest::start_with_dependencies(
+        client,
+        service,
+        vec!["actr.receive".into()],
+        gate,
+        deps,
+    )
+    .await
+    {
+        Ok(_) => panic!("expected PermissionDenied"),
+        Err(err) => err,
+    };
+    assert!(matches!(err, ActrError::PermissionDenied(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn guest_error_reply_propagates_and_keeps_connection_alive() {
+    let (service, peer, claims, env, gate) = fixture();
+    let (client, mut server) = UnixStream::pair().unwrap();
+    let expected_service = service.clone();
+    let server_task = tokio::spawn(async move {
+        acknowledge_start(&mut server, &expected_service).await;
+        let mut frame1 = oci::read_frame(&mut server).await.unwrap();
+        assert_eq!(frame1.sequence, 3);
+        frame1.body = Some(Body::InvokeResult(oci::OperationResult::from(Err(
+            ActrError::PermissionDenied("rejected by guest".into()),
+        ))));
+        oci::write_frame(&mut server, &frame1).await.unwrap();
+
+        let mut frame2 = oci::read_frame(&mut server).await.unwrap();
+        assert_eq!(frame2.sequence, 4);
+        frame2.body = Some(Body::InvokeResult(oci::OperationResult::from(Ok(vec![
+            42, 7,
+        ]))));
+        oci::write_frame(&mut server, &frame2).await.unwrap();
+    });
+    let mut guest = ExternalGuest::start(client, service.clone(), vec![], gate)
+        .await
+        .unwrap();
+    let ctx = DummyContext::new(service)
+        .with_request_id("one")
+        .with_caller_id(peer);
+    let err = guest
+        .dispatch_with_verifier(env.clone(), &ctx, |_, _, _| Ok((claims.clone(), [11; 32])))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, ActrError::PermissionDenied(ref msg) if msg == "rejected by guest"),
+        "unexpected error: {err:?}"
+    );
+    assert!(guest.connection.is_some());
+
+    let next_env = RpcEnvelope {
+        request_id: "two".into(),
+        ..env
+    };
+    let ok = guest
+        .dispatch_with_verifier(next_env, &ctx.with_request_id("two"), |_, _, _| {
+            Ok((claims.clone(), [11; 32]))
+        })
+        .await
+        .unwrap();
+    assert_eq!(ok, vec![42, 7]);
+    server_task.await.unwrap();
 }

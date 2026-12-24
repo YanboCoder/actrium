@@ -159,7 +159,8 @@ function Update-RendererPatches([string] $workspace) {
         "--directory=$($workspace.Replace('\','/'))")
     $patches = @('react-native-windows-selection.patch', 'react-native-windows-pointer-events.patch',
         'react-native-windows-selection-drag.patch', 'react-native-windows-paragraph-insets.patch',
-        'react-native-windows-text-input-layout.patch', 'react-native-windows-focus.patch') |
+        'react-native-windows-text-input-layout.patch', 'react-native-windows-focus.patch',
+        'react-native-windows-touch-button.patch') |
         ForEach-Object { Join-Path $PSScriptRoot "patches/$_" }
     foreach ($patch in $patches) {
         & git @arguments --reverse --check --quiet $patch

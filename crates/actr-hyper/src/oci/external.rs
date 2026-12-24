@@ -6,12 +6,27 @@
 use super::session::{SessionGate, denied};
 use actr_protocol::{
     ActrError, ActrId, ActrResult, Direction, RpcEnvelope,
-    oci::{self, Body, Frame, Invocation, InvocationKind},
+    oci::{self, Body, Frame, HostOperation, HostRequest, Invocation, InvocationKind},
     verifier::{now_ms, rpc::Claims},
 };
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 use tokio::{net::UnixStream, time::timeout};
 use uuid::Uuid;
+
+const HOST_CALL_BODY_LIMIT: usize = 64 * 1024;
+const HOST_CALL_RESPONSE_LIMIT: usize = 256 * 1024;
+const HOST_CALL_MAX_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Explicitly authorized outbound dependency binding for a detached OCI Guest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternalDependencyGrant {
+    pub target: ActrId,
+    pub routes: BTreeSet<String>,
+}
 
 pub struct ExternalGuest {
     service: ActrId,
@@ -19,6 +34,8 @@ pub struct ExternalGuest {
     connection: Option<UnixStream>,
     token: Vec<u8>,
     sequence: u64,
+    dependencies: BTreeMap<String, ExternalDependencyGrant>,
+    last_guest_sequence: Option<u64>,
 }
 
 fn invalid() -> ActrError {
@@ -33,12 +50,33 @@ impl ExternalGuest {
         capabilities: Vec<String>,
         gate: Arc<SessionGate>,
     ) -> ActrResult<Self> {
+        Self::start_with_dependencies(stream, id, capabilities, gate, BTreeMap::new()).await
+    }
+
+    /// Use the registered identity, verified manifest capabilities, and bound dependency grants.
+    pub async fn start_with_dependencies(
+        stream: UnixStream,
+        id: ActrId,
+        capabilities: Vec<String>,
+        gate: Arc<SessionGate>,
+        dependencies: BTreeMap<String, ExternalDependencyGrant>,
+    ) -> ActrResult<Self> {
+        if !dependencies.is_empty() && !capabilities.iter().any(|cap| cap == "actr.call") {
+            return Err(denied());
+        }
+        for grant in dependencies.values() {
+            if grant.target == id || grant.target.realm != id.realm || grant.routes.is_empty() {
+                return Err(denied());
+            }
+        }
         let mut guest = Self {
             gate,
             service: id.clone(),
             connection: Some(stream),
             token: Uuid::new_v4().as_bytes().to_vec(),
             sequence: 0,
+            dependencies,
+            last_guest_sequence: None,
         };
         let hello = oci::Hello {
             major: oci::MAJOR,
@@ -110,11 +148,12 @@ impl ExternalGuest {
         let request = envelope.clone();
         let request_id = request.request_id.clone();
         let result = {
-            let exchange = self.invoke(
-                InvocationKind::Dispatch,
-                Some(envelope),
+            let exchange = self.invoke_dispatch(
+                envelope,
                 caller.clone(),
-                Some((binding, claims.not_after_ms)),
+                (binding, claims.not_after_ms),
+                ctx,
+                business_deadline,
             );
             tokio::pin!(exchange);
             loop {
@@ -173,6 +212,166 @@ impl ExternalGuest {
             }
         }
     }
+    async fn invoke_dispatch(
+        &mut self,
+        envelope: RpcEnvelope,
+        caller: ActrId,
+        measured: ([u8; 32], u64),
+        ctx: &impl actr_framework::Context,
+        business_deadline: actr_framework::ReplyDeadline,
+    ) -> ActrResult<Vec<u8>> {
+        let request_id = envelope.request_id.clone();
+        let expects_response = envelope.direction != Some(Direction::Tell as i32);
+        let inv_token = Uuid::new_v4().as_bytes().to_vec();
+        let inv_seq = self.sequence;
+        let mut stream = self
+            .connection
+            .take()
+            .ok_or_else(|| ActrError::Unavailable("external OCI Guest is closed".into()))?;
+        let request = Frame {
+            session: self.token.clone(),
+            sequence: inv_seq,
+            body: Some(Body::Invoke(Invocation {
+                kind: InvocationKind::Dispatch as i32,
+                caller: Some(caller),
+                envelope: Some(envelope),
+                token: inv_token.clone(),
+                request_id: request_id.clone(),
+                expects_response,
+                observation: None,
+                measured_channel: measured.0.to_vec(),
+                measured_until_ms: measured.1,
+            })),
+        };
+        let uncertain = |cause: &str| ActrError::DeliveryUncertain {
+            operation_id: request_id.clone(),
+            cause: cause.into(),
+        };
+        let exchange_result: ActrResult<ActrResult<Vec<u8>>> = async {
+            timeout(
+                Duration::from_secs(30),
+                oci::write_frame(&mut stream, &request),
+            )
+            .await
+            .map_err(|_| ActrError::TimedOut)?
+            .map_err(|_| invalid())?;
+            loop {
+                let remaining = business_deadline
+                    .saturating_duration_since(actr_framework::ReplyDeadline::now())
+                    .min(Duration::from_secs(30));
+                if remaining.is_zero() {
+                    return Err(ActrError::TimedOut);
+                }
+                let reply = timeout(remaining, oci::read_frame(&mut stream))
+                    .await
+                    .map_err(|_| ActrError::TimedOut)?
+                    .map_err(|_| invalid())?;
+                if reply.session != request.session {
+                    return Err(invalid());
+                }
+                match reply.body.ok_or_else(invalid)? {
+                    Body::InvokeResult(result)
+                        if reply.sequence == inv_seq && result.outcome.is_some() =>
+                    {
+                        return Ok(result.into_actr_result());
+                    }
+                    Body::HostRequest(host_req) => {
+                        if self
+                            .last_guest_sequence
+                            .is_some_and(|prev| reply.sequence <= prev)
+                        {
+                            return Err(invalid());
+                        }
+                        self.last_guest_sequence = Some(reply.sequence);
+                        if host_req.token != inv_token
+                            || host_req.operation() != HostOperation::Call
+                        {
+                            return Err(invalid());
+                        }
+                        let call_result = self
+                            .handle_host_call(host_req, ctx, business_deadline)
+                            .await;
+                        let host_reply = Frame {
+                            session: request.session.clone(),
+                            sequence: reply.sequence,
+                            body: Some(Body::HostResult(call_result.into())),
+                        };
+                        timeout(
+                            Duration::from_secs(30),
+                            oci::write_frame(&mut stream, &host_reply),
+                        )
+                        .await
+                        .map_err(|_| ActrError::TimedOut)?
+                        .map_err(|_| invalid())?;
+                    }
+                    _ => return Err(invalid()),
+                }
+            }
+        }
+        .await;
+        match exchange_result {
+            Ok(guest_result) => {
+                self.sequence = self.sequence.checked_add(1).ok_or_else(invalid)?;
+                self.connection = Some(stream);
+                guest_result
+            }
+            Err(_) => {
+                self.connection = None;
+                Err(uncertain("external OCI Guest did not confirm delivery"))
+            }
+        }
+    }
+
+    async fn handle_host_call(
+        &self,
+        request: HostRequest,
+        ctx: &impl actr_framework::Context,
+        business_deadline: actr_framework::ReplyDeadline,
+    ) -> ActrResult<Vec<u8>> {
+        if request.payload.len() > HOST_CALL_BODY_LIMIT {
+            return Err(ActrError::PermissionDenied(
+                "OCI request exceeds the egress payload limit".into(),
+            ));
+        }
+        let grant = self
+            .dependencies
+            .get(&request.alias)
+            .ok_or_else(|| ActrError::PermissionDenied("unauthorized OCI dependency".into()))?;
+        if grant.target == self.service
+            || grant.target.realm != self.service.realm
+            || !grant.routes.contains(&request.route)
+        {
+            return Err(ActrError::PermissionDenied(
+                "unauthorized OCI dependency route".into(),
+            ));
+        }
+        let remaining = business_deadline
+            .saturating_duration_since(actr_framework::ReplyDeadline::now())
+            .min(HOST_CALL_MAX_TIMEOUT);
+        let requested = if request.timeout_ms > 0 {
+            Duration::from_millis(request.timeout_ms as u64)
+        } else {
+            HOST_CALL_MAX_TIMEOUT
+        };
+        let timeout_ms = i64::try_from(remaining.min(requested).as_millis())
+            .unwrap_or(i64::MAX)
+            .max(1);
+        let response = ctx
+            .call_raw(
+                &grant.target,
+                &request.route,
+                bytes::Bytes::from(request.payload),
+                timeout_ms,
+            )
+            .await?;
+        if response.len() > HOST_CALL_RESPONSE_LIMIT {
+            return Err(ActrError::PermissionDenied(
+                "OCI Actr response exceeds its limit".into(),
+            ));
+        }
+        Ok(response.to_vec())
+    }
+
     async fn invoke(
         &mut self,
         kind: InvocationKind,

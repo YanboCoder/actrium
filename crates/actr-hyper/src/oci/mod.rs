@@ -18,7 +18,7 @@ pub(crate) use workload::{Admission, OciWorkload, Status};
 #[cfg(feature = "external-oci")]
 mod external;
 #[cfg(feature = "external-oci")]
-pub use external::ExternalGuest;
+pub use external::{ExternalDependencyGrant, ExternalGuest};
 #[cfg(feature = "external-oci")]
 mod session;
 #[cfg(feature = "external-oci")]

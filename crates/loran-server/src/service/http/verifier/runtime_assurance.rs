@@ -392,8 +392,12 @@ impl Source {
                 manifest_lock.as_deref(),
             )
             .map_err(|_| Error::Invalid)?;
-        if !manifest.dependencies.is_empty()
-            || !manifest.workload.http.is_empty()
+        if !service.deployment.as_ref().is_some_and(|deployment| {
+            deployment
+                .dependencies
+                .keys()
+                .eq(manifest.dependencies.keys())
+        }) || !manifest.workload.http.is_empty()
             || !manifest.workload.config.is_empty()
             || !manifest.host.optional_capabilities.is_empty()
             || manifest
@@ -616,7 +620,11 @@ impl Source {
         Ok((
             execution,
             grant,
-            has_closed_egress(deployment) && package.dependencies.is_empty(),
+            has_closed_egress(deployment)
+                && deployment
+                    .dependencies
+                    .keys()
+                    .eq(package.dependencies.keys()),
         ))
     }
 }
@@ -642,7 +650,6 @@ fn closed_oci_matches(
 
 fn has_closed_egress(deployment: &loran_asp::protocol::Deployment) -> bool {
     deployment.package.profile == "actr.container/1"
-        && deployment.dependencies.is_empty()
         && deployment.public_https.is_empty()
         && deployment.streaming_https.is_empty()
         && deployment.http_terminals.is_empty()
@@ -674,7 +681,9 @@ fn closed_report(policy: &LoadedPolicy, evidence: &SubmitActrStateEvidenceReques
         .map(|capability| capability.capability_id.as_str())
         .collect();
     requested.sort_unstable();
-    if requested != ["actr.receive", "fs.data.read-only", "gpu.cuda"] {
+    if requested != ["actr.receive", "fs.data.read-only", "gpu.cuda"]
+        && requested != ["actr.call", "actr.receive", "fs.data.read-only", "gpu.cuda"]
+    {
         return false;
     }
     let (result, findings) = policy.evaluate(evidence, true, true);
@@ -1079,6 +1088,38 @@ mod tests {
         assert!(!closed_report(&loaded, &report));
         report.host.as_mut().unwrap().debug_enabled = Some(false);
         assert!(closed_report(&loaded, &report));
+        report
+            .capabilities
+            .as_mut()
+            .unwrap()
+            .requested_capabilities
+            .push(RequestedCapability {
+                capability_id: "actr.call".into(),
+                optional_request: false,
+            });
+        assert!(closed_report(&loaded, &report));
+        report
+            .capabilities
+            .as_mut()
+            .unwrap()
+            .requested_capabilities
+            .push(RequestedCapability {
+                capability_id: "net.https".into(),
+                optional_request: false,
+            });
+        assert!(!closed_report(&loaded, &report));
+        report
+            .capabilities
+            .as_mut()
+            .unwrap()
+            .requested_capabilities
+            .pop();
+        report
+            .capabilities
+            .as_mut()
+            .unwrap()
+            .requested_capabilities
+            .pop();
         report
             .capabilities
             .as_mut()

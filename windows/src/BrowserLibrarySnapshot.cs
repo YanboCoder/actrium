@@ -25,13 +25,15 @@ internal sealed record BrowserLibrarySnapshot(IReadOnlyList<BrowserLibraryItem> 
 
     public string Kind => Page is null ? "bookmarks" : "history";
     public long Revision { get; init; }
+    public string Query { get; init; } = "";
 
-    public static BrowserLibrarySnapshot History(IReadOnlyList<BrowserHistoryVisit> visits, int requestedPage)
+    public static BrowserLibrarySnapshot History(IReadOnlyList<BrowserHistoryVisit> visits, int requestedPage,
+        string query = "")
     {
         var visible = new List<BrowserHistoryVisit>(visits.Count);
         foreach (var visit in visits)
         {
-            if (TryNormalizeItemAddress(visit.Address, out var address))
+            if (TryNormalizeItemAddress(visit.Address, out var address) && Matches(visit.Title, address, query))
                 visible.Add(visit with { Address = address });
         }
 
@@ -40,20 +42,24 @@ internal sealed record BrowserLibrarySnapshot(IReadOnlyList<BrowserLibraryItem> 
         var today = DateTime.Today;
         var items = visible.Skip(index * HistoryPageSize).Take(HistoryPageSize)
             .Select(visit => HistoryItem(visit, today)).ToArray();
-        return new BrowserLibrarySnapshot(items, new BrowserLibraryPage(index, count));
+        return new BrowserLibrarySnapshot(items, new BrowserLibraryPage(index, count)) { Query = query };
     }
 
-    public static BrowserLibrarySnapshot Bookmarks(IReadOnlyList<BrowserBookmarkItemSnapshot> bookmarks)
+    public static BrowserLibrarySnapshot Bookmarks(IReadOnlyList<BrowserBookmarkItemSnapshot> bookmarks, string query = "")
     {
         var items = new List<BrowserLibraryItem>(bookmarks.Count);
         foreach (var bookmark in bookmarks.OrderByDescending(item => item.CreatedAtUnixSeconds))
         {
-            if (TryNormalizeItemAddress(bookmark.Address, out var address))
+            if (TryNormalizeItemAddress(bookmark.Address, out var address) && Matches(bookmark.Title, address, query))
                 items.Add(new BrowserLibraryItem(address, bookmark.Title, address,
                     CreatedAt: UnixMilliseconds(bookmark.CreatedAtUnixSeconds)));
         }
-        return new BrowserLibrarySnapshot(items, null);
+        return new BrowserLibrarySnapshot(items, null) { Query = query };
     }
+
+    private static bool Matches(string title, string address, string query) =>
+        query.Length == 0 || title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || address.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     private static BrowserLibraryItem HistoryItem(BrowserHistoryVisit visit, DateTime today)
     {

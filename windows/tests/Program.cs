@@ -4269,6 +4269,31 @@ var tests = new (string Name, Func<Task> Run)[]
         AssertEqual(new BrowserLibraryPage(0, 1), BrowserLibrarySnapshot.History([], 9).Page);
         return Task.CompletedTask;
     }),
+    ("searches all visits before paging and matches only visible titles and addresses", () =>
+    {
+        var history = Enumerable.Range(1, 201).Select(i =>
+            new BrowserHistoryVisit($"v{i}", $"https://user:secret@example.com/{i}", $"\u6587\u6863 {i}", i)).ToArray();
+        var result = BrowserLibrarySnapshot.History(history, 1, "\u6863 201");
+        AssertEqual(new BrowserLibraryPage(0, 1), result.Page);
+        AssertEqual("v201", result.Items.Single().VisitId);
+        AssertEqual("v201", BrowserLibrarySnapshot.History(history, 1, "EXAMPLE.com").Items.Single().VisitId);
+        AssertEqual(0, BrowserLibrarySnapshot.History(history, 0, "secret").Items.Count);
+        return Task.CompletedTask;
+    }),
+    ("searches bookmarks by title or URL while preserving order and identity", () =>
+    {
+        BrowserBookmarkItemSnapshot[] bookmarks = [
+            new("My Docs", "https://example.com/", 1),
+            new("Reference", "https://example.com/docs", 2),
+            new("Other", "https://other.example/", 3),
+        ];
+        var result = BrowserLibrarySnapshot.Bookmarks(bookmarks, "DOCS");
+        AssertEqual(2, result.Items.Count);
+        AssertEqual(bookmarks[1].Address, result.Items[0].Id);
+        AssertEqual(bookmarks[0].Address, result.Items[1].Id);
+        AssertEqual(3, BrowserLibrarySnapshot.Bookmarks(bookmarks, "").Items.Count);
+        return Task.CompletedTask;
+    }),
     ("builds RN bookmark snapshots with stable identities and newest first", () =>
     {
         var older = new BrowserBookmarkItemSnapshot("Older", "https://example.com/older", 1);

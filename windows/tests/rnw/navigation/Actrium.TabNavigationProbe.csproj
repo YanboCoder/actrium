@@ -10,6 +10,7 @@
     <DefineConstants>$(DefineConstants);ACTRIUM_CORE_BINDINGS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <ProjectReference Include="../../../Actrium.Windows.csproj" Aliases="host" />
   </ItemGroup>
   <ItemGroup Condition="'$(PortableDirectory)' != ''">

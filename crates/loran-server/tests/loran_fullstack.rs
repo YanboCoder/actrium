@@ -5619,6 +5619,231 @@ async fn signaling_relay_forwards_ice_candidate_payload() {
 
 #[tokio::test]
 #[serial]
+async fn signaling_relay_allows_reverse_webrtc_handshake_for_one_way_acl() {
+    let harness = LoranHarness::start(DEFAULT_TOKEN_TTL).await;
+    let port = harness.port;
+
+    let caller_acl = Acl {
+        rules: vec![AclRule {
+            permission: Permission::Allow as i32,
+            from_type: ActrType {
+                publisher: "acme".into(),
+                name: "relay-oneway-front".into(),
+                version: "1.0.0".to_string(),
+            },
+            source_realm: Some(SourceRealm::Realm(TEST_REALM.to_string())),
+        }],
+    };
+    let callee_acl = Acl {
+        rules: vec![AclRule {
+            permission: Permission::Allow as i32,
+            from_type: ActrType {
+                publisher: "acme".into(),
+                name: "relay-oneway-caller".into(),
+                version: "1.0.0".to_string(),
+            },
+            source_realm: Some(SourceRealm::Realm(TEST_REALM.to_string())),
+        }],
+    };
+
+    let (mut caller_w, mut caller_r, caller_ok) =
+        ws_register(port, "acme", "relay-oneway-caller", Some(caller_acl)).await;
+    let (mut callee_w, mut callee_r, callee_ok) =
+        ws_register(port, "acme", "relay-oneway-callee", Some(callee_acl)).await;
+    let (mut unrelated_w, mut unrelated_r, unrelated_ok) =
+        ws_register(port, "acme", "relay-oneway-unrelated", None).await;
+
+    // 1. Forward caller -> callee RoleNegotiation succeeds.
+    send_envelope(
+        &mut caller_w,
+        make_envelope(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            source: caller_ok.actr_id.clone(),
+            credential: caller_ok.credential.clone(),
+            target: callee_ok.actr_id.clone(),
+            source_type: None,
+            delivery_context: None,
+            payload: Some(actr_relay::Payload::RoleNegotiation(RoleNegotiation {
+                from: caller_ok.actr_id.clone(),
+                to: callee_ok.actr_id.clone(),
+            })),
+        })),
+    )
+    .await;
+
+    let caller_assign = recv_envelope(&mut caller_r).await;
+    assert!(matches!(
+        caller_assign.flow,
+        Some(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            payload: Some(actr_relay::Payload::RoleAssignment(_)),
+            ..
+        }))
+    ));
+    let callee_assign = recv_envelope(&mut callee_r).await;
+    assert!(matches!(
+        callee_assign.flow,
+        Some(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            payload: Some(actr_relay::Payload::RoleAssignment(_)),
+            ..
+        }))
+    ));
+
+    // 2. Reverse callee -> caller SDP Answer is forwarded.
+    send_envelope(
+        &mut callee_w,
+        make_envelope(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            source: callee_ok.actr_id.clone(),
+            credential: callee_ok.credential.clone(),
+            target: caller_ok.actr_id.clone(),
+            source_type: None,
+            delivery_context: None,
+            payload: Some(actr_relay::Payload::SessionDescription(
+                actr_protocol::SessionDescription {
+                    r#type: actr_protocol::session_description::Type::Answer as i32,
+                    sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n".into(),
+                    sdp_exchange_id: Some("ex-oneway".into()),
+                },
+            )),
+        })),
+    )
+    .await;
+
+    let forwarded_answer = recv_envelope(&mut caller_r).await;
+    match forwarded_answer.flow {
+        Some(signaling_envelope::Flow::ActrRelay(relay_msg)) => {
+            assert_eq!(
+                relay_msg.source.serial_number,
+                callee_ok.actr_id.serial_number
+            );
+            assert_eq!(
+                relay_msg.target.serial_number,
+                caller_ok.actr_id.serial_number
+            );
+            match relay_msg.payload {
+                Some(actr_relay::Payload::SessionDescription(sd)) => {
+                    assert_eq!(
+                        sd.r#type,
+                        actr_protocol::session_description::Type::Answer as i32
+                    );
+                    assert_eq!(sd.sdp_exchange_id.as_deref(), Some("ex-oneway"));
+                }
+                other => panic!("expected forwarded SessionDescription answer, got {other:?}"),
+            }
+        }
+        other => panic!("expected forwarded ActrRelay answer flow, got {other:?}"),
+    }
+
+    // 3. Reverse callee -> caller IceCandidate is forwarded.
+    send_envelope(
+        &mut callee_w,
+        make_envelope(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            source: callee_ok.actr_id.clone(),
+            credential: callee_ok.credential.clone(),
+            target: caller_ok.actr_id.clone(),
+            source_type: None,
+            delivery_context: None,
+            payload: Some(actr_relay::Payload::IceCandidate(
+                actr_protocol::IceCandidate {
+                    candidate: "candidate:1 1 udp 2122252543 127.0.0.1 54401 typ host".into(),
+                    sdp_mid: Some("0".into()),
+                    sdp_mline_index: Some(0),
+                    username_fragment: Some("ufrag-reverse".into()),
+                },
+            )),
+        })),
+    )
+    .await;
+
+    let forwarded_ice = recv_envelope(&mut caller_r).await;
+    match forwarded_ice.flow {
+        Some(signaling_envelope::Flow::ActrRelay(relay_msg)) => {
+            assert_eq!(
+                relay_msg.source.serial_number,
+                callee_ok.actr_id.serial_number
+            );
+            assert_eq!(
+                relay_msg.target.serial_number,
+                caller_ok.actr_id.serial_number
+            );
+            match relay_msg.payload {
+                Some(actr_relay::Payload::IceCandidate(candidate)) => {
+                    assert!(candidate.candidate.contains("54401"));
+                }
+                other => panic!("expected forwarded reverse IceCandidate, got {other:?}"),
+            }
+        }
+        other => panic!("expected forwarded ActrRelay IceCandidate flow, got {other:?}"),
+    }
+
+    // 4. Reverse callee -> caller RoleNegotiation is still denied (403).
+    send_envelope(
+        &mut callee_w,
+        make_envelope(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            source: callee_ok.actr_id.clone(),
+            credential: callee_ok.credential.clone(),
+            target: caller_ok.actr_id.clone(),
+            source_type: None,
+            delivery_context: None,
+            payload: Some(actr_relay::Payload::RoleNegotiation(RoleNegotiation {
+                from: callee_ok.actr_id.clone(),
+                to: caller_ok.actr_id.clone(),
+            })),
+        })),
+    )
+    .await;
+
+    let deny_rn = recv_envelope(&mut callee_r).await;
+    match deny_rn.flow {
+        Some(signaling_envelope::Flow::ServerToActr(server_msg)) => match server_msg.payload {
+            Some(signaling_to_actr::Payload::Error(err)) => {
+                assert_eq!(err.code, 403, "reverse RoleNegotiation should be denied");
+                assert!(err.message.contains("ACL policy denies relay"));
+            }
+            other => panic!("expected reverse RoleNegotiation ACL error, got {other:?}"),
+        },
+        other => panic!("unexpected flow {other:?}"),
+    }
+
+    // 5. Unrelated -> caller IceCandidate is still denied (403).
+    send_envelope(
+        &mut unrelated_w,
+        make_envelope(signaling_envelope::Flow::ActrRelay(ActrRelay {
+            source: unrelated_ok.actr_id.clone(),
+            credential: unrelated_ok.credential.clone(),
+            target: caller_ok.actr_id.clone(),
+            source_type: None,
+            delivery_context: None,
+            payload: Some(actr_relay::Payload::IceCandidate(
+                actr_protocol::IceCandidate {
+                    candidate: "candidate:1 1 udp 2122252543 127.0.0.1 54402 typ host".into(),
+                    sdp_mid: Some("0".into()),
+                    sdp_mline_index: Some(0),
+                    username_fragment: Some("ufrag-unrelated".into()),
+                },
+            )),
+        })),
+    )
+    .await;
+
+    let deny_unrelated = recv_envelope(&mut unrelated_r).await;
+    match deny_unrelated.flow {
+        Some(signaling_envelope::Flow::ServerToActr(server_msg)) => match server_msg.payload {
+            Some(signaling_to_actr::Payload::Error(err)) => {
+                assert_eq!(err.code, 403, "unrelated relay should be denied");
+                assert!(err.message.contains("ACL policy denies relay"));
+            }
+            other => panic!("expected unrelated ACL error, got {other:?}"),
+        },
+        other => panic!("unexpected flow {other:?}"),
+    }
+
+    let _ = caller_w.send(WsMessage::Close(None)).await;
+    let _ = callee_w.send(WsMessage::Close(None)).await;
+    let _ = unrelated_w.send(WsMessage::Close(None)).await;
+    harness.shutdown();
+}
+
+#[tokio::test]
+#[serial]
 async fn signaling_relay_to_missing_target_reports_failure_and_source_stays_usable() {
     let harness = LoranHarness::start(DEFAULT_TOKEN_TTL).await;
     let port = harness.port;

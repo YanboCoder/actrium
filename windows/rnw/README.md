@@ -66,11 +66,15 @@ The script reads the workspace version from `actrium-core`, builds the patched
 C# generators, packages the app, runs the Core FFI probe and writes
 `dist/windows/Actrium_v<version>_windows-x64-setup.exe`. It replaces the
 unsigned installer for that version without installing or publishing it.
+Local packaging starts the Rust libraries alongside dependency installation,
+binding generator preparation and the renderer build. Each concurrent Cargo
+build uses half the logical processors (at least one job). Both libraries
+and the renderer must build successfully before C# binding generation.
 Keep `target/` between runs to reuse the generators and native builds.
 
 Release CI runs the same entry point from the workflow checkout against
 the selected source commit. It supplies the version and installer name,
-uses a short RNW workspace without the local incremental option, and keeps
+builds RNW and Rust serially with a short, non-incremental RNW workspace, and keeps
 the payload for the install check. CI handles checksums and publication.
 
 ## Portable Windows build

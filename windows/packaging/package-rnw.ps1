@@ -7,7 +7,8 @@ param(
     [string] $RendererWorkspace,
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string] $Version,
-    [switch] $Incremental
+    [switch] $Incremental,
+    [System.Diagnostics.Process] $RustBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,8 +37,12 @@ try {
     $helperExecutable = & (Join-Path $repo 'windows/rnw/Build.ps1') @helperOptions -Incremental:$Incremental | Select-Object -Last 1
     $helperOutput = Split-Path -Parent (Resolve-Path -LiteralPath $helperExecutable).Path
 
-    Invoke-Checked cargo @('build', '--locked', '--release', '-p', 'actrium-core', '-p', 'libactr',
-        '--lib', '--features', 'actrium-core/guest-storage-sqlcipher', '--target-dir', $target)
+    if ($RustBuild) {
+        $RustBuild.WaitForExit()
+        if ($RustBuild.ExitCode -ne 0) { throw "Rust build failed with exit code $($RustBuild.ExitCode)." }
+    } else {
+        & "$PSScriptRoot/build-rust.ps1"
+    }
     $commonBindings = Join-Path $repo 'windows/tests/ffi'
     $core = Join-Path $target 'windows-rnw-package/core'
     $runtime = Join-Path $target 'windows-rnw-package/runtime'

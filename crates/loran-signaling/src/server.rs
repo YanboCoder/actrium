@@ -261,6 +261,26 @@ impl ClientEgress {
     }
 }
 
+/// Active reverse-relay authorization created by a forward-authorized `RoleNegotiation`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AuthorizedHandshake {
+    initiator_client_id: String,
+    responder_client_id: String,
+}
+
+fn is_reverse_webrtc_payload(payload: Option<&actr_relay::Payload>) -> bool {
+    matches!(
+        payload,
+        Some(
+            actr_relay::Payload::IceCandidate(_)
+                | actr_relay::Payload::SessionDescription(_)
+                | actr_relay::Payload::IceRestartRequest(_)
+                | actr_relay::Payload::IceRestartRejected(_)
+                | actr_relay::Payload::IceRestartRequestAck(_)
+        )
+    )
+}
+
 /// Signaling server state
 #[derive(Debug)]
 pub struct SignalingServer {
@@ -272,6 +292,8 @@ pub struct SignalingServer {
     pub actr_registry: Arc<RwLock<ActrRegistry>>,
     /// Presence subscription manager
     pub presence_manager: Arc<RwLock<PresenceManager>>,
+    /// Authorized WebRTC handshakes keyed by `(initiator, responder)`.
+    authorized_handshakes: Arc<RwLock<HashMap<(ActrId, ActrId), AuthorizedHandshake>>>,
     /// Connection rate limiter
     pub connection_rate_limiter: Option<Arc<crate::ratelimit::ConnectionRateLimiter>>,
     /// Message rate limiter
@@ -320,6 +342,8 @@ pub struct SignalingServerHandle {
     pub actr_id_index: Arc<RwLock<HashMap<ActrId, String>>>,
     pub actr_registry: Arc<RwLock<ActrRegistry>>,
     pub presence_manager: Arc<RwLock<PresenceManager>>,
+    /// Authorized WebRTC handshakes keyed by `(initiator, responder)`.
+    authorized_handshakes: Arc<RwLock<HashMap<(ActrId, ActrId), AuthorizedHandshake>>>,
     pub connection_rate_limiter: Option<Arc<crate::ratelimit::ConnectionRateLimiter>>,
     pub message_rate_limiter: Option<Arc<crate::ratelimit::MessageRateLimiter>>,
     /// Per-client egress queue bound configuration (issue #351)
@@ -386,6 +410,7 @@ impl SignalingServer {
             actr_id_index: Arc::new(RwLock::new(HashMap::new())),
             actr_registry: Arc::new(RwLock::new(ActrRegistry::new())),
             presence_manager: Arc::new(RwLock::new(PresenceManager::new())),
+            authorized_handshakes: Arc::new(RwLock::new(HashMap::new())),
             connection_rate_limiter: None, // Initialized in axum_router based on config
             message_rate_limiter: None,    // Initialized in axum_router based on config
             egress_config,
@@ -402,6 +427,7 @@ impl SignalingServer {
             actr_id_index: self.actr_id_index.clone(),
             actr_registry: self.actr_registry.clone(),
             presence_manager: self.presence_manager.clone(),
+            authorized_handshakes: self.authorized_handshakes.clone(),
             connection_rate_limiter: self.connection_rate_limiter.clone(),
             message_rate_limiter: self.message_rate_limiter.clone(),
             egress_config: self.egress_config.clone(),
@@ -2034,6 +2060,27 @@ async fn handle_actr_relay(
         return Ok(());
     }
 
+    if matches!(
+        relay.payload.as_ref(),
+        Some(actr_relay::Payload::RoleAssignment(_))
+    ) {
+        platform::recording::warn!(
+            "Rejecting client-supplied RoleAssignment relay: {} -> {}",
+            source.to_string_repr(),
+            target.to_string_repr()
+        );
+        send_error_response(
+            client_id,
+            &source,
+            403,
+            "RoleAssignment is reserved for the signaling server",
+            server,
+            Some(request_envelope_id),
+        )
+        .await?;
+        return Ok(());
+    }
+
     // ACL check: can source relay to target? Same-realm / cross-realm both go
     // through the same rule query. The target type comes from the registry
     // record of the target, never from the sender (SIG-02).
@@ -2062,7 +2109,7 @@ async fn handle_actr_relay(
         return Ok(());
     };
 
-    let can_relay = ActrAcl::can_discover_actr(
+    let forward_allowed = ActrAcl::can_discover_actr(
         &source.realm,
         &type_key(&source_type),
         &target,
@@ -2070,6 +2117,53 @@ async fn handle_actr_relay(
     )
     .await
     .unwrap_or(false);
+
+    // WebRTC signaling is bidirectional even when call authorization is one-way
+    // (for example, a managed service with strict `actr_instance_acl` calling a
+    // downstream dependency that also enforces `actr_instance_acl`).
+    // `RoleNegotiation` initiates a connection and still requires forward
+    // authorization (`source -> target`), whereas explicit SDP / ICE /
+    // ICE-restart payloads are also permitted in the reverse direction only
+    // within an active handshake previously authorized in the forward direction
+    // and while `target` remains authorized to discover/call `source`.
+    let authorized_reverse_target = if forward_allowed {
+        None
+    } else if is_reverse_webrtc_payload(relay.payload.as_ref()) {
+        let initiator_client_id = {
+            let handshakes = server.authorized_handshakes.read().await;
+            handshakes
+                .get(&(target.clone(), source.clone()))
+                .filter(|handshake| handshake.responder_client_id == client_id)
+                .map(|handshake| handshake.initiator_client_id.clone())
+        };
+        if let Some(initiator_client_id) = initiator_client_id {
+            let initiator_active = {
+                let clients = server.clients.read().await;
+                clients
+                    .get(&initiator_client_id)
+                    .is_some_and(|client| client.actr_id.as_ref() == Some(&target))
+            };
+            if initiator_active
+                && ActrAcl::can_discover_actr(
+                    &target.realm,
+                    &type_key(&target_type),
+                    &source,
+                    &type_key(&source_type),
+                )
+                .await
+                .unwrap_or(false)
+            {
+                Some(initiator_client_id)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let can_relay = forward_allowed || authorized_reverse_target.is_some();
 
     if !can_relay {
         platform::recording::warn!(
@@ -2125,7 +2219,7 @@ async fn handle_actr_relay(
             .await?;
             return Ok(());
         }
-        if resolve_client_id_by_actr_id(&to, server).await.is_err() {
+        let Ok(target_client_id) = resolve_client_id_by_actr_id(&to, server).await else {
             platform::recording::warn!(
                 "⚠️ Role negotiation target Actr {} is unavailable",
                 to.to_string_repr()
@@ -2141,13 +2235,27 @@ async fn handle_actr_relay(
             )
             .await?;
             return Ok(());
-        }
+        };
         let clients_guard = server.clients.read().await;
 
         // Use determine_webrtc_role function to determine role
         let is_offerer = determine_webrtc_role(&from, &to, &clients_guard);
 
         drop(clients_guard);
+
+        // Authorize reverse WebRTC handshake payloads before delivering
+        // RoleAssignment so an immediate responder answer cannot race ahead of
+        // registration. If delivery fails or is rejected, roll back this entry.
+        let handshake_key = (from.clone(), to.clone());
+        let handshake = AuthorizedHandshake {
+            initiator_client_id: client_id.to_string(),
+            responder_client_id: target_client_id,
+        };
+        server
+            .authorized_handshakes
+            .write()
+            .await
+            .insert(handshake_key.clone(), handshake.clone());
 
         // Both assignments are server-to-client notifications: the receiver only
         // consumes `is_offerer`, so the sender's bearer credential must not ride
@@ -2170,14 +2278,23 @@ async fn handle_actr_relay(
                 remote_fixed: None,
             })),
         };
-        send_role_assignment(
+        let from_error = send_role_assignment(
             &from,
             server,
             new_relay.clone(),
             #[cfg(feature = "opentelemetry")]
             remote_context.clone(),
         )
-        .await?;
+        .await
+        .err()
+        .map(|err| err.to_string());
+        if let Some(err) = from_error {
+            let mut handshakes = server.authorized_handshakes.write().await;
+            if handshakes.get(&handshake_key) == Some(&handshake) {
+                handshakes.remove(&handshake_key);
+            }
+            return Err(err.into());
+        }
 
         // Send RoleAssignment to to
         let new_relay = ActrRelay {
@@ -2193,14 +2310,31 @@ async fn handle_actr_relay(
             })),
         };
 
-        let target_disposition = send_role_assignment(
+        let target_disposition = match send_role_assignment(
             &to,
             server,
             new_relay,
             #[cfg(feature = "opentelemetry")]
             remote_context,
         )
-        .await?;
+        .await
+        .map_err(|err| err.to_string())
+        {
+            Ok(disposition) => disposition,
+            Err(err) => {
+                let mut handshakes = server.authorized_handshakes.write().await;
+                if handshakes.get(&handshake_key) == Some(&handshake) {
+                    handshakes.remove(&handshake_key);
+                }
+                return Err(err.into());
+            }
+        };
+        if target_disposition != RelayEgressDisposition::Accepted {
+            let mut handshakes = server.authorized_handshakes.write().await;
+            if handshakes.get(&handshake_key) == Some(&handshake) {
+                handshakes.remove(&handshake_key);
+            }
+        }
 
         send_relay_delivery_result_if_requested(
             client_id,
@@ -2218,7 +2352,9 @@ async fn handle_actr_relay(
 
     // Find the target client and forward other relay messages (resolve client_id under a short read lock, then release before awaiting
     // delivery -- the delivery path may take a write lock to clean up a slow-consumer connection, so holding the read lock would deadlock).
-    let target_client_id = {
+    let target_client_id = if let Some(initiator_client_id) = authorized_reverse_target {
+        Some(initiator_client_id)
+    } else {
         let clients_guard = server.clients.read().await;
         clients_guard
             .iter()
@@ -2631,6 +2767,11 @@ async fn cleanup_client(client_id: &str, server: &SignalingServerHandle, mode: C
                 }
             }
         }
+
+        // Drop any reverse-handshake authorizations bound to this connection.
+        server.authorized_handshakes.write().await.retain(|_, hs| {
+            hs.initiator_client_id != client_id && hs.responder_client_id != client_id
+        });
 
         // Remove message rate limiter
         if let Some(ref limiter) = server.message_rate_limiter {
@@ -4439,6 +4580,170 @@ mod tests {
             send(&server, "source", relay(&source.id, &target.id, forged)).await;
 
             assert_eq!(error_code(next_flow(&mut source)), 401);
+        }
+
+        #[tokio::test]
+        #[serial]
+        async fn reverse_relay_requires_authorized_handshake_and_rejects_client_role_assignment() {
+            setup().await;
+            let server = create_test_server_handle();
+            let mut initiator = connect(&server, 1, "initiator").await;
+            let mut responder = connect(&server, 2, "responder").await;
+            register(&server, &initiator.id, edge()).await;
+            register(&server, &responder.id, worker()).await;
+
+            // Client-supplied RoleAssignment is rejected even on the forward ACL-allowed path.
+            send(
+                &server,
+                "initiator",
+                ActrRelay {
+                    source: initiator.id.clone(),
+                    credential: credential(&initiator.id, edge()),
+                    target: responder.id.clone(),
+                    delivery_context: None,
+                    source_type: None,
+                    payload: Some(actr_relay::Payload::RoleAssignment(RoleAssignment {
+                        is_offerer: true,
+                        remote_fixed: None,
+                    })),
+                },
+            )
+            .await;
+            assert_eq!(error_code(next_flow(&mut initiator)), 403);
+            assert!(next_flow(&mut responder).is_none());
+
+            // Reverse IceCandidate without a prior RoleNegotiation is denied (403).
+            send(
+                &server,
+                "responder",
+                relay(
+                    &responder.id,
+                    &initiator.id,
+                    credential(&responder.id, worker()),
+                ),
+            )
+            .await;
+            assert_eq!(error_code(next_flow(&mut responder)), 403);
+            assert!(next_flow(&mut initiator).is_none());
+
+            // Forward RoleNegotiation authorizes the handshake and sends server RoleAssignments.
+            send(
+                &server,
+                "initiator",
+                ActrRelay {
+                    source: initiator.id.clone(),
+                    credential: credential(&initiator.id, edge()),
+                    target: responder.id.clone(),
+                    delivery_context: None,
+                    source_type: None,
+                    payload: Some(actr_relay::Payload::RoleNegotiation(RoleNegotiation {
+                        from: initiator.id.clone(),
+                        to: responder.id.clone(),
+                    })),
+                },
+            )
+            .await;
+            assert!(matches!(
+                next_flow(&mut initiator),
+                Some(signaling_envelope::Flow::ActrRelay(ActrRelay {
+                    payload: Some(actr_relay::Payload::RoleAssignment(_)),
+                    ..
+                }))
+            ));
+            assert!(matches!(
+                next_flow(&mut responder),
+                Some(signaling_envelope::Flow::ActrRelay(ActrRelay {
+                    payload: Some(actr_relay::Payload::RoleAssignment(_)),
+                    ..
+                }))
+            ));
+
+            // Allowed reverse payloads are forwarded within the authorized handshake.
+            for payload in [
+                actr_relay::Payload::IceCandidate(actr_protocol::IceCandidate {
+                    candidate: "candidate".to_string(),
+                    ..Default::default()
+                }),
+                actr_relay::Payload::SessionDescription(actr_protocol::SessionDescription {
+                    r#type: actr_protocol::session_description::Type::Answer as i32,
+                    sdp: "v=0\r\n".to_string(),
+                    sdp_exchange_id: Some("ex-1".to_string()),
+                }),
+                actr_relay::Payload::IceRestartRequest(actr_protocol::IceRestartRequest {
+                    ..Default::default()
+                }),
+                actr_relay::Payload::IceRestartRejected(actr_protocol::IceRestartRejected {
+                    ..Default::default()
+                }),
+                actr_relay::Payload::IceRestartRequestAck(actr_protocol::IceRestartRequestAck {
+                    ..Default::default()
+                }),
+            ] {
+                send(
+                    &server,
+                    "responder",
+                    ActrRelay {
+                        source: responder.id.clone(),
+                        credential: credential(&responder.id, worker()),
+                        target: initiator.id.clone(),
+                        delivery_context: None,
+                        source_type: None,
+                        payload: Some(payload),
+                    },
+                )
+                .await;
+                assert!(next_flow(&mut responder).is_none());
+                assert!(matches!(
+                    next_flow(&mut initiator),
+                    Some(signaling_envelope::Flow::ActrRelay(_))
+                ));
+            }
+
+            // Disallowed reverse payloads (RoleAssignment, RoleNegotiation, None) are denied.
+            for payload in [
+                Some(actr_relay::Payload::RoleAssignment(RoleAssignment {
+                    is_offerer: true,
+                    remote_fixed: None,
+                })),
+                Some(actr_relay::Payload::RoleNegotiation(RoleNegotiation {
+                    from: responder.id.clone(),
+                    to: initiator.id.clone(),
+                })),
+                None,
+            ] {
+                send(
+                    &server,
+                    "responder",
+                    ActrRelay {
+                        source: responder.id.clone(),
+                        credential: credential(&responder.id, worker()),
+                        target: initiator.id.clone(),
+                        delivery_context: None,
+                        source_type: None,
+                        payload,
+                    },
+                )
+                .await;
+                assert_eq!(error_code(next_flow(&mut responder)), 403);
+                assert!(next_flow(&mut initiator).is_none());
+            }
+
+            // Closing the initiator invalidates the authorized handshake.
+            cleanup_client("initiator", &server, CleanupMode::ConnectionClosed).await;
+            let mut reconnected = connect(&server, 1, "initiator-2").await;
+            register(&server, &reconnected.id, edge()).await;
+            send(
+                &server,
+                "responder",
+                relay(
+                    &responder.id,
+                    &reconnected.id,
+                    credential(&responder.id, worker()),
+                ),
+            )
+            .await;
+            assert_eq!(error_code(next_flow(&mut responder)), 403);
+            assert!(next_flow(&mut reconnected).is_none());
         }
 
         #[tokio::test]

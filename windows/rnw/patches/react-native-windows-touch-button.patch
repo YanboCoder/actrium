@@ -1,0 +1,43 @@
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/components/view/platform/cxx/react/renderer/components/view/HostPlatformTouch.h b/node_modules/react-native/ReactCommon/react/renderer/components/view/platform/cxx/react/renderer/components/view/HostPlatformTouch.h
+--- a/node_modules/react-native/ReactCommon/react/renderer/components/view/platform/cxx/react/renderer/components/view/HostPlatformTouch.h
++++ b/node_modules/react-native/ReactCommon/react/renderer/components/view/platform/cxx/react/renderer/components/view/HostPlatformTouch.h
+@@ -10,5 +10,15 @@
+ #include <react/renderer/components/view/BaseTouch.h>
+
+ namespace facebook::react {
+-using HostPlatformTouch = BaseTouch;
++struct HostPlatformTouch : BaseTouch {
++  int button{};
++};
++
++inline void setTouchPayloadOnObject(
++    jsi::Object& object,
++    jsi::Runtime& runtime,
++    const HostPlatformTouch& touch) {
++  setTouchPayloadOnObject(object, runtime, static_cast<const BaseTouch&>(touch));
++  object.setProperty(runtime, "button", touch.button);
++}
+ } // namespace facebook::react
+diff --git a/node_modules/react-native-windows/Microsoft.ReactNative/Fabric/Composition/CompositionEventHandler.cpp b/node_modules/react-native-windows/Microsoft.ReactNative/Fabric/Composition/CompositionEventHandler.cpp
+--- a/node_modules/react-native-windows/Microsoft.ReactNative/Fabric/Composition/CompositionEventHandler.cpp
++++ b/node_modules/react-native-windows/Microsoft.ReactNative/Fabric/Composition/CompositionEventHandler.cpp
+@@ -1099,6 +1099,8 @@
+   }
+ }
+
++static int16_t ChangedMouseButton(winrt::Microsoft::ReactNative::Composition::Input::PointerUpdateKind kind) noexcept;
++
+ void CompositionEventHandler::onPointerPressed(
+     const winrt::Microsoft::ReactNative::Composition::Input::PointerPoint &pointerPoint,
+     winrt::Windows::System::VirtualKeyModifiers keyModifiers) noexcept {
+@@ -1141,6 +1143,10 @@
+
+     ActiveTouch activeTouch{0};
+     activeTouch.touchType = UITouchType::Mouse;
++    // Pressability reads the initiating button from the touch throughout the gesture.
++    if (pointerPoint.PointerDeviceType() == Composition::Input::PointerDeviceType::Mouse) {
++      activeTouch.touch.button = ChangedMouseButton(pointerPoint.Properties().PointerUpdateKind());
++    }
+
+     while (targetComponentView) {
+       if (auto eventEmitter =

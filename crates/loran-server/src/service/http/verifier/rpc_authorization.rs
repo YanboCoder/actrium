@@ -118,16 +118,17 @@ fn authorization_mode(
     configured_realm: bool,
     configured_target: bool,
 ) -> Result<bool> {
-    if configured_realm {
+    if configured_target {
         if !required {
             return Err(Error::Policy);
         }
-        if !configured_target {
-            return Err(Error::Missing);
-        }
         Ok(true)
     } else if required {
-        Err(Error::NotConfigured)
+        if configured_realm {
+            Err(Error::Missing)
+        } else {
+            Err(Error::NotConfigured)
+        }
     } else {
         Ok(false)
     }
@@ -458,7 +459,7 @@ mod tests {
         assert!(!authorization_mode(false, false, false).unwrap());
         assert!(authorization_mode(true, true, true).unwrap());
         assert!(authorization_mode(false, true, true).is_err());
-        assert!(authorization_mode(false, true, false).is_err());
+        assert!(!authorization_mode(false, true, false).unwrap());
         assert!(authorization_mode(true, true, false).is_err());
         assert!(authorization_mode(true, false, false).is_err());
     }

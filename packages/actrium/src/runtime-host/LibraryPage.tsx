@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { type LayoutChangeEvent, Image, Platform, Pressable, SectionList, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { type LayoutChangeEvent, Image, Platform, Pressable, SectionList, StyleSheet, Text, TextInput, View, useColorScheme } from 'react-native';
+import { Svg } from './guest-svg-renderer';
 import { historySections, historySiteLabel } from './history-sections';
 import type { BookmarkData, HistoryItemData, HistoryPageData } from './types';
 
@@ -12,7 +13,8 @@ const historyRendering = {
 const isPhone = Platform.OS === 'ios' && (Platform as { isPad?: boolean }).isPad !== true;
 
 type LibraryItem = HistoryItemData | BookmarkData;
-type LibraryPageProps = { actions: LibraryPageActions } & (
+type LibrarySearch = { query: string; submit: (query: string) => void };
+type LibraryPageProps = { actions: LibraryPageActions; search?: LibrarySearch } & (
   | { kind: 'history'; items: readonly HistoryItemData[]; page?: HistoryPageData }
   | { kind: 'bookmarks'; items: readonly BookmarkData[] }
 );
@@ -60,7 +62,7 @@ export function LibraryPage(props: LibraryPageProps) {
   const { compact, measureHistory } = useLibraryLayout(isHistory);
   const title = isHistory ? 'History' : 'Bookmarks';
   const page = isHistory ? props.page : undefined;
-  const emptyMessage = isHistory ? 'No history yet' : 'No bookmarks yet';
+  const emptyMessage = props.search?.query ? 'No results found' : isHistory ? 'No history yet' : 'No bookmarks yet';
   const card = { backgroundColor: colors.background, borderColor: colors.border };
   const formatTime = useVisitTimeFormatter(kind, items);
   const sections = useMemo(() => {
@@ -79,7 +81,10 @@ export function LibraryPage(props: LibraryPageProps) {
       keyExtractor={item => item.id}
       stickySectionHeadersEnabled={false}
       ListHeaderComponent={
-        <LibraryHeader title={title} compact={compact} colors={colors} page={page} setPage={actions.setPage} />
+        <>
+          <LibraryHeader title={title} compact={compact} colors={colors} page={page} setPage={actions.setPage} />
+          {props.search && <LibrarySearchField title={title} colors={colors} search={props.search} />}
+        </>
       }
       ListEmptyComponent={
         <View accessible accessibilityRole="text" accessibilityLabel={emptyMessage} style={[styles.emptyCard, card]}>
@@ -102,6 +107,39 @@ export function LibraryPage(props: LibraryPageProps) {
           open={actions.open} remove={actions.remove} showDivider={index < section.data.length - 1} />
       )}
     />
+  );
+}
+
+function LibrarySearchField({ title, colors, search }: { title: string; colors: typeof light; search: LibrarySearch }) {
+  const [draft, setDraft] = useState(search.query);
+  const label = `Search ${title.toLowerCase()}`;
+  const clear = () => {
+    setDraft('');
+    search.submit('');
+  };
+  return (
+    <View style={[styles.search, { backgroundColor: colors.background, borderColor: colors.border }]}>
+      <TextInput
+        {...{ enableFocusRing: false }}
+        multiline={false}
+        accessibilityLabel={label}
+        placeholder={label}
+        placeholderTextColor={colors.secondary}
+        style={[styles.searchInput, { color: colors.text }]}
+        value={draft}
+        onChangeText={setDraft}
+        onSubmitEditing={({ nativeEvent }) => search.submit(nativeEvent.text)}
+        returnKeyType="search"
+      />
+      {draft ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={clear} style={styles.clearSearch}>
+          {Svg ? <Svg width={16} height={16} viewBox="0 0 16 16"
+            paths={[{ d: 'M2 2 L14 14 M14 2 L2 14', fill: 'none', stroke: colors.secondary,
+              strokeWidth: 1.75, strokeLinecap: 'round' }]} />
+            : <Text style={{ color: colors.secondary }}>×</Text>}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -241,6 +279,9 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   content: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: 24, paddingVertical: 24 },
   pageHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
+  search: { width: '50%', height: 40, justifyContent: 'center', borderWidth: 1, borderRadius: 8, marginBottom: 16 },
+  searchInput: { height: 20, marginLeft: 12, marginRight: 36, padding: 0, fontSize: 14 },
+  clearSearch: { position: 'absolute', right: 0, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 26, fontWeight: '700' },
   pageControls: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   disabled: { opacity: 0.45 },

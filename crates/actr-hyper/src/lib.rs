@@ -1792,13 +1792,16 @@ impl Node<Attached> {
             grants.remove(index);
         }
         grants.sort();
+        let allowed_grants = grants == ["actr.receive", "fs.data.read-only", "gpu.cuda"]
+            || (!manifest.dependencies.is_empty()
+                && grants == ["actr.call", "actr.receive", "fs.data.read-only", "gpu.cuda"]);
         if a.verified.is_some()
             || manifest.actr_type() != a.node.config.actr_type().to_string_repr()
             || !manifest.host.optional_capabilities.is_empty()
             || key.is_weak()
             || manifest.workload.profile != "actr.container/1"
             || manifest.signature.key_id != actr_pack::compute_key_id(&publisher)
-            || grants != ["actr.receive", "fs.data.read-only", "gpu.cuda"]
+            || !allowed_grants
             || !manifest.files.iter().any(|e| {
                 e.path == entry
                     && e.role == "contract"

@@ -96,6 +96,10 @@ jobs:
         shell: bash
         run: bash scripts/actrium/check-windows-layout.sh
 
+      - name: Check Windows packaging order and Rust failure handling
+        shell: powershell
+        run: ./windows/tests/packaging/Test-ParallelRust.ps1
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.99.0
 
