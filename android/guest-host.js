@@ -210,6 +210,7 @@ function createAndroidHostAdapters(tabId, frontRevision, profile) {
           console.warn('[ActriumGuestHost] Tab title update failed', error);
         });
       },
+      setActiveTopology: (edges) => invoke('host:tab', 'setActiveTopology', { edges }),
       localStorage: (operation, input) => invoke('host:local-storage', operation, input),
       pickFiles: (input) => invoke('host:file-import', 'pick', input),
       readFile: (input) => invoke('host:file-import', 'read', input),

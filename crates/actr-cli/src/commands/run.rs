@@ -197,6 +197,14 @@ impl RunCommand {
             .hyper
             .as_ref()
             .and_then(|hyper| hyper.wasm_fuel_yield_interval);
+        let membership_controller_enabled = raw_config
+            .hyper
+            .as_ref()
+            .and_then(|hyper| hyper.membership_controller_enabled);
+        let reachability_disconnect_grace_secs = raw_config
+            .hyper
+            .as_ref()
+            .and_then(|hyper| hyper.reachability_disconnect_grace_secs);
         let mut config =
             actr_config::ConfigParser::parse_runtime(raw_config, &config_path, package_info)?;
         if authorization.is_some() && config.actrium.is_some() {
@@ -213,7 +221,7 @@ impl RunCommand {
             ActrCliError::command_error(format!("Failed to initialize observability: {}", e))
         })?;
         let trust = self.build_trust_provider(&config, &package_path).await?;
-        let hyper = self
+        let mut hyper = self
             .init_hyper(
                 &config,
                 &hyper_dir,
@@ -223,6 +231,12 @@ impl RunCommand {
                 egress.as_ref(),
             )
             .await?;
+        if let Some(enabled) = membership_controller_enabled {
+            hyper = hyper.with_membership_controller_enabled(enabled);
+        }
+        if let Some(secs) = reachability_disconnect_grace_secs {
+            hyper = hyper.with_reachability_disconnect_grace(Duration::from_secs(secs));
+        }
         let verified_oci = if oci {
             let settings = config.oci.as_ref().ok_or_else(|| {
                 ActrCliError::command_error("OCI requires [hyper.oci] host configuration")
@@ -379,24 +393,29 @@ impl RunCommand {
             .map_err(|e| ActrCliError::command_error(format!("Failed to start ActrNode: {}", e)))?;
         info!("✅ ActrNode started");
 
-        if let Some(path) = &self.managed_ready_file {
-            use std::io::Write;
-            let parent = path.parent().unwrap_or_else(|| Path::new("."));
-            let mut staged = tempfile::NamedTempFile::new_in(parent)?;
-            staged.write_all(actr_ref.actr_id().to_string_repr().as_bytes())?;
-            staged.as_file().sync_all()?;
-            staged.persist(path).map_err(|error| error.error)?;
-            #[cfg(unix)]
-            std::fs::File::open(parent)?.sync_all()?;
-        }
+        let managed_ready_watch = if let Some(path) = &self.managed_ready_file {
+            Some(spawn_managed_ready_file_sync(&actr_ref, path.clone())?)
+        } else {
+            None
+        };
 
         if let Some(runtime) = detached_runtime.as_ref() {
             self.write_runtime_record(runtime, &actr_ref).await?;
             info!("📝 Detached runtime state recorded");
         }
 
-        self.run_foreground(actr_ref, detached_runtime.as_ref())
-            .await?;
+        let run_result = self
+            .run_foreground(actr_ref, detached_runtime.as_ref())
+            .await;
+
+        if let Some(handle) = managed_ready_watch {
+            handle.abort();
+        }
+        if let Some(path) = &self.managed_ready_file {
+            remove_managed_ready_file(path);
+        }
+
+        run_result?;
 
         Ok(())
     }
@@ -1446,6 +1465,91 @@ async fn wait_for_detached_runtime_ready(
 
         tokio::time::sleep(poll_interval).await;
     }
+}
+
+fn write_managed_ready_file(path: &Path, actr_id: &str) -> Result<()> {
+    use std::io::Write;
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+    staged.write_all(actr_id.as_bytes())?;
+    staged.as_file().sync_all()?;
+    staged.persist(path).map_err(|error| error.error)?;
+    #[cfg(unix)]
+    std::fs::File::open(parent)?.sync_all()?;
+    Ok(())
+}
+
+fn remove_managed_ready_file(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(
+                path = %path.display(),
+                %error,
+                "Failed to remove managed readiness file"
+            );
+        }
+    }
+}
+
+fn spawn_managed_ready_file_sync(
+    actr_ref: &actr_hyper::ActrRef,
+    path: PathBuf,
+) -> Result<tokio::task::JoinHandle<()>> {
+    let health_rx = actr_ref.subscribe_reachability_health();
+    let actr_for_id = actr_ref.clone();
+    spawn_managed_ready_file_sync_from_stream(
+        health_rx,
+        move || actr_for_id.actr_id().to_string_repr(),
+        path,
+    )
+}
+
+fn spawn_managed_ready_file_sync_from_stream(
+    mut health_rx: tokio::sync::watch::Receiver<actr_hyper::ReachabilityHealth>,
+    actr_id: impl Fn() -> String + Send + 'static,
+    path: PathBuf,
+) -> Result<tokio::task::JoinHandle<()>> {
+    match *health_rx.borrow_and_update() {
+        actr_hyper::ReachabilityHealth::Healthy => {
+            write_managed_ready_file(&path, &actr_id())?;
+        }
+        actr_hyper::ReachabilityHealth::Unhealthy(reason) => {
+            remove_managed_ready_file(&path);
+            tracing::warn!(
+                reason = reason.as_str(),
+                "Managed service is not yet reachable; deferring readiness file"
+            );
+        }
+    }
+
+    Ok(tokio::spawn(async move {
+        while health_rx.changed().await.is_ok() {
+            match *health_rx.borrow_and_update() {
+                actr_hyper::ReachabilityHealth::Healthy => {
+                    if let Err(error) = write_managed_ready_file(&path, &actr_id()) {
+                        tracing::error!(
+                            path = %path.display(),
+                            %error,
+                            "Failed to restore managed readiness file after reachability recovery"
+                        );
+                    } else {
+                        tracing::info!(
+                            "Managed service reachability restored; readiness file republished"
+                        );
+                    }
+                }
+                actr_hyper::ReachabilityHealth::Unhealthy(reason) => {
+                    remove_managed_ready_file(&path);
+                    tracing::warn!(
+                        reason = reason.as_str(),
+                        "Managed service lost reachability; readiness file withdrawn"
+                    );
+                }
+            }
+        }
+    }))
 }
 
 fn short_wid(wid: &str) -> &str {

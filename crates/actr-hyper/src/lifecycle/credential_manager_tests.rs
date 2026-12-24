@@ -1575,3 +1575,154 @@ async fn reissue_attempt_body_survives_outer_recovery_rounds() {
         .expect("matching outer retry should be retained");
     assert_eq!(retry, request, "outer retry must reuse the exact body");
 }
+
+#[tokio::test(start_paused = true)]
+async fn post_expiry_proactive_scheduler_honors_retry_after_on_both_paths() {
+    for enable_membership in [false, true] {
+        let actr_id = actr(1);
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let expired_secs = now_secs - 5;
+        let future_secs = now_secs + 3600;
+
+        let mut initial = SessionSnapshot::empty_with_id(actr_id.clone(), 1);
+        initial.credential = credential_for_actr(&actr_id, 1, expired_secs as u64);
+        initial.credential_expires_at.seconds = expired_secs;
+        initial.renewal_token = Bytes::from(vec![1; 32]);
+        initial.renewal_token_expires_at.seconds = future_secs;
+        let session = SessionState::new(initial);
+        let mut changes = session.subscribe_credentials();
+
+        let mut server = mockito::Server::new_async().await;
+        let renew_hits = Arc::new(AtomicU32::new(0));
+        let hits_429 = renew_hits.clone();
+        let rate_limited = server
+            .mock("POST", "/renew")
+            .match_request(move |_| {
+                hits_429.fetch_add(1, AtomicOrdering::SeqCst);
+                true
+            })
+            .with_status(429)
+            .with_header("retry-after", "30")
+            .expect(1)
+            .create_async()
+            .await;
+
+        let manager = CredentialManager::new(
+            session.clone(),
+            RegistrationContext::linked_for_test(RegisterRequest {
+                actr_type: test_actr_type(),
+                realm: actr_id.realm.clone(),
+                ..Default::default()
+            }),
+            server.url(),
+            None,
+        );
+        let shutdown = CancellationToken::new();
+        let (membership, controller_task) = if enable_membership {
+            let (controller, handle) = super::super::membership::MembershipController::new(
+                manager.clone(),
+                manager.published_credential().await,
+                Arc::new(|_| {}),
+                shutdown.clone(),
+            );
+            (Some(handle), Some(tokio::spawn(controller.run())))
+        } else {
+            (None, None)
+        };
+
+        let task = tokio::spawn(proactive_renewal_task(
+            manager.clone(),
+            membership.clone(),
+            shutdown.clone(),
+        ));
+
+        // Yield once so `proactive_renewal_task` arms its initial 100ms
+        // post-expiry timer at virtual t=0, then advance past 100ms and give
+        // loopback TCP I/O real wall-clock time without auto-advancing Tokio's
+        // paused virtual clock into reqwest's request timeout.
+        for _ in 0..16 {
+            tokio::task::yield_now().await;
+        }
+        tokio::time::advance(Duration::from_millis(110)).await;
+        for _ in 0..1500 {
+            if manager.rate_limit_deadline().await.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            manager.rate_limit_deadline().await.is_some(),
+            "429 Retry-After should arm shared rate-limit deadline (enable_membership={enable_membership})"
+        );
+        rate_limited.assert_async().await;
+        rate_limited.remove_async().await;
+
+        let mut ok = register_ok(1, 9);
+        ok.credential = credential_for_actr(&actr_id, 9, (future_secs + 600) as u64);
+        ok.credential_expires_at.as_mut().unwrap().seconds = future_secs + 600;
+        ok.renewal_token = Some(Bytes::from(vec![9; 32]));
+        ok.renewal_token_expires_at.as_mut().unwrap().seconds = future_secs + 1200;
+        let response = RenewCredentialResponse {
+            result: Some(renew_credential_response::Result::Success(ok)),
+        };
+        let hits_200 = renew_hits.clone();
+        let recovered = server
+            .mock("POST", "/renew")
+            .match_request(move |_| {
+                hits_200.fetch_add(1, AtomicOrdering::SeqCst);
+                true
+            })
+            .with_status(200)
+            .with_header("content-type", "application/x-protobuf")
+            .with_body(response.encode_to_vec())
+            .expect(1)
+            .create_async()
+            .await;
+
+        // Advance 29s (< 30s Retry-After): must NOT hit `/renew` early.
+        tokio::time::advance(Duration::from_secs(29)).await;
+        for _ in 0..32 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            renew_hits.load(AtomicOrdering::SeqCst),
+            1,
+            "post-expiry scheduler must not retry before 30s Retry-After elapses (enable_membership={enable_membership})"
+        );
+        assert_eq!(session.snapshot().await.credential.key_id, 1);
+
+        // Cross the 30s Retry-After boundary: renewal must now succeed.
+        tokio::time::advance(Duration::from_secs(2)).await;
+        for _ in 0..1500 {
+            if session.snapshot().await.credential.key_id == 9 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+            tokio::task::yield_now().await;
+        }
+        changes.changed().await.unwrap();
+        assert_eq!(renew_hits.load(AtomicOrdering::SeqCst), 2);
+        assert_eq!(session.snapshot().await.credential.key_id, 9);
+        if let Some(membership) = &membership {
+            let published = membership.credential_rx();
+            for _ in 0..50 {
+                if published.borrow().credential.key_id == 9 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(published.borrow().credential.key_id, 9);
+        }
+        recovered.assert_async().await;
+
+        shutdown.cancel();
+        task.await.unwrap();
+        if let Some(controller_task) = controller_task {
+            controller_task.await.unwrap();
+        }
+    }
+}

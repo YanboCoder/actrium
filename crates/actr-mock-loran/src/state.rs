@@ -3,7 +3,7 @@
 //! State is intentionally in-memory: the mock is rebuilt every test run and
 //! persistence would only add brittleness.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
@@ -24,6 +24,9 @@ pub struct RegisteredActr {
     pub service_spec: Option<ServiceSpec>,
     /// Normalized registration retained so renewal keeps the same Actr key.
     pub registration: RegisterRequest,
+    /// Fixed expiry of the deterministic `mock_renewal_token(serial)` so
+    /// soft renewals that retain the same token keep a consistent token expiry.
+    pub renewal_token_expires_at_secs: i64,
 }
 
 /// Realm entry (seeded via `POST /admin/realms` or lazily by the signaling
@@ -92,6 +95,15 @@ pub struct MockState {
     pub disconnection_count: Arc<AtomicU32>,
     pub received_messages: Mutex<Vec<SignalingEnvelope>>,
     pub relay_enrollment_unavailable: AtomicBool,
+    pub signaling_unavailable: AtomicBool,
+    pub issuer_unavailable: AtomicBool,
+    pub enforce_credential_expiry: AtomicBool,
+    pub access_credential_ttl_secs: AtomicU64,
+    pub heartbeat_interval_secs: AtomicU32,
+    pub renew_count: AtomicU32,
+    pub reissue_count: AtomicU32,
+    pub relay_identity_401_count: AtomicU32,
+    pub revoked_actrs: RwLock<HashSet<ActrId>>,
     actr_channel_certificate_ttl: AtomicU64,
 }
 
@@ -130,8 +142,27 @@ impl MockState {
             disconnection_count: Arc::new(AtomicU32::new(0)),
             received_messages: Mutex::new(Vec::new()),
             relay_enrollment_unavailable: AtomicBool::new(false),
+            signaling_unavailable: AtomicBool::new(false),
+            issuer_unavailable: AtomicBool::new(false),
+            enforce_credential_expiry: AtomicBool::new(false),
+            access_credential_ttl_secs: AtomicU64::new(86_400),
+            heartbeat_interval_secs: AtomicU32::new(30),
+            renew_count: AtomicU32::new(0),
+            reissue_count: AtomicU32::new(0),
+            relay_identity_401_count: AtomicU32::new(0),
+            revoked_actrs: RwLock::new(HashSet::new()),
             actr_channel_certificate_ttl: AtomicU64::new(actr_relay_security::CERTIFICATE_TTL),
         }
+    }
+
+    pub fn access_credential_ttl_secs(&self) -> u64 {
+        self.access_credential_ttl_secs
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn heartbeat_interval_secs(&self) -> u32 {
+        self.heartbeat_interval_secs
+            .load(std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn actr_channel_certificate_ttl(&self) -> u64 {

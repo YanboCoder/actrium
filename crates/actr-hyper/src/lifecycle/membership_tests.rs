@@ -436,3 +436,192 @@ async fn proactive_rate_limit_does_not_hold_controller_or_block_realm_denied() {
     shutdown.cancel();
     task.await.unwrap();
 }
+
+#[tokio::test]
+async fn concurrent_same_revision_reports_coalesce_during_transient_issuer_outage() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let actr_id = actr(1);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let hit_count = Arc::new(AtomicU64::new(0));
+    let hit_count_server = hit_count.clone();
+    let server_task = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        hit_count_server.fetch_add(1, Ordering::SeqCst);
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf).await;
+        // Hold the single-flight HTTP request briefly so all concurrent
+        // reporters enqueue before the 503 response arrives.
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        stream
+            .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+    });
+
+    let shutdown = CancellationToken::new();
+    let (controller, handle) = controller(
+        &actr_id,
+        session(&actr_id, 1, true),
+        format!("http://{addr}"),
+        Arc::new(|_| {}),
+        shutdown.clone(),
+    );
+    let task = spawn_membership_controller(controller);
+
+    let tasks: Vec<_> = (0..6)
+        .map(|_| {
+            let handle = handle.clone();
+            tokio::spawn(async move { handle.resolve(AuthVerdict::Rejected, 1).await })
+        })
+        .collect();
+
+    for t in tasks {
+        assert_eq!(t.await.unwrap(), MembershipResolution::Deferred);
+    }
+    assert_eq!(
+        hit_count.load(Ordering::SeqCst),
+        1,
+        "concurrent heartbeat/relay/signaling rejections during an Issuer outage must coalesce into one HTTP request"
+    );
+
+    server_task.await.unwrap();
+    shutdown.cancel();
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn rejected_rate_limit_preserves_retry_after_duration() {
+    let actr_id = actr(1);
+    let mut server = mockito::Server::new_async().await;
+    let renew = server
+        .mock("POST", "/renew")
+        .with_status(429)
+        .with_header("retry-after", "30")
+        .expect(1)
+        .create_async()
+        .await;
+
+    let shutdown = CancellationToken::new();
+    let (controller, handle) = controller(
+        &actr_id,
+        session(&actr_id, 1, true),
+        server.url(),
+        Arc::new(|_| {}),
+        shutdown.clone(),
+    );
+    let task = spawn_membership_controller(controller);
+
+    let outcome = handle.resolve(AuthVerdict::Rejected, 1).await;
+    assert_eq!(
+        outcome,
+        MembershipResolution::DeferredAfter(Duration::from_secs(30)),
+        "on-demand Rejected path must preserve Issuer Retry-After"
+    );
+    renew.assert_async().await;
+
+    shutdown.cancel();
+    task.await.unwrap();
+}
+
+#[tokio::test]
+async fn coalescing_does_not_swallow_rejection_of_freshly_published_revision() {
+    let actr_id = actr(1);
+    let mut server = mockito::Server::new_async().await;
+    let response_rev2 = RegisterResponse {
+        result: Some(register_response::Result::Success(register_ok(&actr_id, 9))),
+    };
+    let first_reissue = server
+        .mock("POST", "/reissue")
+        .with_status(200)
+        .with_header("content-type", "application/x-protobuf")
+        .with_body(response_rev2.encode_to_vec())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let handle_slot = Arc::new(std::sync::Mutex::new(None::<MembershipHandle>));
+    let follow_up_rx = Arc::new(std::sync::Mutex::new(
+        None::<tokio::sync::oneshot::Receiver<MembershipResolution>>,
+    ));
+    let handle_for_wake = handle_slot.clone();
+    let follow_up_for_wake = follow_up_rx.clone();
+    let wake: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |revision| {
+        // Deterministically enqueue a rejection for the newly published
+        // revision 2 before `MembershipController::run` drains `report_rx`.
+        if revision == 2
+            && let Some(handle) = handle_for_wake.lock().unwrap().as_ref()
+        {
+            let (report, rx) = MembershipReport::tracked(AuthVerdict::Rejected, 2);
+            handle.report_tx.try_send(report).unwrap();
+            *follow_up_for_wake.lock().unwrap() = Some(rx);
+        }
+    });
+
+    let shutdown = CancellationToken::new();
+    let (controller, handle) = controller(
+        &actr_id,
+        session(&actr_id, 1, false),
+        server.url(),
+        wake,
+        shutdown.clone(),
+    );
+    *handle_slot.lock().unwrap() = Some(handle.clone());
+
+    // After the first `/reissue` commits `register_ok(&actr_id, 9)` (which
+    // installs a usable renewal token), the second recovery round (`2 -> 3`)
+    // soft-renews via `POST /renew`.
+    let mut renewed_ok = register_ok(&actr_id, 10);
+    renewed_ok.credential = credential_for_actr(&actr_id, 10, 4_000_000_100);
+    renewed_ok.credential_expires_at = Some(prost_types::Timestamp {
+        seconds: 4_000_000_100,
+        nanos: 0,
+    });
+    renewed_ok.renewal_token = Some(Bytes::from(vec![10; 32]));
+    renewed_ok.renewal_token_expires_at = Some(prost_types::Timestamp {
+        seconds: 5_000_000_100,
+        nanos: 0,
+    });
+    let response_rev3 = RenewCredentialResponse {
+        result: Some(renew_credential_response::Result::Success(renewed_ok)),
+    };
+    let second_renew = server
+        .mock("POST", "/renew")
+        .with_status(200)
+        .with_header("content-type", "application/x-protobuf")
+        .with_body(response_rev3.encode_to_vec())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let task = spawn_membership_controller(controller);
+
+    assert_eq!(
+        handle.resolve(AuthVerdict::Rejected, 1).await,
+        MembershipResolution::Published
+    );
+    let rx = follow_up_rx
+        .lock()
+        .unwrap()
+        .take()
+        .expect("wake callback should have queued rejection for revision 2");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), rx)
+            .await
+            .expect("revision 2 rejection must be processed")
+            .unwrap(),
+        MembershipResolution::Published
+    );
+    assert_eq!(
+        handle.current_revision(),
+        3,
+        "rejection targeting freshly published revision 2 must trigger a second re-acquire to revision 3"
+    );
+
+    first_reissue.assert_async().await;
+    second_renew.assert_async().await;
+    shutdown.cancel();
+    task.await.unwrap();
+}

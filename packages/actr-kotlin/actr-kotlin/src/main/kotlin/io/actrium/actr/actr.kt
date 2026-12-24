@@ -1141,11 +1141,15 @@ external fun uniffi_actr_checksum_method_actrrefwrapper_actr_id(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_attach_actrium(
 ): Short
+external fun uniffi_actr_checksum_method_actrrefwrapper_bind_tab_topology(
+): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_call(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_call_peer(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_discover(
+): Short
+external fun uniffi_actr_checksum_method_actrrefwrapper_discover_profile_binding(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_discover_profile_candidates(
 ): Short
@@ -1156,6 +1160,8 @@ external fun uniffi_actr_checksum_method_actrrefwrapper_discover_service_candida
 external fun uniffi_actr_checksum_method_actrrefwrapper_get_actr_assurance_detail(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_get_application_assurance(
+): Short
+external fun uniffi_actr_checksum_method_actrrefwrapper_get_profile_assurance_detail(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_get_rtc_peer_status(
 ): Short
@@ -1186,6 +1192,10 @@ external fun uniffi_actr_checksum_method_actrrefwrapper_unregister_service_strea
 external fun uniffi_actr_checksum_method_actrrefwrapper_unregister_stream(
 ): Short
 external fun uniffi_actr_checksum_method_actrrefwrapper_wait_for_shutdown(
+): Short
+external fun uniffi_actr_checksum_method_actrtabtopology_active_edges(
+): Short
+external fun uniffi_actr_checksum_method_actrtabtopology_set_active_topology(
 ): Short
 external fun uniffi_actr_checksum_method_networkeventhandlewrapper_cleanup_connections(
 ): Short
@@ -1224,6 +1234,8 @@ external fun uniffi_actr_checksum_constructor_actrnode_new_from_package_file(
 external fun uniffi_actr_checksum_constructor_actrnode_new_from_package_file_with_membership(
 ): Short
 external fun uniffi_actr_checksum_constructor_actrnode_new_from_package_file_with_observers(
+): Short
+external fun uniffi_actr_checksum_constructor_actrtabtopology_new(
 ): Short
 external fun uniffi_actr_checksum_constructor_actriumservicepolicies_allow_all(
 ): Short
@@ -1458,11 +1470,15 @@ external fun uniffi_actr_fn_method_actrrefwrapper_actr_id(`ptr`: Long,uniffi_out
 ): RustBuffer.ByValue
 external fun uniffi_actr_fn_method_actrrefwrapper_attach_actrium(`ptr`: Long,`service`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,
 ): Long
+external fun uniffi_actr_fn_method_actrrefwrapper_bind_tab_topology(`ptr`: Long,`topology`: Long,uniffi_out_err: UniffiRustCallStatus,
+): Unit
 external fun uniffi_actr_fn_method_actrrefwrapper_call(`ptr`: Long,`routeKey`: RustBuffer.ByValue,`payloadType`: RustBuffer.ByValue,`requestPayload`: RustBuffer.ByValue,`timeoutMs`: Long,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_call_peer(`ptr`: Long,`target`: RustBuffer.ByValue,`routeKey`: RustBuffer.ByValue,`requestPayload`: RustBuffer.ByValue,`timeoutMs`: Long,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_discover(`ptr`: Long,`targetType`: RustBuffer.ByValue,`count`: Int,
+): Long
+external fun uniffi_actr_fn_method_actrrefwrapper_discover_profile_binding(`ptr`: Long,`service`: RustBuffer.ByValue,`targetType`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_discover_profile_candidates(`ptr`: Long,`targetType`: RustBuffer.ByValue,`count`: Int,
 ): Long
@@ -1473,6 +1489,8 @@ external fun uniffi_actr_fn_method_actrrefwrapper_discover_service_candidates(`p
 external fun uniffi_actr_fn_method_actrrefwrapper_get_actr_assurance_detail(`ptr`: Long,`frontId`: RustBuffer.ByValue,`actrId`: RustBuffer.ByValue,`expectedStateDigest`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_get_application_assurance(`ptr`: Long,`frontId`: RustBuffer.ByValue,`serviceId`: RustBuffer.ByValue,`dependencyIds`: RustBuffer.ByValue,
+): Long
+external fun uniffi_actr_fn_method_actrrefwrapper_get_profile_assurance_detail(`ptr`: Long,`frontId`: RustBuffer.ByValue,`serviceId`: RustBuffer.ByValue,`actrId`: RustBuffer.ByValue,`expectedStateDigest`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_get_rtc_peer_status(`ptr`: Long,`peer`: RustBuffer.ByValue,
 ): Long
@@ -1504,6 +1522,16 @@ external fun uniffi_actr_fn_method_actrrefwrapper_unregister_stream(`ptr`: Long,
 ): Long
 external fun uniffi_actr_fn_method_actrrefwrapper_wait_for_shutdown(`ptr`: Long,
 ): Long
+external fun uniffi_actr_fn_clone_actrtabtopology(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+): Long
+external fun uniffi_actr_fn_free_actrtabtopology(`handle`: Long,uniffi_out_err: UniffiRustCallStatus,
+): Unit
+external fun uniffi_actr_fn_constructor_actrtabtopology_new(`packagesJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Long
+external fun uniffi_actr_fn_method_actrtabtopology_active_edges(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
+external fun uniffi_actr_fn_method_actrtabtopology_set_active_topology(`ptr`: Long,`edgesJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): Unit
 external fun uniffi_actr_fn_clone_networkeventhandlewrapper(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_actr_fn_free_networkeventhandlewrapper(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1919,6 +1947,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_attach_actrium() != 10500.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_actr_checksum_method_actrrefwrapper_bind_tab_topology() != 44917.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_call() != 24018.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1926,6 +1957,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_discover() != 20387.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_actr_checksum_method_actrrefwrapper_discover_profile_binding() != 35650.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_discover_profile_candidates() != 53648.toShort()) {
@@ -1941,6 +1975,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_get_application_assurance() != 26783.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_actr_checksum_method_actrrefwrapper_get_profile_assurance_detail() != 17645.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_get_rtc_peer_status() != 25495.toShort()) {
@@ -1986,6 +2023,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_actrrefwrapper_wait_for_shutdown() != 12482.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_actr_checksum_method_actrtabtopology_active_edges() != 63928.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_actr_checksum_method_actrtabtopology_set_active_topology() != 4391.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_method_networkeventhandlewrapper_cleanup_connections() != 10838.toShort()) {
@@ -2043,6 +2086,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_constructor_actrnode_new_from_package_file_with_observers() != 44671.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_actr_checksum_constructor_actrtabtopology_new() != 18078.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_actr_checksum_constructor_actriumservicepolicies_allow_all() != 48957.toShort()) {
@@ -4376,6 +4422,8 @@ public interface ActrRefWrapperInterface {
      */
     suspend fun `attachActrium`(`service`: ActrId, `params`: ActriumAttachParams): ActrPeerSessionWrapper
     
+    fun `bindTabTopology`(`topology`: ActrTabTopology)
+
     /**
      * Call the local guest workload via RPC.
      */
@@ -4391,6 +4439,11 @@ public interface ActrRefWrapperInterface {
      */
     suspend fun `discover`(`targetType`: ActrType, `count`: kotlin.UInt): List<ActrId>
     
+    /**
+     * Read the managed binding, never falling back to type-wide route enumeration.
+     */
+    suspend fun `discoverProfileBinding`(`service`: ActrId, `targetType`: ActrType): List<ActrId>
+
     /**
      * Read ACL-filtered candidates for an App Profile type from the host view.
      */
@@ -4417,6 +4470,8 @@ public interface ActrRefWrapperInterface {
      */
     suspend fun `getApplicationAssurance`(`frontId`: kotlin.String, `serviceId`: kotlin.String?, `dependencyIds`: List<kotlin.String>): VerifierResponse
     
+    suspend fun `getProfileAssuranceDetail`(`frontId`: kotlin.String, `serviceId`: kotlin.String, `actrId`: kotlin.String, `expectedStateDigest`: kotlin.String): VerifierResponse
+
     /**
      * Query one peer's current WebRTC state. Returns `None`
      * when the peer has no controller or RTC has not been initialized.
@@ -4644,6 +4699,19 @@ open class ActrRefWrapper: Disposable, AutoCloseable, ActrRefWrapperInterface
     }
 
     
+    @Throws(ActrException::class)override fun `bindTabTopology`(`topology`: ActrTabTopology)
+        =
+    callWithHandle {
+    uniffiRustCallWithError(ActrException) { _status ->
+    UniffiLib.uniffi_actr_fn_method_actrrefwrapper_bind_tab_topology(
+        it,
+        FfiConverterTypeActrTabTopology.lower(`topology`),_status)
+}
+    }
+
+
+
+
     /**
      * Call the local guest workload via RPC.
      */
@@ -4716,6 +4784,30 @@ open class ActrRefWrapper: Disposable, AutoCloseable, ActrRefWrapperInterface
     }
 
     
+    /**
+     * Read the managed binding, never falling back to type-wide route enumeration.
+     */
+    @Throws(ActrException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `discoverProfileBinding`(`service`: ActrId, `targetType`: ActrType) : List<ActrId> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_actr_fn_method_actrrefwrapper_discover_profile_binding(
+                uniffiHandle,
+                FfiConverterTypeActrId.lower(`service`),FfiConverterTypeActrType.lower(`targetType`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_actr_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_actr_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_actr_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeActrId.lift(it) },
+        // Error FFI converter
+        ActrException.ErrorHandler,
+    )
+    }
+
+
     /**
      * Read ACL-filtered candidates for an App Profile type from the host view.
      */
@@ -4835,6 +4927,26 @@ open class ActrRefWrapper: Disposable, AutoCloseable, ActrRefWrapperInterface
     }
 
     
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `getProfileAssuranceDetail`(`frontId`: kotlin.String, `serviceId`: kotlin.String, `actrId`: kotlin.String, `expectedStateDigest`: kotlin.String) : VerifierResponse {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_actr_fn_method_actrrefwrapper_get_profile_assurance_detail(
+                uniffiHandle,
+                FfiConverterString.lower(`frontId`),FfiConverterString.lower(`serviceId`),FfiConverterString.lower(`actrId`),FfiConverterString.lower(`expectedStateDigest`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_actr_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_actr_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_actr_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeVerifierResponse.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
+    }
+
+
     /**
      * Query one peer's current WebRTC state. Returns `None`
      * when the peer has no controller or RTC has not been initialized.
@@ -5216,6 +5328,285 @@ public object FfiConverterTypeActrRefWrapper: FfiConverter<ActrRefWrapper, Long>
     override fun allocationSize(value: ActrRefWrapper) = 8UL
 
     override fun write(value: ActrRefWrapper, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * One Host-owned selection shared only by the runtime and Discovery for this tab.
+ */
+public interface ActrTabTopologyInterface {
+
+    fun `activeEdges`(): kotlin.String
+
+    fun `setActiveTopology`(`edgesJson`: kotlin.String)
+
+    companion object
+}
+
+/**
+ * One Host-owned selection shared only by the runtime and Discovery for this tab.
+ */
+open class ActrTabTopology: Disposable, AutoCloseable, ActrTabTopologyInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`packagesJson`: kotlin.String) :
+        this(UniffiWithHandle,
+    uniffiRustCallWithError(ActrException) { _status ->
+    UniffiLib.uniffi_actr_fn_constructor_actrtabtopology_new(
+
+        FfiConverterString.lower(`packagesJson`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_actr_fn_free_actrtabtopology(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_actr_fn_clone_actrtabtopology(handle, status)
+        }
+    }
+
+    override fun `activeEdges`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_actr_fn_method_actrtabtopology_active_edges(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
+
+
+    @Throws(ActrException::class)override fun `setActiveTopology`(`edgesJson`: kotlin.String)
+        =
+    callWithHandle {
+    uniffiRustCallWithError(ActrException) { _status ->
+    UniffiLib.uniffi_actr_fn_method_actrtabtopology_set_active_topology(
+        it,
+        FfiConverterString.lower(`edgesJson`),_status)
+}
+    }
+
+
+
+
+
+
+
+
+
+
+    /**
+     * @suppress
+     */
+    companion object
+
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeActrTabTopology: FfiConverter<ActrTabTopology, Long> {
+    override fun lower(value: ActrTabTopology): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): ActrTabTopology {
+        return ActrTabTopology(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): ActrTabTopology {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ActrTabTopology) = 8UL
+
+    override fun write(value: ActrTabTopology, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }

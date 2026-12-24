@@ -676,6 +676,7 @@ pub(crate) struct RelayClient {
     actr_storage_root: Option<std::path::PathBuf>,
     actr_key_namespace: Option<String>,
     reissue: Option<crate::lifecycle::credential_manager::CredentialManager>,
+    membership: OnceLock<crate::lifecycle::membership::MembershipHandle>,
     enrollment: Mutex<()>,
     /// Credential digests already tried against the Actr-key-binding heal,
     /// so a persistent enrollment rejection cannot rotate credentials in a
@@ -723,6 +724,7 @@ impl RelayClient {
             actr_storage_root,
             actr_key_namespace,
             reissue,
+            membership: OnceLock::new(),
             enrollment: Mutex::new(()),
             heal_attempted: std::sync::Mutex::new(HashSet::new()),
             runtime_instance_id: runtime_instance_id().to_owned(),
@@ -752,6 +754,13 @@ impl RelayClient {
 
     pub(crate) fn set_transport(&self, transport: &Arc<PeerTransport>) {
         let _ = self.transport_manager.set(Arc::downgrade(transport));
+    }
+
+    pub(crate) fn install_membership(
+        &self,
+        handle: crate::lifecycle::membership::MembershipHandle,
+    ) {
+        let _ = self.membership.set(handle);
     }
 
     pub(crate) fn wire(self: &Arc<Self>, peer: ActrId) -> Arc<dyn WireHandle> {
@@ -881,9 +890,22 @@ impl RelayClient {
 
     async fn run(self: Arc<Self>) {
         let mut backoff_ms = 250u64;
+        let mut readiness = self.session.subscribe_readiness();
         loop {
             if self.shutdown.is_cancelled() {
                 break;
+            }
+            readiness.borrow_and_update();
+            if self.session.phase().await
+                == crate::lifecycle::session_state::SessionPhase::RealmUnavailable
+            {
+                self.status.send_replace(Status::Disabled);
+                self.clear().await;
+                tokio::select! {
+                    _ = self.shutdown.cancelled() => break,
+                    changed = readiness.changed() => if changed.is_err() { break; },
+                }
+                continue;
             }
             let started = tokio::time::Instant::now();
             let attempt = async {
@@ -897,6 +919,13 @@ impl RelayClient {
                 }
             };
             let result = tokio::select! { _ = self.shutdown.cancelled() => break, result = attempt => result };
+            if self.session.phase().await
+                == crate::lifecycle::session_state::SessionPhase::RealmUnavailable
+            {
+                self.status.send_replace(Status::Disabled);
+                self.clear().await;
+                continue;
+            }
             if matches!(*self.status.borrow(), Status::Disabled) {
                 self.clear().await;
                 let delay = Duration::from_millis(backoff_ms);
@@ -1835,6 +1864,13 @@ impl RelayClient {
         let _enrollment = self.enrollment.lock().await;
         let storage_root = self.actr_storage_root.as_ref().ok_or_else(closed)?;
         for attempt in 0..2u8 {
+            if self.session.phase().await
+                == crate::lifecycle::session_state::SessionPhase::RealmUnavailable
+            {
+                return Err(NetworkError::PermissionError(
+                    "Relay identity enrollment blocked: realm membership denied".into(),
+                ));
+            }
             // Bind the cache to the exact credential and generation. A hard rebind
             // may retain the endpoint and actr key, but must never reuse the Actr
             // certificate issued for the previous credential generation.
@@ -1928,6 +1964,16 @@ impl RelayClient {
             let issued: IssuedIdentity = match bounded_json_with_status(request.body(body)).await {
                 Ok(issued) => issued,
                 Err(status) => {
+                    // A 401 typically means the enrolled Actr credential expired
+                    // during an outage while the renewal token remains valid.
+                    // Route the rejection through the single-flight membership
+                    // authority (which also unparks signaling) and retry once.
+                    if status == Some(401)
+                        && attempt == 0
+                        && self.recover_rejected_credential(&snapshot).await
+                    {
+                        continue;
+                    }
                     // A first 403 may only mean the Actr key is not bound to the
                     // current credential, so reissue it and retry once. A failed
                     // heal must not replace the enrollment rejection with a
@@ -1989,6 +2035,50 @@ impl RelayClient {
             return Ok((identity, actr_identity));
         }
         Err(closed())
+    }
+
+    async fn recover_rejected_credential(
+        &self,
+        stale_snapshot: &crate::lifecycle::session_state::SessionSnapshot,
+    ) -> bool {
+        if self.session.phase().await
+            == crate::lifecycle::session_state::SessionPhase::RealmUnavailable
+        {
+            return false;
+        }
+        if self.session.snapshot().await.credential != stale_snapshot.credential {
+            return true;
+        }
+        if let Some(handle) = self.membership.get() {
+            let stale_revision = handle.current_revision();
+            tracing::warn!(
+                stale_revision,
+                "Relay identity enrollment returned 401; requesting on-demand credential recovery"
+            );
+            match handle
+                .resolve(crate::transport::AuthVerdict::Rejected, stale_revision)
+                .await
+            {
+                crate::lifecycle::membership::MembershipResolution::Published
+                | crate::lifecycle::membership::MembershipResolution::Superseded => {
+                    self.session.snapshot().await.credential != stale_snapshot.credential
+                }
+                crate::lifecycle::membership::MembershipResolution::Deferred
+                | crate::lifecycle::membership::MembershipResolution::DeferredAfter(_)
+                | crate::lifecycle::membership::MembershipResolution::Denied
+                | crate::lifecycle::membership::MembershipResolution::Shutdown => false,
+            }
+        } else if let Some(reissue) = &self.reissue {
+            tracing::warn!(
+                "Relay identity enrollment returned 401; re-acquiring credential via CredentialManager"
+            );
+            matches!(
+                reissue.reacquire().await,
+                crate::lifecycle::credential_manager::ReacquireOutcome::Renewed(_)
+            ) || self.session.snapshot().await.credential != stale_snapshot.credential
+        } else {
+            false
+        }
     }
 
     /// Bind the local Actr identity key Issuer-side by reissuing the

@@ -1470,8 +1470,12 @@ pub(crate) struct Inner {
 
     /// Whether `start()` spawns the membership controller for on-demand
     /// credential recovery. Resolved from the private runtime configuration at
-    /// construction. The default `false` preserves the legacy lifecycle.
+    /// construction (enabled by default).
     pub(crate) membership_controller_enabled: bool,
+
+    /// Grace window before an ordinary signaling disconnect flips reachability
+    /// health to `Unhealthy`.
+    pub(crate) reachability_disconnect_grace: Duration,
 }
 
 /// Credential state for shared access between tasks
@@ -3706,6 +3710,7 @@ impl Inner {
             mailbox_backpressure_threshold,
             credential_expiry_warning,
             membership_controller_enabled,
+            reachability_disconnect_grace: Duration::from_secs(60),
         })
     }
 
@@ -4077,6 +4082,9 @@ impl Inner {
         let node_hook_callback: Option<crate::wire::webrtc::HookCallback>;
         let session_state: SessionState;
         let credential_manager: CredentialManager;
+        let reachability_health_rx: tokio::sync::watch::Receiver<
+            crate::lifecycle::ReachabilityHealth,
+        >;
         // Set when the membership controller is enabled; handed to the heartbeat
         // task so credential events report to the owner instead of triggering
         // the legacy fire-and-forget renewal directly.
@@ -4687,10 +4695,11 @@ impl Inner {
                     self.shutdown_token.clone(),
                 );
 
-                // Install the two typed channels on the signaling client.
+                // Install the two typed channels on the signaling and relay clients.
                 self.signaling_client
                     .install_membership(handle.clone())
                     .await;
+                relay_client.install_membership(handle.clone());
 
                 pending_membership_controller = Some(controller);
                 membership_handle = Some(handle);
@@ -4878,6 +4887,18 @@ impl Inner {
                     .network_event_internal
                     .take()
                     .expect("always-on recovery supervisor channel missing at start");
+                let signaling_park_rx = internal_channel.subscribe_signaling_park();
+                let (health_rx, health_handle) =
+                    crate::lifecycle::health::spawn_reachability_health_monitor(
+                        self.signaling_client.clone(),
+                        session_state.clone(),
+                        signaling_park_rx,
+                        self.reachability_disconnect_grace,
+                        self.shutdown_token.clone(),
+                    )
+                    .await;
+                reachability_health_rx = health_rx;
+                task_handles.push(health_handle);
                 let network_event_handle = tokio::spawn(async move {
                     crate::lifecycle::network_event::run_network_event_reconciler_with_channel_and_rtc_recovery(
                         event_rx,
@@ -6073,6 +6094,7 @@ impl Inner {
             bootstrap_ctx_builder,
             credential_state,
             session_state: Some(session_state),
+            reachability_health_rx,
             shutdown_token,
             #[cfg(feature = "wasm-engine")]
             wasm_recovery_failed,

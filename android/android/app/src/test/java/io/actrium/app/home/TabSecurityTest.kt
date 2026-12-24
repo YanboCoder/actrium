@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,7 +21,7 @@ class TabSecurityTest {
     }
 
     @Test
-    fun assuranceSealsOnlyTwoCurrentControlledEndpoints() {
+    fun assuranceSealsEveryCurrentControlledEndpoint() {
         assertEquals(TabSecurityState.Trusted, assurance("CONTROLLED", "CONTROLLED").stateAt(50))
         assertEquals(TabSecurityState.Fair, assurance("PRECHECK_CONTROLLED", "CONTROLLED").stateAt(50))
         // A proven endpoint past its expiry carries no verdict.
@@ -38,6 +39,77 @@ class TabSecurityTest {
             TabSecurityState.Unknown,
             assurance("CONTROLLED", "CONTROLLED", serviceExpiry = null).stateAt(50),
         )
+    }
+
+    @Test
+    fun assuranceFollowsActiveDependencies() {
+        assertEquals(
+            TabSecurityState.Trusted,
+            assurance("CONTROLLED", "CONTROLLED", dependencies = mapOf(DEPENDENCY to "CONTROLLED"))
+                .stateAt(50),
+        )
+        assertEquals(
+            TabSecurityState.Fair,
+            assurance("CONTROLLED", "CONTROLLED", dependencies = mapOf(DEPENDENCY to "PRECHECK_CONTROLLED"))
+                .stateAt(50),
+        )
+        // A current Uncontrolled dependency outranks an Unknown Front.
+        assertEquals(
+            TabSecurityState.Danger,
+            assurance("UNKNOWN", "CONTROLLED", dependencies = mapOf(DEPENDENCY to "UNCONTROLLED"))
+                .stateAt(50),
+        )
+        // Expired, missing or incomplete coverage cannot seal the badge.
+        assertEquals(
+            TabSecurityState.Unknown,
+            assurance(
+                "CONTROLLED",
+                "CONTROLLED",
+                dependencies = mapOf(DEPENDENCY to "CONTROLLED"),
+                dependencyExpiry = 40,
+            ).stateAt(50),
+        )
+        assertEquals(
+            TabSecurityState.Unknown,
+            assurance("CONTROLLED", "CONTROLLED", expectedDependencies = setOf(DEPENDENCY)).stateAt(50),
+        )
+        assertEquals(
+            TabSecurityState.Unknown,
+            assurance(
+                "CONTROLLED",
+                "CONTROLLED",
+                dependencies = mapOf(DEPENDENCY to "CONTROLLED"),
+                complete = false,
+            ).stateAt(50),
+        )
+    }
+
+    @Test
+    fun `nextExpiry reports the earliest live endpoint`() {
+        val assurance = assurance(
+            "CONTROLLED",
+            "CONTROLLED",
+            dependencies = mapOf(DEPENDENCY to "CONTROLLED"),
+            dependencyExpiry = 200,
+        )
+
+        assertEquals(100L, assurance.nextExpiry(0))
+        assertEquals(200L, assurance.nextExpiry(100))
+        assertNull(assurance.nextExpiry(200))
+    }
+
+    @Test
+    fun reachableTypesFollowEdgesFromTheFront() {
+        val edges = listOf(
+            "front" to "service",
+            "service" to "search",
+            "search" to "service",
+            "idle" to "other",
+        )
+
+        assertEquals(setOf("front", "service", "search"), RealmAssurance.reachable("front@1.0.0", edges))
+        assertFalse("search" in RealmAssurance.reachable("front@1.0.0", edges.take(1)))
+        assertFalse("other" in RealmAssurance.reachable("front@1.0.0", edges))
     }
 
     @Test
@@ -95,12 +167,25 @@ class TabSecurityTest {
         serviceDigest: String = "b",
         serviceExpiry: Long? = 100,
         otherStatus: String? = null,
+        dependencies: Map<String, String> = emptyMap(),
+        dependencyExpiry: Long? = 100,
+        expectedDependencies: Set<String> = dependencies.keys,
+        complete: Boolean = true,
     ): RealmAssurance {
         val rows = JSONArray()
             .put(row(FRONT, front, frontDigest, frontExpiry))
             .put(row(SERVICE, service, serviceDigest, serviceExpiry))
         otherStatus?.let { rows.put(row("9.realm", it, "c", 100)) }
-        return RealmAssurance.parse(JSONObject().put("rows", rows).toString(), FRONT, SERVICE)
+        dependencies.forEach { (actrId, status) ->
+            rows.put(row(actrId, status, "c", dependencyExpiry))
+        }
+        return RealmAssurance.parse(
+            json = JSONObject().put("rows", rows).toString(),
+            front = FRONT,
+            service = SERVICE,
+            dependencies = expectedDependencies,
+            complete = complete,
+        )
     }
 
     private fun row(actrId: String, status: String, digest: String, expiry: Long?): JSONObject =
@@ -113,5 +198,6 @@ class TabSecurityTest {
     private companion object {
         const val FRONT = "1.realm"
         const val SERVICE = "2.realm"
+        const val DEPENDENCY = "3.realm"
     }
 }

@@ -53,26 +53,49 @@ pub async fn ws_upgrade_handler(
     headers: HeaderMap,
     State(state): State<Arc<MockState>>,
 ) -> impl IntoResponse {
+    if state.signaling_unavailable.load(Ordering::Acquire) {
+        return axum::http::StatusCode::BAD_GATEWAY.into_response();
+    }
     let actr_id_param = headers
         .get("x-actr-id")
         .and_then(|value| value.to_str().ok())
         .map(ToString::to_string)
         .or_else(|| browser_actr_id(&headers))
         .or(params.actr_id);
+    if let Some(actr_id_str) = actr_id_param.as_deref()
+        && let Some(actr_id) = parse_actr_id(actr_id_str)
+        && state.revoked_actrs.read().await.contains(&actr_id)
+    {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    if state.enforce_credential_expiry.load(Ordering::Acquire) {
+        let now = chrono::Utc::now().timestamp() as u64;
+        let valid = params
+            .claims
+            .as_deref()
+            .and_then(decode_identity_claims)
+            .is_some_and(|claims| claims.expires_at > now);
+        if !valid {
+            return axum::http::StatusCode::UNAUTHORIZED.into_response();
+        }
+    }
     let claimed_type = params.claims.as_deref().and_then(claims_actr_type);
     ws.protocols(["actr.v1"])
         .on_upgrade(move |socket| handle_connection(socket, state, actr_id_param, claimed_type))
+        .into_response()
+}
+
+fn decode_identity_claims(claims_b64: &str) -> Option<actr_protocol::IdentityClaims> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(claims_b64)
+        .ok()?;
+    actr_protocol::IdentityClaims::decode(bytes.as_slice()).ok()
 }
 
 /// Actr type carried in the credential claims. The mock does not verify the
 /// signature; it only needs the type for directly connected actrs.
 fn claims_actr_type(claims_b64: &str) -> Option<actr_protocol::ActrType> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(claims_b64)
-        .ok()?;
-    actr_protocol::IdentityClaims::decode(bytes.as_slice())
-        .ok()
-        .map(|claims| claims.actr_type)
+    decode_identity_claims(claims_b64).map(|claims| claims.actr_type)
 }
 
 fn browser_actr_id(headers: &HeaderMap) -> Option<String> {
@@ -150,6 +173,7 @@ async fn handle_connection(
                     ws_address: None,
                     service_spec: None,
                     registration,
+                    renewal_token_expires_at_secs: chrono::Utc::now().timestamp() + 86_400,
                 });
             }
             drop(registry);
@@ -286,6 +310,10 @@ async fn handle_peer_to_server(
                     ws_address: req.ws_address.clone(),
                     service_spec: req.service_spec.clone(),
                     registration: req.clone(),
+                    renewal_token_expires_at_secs: register_ok
+                        .renewal_token_expires_at
+                        .as_ref()
+                        .map_or(0, |ts| ts.seconds),
                 };
                 state.registry.write().await.push(entry);
                 bind_client_to_actr(state, sender_id, register_ok.actr_id.clone()).await;
@@ -348,13 +376,24 @@ pub async fn build_register_ok(
     req: &RegisterRequest,
     state: &Arc<MockState>,
 ) -> register_response::RegisterOk {
-    let req = &ensure_actr_key_proof(req.clone());
     let serial = state.next_serial.fetch_add(1, Ordering::SeqCst);
-
     let actr_id = ActrId {
         realm: req.realm.clone(),
         serial_number: serial,
     };
+    build_register_ok_for_actr(actr_id, req, state).await
+}
+
+pub async fn build_register_ok_for_actr(
+    actr_id: ActrId,
+    req: &RegisterRequest,
+    state: &Arc<MockState>,
+) -> register_response::RegisterOk {
+    let req = &ensure_actr_key_proof(req.clone());
+    let serial = actr_id.serial_number;
+    let ttl_secs = state.access_credential_ttl_secs();
+    let now_secs = chrono::Utc::now().timestamp().max(0) as u64;
+    let expires_at = now_secs.saturating_add(ttl_secs);
 
     let claims = actr_protocol::IdentityClaims {
         realm: req.realm.clone(),
@@ -365,7 +404,7 @@ pub async fn build_register_ok(
         // Use the full ActrId string representation so WebSocketGate's
         // credential verifier can match it against the X-Actr-Source-ID header.
         actr_id: actr_id.to_string_repr(),
-        expires_at: chrono::Utc::now().timestamp() as u64 + 86400,
+        expires_at,
         actr_type: req.actr_type.clone(),
         member: "member-1".to_string(),
         client_key: "0000000000000000".to_string(),
@@ -388,9 +427,9 @@ pub async fn build_register_ok(
         realm: req.realm.clone(),
         provider: "provider.example".to_string(),
         audience: "actr.turn".to_string(),
-        username: format!("{}:{}", chrono::Utc::now().timestamp() + 86400, serial),
+        username: format!("{expires_at}:{serial}"),
         password: format!("mock-turn-{serial:016x}"),
-        expires_at: chrono::Utc::now().timestamp() as u64 + 86400,
+        expires_at,
     };
 
     register_response::RegisterOk {
@@ -398,15 +437,15 @@ pub async fn build_register_ok(
         credential,
         turn_credential,
         credential_expires_at: Some(prost_types::Timestamp {
-            seconds: chrono::Utc::now().timestamp() + 86400,
+            seconds: expires_at as i64,
             nanos: 0,
         }),
-        signaling_heartbeat_interval_secs: 30,
+        signaling_heartbeat_interval_secs: state.heartbeat_interval_secs(),
         signing_pubkey: verifying_key.to_bytes().to_vec().into(),
         signing_key_id: state.issuer_signing_key_id(),
         renewal_token: Some(mock_renewal_token(serial).into()),
         renewal_token_expires_at: Some(prost_types::Timestamp {
-            seconds: chrono::Utc::now().timestamp() + 86400,
+            seconds: (now_secs + 86_400) as i64,
             nanos: 0,
         }),
     }
@@ -1159,6 +1198,7 @@ mod tests {
             ws_address: Some(format!("ws://example.invalid/{serial}")),
             service_spec: None,
             registration,
+            renewal_token_expires_at_secs: chrono::Utc::now().timestamp() + 86_400,
         }
     }
 

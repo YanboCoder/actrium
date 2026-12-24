@@ -438,6 +438,11 @@ pub(crate) struct HyperSection {
     /// add a required field to the public `HyperConfig` struct.
     #[serde(default)]
     pub membership_controller_enabled: Option<bool>,
+
+    /// Grace window in seconds before an ordinary signaling disconnect flips
+    /// reachability health to `Unhealthy`.
+    #[serde(default)]
+    pub reachability_disconnect_grace_secs: Option<u64>,
 }
 
 /// Trust anchor config for `[hyper.trust]`. Superset of
@@ -566,8 +571,7 @@ pub(crate) async fn node_from_config_file_with_package(
         ));
     }
 
-    let membership_controller_enabled =
-        hyper_section.membership_controller_enabled.unwrap_or(false);
+    let membership_controller_enabled = hyper_section.membership_controller_enabled.unwrap_or(true);
 
     // Resolve the data_dir: [hyper].data_dir > CLI user-config default.
     let data_dir = if let Some(dir) = hyper_section.data_dir.clone() {
@@ -665,9 +669,12 @@ pub(crate) async fn node_from_config_file_with_package(
     // to the caller — bindings and the CLI both want control over when
     // the tracing subscriber gets installed (they may want to layer in
     // their own filters first).
-    let hyper = crate::Hyper::new(hyper_config)
+    let mut hyper = crate::Hyper::new(hyper_config)
         .await?
         .with_membership_controller_enabled(membership_controller_enabled);
+    if let Some(secs) = hyper_section.reachability_disconnect_grace_secs {
+        hyper = hyper.with_reachability_disconnect_grace(std::time::Duration::from_secs(secs));
+    }
     let _ = &base_dir;
     Ok(crate::Node::from_hyper(hyper, runtime_config))
 }

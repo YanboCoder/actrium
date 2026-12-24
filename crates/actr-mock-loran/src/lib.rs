@@ -255,6 +255,69 @@ impl MockLoranServer {
             .store(true, Ordering::Relaxed);
     }
 
+    pub fn resume_relay_enrollment(&self) {
+        self.state
+            .relay_enrollment_unavailable
+            .store(false, Ordering::Relaxed);
+    }
+
+    pub fn set_access_credential_ttl_secs(&self, seconds: u64) {
+        self.state
+            .access_credential_ttl_secs
+            .store(seconds, Ordering::Relaxed);
+    }
+
+    pub fn set_heartbeat_interval_secs(&self, seconds: u32) {
+        self.state
+            .heartbeat_interval_secs
+            .store(seconds, Ordering::Relaxed);
+    }
+
+    pub fn set_enforce_credential_expiry(&self, enabled: bool) {
+        self.state
+            .enforce_credential_expiry
+            .store(enabled, Ordering::Release);
+    }
+
+    pub fn set_signaling_unavailable(&self, unavailable: bool) {
+        self.state
+            .signaling_unavailable
+            .store(unavailable, Ordering::Release);
+    }
+
+    pub fn set_issuer_unavailable(&self, unavailable: bool) {
+        self.state
+            .issuer_unavailable
+            .store(unavailable, Ordering::Release);
+    }
+
+    pub async fn disconnect_all_signaling_clients(&self) {
+        let mut clients = self.state.clients.write().await;
+        for (_, tx) in clients.drain() {
+            let _ = tx.send(axum::extract::ws::Message::Close(None));
+        }
+    }
+
+    pub async fn revoke_actr(&self, actr_id: &actr_protocol::ActrId) {
+        self.state
+            .revoked_actrs
+            .write()
+            .await
+            .insert(actr_id.clone());
+    }
+
+    pub fn renew_request_count(&self) -> u32 {
+        self.state.renew_count.load(Ordering::SeqCst)
+    }
+
+    pub fn reissue_request_count(&self) -> u32 {
+        self.state.reissue_count.load(Ordering::SeqCst)
+    }
+
+    pub fn relay_identity_401_count(&self) -> u32 {
+        self.state.relay_identity_401_count.load(Ordering::SeqCst)
+    }
+
     /// Deterministic Issuer signing key (`SigningKey::from_bytes(&[42u8; 32])`).
     ///
     /// Used by tests that need to pre-verify credentials issued by the mock.
@@ -470,6 +533,7 @@ fn build_router(state: Arc<MockState>) -> Router {
     let issuer_routes = Router::new()
         .route("/register", post(http::register_handler))
         .route("/renew", post(http::renew_handler))
+        .route("/reissue", post(http::reissue_handler))
         .route("/relay-identity", post(http::relay_identity_handler))
         .route("/relay-key/{realm}/{key_id}", get(http::relay_key_handler))
         .route(
@@ -488,6 +552,7 @@ fn build_router(state: Arc<MockState>) -> Router {
         // their Issuer endpoint base).
         .route("/register", post(http::register_handler))
         .route("/renew", post(http::renew_handler))
+        .route("/reissue", post(http::reissue_handler))
         .route("/relay-identity", post(http::relay_identity_handler))
         .route("/relay-key/{realm}/{key_id}", get(http::relay_key_handler))
         .route(

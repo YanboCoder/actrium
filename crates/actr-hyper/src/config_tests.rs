@@ -252,22 +252,37 @@ fn expand_tilde_path_leaves_other_paths_alone() {
 #[tokio::test]
 async fn node_from_config_file_wires_membership_controller_flag() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("actr.toml");
+    let default_path = dir.path().join("default-actr.toml");
     let data_dir = dir.path().display().to_string().replace('\\', "/");
     std::fs::write(
-        &path,
+        &default_path,
         format!(
             "{BASE_CONFIG_TOML}[hyper]\ndata_dir = \"{data_dir}\"\n\
-             membership_controller_enabled = true\n\
              [hyper.trust]\nkind = \"dev_only\"\n"
         ),
     )
     .unwrap();
 
-    let node = node_from_config_file(&path)
+    let default_node = node_from_config_file(&default_path)
         .await
-        .expect("membership flag should deserialize through the normal config path");
-    assert!(node.hyper.membership_controller_enabled);
+        .expect("default config should enable membership controller");
+    assert!(default_node.hyper.membership_controller_enabled);
+
+    let disabled_path = dir.path().join("disabled-actr.toml");
+    std::fs::write(
+        &disabled_path,
+        format!(
+            "{BASE_CONFIG_TOML}[hyper]\ndata_dir = \"{data_dir}\"\n\
+             membership_controller_enabled = false\n\
+             [hyper.trust]\nkind = \"dev_only\"\n"
+        ),
+    )
+    .unwrap();
+
+    let disabled_node = node_from_config_file(&disabled_path)
+        .await
+        .expect("membership flag opt-out should deserialize through the normal config path");
+    assert!(!disabled_node.hyper.membership_controller_enabled);
 }
 
 #[tokio::test]

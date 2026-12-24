@@ -90,7 +90,7 @@
     "jest": "^29.6.3",
     "patch-package": "^8.0.0",
     "prettier": "2.8.8",
-    "react-native-svg": "15.15.3",
+    "react-native-svg": "npm:@goaskaway/react-native-svg@15.15.5-goaskaway.3",
     "react-test-renderer": "19.0.0",
     "typescript": "^5.0.4"
   },

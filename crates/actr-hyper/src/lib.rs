@@ -274,7 +274,10 @@ pub use observability::{ObservabilityGuard, init_observability};
 pub use actr_ref::ActrRef;
 // Runtime core structures
 #[cfg(not(target_arch = "wasm32"))]
-pub use lifecycle::{CredentialState, NetworkEventHandle};
+pub use lifecycle::{
+    CredentialState, DEFAULT_REACHABILITY_DISCONNECT_GRACE, NetworkEventHandle, ReachabilityHealth,
+    ReachabilityUnhealthyReason,
+};
 
 // Layer 1: Transport layer
 #[cfg(all(not(target_arch = "wasm32"), feature = "test-utils"))]
@@ -489,6 +492,9 @@ struct HyperInner {
     /// Private runtime gate for on-demand membership recovery. Keeping it out
     /// of public `HyperConfig` preserves existing external struct literals.
     membership_controller_enabled: bool,
+    /// Grace window before an ordinary signaling disconnect flips reachability
+    /// health to `Unhealthy`.
+    reachability_disconnect_grace: std::time::Duration,
     oci_runtime: Option<actr_config::OciRuntimeConfig>,
     /// Locally unique ID generated and persisted on first startup
     instance_id: String,
@@ -769,7 +775,8 @@ impl Hyper {
         Ok(Self {
             inner: Arc::new(HyperInner {
                 config,
-                membership_controller_enabled: false,
+                membership_controller_enabled: true,
+                reachability_disconnect_grace: std::time::Duration::from_secs(60),
                 oci_runtime: None,
                 instance_id,
                 platform,
@@ -778,7 +785,7 @@ impl Hyper {
         })
     }
 
-    /// Enable or disable on-demand membership recovery.
+    /// Enable or disable on-demand membership recovery (enabled by default).
     ///
     /// This builder lives on `Hyper` instead of adding a required field to the
     /// public [`HyperConfig`] struct.
@@ -786,6 +793,19 @@ impl Hyper {
         Arc::get_mut(&mut self.inner)
             .expect("Hyper is uniquely owned before Node construction")
             .membership_controller_enabled = enabled;
+        self
+    }
+
+    /// Configure how long an ordinary signaling disconnect stays `Healthy`
+    /// before reachability health reports `Unhealthy` (default: 60s).
+    ///
+    /// Authentication parks, terminal realm denials, and access credentials
+    /// that have already expired while disconnected report `Unhealthy`
+    /// immediately without waiting for this grace window.
+    pub fn with_reachability_disconnect_grace(mut self, grace: std::time::Duration) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("Hyper is uniquely owned before Node construction")
+            .reachability_disconnect_grace = grace;
         self
     }
 
@@ -1301,6 +1321,7 @@ impl Node<Init> {
                 workload_dispatch: node_inner.workload_dispatch.clone(),
             });
         node_inner.hook_observer = Some(observer);
+        node_inner.reachability_disconnect_grace = hyper_inner.reachability_disconnect_grace;
         #[cfg(feature = "test-utils")]
         {
             node_inner.test_faults = test_faults;
@@ -1370,6 +1391,7 @@ impl Node<Init> {
         let observer: Arc<dyn crate::lifecycle::hooks::WorkloadHookObserver> =
             Arc::new(crate::workload::LinkedHandleObserver { handle });
         node_inner.hook_observer = Some(observer);
+        node_inner.reachability_disconnect_grace = hyper_inner.reachability_disconnect_grace;
         #[cfg(feature = "test-utils")]
         {
             node_inner.test_faults = test_faults;

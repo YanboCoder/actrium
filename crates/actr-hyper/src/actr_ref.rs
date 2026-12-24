@@ -59,6 +59,10 @@ pub(crate) struct ActrRefShared {
     /// Unified session state (replaces `credential_state` + scattered identity
     /// when set). `None` during transition; will become required.
     pub(crate) session_state: Option<SessionState>,
+    /// Live reachability health projection for embedding hosts and readiness
+    /// probes.
+    pub(crate) reachability_health_rx:
+        tokio::sync::watch::Receiver<crate::lifecycle::ReachabilityHealth>,
     /// Shutdown signal
     pub(crate) shutdown_token: CancellationToken,
     #[cfg(feature = "wasm-engine")]
@@ -133,6 +137,23 @@ impl ActrRef {
     /// Return a clone of the `SessionState` handle, if set.
     pub fn session_state(&self) -> Option<SessionState> {
         self.shared.session_state.clone()
+    }
+
+    /// Current sustained reachability health of this node.
+    ///
+    /// Reports [`crate::lifecycle::ReachabilityHealth::Unhealthy`] immediately
+    /// on terminal realm denial, authentication-parked signaling reconnect, or
+    /// an access credential that expired while disconnected, and after the
+    /// configured disconnect grace window on ordinary signaling disconnects.
+    pub fn reachability_health(&self) -> crate::lifecycle::ReachabilityHealth {
+        *self.shared.reachability_health_rx.borrow()
+    }
+
+    /// Subscribe to reachability health transitions.
+    pub fn subscribe_reachability_health(
+        &self,
+    ) -> tokio::sync::watch::Receiver<crate::lifecycle::ReachabilityHealth> {
+        self.shared.reachability_health_rx.clone()
     }
 
     /// Query one peer's current WebRTC state. Returns

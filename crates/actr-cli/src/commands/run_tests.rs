@@ -199,3 +199,49 @@ async fn test_wait_for_detached_runtime_ready_returns_initializing_on_timeout() 
     let _ = child.kill();
     let _ = child.wait();
 }
+
+#[tokio::test]
+async fn managed_ready_file_tracks_reachability_health_transitions() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready_path = dir.path().join("ready-actor");
+    let (health_tx, health_rx) =
+        tokio::sync::watch::channel(actr_hyper::ReachabilityHealth::Healthy);
+
+    let task = super::spawn_managed_ready_file_sync_from_stream(
+        health_rx,
+        || "7.test@example.com".to_string(),
+        ready_path.clone(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&ready_path).unwrap(),
+        "7.test@example.com"
+    );
+
+    health_tx.send_replace(actr_hyper::ReachabilityHealth::Unhealthy(
+        actr_hyper::ReachabilityUnhealthyReason::SignalingAuthRejected,
+    ));
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while ready_path.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("ready file must be withdrawn when reachability becomes Unhealthy");
+
+    health_tx.send_replace(actr_hyper::ReachabilityHealth::Healthy);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while !ready_path.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("ready file must be republished when reachability recovers");
+    assert_eq!(
+        std::fs::read_to_string(&ready_path).unwrap(),
+        "7.test@example.com"
+    );
+
+    task.abort();
+}

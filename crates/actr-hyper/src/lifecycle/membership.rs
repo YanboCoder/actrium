@@ -211,34 +211,41 @@ impl MembershipController {
     pub async fn run(mut self) {
         tracing::info!("membership controller loop started");
         let mut credentials = self.credential_changes.clone();
+        let mut deferred_next: Option<MembershipReport> = None;
         loop {
-            let report = tokio::select! {
-                biased;
-                _ = self.shutdown.cancelled() => {
-                    tracing::info!("membership controller loop shutting down");
-                    return;
-                }
-                changed = credentials.changed() => {
-                    if changed.is_err() { return; }
-                    let published = self.engine.published_credential().await;
-                    let current = self.credential_tx.borrow().clone();
-                    if published.actr_id != current.actr_id
-                        || published.credential != current.credential
-                        || published.credential_expires_at != current.credential_expires_at
-                        || published.turn_credential != current.turn_credential
-                    {
-                        self.publish_then_wake(published);
+            let report = if let Some(next) = deferred_next.take() {
+                next
+            } else {
+                tokio::select! {
+                    biased;
+                    _ = self.shutdown.cancelled() => {
+                        tracing::info!("membership controller loop shutting down");
+                        return;
                     }
-                    continue;
-                }
-                report = self.report_rx.recv() => match report {
-                    Some(report) => report,
-                    None => return,
+                    changed = credentials.changed() => {
+                        if changed.is_err() { return; }
+                        let published = self.engine.published_credential().await;
+                        let current = self.credential_tx.borrow().clone();
+                        if published.actr_id != current.actr_id
+                            || published.credential != current.credential
+                            || published.credential_expires_at != current.credential_expires_at
+                            || published.turn_credential != current.turn_credential
+                        {
+                            self.publish_then_wake(published);
+                        }
+                        continue;
+                    }
+                    report = self.report_rx.recv() => match report {
+                        Some(report) => report,
+                        None => return,
+                    }
                 }
             };
 
             let current = self.current_revision();
-            if report.stale_revision < current {
+            if !matches!(report.verdict, AuthVerdict::RealmDenied)
+                && report.stale_revision < current
+            {
                 tracing::debug!(
                     stale_revision = report.stale_revision,
                     current_revision = current,
@@ -248,7 +255,8 @@ impl MembershipController {
                 continue;
             }
 
-            let resolution = if report.proactive {
+            let was_proactive = report.proactive;
+            let resolution = if was_proactive {
                 self.handle_proactive().await
             } else {
                 match report.verdict {
@@ -259,6 +267,37 @@ impl MembershipController {
                     AuthVerdict::Rejected => self.handle_rejection(report.stale_revision).await,
                 }
             };
+
+            // Coalesce reports that arrived concurrently while the single-flight
+            // Issuer round-trip was in progress so simultaneous heartbeat,
+            // signaling, and relay rejections do not fan out back-to-back calls.
+            let post_revision = self.current_revision();
+            while let Ok(queued) = self.report_rx.try_recv() {
+                if !queued.proactive && matches!(queued.verdict, AuthVerdict::RealmDenied) {
+                    self.mark_denied().await;
+                    queued.finish(MembershipResolution::Denied);
+                    continue;
+                }
+                if queued.stale_revision < post_revision {
+                    queued.finish(MembershipResolution::Superseded);
+                    continue;
+                }
+                if resolution != MembershipResolution::Published
+                    && (!was_proactive || queued.proactive)
+                {
+                    queued.finish(resolution);
+                } else {
+                    // Either `resolution == Published` and `queued` already
+                    // targets the newly published `post_revision` (so that
+                    // fresh revision itself was rejected and needs its own
+                    // recovery round), or a non-proactive `Rejected` arrived
+                    // during a failed proactive soft-renew (so `/reissue`
+                    // fallback must run immediately on the next iteration).
+                    deferred_next = Some(queued);
+                    break;
+                }
+            }
+
             report.finish(resolution);
         }
     }
@@ -331,7 +370,10 @@ impl MembershipController {
                     ?retry_after,
                     "membership: on-demand re-acquire rate limited; awaiting another external trigger"
                 );
-                MembershipResolution::Deferred
+                retry_after.map_or(
+                    MembershipResolution::Deferred,
+                    MembershipResolution::DeferredAfter,
+                )
             }
         }
     }

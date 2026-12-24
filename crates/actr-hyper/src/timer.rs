@@ -245,6 +245,13 @@ timer_inventory! {
         success: "all workers join", interrupt: "worker completion", expiry: "abort remaining workers",
         reset: "never", external: false
     },
+    REACHABILITY_HEALTH_DEADLINE => {
+        id: "lifecycle.health.reachability_deadline", owner: "health", category: BusinessHysteresis,
+        duration: "earlier of signaling disconnect grace or remaining access credential lifetime",
+        arm: "signaling disconnects while credential is still valid and reconnect is unparked",
+        success: "signaling reconnects", interrupt: "park state change, realm denial, or shutdown",
+        expiry: "transition reachability health to Unhealthy", reset: "next disconnect edge", external: false
+    },
     CREDENTIAL_PROACTIVE_RENEWAL => {
         id: "lifecycle.credential.proactive_renewal", owner: "credential_manager", category: ProtocolSchedule,
         duration: "lead time before the earlier credential or renewal token expiry",

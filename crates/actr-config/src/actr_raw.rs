@@ -262,6 +262,11 @@ pub struct RawHyperConfig {
     #[serde(default)]
     pub membership_controller_enabled: Option<bool>,
 
+    /// Grace window in seconds before an ordinary signaling disconnect flips
+    /// reachability health to `Unhealthy`.
+    #[serde(default)]
+    pub reachability_disconnect_grace_secs: Option<u64>,
+
     /// Filesystem root for per-actr storage. Relative paths resolve against the
     /// config file's directory; a leading `~` is expanded.
     #[serde(default)]

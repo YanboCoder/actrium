@@ -1398,11 +1398,28 @@ fn ready_pod_identity(
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VmStatusKind {
+    Ready,
+    NotReady,
+}
+
+fn vm_workload_status(status: &str) -> Option<(VmStatusKind, u64, Uuid)> {
+    let (kind, rest) = if let Some(rest) = status.strip_prefix("ASP_WORKLOAD_READY ") {
+        (VmStatusKind::Ready, rest)
+    } else {
+        let rest = status.strip_prefix("ASP_WORKLOAD_NOT_READY ")?;
+        (VmStatusKind::NotReady, rest)
+    };
+    let (revision, operation) = rest.split_once(' ')?;
+    Some((kind, revision.parse().ok()?, operation.parse().ok()?))
+}
+
 fn vm_ready_status(status: &str) -> Option<(u64, Uuid)> {
-    let (revision, operation) = status
-        .strip_prefix("ASP_WORKLOAD_READY ")?
-        .split_once(' ')?;
-    Some((revision.parse().ok()?, operation.parse().ok()?))
+    match vm_workload_status(status)? {
+        (VmStatusKind::Ready, revision, operation) => Some((revision, operation)),
+        (VmStatusKind::NotReady, _, _) => None,
+    }
 }
 
 fn observe_vm_unit(unit: &str, state: &Path) -> Option<WorkloadObservation> {
@@ -1415,9 +1432,9 @@ fn observe_vm_unit(unit: &str, state: &Path) -> Option<WorkloadObservation> {
         .strip_prefix("asp-workload@")?
         .strip_suffix(".service")?;
     let service_id: Uuid = name.parse().ok()?;
-    let status = properties
+    let parsed_status = properties
         .get("StatusText")
-        .and_then(|status| vm_ready_status(status));
+        .and_then(|status| vm_workload_status(status));
     let active = *properties.get("ActiveState")?;
     let substate = *properties.get("SubState")?;
     let running = active == "active"
@@ -1427,12 +1444,20 @@ fn observe_vm_unit(unit: &str, state: &Path) -> Option<WorkloadObservation> {
             .and_then(|pid| pid.parse::<u32>().ok())
             .is_some_and(|pid| pid > 0);
     if running {
-        let (revision, _) = status?;
-        return Some(WorkloadObservation {
-            service_id,
-            revision,
-            health: WorkloadHealth::Ready,
-            reason: None,
+        let (kind, revision, _) = parsed_status?;
+        return Some(match kind {
+            VmStatusKind::Ready => WorkloadObservation {
+                service_id,
+                revision,
+                health: WorkloadHealth::Ready,
+                reason: None,
+            },
+            VmStatusKind::NotReady => WorkloadObservation {
+                service_id,
+                revision,
+                health: WorkloadHealth::NotReady,
+                reason: Some("workload lost signaling reachability".into()),
+            },
         });
     }
     let journal = fs::read(journal_path(state, service_id))
@@ -1440,7 +1465,7 @@ fn observe_vm_unit(unit: &str, state: &Path) -> Option<WorkloadObservation> {
         .and_then(|bytes| serde_json::from_slice::<Journal>(&bytes).ok());
     let revision = journal
         .map(|entry| entry.revision)
-        .or_else(|| status.map(|status| status.0))?;
+        .or_else(|| parsed_status.map(|status| status.1))?;
     Some(WorkloadObservation {
         service_id,
         revision,
@@ -1784,7 +1809,11 @@ async fn vm(config: &Config, task: &Task) -> Result<Option<String>> {
 }
 
 #[cfg(target_os = "linux")]
-fn notify_systemd_ready(revision: Option<u64>, operation_id: Option<Uuid>) -> Result<()> {
+fn notify_systemd_status(
+    ready: bool,
+    revision: Option<u64>,
+    operation_id: Option<Uuid>,
+) -> Result<()> {
     use std::{
         os::linux::net::SocketAddrExt,
         os::unix::{
@@ -1800,9 +1829,14 @@ fn notify_systemd_ready(revision: Option<u64>, operation_id: Option<Uuid>) -> Re
         None => SocketAddr::from_pathname(Path::new(&address))?,
     };
     let socket = UnixDatagram::unbound()?;
+    let tag = if ready {
+        "ASP_WORKLOAD_READY"
+    } else {
+        "ASP_WORKLOAD_NOT_READY"
+    };
     let status = match (revision, operation_id) {
         (Some(revision), Some(operation)) => {
-            format!("READY=1\nSTATUS=ASP_WORKLOAD_READY {revision} {operation}")
+            format!("READY=1\nSTATUS={tag} {revision} {operation}")
         }
         _ => "READY=1".into(),
     };
@@ -1811,8 +1845,16 @@ fn notify_systemd_ready(revision: Option<u64>, operation_id: Option<Uuid>) -> Re
 }
 
 #[cfg(not(target_os = "linux"))]
-fn notify_systemd_ready(_revision: Option<u64>, _operation_id: Option<Uuid>) -> Result<()> {
+fn notify_systemd_status(
+    _ready: bool,
+    _revision: Option<u64>,
+    _operation_id: Option<Uuid>,
+) -> Result<()> {
     Err(anyhow!("systemd readiness requires Linux"))
+}
+
+fn notify_systemd_ready(revision: Option<u64>, operation_id: Option<Uuid>) -> Result<()> {
+    notify_systemd_status(true, revision, operation_id)
 }
 
 async fn kube(config: &Config, args: &[&str], input: Option<Vec<u8>>) -> Result<Vec<u8>> {
@@ -2853,22 +2895,34 @@ async fn workload(
     }
     #[cfg(unix)]
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut ready_sync = tokio::time::interval(Duration::from_secs(1));
+    ready_sync.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut reported_ready = true;
     #[cfg(unix)]
-    let status = tokio::select! {
-        status = child.wait() => Some(status?),
-        _ = terminate.recv() => {
-            if let Some(pid) = child.id() {
-                if let Ok(pid) = libc::pid_t::try_from(pid) {
-                    // Safety: `pid` is the live child PID owned by this process and not yet reaped.
-                    unsafe {
-                        libc::kill(pid, libc::SIGTERM);
-                    }
+    let status = loop {
+        tokio::select! {
+            status = child.wait() => break Some(status?),
+            _ = ready_sync.tick(), if systemd_notify => {
+                let now_ready = read_actr_id(&ready).is_ok();
+                if now_ready != reported_ready {
+                    reported_ready = now_ready;
+                    let _ = notify_systemd_status(now_ready, workload_revision, operation_id);
                 }
             }
-            if tokio::time::timeout(Duration::from_secs(10), child.wait()).await.is_err() {
-                child.kill().await?;
+            _ = terminate.recv() => {
+                if let Some(pid) = child.id() {
+                    if let Ok(pid) = libc::pid_t::try_from(pid) {
+                        // Safety: `pid` is the live child PID owned by this process and not yet reaped.
+                        unsafe {
+                            libc::kill(pid, libc::SIGTERM);
+                        }
+                    }
+                }
+                if tokio::time::timeout(Duration::from_secs(10), child.wait()).await.is_err() {
+                    child.kill().await?;
+                }
+                break None;
             }
-            None
         }
     };
     #[cfg(not(unix))]
@@ -4183,6 +4237,23 @@ allowed-capabilities = ["actr.receive", "fs.data.read-only"]
         assert_eq!(
             observe_vm_unit(&ready, state.path()).unwrap().health,
             WorkloadHealth::Ready
+        );
+    }
+
+    #[test]
+    fn systemd_not_ready_status_reports_unhealthy_while_process_stays_up() {
+        let state = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let operation = Uuid::new_v4();
+        let unit = format!(
+            "Id=asp-workload@{id}.service\nMainPID=42\nActiveState=active\nSubState=running\nStatusText=ASP_WORKLOAD_NOT_READY 3 {operation}"
+        );
+        let observed = observe_vm_unit(&unit, state.path()).unwrap();
+        assert_eq!(observed.revision, 3);
+        assert_eq!(observed.health, WorkloadHealth::NotReady);
+        assert_eq!(
+            observed.reason.as_deref(),
+            Some("workload lost signaling reachability")
         );
     }
 

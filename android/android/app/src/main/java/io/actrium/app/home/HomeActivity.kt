@@ -102,9 +102,15 @@ class HomeActivity : AppCompatActivity() {
     }
     private val frontRevisionRegistry = FrontRevisionRegistry()
     private val realmServiceInvoker: RealmServiceInvoker by lazy {
-        RealmServiceInvoker(applicationContext, frontRevisionRegistry, ::isFrontRevisionLive) { tabId, eventName, payload ->
-            rendererPool.emitGuestEvent(tabId, eventName, payload)
-        }
+        RealmServiceInvoker(
+            context = applicationContext,
+            frontRevisions = frontRevisionRegistry,
+            isRevisionLive = ::isFrontRevisionLive,
+            eventSink = { tabId, eventName, payload ->
+                rendererPool.emitGuestEvent(tabId, eventName, payload)
+            },
+            onReconnect = ::onServiceReconnect,
+        )
     }
     /** about:actr-discovery state; every Verifier call stays in this process. */
     private val realmDiscovery: RealmDiscoverySession by lazy {
@@ -158,6 +164,23 @@ class HomeActivity : AppCompatActivity() {
                 }
             },
             systemPageHandler = systemPageHandler,
+            topologySelector = KeelCapabilityBroker.TopologySelector { request, edges, completion ->
+                lifecycleScope.launch {
+                    try {
+                        realmServiceInvoker.selectTopology(request, edges)
+                        onTopologyChanged(request.tabId, request.frontRevision)
+                        completion(KeelCapabilityResult.success())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        completion(
+                            KeelCapabilityResult.failure(
+                                e.message ?: "Could not select the application topology",
+                            ),
+                        )
+                    }
+                }
+            },
             isFrontRevisionCurrent = ::isFrontRevisionLive,
         )
     }
@@ -242,12 +265,13 @@ class HomeActivity : AppCompatActivity() {
     private var pendingRestore: PendingRestore? = null
 
     /** The last Verifier verdict per tab, keyed by the Front revision it judged. */
-    private class AssuranceVerdict(val frontRevision: String, val state: TabSecurityState)
+    private class AssuranceVerdict(val frontRevision: String, val assurance: RealmAssurance)
 
     private val assuranceVerdicts = mutableMapOf<String, AssuranceVerdict>()
     private var assuranceTabId: String? = null
     private var assuranceFrontRevision: String? = null
     private var assurancePoll: Job? = null
+    private var assuranceExpiry: Job? = null
 
     /** True while the WebView's next history callback comes from a shell
      *  navigation or a back/forward traversal, not a new in-page branch. */
@@ -1535,6 +1559,8 @@ class HomeActivity : AppCompatActivity() {
         // The badge's Verifier polling only runs while the bar is on screen.
         assurancePoll?.cancel()
         assurancePoll = null
+        assuranceExpiry?.cancel()
+        assuranceExpiry = null
         assuranceTabId = null
         assuranceFrontRevision = null
         guestFileImporter.showVideosFor(null)
@@ -1646,42 +1672,72 @@ class HomeActivity : AppCompatActivity() {
 
     /** Loaded Realm Front tabs about:actr-discovery may inspect, in tab order. */
     private fun discoverySources(): List<RealmDiscoverySession.Source> =
-        GuestTabStore.tabs().mapNotNull { tab ->
-            val profileJson = tab.profileJson ?: return@mapNotNull null
-            val bindingId = tab.frontRevision ?: return@mapNotNull null
-            val packageBytes = tab.packageBytes ?: return@mapNotNull null
-            val profile = runCatching { JSONObject(profileJson) }.getOrNull() ?: return@mapNotNull null
-            val realm = profile.optString("realmName")
-            val packages = profile.optJSONArray("packages") ?: return@mapNotNull null
-            if (realm.isEmpty()) return@mapNotNull null
-            RealmDiscoverySession.Source(
-                tabId = tab.tabId,
-                bindingId = bindingId,
-                title = tab.title,
-                realm = realm,
-                frontPackage = profile.optString("frontPackage"),
-                primaryPackage = profile.optString("primaryPackage"),
-                packages = (0 until packages.length()).mapNotNull { index ->
-                    packages.optJSONObject(index)?.let { packageInfo ->
-                        val dependencies = packageInfo.optJSONArray("dependencies") ?: JSONArray()
-                        RealmDiscoverySession.Package(
-                            reference = packageInfo.optString("reference"),
-                            actrType = packageInfo.optString("actrType"),
-                            dependencies = (0 until dependencies.length()).mapNotNull { dependencyIndex ->
-                                dependencies.optJSONObject(dependencyIndex)?.let { dependency ->
-                                    RealmDiscoverySession.Dependency(
-                                        alias = dependency.optString("alias"),
-                                        targetPackage = dependency.optString("targetPackage"),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                },
-                verifierConfigured = profile.optBoolean("verifierConfigured"),
-                profileJson = profileJson,
-                packageBytes = packageBytes,
-            )
+        GuestTabStore.tabs().mapNotNull(::discoverySource)
+
+    /** The Discovery view of one loaded tab, or null when its Front data is incomplete. */
+    private fun discoverySource(tab: GuestTabStore.GuestTab): RealmDiscoverySession.Source? {
+        val profileJson = tab.profileJson ?: return null
+        val bindingId = tab.frontRevision ?: return null
+        val packageBytes = tab.packageBytes ?: return null
+        val profile = runCatching { JSONObject(profileJson) }.getOrNull() ?: return null
+        val realm = profile.optString("realmName")
+        val packages = profile.optJSONArray("packages") ?: return null
+        if (realm.isEmpty()) return null
+        return RealmDiscoverySession.Source(
+            tabId = tab.tabId,
+            bindingId = bindingId,
+            title = tab.title,
+            realm = realm,
+            frontPackage = profile.optString("frontPackage"),
+            primaryPackage = profile.optString("primaryPackage"),
+            packages = (0 until packages.length()).mapNotNull { index ->
+                packages.optJSONObject(index)?.let { packageInfo ->
+                    val dependencies = packageInfo.optJSONArray("dependencies") ?: JSONArray()
+                    RealmDiscoverySession.Package(
+                        reference = packageInfo.optString("reference"),
+                        actrType = packageInfo.optString("actrType"),
+                        dependencies = (0 until dependencies.length()).mapNotNull { dependencyIndex ->
+                            dependencies.optJSONObject(dependencyIndex)?.let { dependency ->
+                                RealmDiscoverySession.Dependency(
+                                    alias = dependency.optString("alias"),
+                                    targetPackage = dependency.optString("targetPackage"),
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+            verifierConfigured = profile.optBoolean("verifierConfigured"),
+            profileJson = profileJson,
+            packageBytes = packageBytes,
+            activeEdges = realmServiceInvoker.topology(tab.tabId, bindingId, profileJson)?.edges(),
+        )
+    }
+
+    /** Candidate Actr ids for [actrType]; a missing route is an empty lookup. */
+    private suspend fun candidatesOf(
+        endpoint: RealmServiceInvoker.DiscoveryEndpoint,
+        actrType: String,
+    ): List<RealmDiscoverySession.Candidate> =
+        try {
+            endpoint.discoverProfileCandidates(actrType).map {
+                RealmDiscoverySession.Candidate(it.serialNumber, it.realm)
+            }
+        } catch (e: ActrException.NotFound) {
+            emptyList()
+        }
+
+    /** Managed binding ids for [actrType]; a missing binding is an empty lookup. */
+    private suspend fun bindingCandidatesOf(
+        endpoint: RealmServiceInvoker.DiscoveryEndpoint,
+        actrType: String,
+    ): List<RealmDiscoverySession.Candidate> =
+        try {
+            endpoint.discoverProfileBinding(actrType).map {
+                RealmDiscoverySession.Candidate(it.serialNumber, it.realm)
+            }
+        } catch (e: ActrException.NotFound) {
+            emptyList()
         }
 
     /** Opens (or reuses) the source tab's live Front/Service connection. */
@@ -1698,23 +1754,15 @@ class HomeActivity : AppCompatActivity() {
             frontId = endpoint.frontId,
             serviceId = endpoint.serviceId,
             kind = endpoint.kind,
-            discoverCandidates = { actrType ->
-                try {
-                    endpoint.discoverProfileCandidates(actrType).map {
-                        RealmDiscoverySession.Candidate(it.serialNumber, it.realm)
-                    }
-                } catch (e: ActrException.NotFound) {
-                    // No route for this type is an empty lookup, not a failure.
-                    emptyList()
-                }
-            },
+            discoverCandidates = { actrType -> candidatesOf(endpoint, actrType) },
+            discoverBinding = { actrType -> bindingCandidatesOf(endpoint, actrType) },
             applicationAssurance = { frontId, serviceId, dependencyIds ->
                 endpoint.applicationAssurance(frontId, serviceId, dependencyIds).let {
                     RealmDiscoverySession.AssuranceResult(it.valueJson, it.unavailableCode)
                 }
             },
-            assuranceDetail = { frontId, actrId, digest ->
-                endpoint.actrAssuranceDetail(frontId, actrId, digest).let {
+            assuranceDetail = { frontId, serviceId, actrId, digest ->
+                endpoint.profileAssuranceDetail(frontId, serviceId, actrId, digest).let {
                     RealmDiscoverySession.AssuranceResult(it.valueJson, it.unavailableCode)
                 }
             },
@@ -1896,7 +1944,8 @@ class HomeActivity : AppCompatActivity() {
         val tab = displayedTab() ?: return TabSecurityState.Unknown
         val assurance = assuranceVerdicts[tab.tabId]
             ?.takeIf { it.frontRevision == tab.frontRevision }
-            ?.state
+            ?.assurance
+            ?.stateAt(System.currentTimeMillis())
         return TabSecurityPolicy.state(tab.address, assurance)
     }
 
@@ -1991,31 +2040,110 @@ class HomeActivity : AppCompatActivity() {
 
     /**
      * Keeps the badge's Verifier verdict in step with the tab on screen
-     * (macOS RealmAssuranceMonitor): polls only that tab's Front and Service,
-     * and drops the verdict as soon as the address is no longer an ACTR
-     * application or another tab owns the content area.
+     * (macOS RealmAssuranceMonitor): polls that tab's Front, Service and active
+     * dependencies, and drops the verdict as soon as the address is no longer
+     * an ACTR application or another tab owns the content area.
      */
     private fun syncAssurance() {
         val tab = displayedTab()?.takeIf(::canPollAssurance)
         if (tab?.tabId == assuranceTabId && tab?.frontRevision == assuranceFrontRevision) return
         assurancePoll?.cancel()
         assurancePoll = null
+        assuranceExpiry?.cancel()
+        assuranceExpiry = null
         assuranceTabId = tab?.tabId
         assuranceFrontRevision = tab?.frontRevision
         val revision = tab?.frontRevision
         if (tab != null && revision != null) {
             assurancePoll = lifecycleScope.launch {
                 while (isActive) {
-                    val verdict = queryAssurance(tab, revision)
-                    if (assuranceTabId == tab.tabId && assuranceFrontRevision == revision) {
-                        assuranceVerdicts[tab.tabId] = AssuranceVerdict(revision, verdict)
-                        updateSecurityBadge()
+                    val assurance = queryAssurance(tab, revision)
+                    if (assuranceTabId != tab.tabId || assuranceFrontRevision != revision) {
+                        return@launch
                     }
+                    if (assurance == null) {
+                        assuranceVerdicts.remove(tab.tabId)
+                        assuranceExpiry?.cancel()
+                        assuranceExpiry = null
+                    } else {
+                        assuranceVerdicts[tab.tabId] = AssuranceVerdict(revision, assurance)
+                        scheduleAssuranceExpiry(tab.tabId, revision)
+                    }
+                    updateSecurityBadge()
                     delay(ASSURANCE_POLL_MS)
                 }
             }
         }
         updateSecurityBadge()
+    }
+
+    /**
+     * Re-evaluates the cached round at the earliest endpoint expiry, without
+     * querying. The 10s Verifier poll normally refreshes first; this only
+     * downgrades the badge when a refresh stalls or fails.
+     */
+    private fun scheduleAssuranceExpiry(tabId: String, frontRevision: String) {
+        assuranceExpiry?.cancel()
+        assuranceExpiry = lifecycleScope.launch {
+            while (isActive) {
+                val assurance = assuranceVerdicts[tabId]
+                    ?.takeIf { it.frontRevision == frontRevision }
+                    ?.assurance ?: return@launch
+                val now = System.currentTimeMillis()
+                val next = assurance.nextExpiry(now) ?: return@launch
+                delay((next - now).coerceAtLeast(1L))
+                if (assuranceTabId != tabId || assuranceFrontRevision != frontRevision) {
+                    return@launch
+                }
+                updateSecurityBadge()
+            }
+        }
+    }
+
+    /**
+     * Drops the cached verdict and rebuilds the Discovery graph after the Front
+     * selects a new topology (macOS `RealmAssuranceMonitor.topologyChanged`,
+     * Windows `ActrBadgeMonitor` on `TopologyChanged`).
+     */
+    private fun onTopologyChanged(tabId: String, frontRevision: String) {
+        assuranceVerdicts[tabId]
+            ?.takeIf { it.frontRevision == frontRevision }
+            ?.let { assuranceVerdicts.remove(tabId) }
+        realmDiscovery.topologyChanged(tabId, frontRevision)
+        val displayed = displayedTab()
+        if (displayed?.tabId == tabId && displayed.frontRevision == frontRevision) {
+            if (assuranceTabId == tabId && assuranceFrontRevision == frontRevision) {
+                restartAssurancePoll()
+            } else {
+                syncAssurance()
+            }
+        } else {
+            updateSecurityBadge()
+        }
+    }
+
+    /**
+     * A Service reconnect invalidates one badge round (Windows
+     * `ActrBadgeMonitor.OnReconnect`) and tells an open Discovery page to drop
+     * its stale connection (`sourceChanged`).
+     */
+    private fun onServiceReconnect(tabId: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            assuranceVerdicts.remove(tabId)
+            realmDiscovery.sourceChanged(tabId)
+            if (assuranceTabId == tabId) restartAssurancePoll() else updateSecurityBadge()
+        }
+    }
+
+    private fun restartAssurancePoll() {
+        assurancePoll?.cancel()
+        assurancePoll = null
+        assuranceExpiry?.cancel()
+        assuranceExpiry = null
+        assuranceTabId = null
+        assuranceFrontRevision = null
+        syncAssurance()
     }
 
     /** A loaded ACTR application whose App Profile carries a Verifier. */
@@ -2026,36 +2154,64 @@ class HomeActivity : AppCompatActivity() {
     }
 
     /**
-     * One Verifier round over the application's Front and Service. The
-     * Service runtime is shared with the Guest and Discovery, so an already
-     * open one is reused (macOS `badgeAssurance`).
+     * One Verifier round over the application's Front, Service and the
+     * dependencies of the Front's active topology (macOS `badgeAssurance`).
+     * The Service runtime is shared with the Guest and Discovery, so an
+     * already open one is reused.
      */
     private suspend fun queryAssurance(
         tab: GuestTabStore.GuestTab,
         frontRevision: String,
-    ): TabSecurityState {
+    ): RealmAssurance? {
         return try {
-            val profileJson = tab.profileJson ?: return TabSecurityState.Unknown
-            val packageBytes = tab.packageBytes ?: return TabSecurityState.Unknown
+            val source = discoverySource(tab) ?: return null
+            val dependencies = source.badgeDependencies() ?: return null
             val endpoint = withContext(Dispatchers.IO) {
                 realmServiceInvoker.discoveryEndpoint(
                     tabId = tab.tabId,
                     frontRevision = frontRevision,
-                    profileJson = profileJson,
-                    packageBytes = packageBytes,
+                    profileJson = source.profileJson,
+                    packageBytes = source.packageBytes,
                 )
             }
-            val response = withContext(Dispatchers.IO) {
-                endpoint.applicationAssurance(endpoint.frontId, endpoint.serviceId, emptyList())
+            val instances = RealmDiscoverySession.discoverInstances(
+                packages = dependencies,
+                realm = source.realm,
+                discover = { actrType -> candidatesOf(endpoint, actrType) },
+                discoverBinding = { actrType -> bindingCandidatesOf(endpoint, actrType) },
+                managedTypes = source.managedTypes(),
+            )
+            val dependencyIds = instances
+                .flatMap { it.actrIds }
+                .filter { it != endpoint.frontId && it != endpoint.serviceId }
+                .toSet()
+            // An ambiguous type, a capped lookup, a failed lookup or an
+            // instance without its own row cannot produce a trusted badge.
+            val complete = dependencies.all { dependency ->
+                source.packages.count { it.actrType == dependency.actrType } == 1
+            } && instances.all { instance ->
+                !instance.limitReached && instance.errorMessage == null &&
+                    instance.actrIds.any { it in dependencyIds }
             }
-            val json = response.valueJson ?: return TabSecurityState.Unknown
-            RealmAssurance.parse(json, endpoint.frontId, endpoint.serviceId)
-                .stateAt(System.currentTimeMillis())
+            val response = withContext(Dispatchers.IO) {
+                endpoint.applicationAssurance(endpoint.frontId, endpoint.serviceId, dependencyIds.sorted())
+            }
+            // A hard rebind or a replaced runtime must not publish a verdict
+            // for the previous Front/Service connection.
+            realmServiceInvoker.confirmDiscoveryEndpoint(tab.tabId, frontRevision, endpoint)
+            val json = response.valueJson ?: return null
+            RealmAssurance.parse(
+                json = json,
+                front = endpoint.frontId,
+                service = endpoint.serviceId,
+                dependencies = dependencyIds,
+                complete = complete,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             AppLog.w(TAG, e) { "ACTR badge assurance query failed for ${tab.tabId}" }
-            TabSecurityState.Unknown
+            null
         }
     }
 

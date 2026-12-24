@@ -4,16 +4,20 @@
 //! to the signaling server and handling responses.
 
 use crate::issuer_client::{IssuerClient, RealmClientKey};
-use crate::lifecycle::credential_manager::{CredentialManager, credential_expiry_to_system_time};
+use crate::lifecycle::credential_manager::{
+    CredentialManager, credential_expiry_to_system_time, is_access_credential_expired,
+};
 use crate::lifecycle::membership::MembershipHandle;
 use crate::lifecycle::session_state::SessionPhase;
 use crate::lifecycle::{CredentialState, SignalingRecoveryRequestCause};
 use crate::transport::{AuthVerdict, NetworkError};
 use crate::wire::webrtc::{HookCallback, HookEvent, SignalingClient};
-use actr_protocol::{ActrId, RegisterRequest, ServiceAvailabilityState};
+use actr_protocol::prost::Message as _;
+use actr_protocol::{ActrId, IdentityClaims, RegisterRequest, ServiceAvailabilityState};
 use actr_runtime_mailbox::Mailbox;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// Invoke a [`HookCallback`], if present, awaiting its completion.
@@ -337,6 +341,38 @@ async fn send_heartbeat_and_handle_response(
     None
 }
 
+async fn disconnected_expired_credential(
+    credential_state: &CredentialState,
+    credential_manager: Option<&CredentialManager>,
+) -> Option<(bytes::Bytes, Option<prost_types::Timestamp>)> {
+    let now = SystemTime::now();
+    if let Some(manager) = credential_manager {
+        let snapshot = manager.session_state().snapshot().await;
+        if !is_access_credential_expired(&snapshot, now) {
+            return None;
+        }
+        let expires_at = (snapshot.credential_expires_at.seconds > 0
+            || snapshot.credential_expires_at.nanos > 0)
+            .then_some(snapshot.credential_expires_at);
+        return Some((snapshot.credential.claims, expires_at));
+    }
+
+    let expires_at = credential_state
+        .expires_at()
+        .await
+        .filter(|ts| ts.seconds > 0 || ts.nanos > 0);
+    let ts_expired = expires_at
+        .as_ref()
+        .and_then(credential_expiry_to_system_time)
+        .is_some_and(|expiry| expiry <= now);
+    let credential = credential_state.credential().await;
+    let claims_expired = IdentityClaims::decode(credential.claims.as_ref())
+        .ok()
+        .and_then(|claims| UNIX_EPOCH.checked_add(Duration::from_secs(claims.expires_at)))
+        .is_some_and(|expiry| expiry <= now);
+    (ts_expired || claims_expired).then_some((credential.claims, expires_at))
+}
+
 /// Heartbeat task that periodically sends Ping messages to signaling server
 ///
 /// This task runs in a loop, sending heartbeat messages at the specified interval
@@ -371,6 +407,9 @@ pub async fn heartbeat_task(
         crate::timer::interval(crate::timer::ids::HEARTBEAT_SCHEDULE, heartbeat_interval);
     let mut actr_id = actr_id;
     let mut consecutive_failures = 0;
+    let mut disconnected_refresh_attempt = 0u32;
+    let mut disconnected_refresh_due: Option<Instant> = None;
+    let mut last_expiring_claims: Option<bytes::Bytes> = None;
 
     loop {
         tokio::select! {
@@ -387,14 +426,72 @@ pub async fn heartbeat_task(
                     // Terminal realm denial has no automatic release trigger.
                     // Do not even emit duplicate demand while the credential
                     // authority is terminally unavailable.
-                    if membership.is_some()
-                        && let Some(manager) = credential_manager.as_ref()
+                    if let Some(manager) = credential_manager.as_ref()
                         && manager.phase().await == SessionPhase::RealmUnavailable
                     {
                         tracing::debug!(
                             "💓 Heartbeat: realm denied membership (terminal); suppressing recovery demand"
                         );
                         continue;
+                    }
+
+                    if let Some((current_claims, expires_at)) =
+                        disconnected_expired_credential(&credential_state, credential_manager.as_ref()).await
+                    {
+                        if last_expiring_claims.as_ref() != Some(&current_claims) {
+                            disconnected_refresh_attempt = 0;
+                            disconnected_refresh_due = None;
+                        }
+                        if let Some(manager) = credential_manager.as_ref()
+                            && let Some(rate_limit_until) = manager.rate_limit_deadline().await
+                        {
+                            disconnected_refresh_due = Some(
+                                disconnected_refresh_due
+                                    .map_or(rate_limit_until, |due| due.max(rate_limit_until)),
+                            );
+                        }
+                        let now_instant = Instant::now();
+                        if disconnected_refresh_due.is_none_or(|due| now_instant >= due) {
+                            if last_expiring_claims.as_ref() != Some(&current_claims) {
+                                last_expiring_claims = Some(current_claims);
+                                if let Some(expires_at) = expires_at
+                                    && let Some(new_expiry) = credential_expiry_to_system_time(&expires_at)
+                                {
+                                    fire_hook(
+                                        hook_callback.as_ref(),
+                                        HookEvent::CredentialExpiring { new_expiry },
+                                    )
+                                    .await;
+                                }
+                            }
+                            tracing::warn!(
+                                attempt = disconnected_refresh_attempt + 1,
+                                "💓 Heartbeat: access credential expired while signaling is disconnected; requesting credential refresh"
+                            );
+                            request_credential_refresh(
+                                membership.as_ref(),
+                                credential_manager.as_ref(),
+                            )
+                            .await;
+                            let backoff = Duration::from_secs(
+                                1u64 << disconnected_refresh_attempt.min(6),
+                            )
+                            .min(Duration::from_secs(60));
+                            disconnected_refresh_attempt =
+                                disconnected_refresh_attempt.saturating_add(1);
+                            let mut next_due = Instant::now() + backoff;
+                            if let Some(manager) = credential_manager.as_ref()
+                                && let Some(rate_limit_until) = manager.rate_limit_deadline().await
+                                && rate_limit_until > next_due
+                            {
+                                next_due = rate_limit_until;
+                            }
+                            disconnected_refresh_due = Some(next_due);
+                        }
+                    } else {
+                        disconnected_refresh_attempt = 0;
+                        disconnected_refresh_due = None;
+                        last_expiring_claims = None;
                     }
 
                     // Heartbeat is a fact producer, never a socket driver. The
@@ -405,6 +502,10 @@ pub async fn heartbeat_task(
                     );
                     continue;
                 }
+
+                disconnected_refresh_attempt = 0;
+                disconnected_refresh_due = None;
+                last_expiring_claims = None;
 
                 if let Some(new_actr_id) = send_heartbeat_and_handle_response(
                     &client,

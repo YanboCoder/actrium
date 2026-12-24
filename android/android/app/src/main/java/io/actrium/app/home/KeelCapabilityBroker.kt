@@ -18,8 +18,18 @@ class KeelCapabilityBroker(
     private val textToSpeech: TextToSpeech,
     private val viewStateReporter: ViewStateReporter,
     private val systemPageHandler: SystemPageHandler,
+    private val topologySelector: TopologySelector,
     private val isFrontRevisionCurrent: (tabId: String, frontRevision: String) -> Boolean,
 ) : KeelCapabilityHandler {
+
+    /** Applies the Front's `host:tab.setActiveTopology` selection. */
+    fun interface TopologySelector {
+        fun select(
+            request: KeelCapabilityRequest,
+            edges: List<Pair<String, String>>,
+            completion: (KeelCapabilityResult) -> Unit,
+        )
+    }
 
     interface SystemPageHandler {
         fun open(tabId: String, id: String, completion: (KeelCapabilityResult) -> Unit)
@@ -258,6 +268,7 @@ class KeelCapabilityBroker(
         }
         request.moduleId == "host:clipboard" && request.method == "writeText" -> "host:clipboard.write"
         request.moduleId == "host:tab" && request.method == "setTitle" -> "host:tab.setTitle"
+        request.moduleId == "host:tab" && request.method == "setActiveTopology" -> "host:tab.setActiveTopology"
         request.moduleId == "host:local-storage" && request.method in LOCAL_STORAGE_METHODS ->
             "${request.moduleId}.${request.method}"
         request.moduleId == "host:speech" && request.method in setOf("recognize", "stop") ->
@@ -281,6 +292,9 @@ class KeelCapabilityBroker(
                 require(title.toByteArray(Charsets.UTF_8).size <= 256) { "The tab title is too long" }
                 onTabTitle(request.tabId, title)
                 completion(KeelCapabilityResult.success())
+            }
+            request.moduleId == "host:tab" && request.method == "setActiveTopology" -> {
+                topologySelector.select(request, RealmTabTopology.parseEdges(input), completion)
             }
             request.moduleId == "host:file-export" && request.method == "save" -> {
                 fileExporter.save(request, input, completion)

@@ -602,6 +602,8 @@ async fn stronger_reconnect_fences_restore_before_requesting_cancellation() {
     let (internal_tx, _internal_rx) = mpsc::unbounded_channel();
     let (status_tx, _status_rx) = watch::channel(SupervisorStatus::default());
     let (send_projection_tx, _send_projection_rx) = watch::channel(tp::SendProjection::Normal);
+    let (signaling_park_tx, _signaling_park_rx) =
+        watch::channel(crate::lifecycle::health::SignalingParkProjection::Unparked);
     let mut timers = HashMap::new();
     let mut last_action_id = Some(started.action_id);
     let mut last_outcome = None;
@@ -621,6 +623,7 @@ async fn stronger_reconnect_fences_restore_before_requesting_cancellation() {
         &mut last_action_id,
         &mut last_outcome,
         &send_projection_tx,
+        &signaling_park_tx,
     );
 
     assert!(!terminate);
@@ -1560,6 +1563,7 @@ async fn gated_reconciler_waits_for_authoritative_foreground() {
         tx: internal_tx,
         rx: internal_rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -1573,6 +1577,7 @@ async fn gated_reconciler_waits_for_authoritative_foreground() {
         shutdown.clone(),
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,
@@ -1625,6 +1630,7 @@ async fn current_effect_fact_and_event_storm_preserve_monotonic_supervisor_statu
         tx: internal_tx,
         rx: internal_rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -1638,6 +1644,7 @@ async fn current_effect_fact_and_event_storm_preserve_monotonic_supervisor_statu
         shutdown.clone(),
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,

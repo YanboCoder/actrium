@@ -37,7 +37,7 @@
     "react": "19.0.0",
     "react-macos": "npm:react@19.1.4",
     "react-native": "0.79.6",
-    "react-native-svg": "npm:@goaskaway/react-native-svg@15.15.5-goaskaway.2",
+    "react-native-svg": "npm:@goaskaway/react-native-svg@15.15.5-goaskaway.3",
     "react-reconciler": "0.31.0",
     "spark-md5": "^3.0.2",
     "tslib": "2.3.0",

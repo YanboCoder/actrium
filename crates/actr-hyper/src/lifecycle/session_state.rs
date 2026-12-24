@@ -86,6 +86,9 @@ struct SessionStateInner {
     /// Stale detector snapshot — written immediately after a hard rebind
     /// commit so old-generation contexts can compare.
     current_generation: u64,
+    /// Monotonic publication clock used only when the legacy (flag-off)
+    /// credential manager commits a soft renewal without `MembershipController`.
+    legacy_publication_revision: u64,
     /// Supervisor fact sink for `SessionActivated` facts. Installed after
     /// construction (the reconciler's input channel outlives the session).
     fact_sink: Option<SupervisorFactSink>,
@@ -104,6 +107,7 @@ impl SessionState {
             inner: Arc::new(RwLock::new(SessionStateInner {
                 phase: SessionPhase::Active,
                 current_generation: snapshot.generation,
+                legacy_publication_revision: snapshot.generation,
                 snapshot,
                 fact_sink: None,
             })),
@@ -350,6 +354,19 @@ impl SessionState {
         };
         if let Some(sink) = fact_sink {
             sink.session_activated(generation);
+        }
+    }
+
+    /// Notify the recovery supervisor that the legacy (flag-off) credential
+    /// manager committed a soft renewal, releasing any `AuthRejected` park.
+    pub(crate) async fn publish_legacy_credential_refresh(&self) {
+        let (revision, fact_sink) = {
+            let mut guard = self.inner.write().await;
+            guard.legacy_publication_revision = guard.legacy_publication_revision.saturating_add(1);
+            (guard.legacy_publication_revision, guard.fact_sink.clone())
+        };
+        if let Some(sink) = fact_sink {
+            sink.signaling_credential_published(revision);
         }
     }
 

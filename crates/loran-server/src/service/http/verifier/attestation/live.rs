@@ -411,6 +411,21 @@ async fn router_inner(
         )
         .with_state(s))
 }
+#[derive(Debug)]
+struct SignerUnavailable;
+
+impl std::fmt::Display for SignerUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Signer unavailable")
+    }
+}
+
+impl std::error::Error for SignerUnavailable {}
+
+fn is_transient_error(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| cause.is::<SignerUnavailable>())
+}
+
 async fn handle(
     State(s): State<Arc<Service>>,
     Path(op): Path<String>,
@@ -418,6 +433,10 @@ async fn handle(
 ) -> Result<Vec<u8>, StatusCode> {
     match tokio::time::timeout(Duration::from_secs(112), s.exchange(&op, &body)).await {
         Ok(Ok(v)) => Ok(v),
+        Ok(Err(e)) if is_transient_error(&e) => {
+            tracing::warn!(reason=%e,"compute operation temporarily unavailable");
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        }
         Ok(Err(e)) => {
             // Emit only contexts selected here, never peer data, vendor
             // diagnostics, credentials, SQL parameters or proof material.
@@ -437,6 +456,7 @@ async fn release_baseline_status(
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     match tokio::time::timeout(Duration::from_secs(4), s.discovery_status(&request)).await {
         Ok(Ok(status)) => Ok(Json(status)),
+        Ok(Err(e)) if is_transient_error(&e) => Err(StatusCode::SERVICE_UNAVAILABLE),
         Ok(Err(_)) => Err(StatusCode::FORBIDDEN),
         Err(_) => Err(StatusCode::GATEWAY_TIMEOUT),
     }
@@ -495,7 +515,7 @@ impl Service {
             .profiles
             .sign_verifier_assurance(&d.realm, &d.verifier, bytes)
             .await
-            .map_err(|_| anyhow::anyhow!("Signer unavailable"))?
+            .map_err(|_| anyhow::Error::new(SignerUnavailable))?
             .context("Realm key changed")?;
         check_proof(&self.signer, bytes, &signature)
             .map_err(|_| anyhow::anyhow!("Signer reply invalid"))?;
@@ -1791,5 +1811,244 @@ mod tests {
         assert!(gate.guard.lock().await.is_none());
         assert!(!requires_current_authority("revoke"));
         assert!(!requires_current_authority("release"));
+    }
+
+    #[test]
+    fn transient_signer_error_classification() {
+        let direct = anyhow::Error::new(SignerUnavailable);
+        let wrapped = anyhow::Error::new(SignerUnavailable).context("status signing");
+        assert!(is_transient_error(&direct));
+        assert!(is_transient_error(&wrapped));
+        for msg in [
+            "Realm key changed",
+            "Signer reply invalid",
+            "authorization unavailable or revoked",
+        ] {
+            assert!(!is_transient_error(&anyhow::anyhow!("{msg}")));
+        }
+    }
+
+    #[tokio::test]
+    async fn signer_unavailable_returns_service_unavailable_instead_of_forbidden() -> Result<()> {
+        use actr_protocol::verifier::compute::evidence::EvidenceProfile;
+        use ed25519_dalek::{Signer as _, SigningKey};
+        use issuer::{app_profile::ProviderEndpoints, signer_client_wrapper::SignerClientWrapper};
+        use loran_asp::store::accelerator;
+        use nonce_auth::storage::MemoryStorage;
+        use signer::{
+            GrpcClientConfig, KeyEncryptor, KeyStorage, SignerServiceConfig, create_grpc_service,
+        };
+        use sqlx::{Connection, SqliteConnection, sqlite::SqlitePoolOptions};
+
+        let dir = tempfile::tempdir()?;
+        let signer_config = SignerServiceConfig::default();
+        let signer_storage = KeyStorage::from_config(
+            &signer_config.storage,
+            KeyEncryptor::no_encryption(),
+            dir.path(),
+        )
+        .await?;
+        let shared_key = "test-compute-authority-shared-key";
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?;
+        drop(listener);
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+        let signer_thread = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("signer runtime");
+            rt.block_on(async move {
+                let _ = tonic::transport::Server::builder()
+                    .add_service(create_grpc_service(
+                        signer_storage,
+                        MemoryStorage::new(),
+                        shared_key.into(),
+                    ))
+                    .serve_with_shutdown(address, async move {
+                        let _ = shutdown_rx.await;
+                    })
+                    .await;
+            });
+        });
+        let signer = SignerClientWrapper::new(GrpcClientConfig {
+            endpoint: format!("http://{address}"),
+            loran_shared_key: shared_key.into(),
+            timeout_seconds: 2,
+            enable_tls: false,
+            tls_domain: None,
+            ca_cert: None,
+            client_cert: None,
+            client_key: None,
+        });
+        let (mut deployment, initial_release) = authority_inputs();
+        let signer_name = format!("realm-verifier:{}", deployment.realm);
+        let mut verifier = None;
+        for _ in 0..50 {
+            if let Ok((_, key)) = signer.ensure_named_key(&signer_name).await {
+                verifier = Some(key);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        deployment.verifier = verifier.context("test Signer did not start")?;
+        let evidence_profile = EvidenceProfile {
+            infrastructure: "example/cpu-accelerator".into(),
+            cpu_provider: "example/tee".into(),
+            cpu_format: "dcap/tdx-quote/1".into(),
+            boot_format: "edk2/ccel-sha384/1".into(),
+            accelerator_provider: "example/accelerator".into(),
+            accelerator_format: "example/report/1".into(),
+            accelerator_count: 1,
+            reference_digest: hex::encode(deployment.reference),
+        };
+        deployment.hardware_profile = checked(evidence_profile.digest())?;
+        let mut release = initial_release.release;
+        release.hardware_profile_sha256 = hex::encode(deployment.hardware_profile);
+        let operator = SigningKey::from_bytes(&[19; 32]);
+        let signed_release = release.sign(&operator)?;
+        deployment.release = signed_release.release.digest()?;
+        let profile = json!({"app":{"name":deployment.realm}})
+            .to_string()
+            .into_bytes();
+        deployment.profile = hash_bytes(&profile);
+        let deployment_digest = checked(deployment.digest())?;
+        let policy = Policy {
+            pool_id: deployment.pool,
+            realm: deployment.realm.clone(),
+            service_id: deployment.service,
+            profile_sequence: deployment.profile_sequence,
+            deployment_digest,
+            release_digest: deployment.release,
+            profile: evidence_profile,
+            measurements: super::super::provider::Measurements {
+                launch: [31; 32],
+                device: deployment.device,
+                model: "fixture".into(),
+                driver: "fixture".into(),
+                firmware: "fixture".into(),
+            },
+            boot_digest: [32; 32],
+            allow_unknown_accelerator_expiry: false,
+        };
+        let owner = Owner {
+            pool_id: deployment.pool,
+            service_id: deployment.service,
+            operation_id: Uuid::new_v4(),
+            instance_id: Uuid::new_v4(),
+            revision: 1,
+            slot: 0,
+            release_digest: deployment.archive,
+        };
+        let asp_path = dir.path().join("asp.db");
+        let store = Arc::new(Store::open(&asp_path)?);
+        let mut db = SqliteConnection::connect_with(
+            &sqlx::sqlite::SqliteConnectOptions::new().filename(&asp_path),
+        )
+        .await?;
+        let package = serde_json::to_value(&signed_release.release.package)?;
+        let capacity = json!({"backend":"vm","profiles":["actr.container/1"],"architecture":"x86_64",
+            "cpu_millis":1000,"memory_bytes":1024,"storage_bytes":1024});
+        let profile_document = String::from_utf8(profile.clone())?;
+        let service = json!({
+            "id":owner.service_id,"pool_id":owner.pool_id,"name":"demo","package":package,
+            "state":"pending","revision":owner.revision,"realm":deployment.realm,
+            "application":{"signed_profile":profile_document},
+            "deployment":{"package":package,"realm":deployment.realm,"realm_profile":profile_document,
+                "issuer":"","signaling":"","ice_urls":[],"service_href":"","open_join":false,"generate_peer_acl":true,
+                "profile_sequence":deployment.profile_sequence,"cpu_millis":1000,"memory_bytes":1024,"storage_bytes":1024}
+        });
+        let operation = json!({"id":owner.operation_id,"service_id":owner.service_id,"revision":owner.revision,
+            "action":"start","phase":"running","detail":"","needs_realm":false,"claimed":true});
+        sqlx::query("INSERT INTO pools VALUES (?,'test','certificate',1,?,?)")
+            .bind(owner.pool_id.to_string())
+            .bind(capacity.to_string())
+            .bind(i64::try_from(now_ms() / 1000)?)
+            .execute(&mut db)
+            .await?;
+        sqlx::query("INSERT INTO services VALUES (?,?)")
+            .bind(owner.service_id.to_string())
+            .bind(service.to_string())
+            .execute(&mut db)
+            .await?;
+        sqlx::query("INSERT INTO operations VALUES (?,?,?,NULL)")
+            .bind(owner.operation_id.to_string())
+            .bind(owner.service_id.to_string())
+            .bind(operation.to_string())
+            .execute(&mut db)
+            .await?;
+        let lease = accelerator::acquire(&store, owner, now_ms(), 60_000)?;
+        let profiles = AppProfiles::new(
+            ProviderEndpoints {
+                provider_id: "test.example".into(),
+                issuer_url: "https://test.example/issuer".into(),
+                signaling: vec![],
+                ice: vec![],
+                apps_base: "https://test.example/actr/apps/".into(),
+            },
+            signer,
+            600,
+            dir.path().to_path_buf(),
+        );
+        let signature = operator
+            .sign(&checked(deployment.signing_input())?)
+            .to_bytes();
+        let settings = Settings {
+            asp_audience: "asp.example".into(),
+            deployment: deployment.clone(),
+            authorization: DeploymentAuthorization::Operator {
+                operator: Box::new(operator.verifying_key()),
+                deployment_signature: signature,
+                release: Box::new(signed_release),
+            },
+            profile,
+            policy,
+            profiles,
+            allow_development_credentials: false,
+            provider: Arc::new(NeverAppraise),
+            asp: store,
+            identities: SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect("sqlite::memory:")
+                .await?,
+        };
+        let scope = Scope {
+            realm: deployment.realm.clone(),
+            audience: "test.example".into(),
+            identity: deployment.service.to_string(),
+            role: "launcher".into(),
+        };
+        let app = router(settings).await?;
+        let launcher = SigningKey::from_bytes(&[18; 32]);
+        let body = |lease| {
+            json!({"owner":owner,"lease":lease,"challenge":([1u8;32]),
+            "device_digest":deployment.device,"deployment_digest":deployment_digest})
+        };
+        assert_eq!(
+            call_control(&app, &scope, &launcher, "revoke", body(Some(lease)), 1).await?,
+            StatusCode::OK
+        );
+        let _ = shutdown_tx.send(());
+        tokio::task::spawn_blocking(move || signer_thread.join())
+            .await?
+            .expect("signer thread");
+        assert!(
+            tokio::net::TcpStream::connect(address).await.is_err(),
+            "test Signer listener must be closed before testing outage"
+        );
+        let mut cleanup = body(Some(lease));
+        cleanup["challenge"] = json!(([4u8; 32]));
+        cleanup["cleanup"] = json!({"cgroup_drained":true,"nodes_removed":true,"engine_idle":true});
+        let mut incomplete = cleanup.clone();
+        incomplete["cleanup"]["engine_idle"] = json!(false);
+        assert_eq!(
+            call_control(&app, &scope, &launcher, "release", incomplete, 2).await?,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            call_control(&app, &scope, &launcher, "release", cleanup, 3).await?,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        Ok(())
     }
 }

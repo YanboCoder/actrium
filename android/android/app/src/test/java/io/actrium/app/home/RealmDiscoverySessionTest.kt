@@ -31,6 +31,10 @@ class RealmDiscoverySessionTest {
     ) {
         val published: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
         val assuranceCalls: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+        val bindingCandidates: MutableMap<String, List<RealmDiscoverySession.Candidate>> = mutableMapOf()
+        val bindingLookups: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val detailCalls: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
+        var bindingUnavailable = false
         var discoveryTabOpen = true
         var initialSourceTabId: String? = null
         var sources: List<RealmDiscoverySession.Source> = listOf(
@@ -49,11 +53,21 @@ class RealmDiscoverySessionTest {
                     serviceId = "2.${source.realm}",
                     kind = "rpc",
                     discoverCandidates = { actrType -> candidates[actrType].orEmpty() },
+                    discoverBinding = { actrType ->
+                        bindingLookups += actrType
+                        if (bindingUnavailable) {
+                            throw io.actrium.actr.ActrException.NotImplemented("no ASP binding")
+                        }
+                        bindingCandidates[actrType].orEmpty()
+                    },
                     applicationAssurance = { _, _, dependencyIds ->
                         assuranceCalls += dependencyIds
                         assurance
                     },
-                    assuranceDetail = { _, _, _ -> detail },
+                    assuranceDetail = { frontId, serviceId, actrId, digest ->
+                        detailCalls += listOf(frontId, serviceId, actrId, digest)
+                        detail
+                    },
                 )
             },
             publish = { _, payload -> published += JSONObject(payload) },
@@ -71,6 +85,11 @@ class RealmDiscoverySessionTest {
         fun closeTabs(vararg tabIds: String) {
             session.closeTabs(tabIds.toSet())
         }
+
+        fun topologyChanged(sourceTabId: String, bindingId: String) =
+            session.topologyChanged(sourceTabId, bindingId)
+
+        fun sourceChanged(sourceTabId: String) = session.sourceChanged(sourceTabId)
     }
 
     @Test
@@ -151,6 +170,148 @@ class RealmDiscoverySessionTest {
     }
 
     @Test
+    fun `badge dependencies follow declared edges from the Front`() {
+        val packages = listOf(
+            RealmDiscoverySession.Package(
+                reference = "front",
+                actrType = "publisher/front@1.0.0",
+                dependencies = listOf(RealmDiscoverySession.Dependency("svc", "service")),
+            ),
+            RealmDiscoverySession.Package(
+                reference = "service",
+                actrType = "publisher/service@1.0.0",
+                dependencies = listOf(RealmDiscoverySession.Dependency("search", "search")),
+            ),
+            RealmDiscoverySession.Package("search", "publisher/search@1.0.0", emptyList()),
+            RealmDiscoverySession.Package(
+                "idle",
+                "publisher/idle@1.0.0",
+                listOf(RealmDiscoverySession.Dependency("other", "other")),
+            ),
+            RealmDiscoverySession.Package("other", "publisher/other@1.0.0", emptyList()),
+        )
+        fun source(activeEdges: List<Pair<String, String>>? = null) = RealmDiscoverySession.Source(
+            tabId = "tab-a",
+            bindingId = "binding-a",
+            title = "Realm tab-a",
+            realm = REALM,
+            frontPackage = "front",
+            primaryPackage = "service",
+            packages = packages,
+            verifierConfigured = true,
+            profileJson = "{}",
+            packageBytes = ByteArray(0),
+            activeEdges = activeEdges,
+        )
+
+        val declared = source()
+        assertEquals(
+            listOf(
+                "publisher/front" to "publisher/service",
+                "publisher/service" to "publisher/search",
+                "publisher/idle" to "publisher/other",
+            ),
+            declared.dependencyEdges(),
+        )
+        // No selection: every declared edge is active. The Primary Service and
+        // the unreachable branch stay outside the badge.
+        assertEquals(listOf("search"), declared.badgeDependencies()?.map { it.reference })
+        // Indirect signed packages are inspected through the managed binding.
+        assertEquals(setOf("service", "front"), declared.directReferences())
+        assertEquals(
+            setOf("publisher/search@1.0.0", "publisher/idle@1.0.0", "publisher/other@1.0.0"),
+            declared.managedTypes(),
+        )
+        // Deactivating the Service edge removes the whole downstream branch.
+        assertEquals(
+            emptyList<String>(),
+            source(listOf("publisher/front" to "publisher/service")).badgeDependencies()?.map { it.reference },
+        )
+        // An empty selection leaves no dependency to consult.
+        assertEquals(emptyList<String>(), source(emptyList()).badgeDependencies()?.map { it.reference })
+    }
+
+    @Test
+    fun `discover publishes the active topology and refreshes it`() {
+        val harness = harness()
+        val edge = "publisher/front" to "publisher/service"
+        harness.sources = listOf(
+            source("tab-a", "binding-a", activeEdges = listOf(edge)),
+            source("tab-b", "binding-b"),
+        )
+
+        val snapshot = json(harness.handle("discoveryGraph", graphInput("binding-a", 7)))
+        val edges = snapshot.getJSONArray("activeEdges")
+        assertEquals(1, edges.length())
+        assertEquals(edge.first, edges.getJSONArray(0).getString(0))
+        assertEquals(edge.second, edges.getJSONArray(0).getString(1))
+
+        harness.published.clear()
+        harness.topologyChanged("tab-a", "binding-a")
+        assertEquals("binding-a", harness.published.single().getString("topologyChanged"))
+        // Another source tab's selection never refreshes this Discovery page.
+        harness.topologyChanged("tab-b", "binding-b")
+        assertEquals(1, harness.published.size)
+    }
+
+    @Test
+    fun `managed types prefer the binding lookup and fall back to candidates`() {
+        val searchType = "publisher/search@1.0.0"
+        val base = source("tab-a", "binding-a")
+        val managedSource = RealmDiscoverySession.Source(
+            tabId = base.tabId,
+            bindingId = base.bindingId,
+            title = base.title,
+            realm = base.realm,
+            frontPackage = base.frontPackage,
+            primaryPackage = base.primaryPackage,
+            packages = base.packages + RealmDiscoverySession.Package(
+                reference = "search",
+                actrType = searchType,
+                dependencies = emptyList(),
+            ),
+            verifierConfigured = true,
+            profileJson = base.profileJson,
+            packageBytes = base.packageBytes,
+        )
+        val harness = harness(
+            candidates = mutableMapOf(
+                "publisher/front@1.0.0" to listOf(RealmDiscoverySession.Candidate(0x2au, REALM)),
+                "publisher/service@1.0.0" to listOf(RealmDiscoverySession.Candidate(0x10u, REALM)),
+                searchType to listOf(RealmDiscoverySession.Candidate(0x55u, REALM)),
+            ),
+        )
+        harness.sources = listOf(managedSource, source("tab-b", "binding-b"))
+        harness.bindingCandidates[searchType] = listOf(RealmDiscoverySession.Candidate(0x77u, REALM))
+
+        fun searchRow(): JSONObject {
+            val snapshot = json(harness.handle("discoveryGraph", graphInput("binding-a", 7)))
+            val instances = snapshot.getJSONArray("instances")
+            return (0 until instances.length())
+                .map { instances.getJSONObject(it) }
+                .first { it.getString("actrType") == searchType }
+        }
+
+        fun idsOf(row: JSONObject): List<String> {
+            val ids = row.getJSONArray("actrIds")
+            return (0 until ids.length()).map { ids.getString(it) }
+        }
+
+        val managedRow = searchRow()
+        assertEquals(listOf("77.$REALM"), idsOf(managedRow))
+        assertTrue(managedRow.getBoolean("managedBinding"))
+        assertEquals(listOf(searchType), harness.bindingLookups)
+
+        // Only an explicit NotImplemented response permits ACL discovery.
+        harness.bindingLookups.clear()
+        harness.bindingUnavailable = true
+        val fallbackRow = searchRow()
+        assertEquals(listOf("55.$REALM"), idsOf(fallbackRow))
+        assertFalse(fallbackRow.getBoolean("managedBinding"))
+        assertEquals(listOf(searchType), harness.bindingLookups)
+    }
+
+    @Test
     fun `discover rejects a replaced Front`() {
         val harness = harness()
         val failure = failureJson(harness.handle("discoveryGraph", graphInput("binding-old", 1)))
@@ -198,6 +359,19 @@ class RealmDiscoverySessionTest {
     }
 
     @Test
+    fun `a source reconnect refreshes only the bound Discovery page`() {
+        val harness = harness()
+        json(harness.handle("discoveryGraph", graphInput("binding-a", 7)))
+        harness.published.clear()
+
+        harness.sourceChanged("tab-a")
+        assertEquals("tab-a", harness.published.single().getString("sourceChanged"))
+        // Another source tab's reconnect must not reload this graph.
+        harness.sourceChanged("tab-b")
+        assertEquals(1, harness.published.size)
+    }
+
+    @Test
     fun `detail requires a current signed row`() {
         val harness = harness()
         json(harness.handle("discoveryGraph", graphInput("binding-a", 7)))
@@ -214,6 +388,11 @@ class RealmDiscoverySessionTest {
         )
         assertEquals(reviewId, detail.getString("reviewId"))
         assertEquals("abc", detail.getJSONObject("evidence").getString("stateDigestHex"))
+        // The managed detail stays scoped to this tab's Front and Service.
+        assertEquals(
+            listOf("1.$REALM", "2.$REALM", "2a@realm", "abc"),
+            harness.detailCalls.single(),
+        )
 
         val stale = failureJson(
             harness.handle(
@@ -301,6 +480,7 @@ class RealmDiscoverySessionTest {
             tabId: String,
             bindingId: String,
             verifierConfigured: Boolean = true,
+            activeEdges: List<Pair<String, String>>? = null,
         ) = RealmDiscoverySession.Source(
             tabId = tabId,
             bindingId = bindingId,
@@ -328,6 +508,7 @@ class RealmDiscoverySessionTest {
                 .put("verifiedProfileBody", "not part of the discovery snapshot")
                 .toString(),
             packageBytes = ByteArray(0),
+            activeEdges = activeEdges,
         )
     }
 }

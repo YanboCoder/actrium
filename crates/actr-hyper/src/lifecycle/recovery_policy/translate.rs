@@ -2325,6 +2325,16 @@ pub(crate) enum SignalingReconnectState {
     },
 }
 
+impl SignalingReconnectState {
+    pub(crate) fn is_parked(&self) -> bool {
+        matches!(self, Self::Parked { .. })
+    }
+
+    pub(crate) fn is_auth_rejected_park(&self) -> bool {
+        matches!(self, Self::Parked { causes, .. } if causes.contains(super::classification::ParkCause::AuthRejected))
+    }
+}
+
 /// Project the authoritative reconnect-task state from the supervisor view.
 pub(crate) fn signaling_reconnect_state(view: &View) -> SignalingReconnectState {
     let Some(record) = view.recovery_record.as_ref() else {

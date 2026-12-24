@@ -54,22 +54,29 @@ internal fun schemeOf(address: String?): String? {
 /**
  * The Verifier answer behind a tab's badge (macOS `RealmAssurance`).
  *
- * The Service returns the application health plus one row per Actr. Only the
- * tab's own Front and Service rows decide the badge: a current red precheck
- * makes it [TabSecurityState.Danger]; two current controlled endpoints seal
- * it, with a precheck-controlled one keeping it [TabSecurityState.Fair];
- * anything else is [TabSecurityState.Unknown].
+ * The Service returns the application health plus one row per Actr. The rows
+ * for the tab's Front, Service and active dependency endpoints decide the
+ * badge: a current red precheck makes it [TabSecurityState.Danger]; every
+ * expected endpoint must be current and controlled, with a precheck-controlled
+ * one keeping it [TabSecurityState.Fair]. A missing, unsigned or expired
+ * endpoint, or an incomplete dependency coverage, is [TabSecurityState.Unknown]
+ * (matching the macOS and Windows badge rules).
  */
 internal class RealmAssurance private constructor(
     private val endpoints: List<Endpoint>,
+    private val complete: Boolean,
 ) {
     private class Endpoint(val state: TabSecurityState, val validUntilMs: Long)
 
-    /** The verdict for the rows still valid at [nowMs]. */
+    /** The earliest endpoint expiry after [nowMs], or null when none remains. */
+    fun nextExpiry(nowMs: Long): Long? =
+        endpoints.mapNotNull { it.validUntilMs.takeIf { expiry -> expiry > nowMs } }.minOrNull()
+
+    /** The verdict for the endpoints still valid at [nowMs]. */
     fun stateAt(nowMs: Long): TabSecurityState {
         val current = endpoints.filter { it.validUntilMs > nowMs }.map { it.state }
         if (current.contains(TabSecurityState.Danger)) return TabSecurityState.Danger
-        if (current.size != 2) return TabSecurityState.Unknown
+        if (!complete || current.size != endpoints.size) return TabSecurityState.Unknown
         if (current.any { it != TabSecurityState.Trusted && it != TabSecurityState.Fair }) {
             return TabSecurityState.Unknown
         }
@@ -82,30 +89,60 @@ internal class RealmAssurance private constructor(
 
     companion object {
         /**
-         * Reads the Verifier's `{application, rows}` payload, keeping only the
-         * rows for this tab's Front and Service. A row only counts when the
-         * Verifier signed a state digest with an expiry: a status without
-         * proof, or one that already expired, carries no verdict.
+         * Actr types reachable from [frontType] through [edges] (macOS
+         * `RealmAssurance.reachable`): a cycle ends at its first visit and an
+         * edge out of the reached set never contributes.
          */
-        fun parse(json: String, front: String, service: String): RealmAssurance {
-            val rows = JSONObject(json).optJSONArray("rows") ?: JSONArray()
-            val endpoints = (0 until rows.length()).mapNotNull { index ->
-                val row = rows.optJSONObject(index) ?: return@mapNotNull null
-                val actrId = row.optString("actrId")
-                if (actrId != front && actrId != service) return@mapNotNull null
-                if (row.optString("stateDigestHex").isEmpty()) return@mapNotNull null
-                if (!row.has("validUntilMs") || row.isNull("validUntilMs")) return@mapNotNull null
-                Endpoint(
-                    state = when (row.optString("status")) {
-                        "CONTROLLED" -> TabSecurityState.Trusted
-                        "PRECHECK_CONTROLLED" -> TabSecurityState.Fair
-                        "UNCONTROLLED" -> TabSecurityState.Danger
-                        else -> TabSecurityState.Unknown
-                    },
-                    validUntilMs = row.optLong("validUntilMs"),
-                )
+        fun reachable(frontType: String, edges: List<Pair<String, String>>): Set<String> {
+            val targets = edges.groupBy({ it.first }, { it.second })
+            val pending = ArrayDeque(listOf(frontType.substringBefore('@')))
+            val active = mutableSetOf<String>()
+            while (pending.isNotEmpty()) {
+                val type = pending.removeLast()
+                if (!active.add(type)) continue
+                targets[type]?.forEach(pending::addLast)
             }
-            return RealmAssurance(endpoints)
+            return active
+        }
+
+        /**
+         * Reads the Verifier's `{application, rows}` payload for the tab's
+         * Front, Service and [dependencies]. A row only counts when the
+         * Verifier signed a state digest with an expiry: a missing, unsigned or
+         * expired row carries no verdict. [complete] fails closed when the
+         * dependency discovery around the request did not cover every Actr.
+         */
+        fun parse(
+            json: String,
+            front: String,
+            service: String,
+            dependencies: Set<String> = emptySet(),
+            complete: Boolean = true,
+        ): RealmAssurance {
+            val rows = JSONObject(json).optJSONArray("rows") ?: JSONArray()
+            val rowsById = (0 until rows.length())
+                .mapNotNull { rows.optJSONObject(it) }
+                .groupBy { it.optString("actrId") }
+            val ids = dependencies + front + service
+            val endpoints = ids.map { id ->
+                val row = rowsById[id]?.firstOrNull()
+                if (row == null || row.optString("stateDigestHex").isEmpty() ||
+                    !row.has("validUntilMs") || row.isNull("validUntilMs")
+                ) {
+                    Endpoint(TabSecurityState.Unknown, validUntilMs = 0)
+                } else {
+                    Endpoint(
+                        state = when (row.optString("status")) {
+                            "CONTROLLED" -> TabSecurityState.Trusted
+                            "PRECHECK_CONTROLLED" -> TabSecurityState.Fair
+                            "UNCONTROLLED" -> TabSecurityState.Danger
+                            else -> TabSecurityState.Unknown
+                        },
+                        validUntilMs = row.optLong("validUntilMs"),
+                    )
+                }
+            }
+            return RealmAssurance(endpoints, complete && ids.all(rowsById::containsKey))
         }
     }
 }

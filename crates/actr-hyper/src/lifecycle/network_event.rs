@@ -1900,6 +1900,7 @@ pub struct SupervisorInternalChannel {
     tx: mpsc::UnboundedSender<tp::Input>,
     rx: mpsc::UnboundedReceiver<tp::Input>,
     send_projection_tx: watch::Sender<tp::SendProjection>,
+    signaling_park_tx: watch::Sender<crate::lifecycle::health::SignalingParkProjection>,
     profile: tp::LifecycleProfile,
     clock_origin: Instant,
 }
@@ -1911,6 +1912,14 @@ impl SupervisorInternalChannel {
     /// the newly derived projection before any corresponding effect is started.
     pub(crate) fn subscribe_send_projection(&self) -> watch::Receiver<tp::SendProjection> {
         self.send_projection_tx.subscribe()
+    }
+
+    /// Subscribe to whether signaling reconnect is parked on an auth or other
+    /// precondition.
+    pub(crate) fn subscribe_signaling_park(
+        &self,
+    ) -> watch::Receiver<crate::lifecycle::health::SignalingParkProjection> {
+        self.signaling_park_tx.subscribe()
     }
 
     /// Switch the lifecycle profile in place (#568): the channel is created
@@ -2088,6 +2097,8 @@ pub(crate) fn supervisor_internal_channel_with_profile(
 ) -> (SupervisorFactSink, SupervisorInternalChannel) {
     let (tx, rx) = mpsc::unbounded_channel::<tp::Input>();
     let (send_projection_tx, _send_projection_rx) = watch::channel(tp::SendProjection::Normal);
+    let (signaling_park_tx, _signaling_park_rx) =
+        watch::channel(crate::lifecycle::health::SignalingParkProjection::Unparked);
     let clock_origin = Instant::now();
     (
         SupervisorFactSink::new(tx.clone()),
@@ -2095,6 +2106,7 @@ pub(crate) fn supervisor_internal_channel_with_profile(
             tx,
             rx,
             send_projection_tx,
+            signaling_park_tx,
             profile,
             clock_origin,
         },
@@ -2117,6 +2129,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_status(
         tx,
         rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -2128,6 +2141,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_status(
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,
@@ -2146,6 +2160,8 @@ pub async fn run_network_event_reconciler(
     let (internal_tx, internal_rx) = mpsc::unbounded_channel::<tp::Input>();
     let (status_tx, _status_rx) = watch::channel(SupervisorStatus::default());
     let (send_projection_tx, _send_projection_rx) = watch::channel(tp::SendProjection::Normal);
+    let (signaling_park_tx, _signaling_park_rx) =
+        watch::channel(crate::lifecycle::health::SignalingParkProjection::Unparked);
     reconcile_loop(
         event_rx,
         internal_tx,
@@ -2154,6 +2170,7 @@ pub async fn run_network_event_reconciler(
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile: tp::LifecycleProfile::Ungated,
             clock_origin,
@@ -2178,6 +2195,8 @@ pub async fn run_network_event_reconciler_with_status(
     let clock_origin = Instant::now();
     let (internal_tx, internal_rx) = mpsc::unbounded_channel::<tp::Input>();
     let (send_projection_tx, _send_projection_rx) = watch::channel(tp::SendProjection::Normal);
+    let (signaling_park_tx, _signaling_park_rx) =
+        watch::channel(crate::lifecycle::health::SignalingParkProjection::Unparked);
     reconcile_loop(
         event_rx,
         internal_tx,
@@ -2186,6 +2205,7 @@ pub async fn run_network_event_reconciler_with_status(
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile: tp::LifecycleProfile::Ungated,
             clock_origin,
@@ -2211,6 +2231,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel(
         tx,
         rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -2222,6 +2243,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel(
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,
@@ -2246,6 +2268,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_rtc_recovery(
         tx,
         rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -2257,6 +2280,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_rtc_recovery(
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,
@@ -2281,6 +2305,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_rtc_recovery_a
         tx,
         rx,
         send_projection_tx,
+        signaling_park_tx,
         profile,
         clock_origin,
     } = channel;
@@ -2292,6 +2317,7 @@ pub(crate) async fn run_network_event_reconciler_with_channel_and_rtc_recovery_a
         shutdown_token,
         status_tx,
         send_projection_tx,
+        signaling_park_tx,
         ReconcilerConfig {
             profile,
             clock_origin,
@@ -2312,6 +2338,7 @@ async fn reconcile_loop(
     shutdown_token: CancellationToken,
     status_tx: watch::Sender<SupervisorStatus>,
     send_projection_tx: watch::Sender<tp::SendProjection>,
+    signaling_park_tx: watch::Sender<crate::lifecycle::health::SignalingParkProjection>,
     config: ReconcilerConfig,
 ) {
     let ReconcilerConfig {
@@ -2360,7 +2387,7 @@ async fn reconcile_loop(
                 let terminate = handle_supervisor_input(
                     &mut supervisor, tp::Input::ShutdownRequested, now, start, &internal_tx,
                     &mut timers, &mut effect, &processor, &status_tx, &mut last_action_id,
-                    &mut last_outcome, &send_projection_tx,
+                    &mut last_outcome, &send_projection_tx, &signaling_park_tx,
                 );
                 if let Some(feed) = &rtc_recovery {
                     sync_rtc_signaling_generation(feed, &supervisor);
@@ -2374,7 +2401,7 @@ async fn reconcile_loop(
                 let terminate = handle_supervisor_input(
                     &mut supervisor, input, now, start, &internal_tx, &mut timers,
                     &mut effect, &processor, &status_tx, &mut last_action_id, &mut last_outcome,
-                    &send_projection_tx,
+                    &send_projection_tx, &signaling_park_tx,
                 );
                 if let Some(feed) = &rtc_recovery {
                     sync_rtc_signaling_generation(feed, &supervisor);
@@ -2427,7 +2454,7 @@ async fn reconcile_loop(
                 let terminate = handle_supervisor_input(
                     &mut supervisor, input, now, start, &internal_tx, &mut timers,
                     &mut effect, &processor, &status_tx, &mut last_action_id, &mut last_outcome,
-                    &send_projection_tx,
+                    &send_projection_tx, &signaling_park_tx,
                 );
                 if let Some(feed) = &rtc_recovery {
                     // Close/open the signaling recovery gate before publishing
@@ -2558,6 +2585,7 @@ fn handle_supervisor_input(
     last_action_id: &mut Option<u64>,
     last_outcome: &mut Option<ObservedOutcome>,
     send_projection_tx: &watch::Sender<tp::SendProjection>,
+    signaling_park_tx: &watch::Sender<crate::lifecycle::health::SignalingParkProjection>,
 ) -> bool {
     let previous_signaling_reconnect_state = supervisor.signaling_reconnect_state();
     if let tp::Input::EffectCompleted { outcome, .. } = &input {
@@ -2588,6 +2616,21 @@ fn handle_supervisor_input(
             false
         } else {
             *current = send_projection;
+            true
+        }
+    });
+    let park_projection = if signaling_reconnect_state.is_auth_rejected_park() {
+        crate::lifecycle::health::SignalingParkProjection::AuthRejected
+    } else if signaling_reconnect_state.is_parked() {
+        crate::lifecycle::health::SignalingParkProjection::OtherPrecondition
+    } else {
+        crate::lifecycle::health::SignalingParkProjection::Unparked
+    };
+    signaling_park_tx.send_if_modified(|current| {
+        if *current == park_projection {
+            false
+        } else {
+            *current = park_projection;
             true
         }
     });

@@ -7,7 +7,6 @@ use crate::lifecycle::session_state::SessionPhase;
 use crate::lifecycle::{SessionSnapshot, SessionState, SignalingRecoveryRequestCause};
 use crate::transport::{NetworkError, NetworkResult};
 use crate::wire::webrtc::{DisconnectReason, SignalingEvent, SignalingStats};
-use actr_protocol::prost::Message as _;
 use actr_protocol::{
     AIdCredential, ActrType, CredentialWarning, IdentityClaims, Pong, RegisterResponse,
     RenewCredentialResponse, RouteCandidatesRequest, RouteCandidatesResponse, SignalingEnvelope,
@@ -1541,4 +1540,270 @@ async fn heartbeat_ping_timeout_fires_no_earlier_than_its_deadline() {
 #[tokio::test(start_paused = true)]
 async fn heartbeat_ping_timeout_floors_at_one_second() {
     assert_ping_timeout_boundary(Duration::from_secs(2), Duration::from_secs(1)).await;
+}
+
+#[tokio::test]
+async fn disconnected_heartbeat_treats_session_state_as_authoritative_over_lagging_credential_state()
+ {
+    let actr_id = test_actr_id(1);
+    let mut server = mockito::Server::new_async().await;
+    let renew_mock = server.mock("POST", "/renew").expect(0).create_async().await;
+
+    // `session_state` already holds a renewed, valid credential, while
+    // `credential_state` temporarily still carries an expired credential.
+    let session = membership_session(&actr_id);
+    let lagging_expired_credential = test_credential_for_actr(&actr_id, 1, 10);
+    let lagging_credential_state = CredentialState::new(
+        lagging_expired_credential,
+        Some(prost_types::Timestamp {
+            seconds: 10,
+            nanos: 0,
+        }),
+        None,
+    );
+
+    let manager = CredentialManager::new(
+        session,
+        RegistrationContext::linked_for_test(heartbeat_register_request(&actr_id)),
+        server.url(),
+        None,
+    );
+    let shutdown = CancellationToken::new();
+    let (controller, membership) = MembershipController::new(
+        manager.clone(),
+        manager.published_credential().await,
+        Arc::new(|_| {}),
+        shutdown.clone(),
+    );
+    let controller_task = tokio::spawn(controller.run());
+
+    let expiring_hooks = Arc::new(AtomicUsize::new(0));
+    let expiring_hooks_cb = expiring_hooks.clone();
+    let hook_cb: HookCallback = Arc::new(move |event| {
+        let expiring_hooks_cb = expiring_hooks_cb.clone();
+        Box::pin(async move {
+            if matches!(event, HookEvent::CredentialExpiring { .. }) {
+                expiring_hooks_cb.fetch_add(1, Ordering::SeqCst);
+            }
+        })
+    });
+
+    let client = Arc::new(ReconnectBeforeHeartbeatClient::new_disconnected());
+    let task = tokio::spawn(heartbeat_task(
+        shutdown.clone(),
+        client.clone() as Arc<dyn SignalingClient>,
+        actr_id.clone(),
+        lagging_credential_state,
+        Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
+        Duration::from_millis(20),
+        heartbeat_register_request(&actr_id),
+        server.url(),
+        None,
+        Some(manager),
+        Some(hook_cb),
+        Some(membership),
+    ));
+
+    tokio::time::sleep(Duration::from_millis(75)).await;
+    shutdown.cancel();
+    task.await.unwrap();
+    controller_task.await.unwrap();
+
+    assert_eq!(
+        expiring_hooks.load(Ordering::SeqCst),
+        0,
+        "valid session_state must not fall through to lagging credential_state"
+    );
+    assert!(
+        client.reconnect_wakes.load(Ordering::SeqCst) >= 1,
+        "disconnected heartbeat should still emit signaling recovery demand"
+    );
+    renew_mock.assert_async().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn disconnected_heartbeat_respects_issuer_retry_after_on_both_paths() {
+    for enable_membership in [false, true] {
+        let actr_id = test_actr_id(1);
+        let now_secs = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let expired_secs = now_secs - 5;
+        let future_secs = now_secs + 3600;
+
+        let expired_cred = test_credential_for_actr(&actr_id, 1, expired_secs as u64);
+        let session = SessionState::new(SessionSnapshot {
+            actr_id: actr_id.clone(),
+            credential: expired_cred.clone(),
+            credential_expires_at: prost_types::Timestamp {
+                seconds: expired_secs,
+                nanos: 0,
+            },
+            turn_credential: TurnCredential::default(),
+            renewal_token: vec![7; 32].into(),
+            renewal_token_expires_at: prost_types::Timestamp {
+                seconds: future_secs,
+                nanos: 0,
+            },
+            generation: 1,
+        });
+        let credential_state = CredentialState::new(
+            expired_cred,
+            Some(prost_types::Timestamp {
+                seconds: expired_secs,
+                nanos: 0,
+            }),
+            None,
+        );
+
+        let mut server = mockito::Server::new_async().await;
+        let renew_hits = Arc::new(AtomicUsize::new(0));
+        let hits_429 = renew_hits.clone();
+        let rate_limited = server
+            .mock("POST", "/renew")
+            .match_request(move |_| {
+                hits_429.fetch_add(1, Ordering::SeqCst);
+                true
+            })
+            .with_status(429)
+            .with_header("retry-after", "30")
+            .expect(1)
+            .create_async()
+            .await;
+
+        let manager = CredentialManager::new(
+            session.clone(),
+            RegistrationContext::linked_for_test(heartbeat_register_request(&actr_id)),
+            server.url(),
+            None,
+        );
+        let shutdown = CancellationToken::new();
+        let (membership, controller_task) = if enable_membership {
+            let (controller, handle) = MembershipController::new(
+                manager.clone(),
+                manager.published_credential().await,
+                Arc::new(|_| {}),
+                shutdown.clone(),
+            );
+            (Some(handle), Some(tokio::spawn(controller.run())))
+        } else {
+            (None, None)
+        };
+
+        let client = Arc::new(ReconnectBeforeHeartbeatClient::new_disconnected());
+        let task = tokio::spawn(heartbeat_task(
+            shutdown.clone(),
+            client as Arc<dyn SignalingClient>,
+            actr_id.clone(),
+            credential_state,
+            Arc::new(EmptyMailbox) as Arc<dyn Mailbox>,
+            Duration::from_secs(2),
+            heartbeat_register_request(&actr_id),
+            server.url(),
+            None,
+            Some(manager.clone()),
+            None,
+            membership,
+        ));
+
+        // First tick fires immediately at virtual t=0 and receives 429 Retry-After: 30.
+        // Give loopback TCP I/O real wall-clock time without advancing Tokio's
+        // paused virtual clock.
+        for _ in 0..1500 {
+            if manager.rate_limit_deadline().await.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            manager.rate_limit_deadline().await.is_some(),
+            "first disconnected refresh should record 429 Retry-After (enable_membership={enable_membership})"
+        );
+        rate_limited.assert_async().await;
+        rate_limited.remove_async().await;
+
+        let renew_response = RenewCredentialResponse {
+            result: Some(renew_credential_response::Result::Success(
+                register_response::RegisterOk {
+                    actr_id: actr_id.clone(),
+                    credential: test_credential_for_actr(&actr_id, 9, (future_secs + 600) as u64),
+                    turn_credential: TurnCredential {
+                        protocol_version: 1,
+                        realm: "test@example.com".to_string(),
+                        provider: "provider.example".to_string(),
+                        audience: "actr.turn".to_string(),
+                        username: "future:actr".to_string(),
+                        password: "new-password".to_string(),
+                        expires_at: (future_secs + 600) as u64,
+                    },
+                    credential_expires_at: Some(prost_types::Timestamp {
+                        seconds: future_secs + 600,
+                        nanos: 0,
+                    }),
+                    signaling_heartbeat_interval_secs: 30,
+                    signing_pubkey: vec![0u8; 32].into(),
+                    signing_key_id: 9,
+                    renewal_token: Some(vec![9; 32].into()),
+                    renewal_token_expires_at: Some(prost_types::Timestamp {
+                        seconds: future_secs + 1200,
+                        nanos: 0,
+                    }),
+                },
+            )),
+        };
+        let hits_200 = renew_hits.clone();
+        let recovered = server
+            .mock("POST", "/renew")
+            .match_request(move |_| {
+                hits_200.fetch_add(1, Ordering::SeqCst);
+                true
+            })
+            .with_status(200)
+            .with_header("content-type", "application/x-protobuf")
+            .with_body(renew_response.encode_to_vec())
+            .expect(1)
+            .create_async()
+            .await;
+
+        // Step through 14 heartbeat ticks (28s < 30s Retry-After): must NOT re-hit `/renew`.
+        for _ in 0..14 {
+            tokio::time::advance(Duration::from_secs(2)).await;
+            yield_many(20).await;
+        }
+        assert_eq!(
+            renew_hits.load(Ordering::SeqCst),
+            1,
+            "disconnected heartbeat must not bypass Retry-After window (enable_membership={enable_membership})"
+        );
+
+        // Cross the 30s Retry-After boundary (28s -> 32s) and give the loopback
+        // HTTP 200 round-trip real wall-clock time without auto-advancing
+        // Tokio's virtual clock.
+        for _ in 0..2 {
+            tokio::time::advance(Duration::from_secs(2)).await;
+            yield_many(20).await;
+        }
+        for _ in 0..1500 {
+            if session.credential().await.key_id == 9 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            session.credential().await.key_id,
+            9,
+            "disconnected heartbeat must renew after Retry-After elapses (enable_membership={enable_membership})"
+        );
+        assert_eq!(renew_hits.load(Ordering::SeqCst), 2);
+        recovered.assert_async().await;
+
+        shutdown.cancel();
+        task.await.unwrap();
+        if let Some(controller_task) = controller_task {
+            controller_task.await.unwrap();
+        }
+    }
 }
