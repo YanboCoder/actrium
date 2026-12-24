@@ -98,6 +98,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         window.toolbarInteraction = toolbarInteraction
         window.activeTabIDProvider = { [weak viewModel] in viewModel?.currentTabId }
+        viewModel.onRequestWindowClose = { [weak self] in
+            self?.window?.performClose(nil)
+        }
 
         configureWindow(window)
         setupContentViewController()

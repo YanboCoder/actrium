@@ -181,9 +181,11 @@ public final class RealmIdentityStore: @unchecked Sendable {
             kSecAttrSynchronizable as String: false,
         ]
         #if os(macOS)
-        if useDataProtection {
-            attributes[kSecUseDataProtectionKeychain as String] = true
-        }
+        // Always set kSecUseDataProtectionKeychain explicitly: on macOS,
+        // omitting it in SecItemDelete targets BOTH the Data Protection
+        // Keychain (secd) and the Legacy Login Keychain, which would delete
+        // a freshly migrated protected key when cleaning up the legacy copy.
+        attributes[kSecUseDataProtectionKeychain as String] = useDataProtection
         #endif
         return attributes
     }

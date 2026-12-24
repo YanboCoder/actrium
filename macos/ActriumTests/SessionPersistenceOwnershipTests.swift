@@ -217,4 +217,110 @@ final class SessionPersistenceOwnershipTests: XCTestCase {
         XCTAssertEqual(viewModel.tabSlotPositions[tab.id], 0)
         XCTAssertTrue(recorder.snapshots.isEmpty)
     }
+
+    func testClosingLastTabInSecondaryWindowClosesOnlyThatWindow() throws {
+        let recorder = SessionRecorder()
+        let appDelegate = AppDelegate()
+        let pageAddress = "https://primary.example/"
+
+        let windowA = makeWindow(recorder: recorder)
+        defer { windowA.viewModel.invalidateRealmNavigationForWindowClose() }
+        appDelegate.registerWindowController(windowA)
+        windowA.viewModel.restoreSessionIfNeeded {
+            BrowserDataRepository.RestoredSession(
+                tabs: [.init(id: UUID(), title: "Primary", address: pageAddress)],
+                activeTabIndex: 0
+            )
+        }
+
+        let windowB = makeWindow(recorder: recorder)
+        appDelegate.assignSessionOwnership(to: windowB.viewModel, isLaunchRestoreWindow: false)
+        appDelegate.registerWindowController(windowB)
+
+        var windowAClosed = false
+        var windowBClosed = false
+        let originalAClose = windowA.onWindowClosed
+        let originalBClose = windowB.onWindowClosed
+        windowA.onWindowClosed = { closed in
+            windowAClosed = true
+            originalAClose?(closed)
+        }
+        windowB.onWindowClosed = { closed in
+            windowBClosed = true
+            originalBClose?(closed)
+        }
+
+        XCTAssertEqual(windowB.viewModel.tabs.count, 1)
+        let onlyTabInB = try XCTUnwrap(windowB.viewModel.tabs.first)
+        windowB.viewModel.closeTab(id: onlyTabInB.id)
+
+        XCTAssertTrue(windowBClosed, "Closing the last tab in Window B must close Window B")
+        XCTAssertFalse(windowAClosed, "Closing Window B's last tab must not close Window A")
+        XCTAssertTrue(windowA.viewModel.ownsSessionPersistence)
+        XCTAssertEqual(recorder.snapshots.last ?? [], [pageAddress])
+    }
+
+    func testClosingLastTabInOwnerWindowHandsOffSessionToSurvivingWindow() throws {
+        let recorder = SessionRecorder()
+        let appDelegate = AppDelegate()
+
+        let windowA = makeWindow(recorder: recorder)
+        appDelegate.registerWindowController(windowA)
+
+        let windowB = makeWindow(recorder: recorder)
+        defer { windowB.viewModel.invalidateRealmNavigationForWindowClose() }
+        appDelegate.assignSessionOwnership(to: windowB.viewModel, isLaunchRestoreWindow: false)
+        appDelegate.registerWindowController(windowB)
+        let survivingURL = try XCTUnwrap(URL(string: "https://surviving.example/"))
+        windowB.viewModel.tabs = [Tab(title: "Surviving", url: survivingURL)]
+        windowB.viewModel.currentTabId = windowB.viewModel.tabs[0].id
+
+        var windowAClosed = false
+        var windowBClosed = false
+        let originalAClose = windowA.onWindowClosed
+        let originalBClose = windowB.onWindowClosed
+        windowA.onWindowClosed = { closed in
+            windowAClosed = true
+            originalAClose?(closed)
+        }
+        windowB.onWindowClosed = { closed in
+            windowBClosed = true
+            originalBClose?(closed)
+        }
+
+        let onlyTabInA = try XCTUnwrap(windowA.viewModel.tabs.first)
+        windowA.viewModel.closeTab(id: onlyTabInA.id)
+
+        XCTAssertTrue(windowAClosed)
+        XCTAssertFalse(windowBClosed, "Surviving Window B must remain open")
+        XCTAssertTrue(windowB.viewModel.ownsSessionPersistence)
+        XCTAssertEqual(recorder.snapshots.last ?? [], [survivingURL.absoluteString])
+    }
+
+    func testClosingLastTabInSoleWindowClosesWindowAndClearsSession() throws {
+        let recorder = SessionRecorder()
+        let appDelegate = AppDelegate()
+
+        let windowA = makeWindow(recorder: recorder)
+        appDelegate.registerWindowController(windowA)
+        windowA.viewModel.restoreSessionIfNeeded {
+            BrowserDataRepository.RestoredSession(
+                tabs: [.init(id: UUID(), title: "Only", address: "https://only.example/")],
+                activeTabIndex: 0
+            )
+        }
+
+        var windowAClosed = false
+        let originalAClose = windowA.onWindowClosed
+        windowA.onWindowClosed = { closed in
+            windowAClosed = true
+            originalAClose?(closed)
+        }
+
+        let onlyTab = try XCTUnwrap(windowA.viewModel.tabs.first)
+        windowA.viewModel.closeTab(id: onlyTab.id)
+
+        XCTAssertTrue(windowAClosed)
+        XCTAssertEqual(recorder.snapshots.last ?? [], [])
+    }
 }

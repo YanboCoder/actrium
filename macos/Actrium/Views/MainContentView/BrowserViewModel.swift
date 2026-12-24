@@ -322,6 +322,11 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
     /// session (a fresh window holding only a Start Page would erase it).
     var ownsSessionPersistence = true
 
+    /// Invoked when the last tab in this window is closed so the owning
+    /// window controller closes only this window (instead of terminating the
+    /// whole application and closing every other window).
+    var onRequestWindowClose: (() -> Void)?
+
     private func persistBrowserPageSession() {
         guard ownsSessionPersistence, !restoringSession else { return }
         saveBrowserSession(tabs, currentTabId)
@@ -481,13 +486,14 @@ class BrowserViewModel: ObservableObject, ActriumModePublisher {
             return
         }
 
-        // If this is the last tab, exit application after closing
+        // If this is the last tab, close only this window instead of
+        // terminating the entire application (other open windows must stay alive).
         if tabs.count == 1 {
-            logger.debug("🚪 Close last tab, apply the exit is about to be completed")
+            logger.debug("🚪 Closing last tab in window")
             if ownsSessionPersistence {
                 saveBrowserSession([], nil)
             }
-            NSApplication.shared.terminate(nil)
+            onRequestWindowClose?()
             return
         }
 

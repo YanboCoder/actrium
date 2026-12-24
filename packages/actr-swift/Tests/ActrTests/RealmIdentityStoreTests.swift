@@ -539,8 +539,20 @@ private final class MockKeychainState: @unchecked Sendable {
                 defer { lock.unlock() }
                 guard let dict = query as? [String: Any],
                       let key = extractKey(dict) else { return errSecParam }
-                let isProtected = (dict[kSecUseDataProtectionKeychain as String] as? Bool) == true
-                if isProtected {
+                let dpFlag = dict[kSecUseDataProtectionKeychain as String] as? Bool
+                if dpFlag == nil {
+                    // Mirror macOS SecItemDelete: omitting kSecUseDataProtectionKeychain
+                    // deletes from both Data Protection and Legacy Keychains.
+                    var removed = false
+                    if allowDataProtection, protectedItems.removeValue(forKey: key) != nil {
+                        removed = true
+                    }
+                    if legacyItems.removeValue(forKey: key) != nil {
+                        removed = true
+                    }
+                    return removed ? errSecSuccess : errSecItemNotFound
+                }
+                if dpFlag == true {
                     guard allowDataProtection else { return errSecMissingEntitlement }
                     return protectedItems.removeValue(forKey: key) != nil ? errSecSuccess : errSecItemNotFound
                 }

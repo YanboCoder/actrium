@@ -1,4 +1,7 @@
+import SwiftUI
+import UIKit
 import XCTest
+import React
 @testable import Actrium
 
 final class RuntimeViewStateTests: XCTestCase {
@@ -270,5 +273,91 @@ final class RuntimeViewStateTests: XCTestCase {
         ]
 
         XCTAssertNil(RuntimeTabMutationContract.viewState(from: options))
+    }
+
+    @MainActor
+    func testRemountingCachedRootViewReappliesUpdatedAppProperties() throws {
+        let tabId = UUID()
+        let viewModel = BrowserViewModel()
+        let historyVM = HistoryViewModel()
+        let firstVisit = HistoryItem(title: "First visit", appURL: URL(string: "https://example.com/1"))
+        let secondVisit = HistoryItem(title: "Second visit", appURL: URL(string: "https://example.com/2"))
+        historyVM.allItems = [firstVisit]
+
+        let initialTab = Tab(
+            id: tabId,
+            title: "History",
+            systemTabType: .history,
+            reloadNonce: 1,
+            scrollOffsets: ["scroll:main": TabScrollOffset(x: 0, y: 140)]
+        )
+        viewModel.tabs = [initialTab]
+        defer {
+            ActriumReactNativeHost.shared.removeViewForTab(tabId: tabId, windowId: viewModel.windowId)
+            withExtendedLifetime((viewModel, historyVM)) {}
+        }
+
+        let size = CGSize(width: 390, height: 750)
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+
+        // First mount creates and caches the RCTRootView with initial history rows + restored scrollOffsets.
+        var host: UIHostingController<SingleTabRootView>? = UIHostingController(
+            rootView: SingleTabRootView(
+                tab: initialTab,
+                viewModel: viewModel,
+                historyVM: historyVM,
+                containerSize: size
+            )
+        )
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host?.view.frame = window.bounds
+        window.layoutIfNeeded()
+
+        let firstRoot = try XCTUnwrap(
+            ActriumReactNativeHost.shared.cachedViewForTab(tabId: tabId, windowId: viewModel.windowId) as? RCTRootView
+        )
+        let firstTabProps = try XCTUnwrap(firstRoot.appProperties?[RuntimeRootPropsContract.tab] as? [String: Any])
+        let firstHistory = try XCTUnwrap(firstTabProps["historyItems"] as? [[String: Any]])
+        XCTAssertEqual(firstHistory.compactMap { $0["title"] as? String }, ["First visit"])
+        XCTAssertEqual((firstTabProps[RuntimeTabPropsContract.reloadKey] as? NSNumber)?.intValue, 1)
+        XCTAssertNotNil(firstTabProps[RuntimeBridgeContract.scrollOffsets])
+
+        // Tear down the SwiftUI host (simulating switching away to another tab while the root stays cached).
+        window.rootViewController = nil
+        host = nil
+        window.layoutIfNeeded()
+
+        // Mutate rows and bump reloadNonce while hidden (matching switchToTab / refreshSystemTabData).
+        historyVM.allItems = [secondVisit, firstVisit]
+        var reenteredTab = initialTab
+        reenteredTab.reloadNonce = 2
+        viewModel.tabs = [reenteredTab]
+
+        // Remount a fresh SingleTabRootView and verify the cached RCTRootView receives the updated props.
+        host = UIHostingController(
+            rootView: SingleTabRootView(
+                tab: reenteredTab,
+                viewModel: viewModel,
+                historyVM: historyVM,
+                containerSize: size
+            )
+        )
+        window.rootViewController = host
+        host?.view.frame = window.bounds
+        window.layoutIfNeeded()
+
+        let secondRoot = try XCTUnwrap(
+            ActriumReactNativeHost.shared.cachedViewForTab(tabId: tabId, windowId: viewModel.windowId) as? RCTRootView
+        )
+        XCTAssertTrue(firstRoot === secondRoot)
+        let secondTabProps = try XCTUnwrap(secondRoot.appProperties?[RuntimeRootPropsContract.tab] as? [String: Any])
+        let secondHistory = try XCTUnwrap(secondTabProps["historyItems"] as? [[String: Any]])
+        XCTAssertEqual(secondHistory.compactMap { $0["title"] as? String }, ["Second visit", "First visit"])
+        XCTAssertEqual((secondTabProps[RuntimeTabPropsContract.reloadKey] as? NSNumber)?.intValue, 2)
+        XCTAssertNil(secondTabProps[RuntimeBridgeContract.scrollOffsets])
+
+        window.rootViewController = nil
+        host = nil
     }
 }
